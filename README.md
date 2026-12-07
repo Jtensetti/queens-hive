@@ -4,7 +4,20 @@ En experimentell webbläsare för macOS. Kommandopaletten är skriven i Bee. Skr
 
 ## Kör på Mac
 
-Hämta **QueensHive-mac-arm64** för Apple Silicon eller **QueensHive-mac-x86_64** för Intel från den senaste gröna [byggkörningen](https://github.com/Jtensetti/queens-hive/actions/workflows/check.yml). Packa upp den nedladdade artefakten och därefter `QueensHive-mac.zip`. Starta `QueensHive.app`. Bygget innehåller Crownboard, QuickJS, Python och OpenSSL. Det är ett ad hoc-signerat utvecklingsbygge för byggmaskinens arkitektur. Apple-notarisering ingår ännu inte.
+Hämta [Queen’s Hive för Apple Silicon](https://github.com/Jtensetti/queens-hive/releases/latest/download/QueensHive-mac-arm64.zip) eller [Intel](https://github.com/Jtensetti/queens-hive/releases/latest/download/QueensHive-mac-x86_64.zip). Packa upp **en** zip-fil och öppna **QueensHive.app**. Python, OpenSSL, Bee och QuickJS medföljer. Bygget är ad hoc-signerat och saknar Apple-notarisering.
+
+## Arbetsytan i 0.3
+
+Sidan fyller fönstret. För pekaren till vänsterkanten för flikarna eller till överkanten för navigeringen. **⌘⌥S** fäster flikfältet. Menyn **Arbetsyta** och kommandon som **:profil** och **:skript** ger åtkomst från tangentbordet.
+
+| Funktion | Användning |
+| --- | --- |
+| **⌘⌥P** Profiler | Skapa en lokal profil eller öppna den med Touch ID eller Mac-lösenordet. Vid omstart börjar appen i Gäst. Profilbyte och låsning avslutar den tidigare sessionen. |
+| **⌘⌥V** Lösenordsvalv | Spara, välj, fyll i och ta bort konton. Lösenorden finns i macOS-nyckelringen per profil och HTTPS-ursprung. Sparande kräver bekräftelse. |
+| **⌘⌥J** Skript och sidstil | Kör JavaScript en gång eller spara JavaScript och CSS till den aktuella webbplatsen i profilen. Sidskripten körs i Crownboards begränsade dokumentprocess. Dokument med CSP behåller skriptspärren. |
+| **Utseende** | Välj profilens accentfärg. Zoom styrs per flik med ⌘+ och ⌘−. |
+
+Vanliga HTML-formulär kan skicka GET eller URL-kodad POST till samma HTTPS-ursprung. Lösenordsfält är maskerade. Cookies hanteras per ursprung och sökväg i den aktiva profilen och töms vid låsning, profilbyte och avslut. Profiler och valv är lokala. Enhetssynk och inloggning med Google eller Bitwarden ingår ännu inte.
 
 **Från källkod** på macOS 14 eller senare med Xcode Command Line Tools, Git, Go och Python 3.15 med OpenSSL 3.5 eller senare:
 
@@ -35,7 +48,7 @@ Bee 0.38 beräknar CSS-kaskaden, arv, synlighet, länkträffarnas mål och hur e
 
 QuickJS körs med minnes-, stack- och tidsgränser i en separat process med macOS-sandlåda eller Linux seccomp. Dokument som anger Content Security Policy öppnas med skripten avstängda tills Crownboard kan tolka direktiven. Skript med integritetskrav hoppas över. [QuickJS](https://bellard.org/quickjs/)
 
-För vardagsbruk återstår bland annat inloggning och beständiga cookies, formulärinskickning, fetch, timers, modulimport, HTML-standardens felåterhämtning, CSS-boxmodellen, mediefrågor, fullständig flex/grid, ljud och video. Textfälten och händelserna räcker redan för att prova MDN:s interaktiva inköpslista.
+För bredare vardagsbruk återstår bland annat federerad inloggning, beständiga sessionscookies, filer och flerdelade formulär, fetch, timers, modulimport, HTML-standardens felåterhämtning, CSS-boxmodellen, mediefrågor, fullständig flex/grid, ljud och video. Textfälten och händelserna räcker redan för att prova MDN:s interaktiva inköpslista.
 
 ## TLS
 
@@ -56,3 +69,5 @@ python3.15 tests/real_sites.py --report .build/live-sites.json
 ```
 
 De deterministiska testerna kör riktig Bee och QuickJS samt en lokal TLS-server. Sajttestet öppnar publika sidor i strikt läge, hybridläge och kompatibelt läge och redovisar varje utfall separat i JSON. På Mac provar byggkörningen också riktiga klick i det öppna appfönstret, mäter rutnätets två kolumner och försöker lägga till och ta bort en vara på MDN:s publika sida.
+
+Prestandaprovet **python3.15 tests/bench_layout.py .build/hive-page** mäter arbetet från JSON-dokument till ritkommandon. Med två motorbinärer kontrollerar provet att ritkommandona blir identiska och varvar mätningarna mellan versionerna.

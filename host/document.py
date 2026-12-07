@@ -23,6 +23,7 @@ class Document(HTMLParser):
         self.stack = []
         self.styles = []
         self.images = {}
+        self.form_values = {}
         self.titles = []
         self.cost = 0
         self.counters = {}
@@ -54,15 +55,19 @@ class Document(HTMLParser):
             self.nodes[parent]["children"].append(index)
         self.dom.append(row)
         self.stack.append(index)
-        editable = tag == "input" and attrs.get("type","text").lower() in ("text","search") and "disabled" not in attrs and "readonly" not in attrs
+        editable = tag == "input" and attrs.get("type","text").lower() in ("text","search","email","password","url","tel") and "disabled" not in attrs and "readonly" not in attrs
         self.nodes.append(dict(editable=editable, tag=tag, ident=attrs.get("id", ""), classes=attrs.get("class", "").split()[:64],
                                style=attrs.get("style", "")[:4096], href=attrs.get("href", ""),
                                hidden="hidden" in attrs, ordinal=number, ref=ref, listener=listener,
                                parent=parent, children=[], path=self.stack.copy()))
+        if tag == "input" and value is not None:
+            self.form_values[ref] = value
         if tag == "img" and attrs.get("src"):
             self.images[str(self.stack[-1])] = attrs["src"]
         content = (attrs.get("value", "") if value is None else value) if editable else ""
         self.atom("open", attrs.get("alt", "") if tag == "img" else content)
+        if tag=="input" and attrs.get("type","").lower()=="submit":
+            self.atom("text",attrs.get("value","Skicka"))
 
     @staticmethod
     def integer(value, default):

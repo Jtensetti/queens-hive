@@ -13,6 +13,14 @@ private func symbolButton(_ symbol: String, _ label: String, _ target: AnyObject
 final class Browser: NSObject, NSApplicationDelegate, NSWindowDelegate, NSTextFieldDelegate {
     private var window: NSWindow!
     private let rail = NSStackView()
+    private let shelf = NSVisualEffectView()
+    private let toolbar = NSVisualEffectView()
+    private let spaces = Workspaces()
+    private var cookies: [String:SiteCookie] = [:]
+    private var switching = false
+    private var authSerial = 0
+    private var shelfHot = false
+    private var toolbarHot = false
     private let scroll = NSScrollView()
     private let canvas = Canvas()
     private let origin = NSTextField(labelWithString: "")
@@ -45,6 +53,8 @@ final class Browser: NSObject, NSApplicationDelegate, NSWindowDelegate, NSTextFi
         window.delegate = self
         window.appearance = NSAppearance(named: .aqua)
         window.setFrameAutosaveName("QueensHive")
+        NSWorkspace.shared.notificationCenter.addObserver(self,selector:#selector(lockOnSystemEvent(_:)),name:NSWorkspace.sessionDidResignActiveNotification,object:nil)
+        DistributedNotificationCenter.default().addObserver(self,selector:#selector(lockOnSystemEvent(_:)),name:Notification.Name("com.apple.screenIsLocked"),object:nil)
         configureMenu()
         configureWindow()
         monitor = NSEvent.addLocalMonitorForEvents(matching: .keyDown) { [weak self] event in
@@ -85,14 +95,38 @@ final class Browser: NSObject, NSApplicationDelegate, NSWindowDelegate, NSTextFi
             let item = policyMenu.addItem(withTitle: mode.name, action: #selector(setPolicy(_:)), keyEquivalent: "")
             item.representedObject = mode.rawValue; item.target = self
         }
+        let desk = NSMenu(title:"Arbetsyta")
+        let deskItem = NSMenuItem(title:desk.title,action:nil,keyEquivalent:"")
+        deskItem.submenu = desk; bar.addItem(deskItem)
+        for (name,key,selector) in [
+            ("Profiler…","p",#selector(profilesPanel)), ("Lås profilen","",#selector(lockProfile)),
+            ("Lösenordsvalv…","v",#selector(vaultPanel)), ("Spara inloggning…","",#selector(saveLogin)),
+            ("Skript och sidstil…","j",#selector(studio)), ("Utseende…","",#selector(appearancePanel)),
+            ("Fäst eller dölj flikfältet","s",#selector(toggleShelf))] {
+            let item = desk.addItem(withTitle:name,action:selector,keyEquivalent:key)
+            item.target = self; item.keyEquivalentModifierMask = [.command,.option]
+        }
         NSApp.mainMenu = bar
     }
 
     private func configureWindow() {
-        let root = NSView()
+        let root = ChromeRoot()
         window.contentView = root
-        let strip = NSView()
-        strip.wantsLayer = true; strip.layer?.backgroundColor = ink.cgColor
+        window.titlebarAppearsTransparent = true
+        window.acceptsMouseMovedEvents = true
+        let strip = shelf
+        for glass in [shelf,toolbar] {
+            glass.material = .hudWindow; glass.state = .active; glass.blendingMode = .withinWindow
+            glass.appearance = NSAppearance(named:.darkAqua)
+            glass.wantsLayer = true; glass.layer?.cornerRadius = 16
+            glass.layer?.masksToBounds = true
+        }
+        root.move = { [weak self,weak root] point in
+            guard let self, let root else { return }
+            self.shelfHot = point.map { $0.x <= (self.shelf.isHidden ? 9 : 76) } ?? false
+            self.toolbarHot = point.map { root.bounds.height - $0.y <= (self.toolbar.isHidden ? 8 : 62) } ?? false
+            self.refreshChrome()
+        }
         let railScroll = NSScrollView()
         railScroll.drawsBackground = false; railScroll.hasVerticalScroller = true
         railScroll.scrollerStyle = .overlay; railScroll.autohidesScrollers = true
@@ -114,12 +148,17 @@ final class Browser: NSObject, NSApplicationDelegate, NSWindowDelegate, NSTextFi
         let spring = NSView()
         for v in [backButton!,forwardButton!,origin,spring,status,open] { header.addArrangedSubview(v) }
         spring.setContentHuggingPriority(.init(1), for: .horizontal)
-        scroll.hasVerticalScroller = true; scroll.autohidesScrollers = true; scroll.documentView = canvas
-        canvas.follow = { [weak self] url in self?.visit(url) }
+        scroll.hasVerticalScroller = true; scroll.scrollerStyle = .overlay; scroll.autohidesScrollers = true; scroll.documentView = canvas
+        canvas.follow = { [weak self] url in self?.visit(url, fromPage:true) }
         canvas.edited = { [weak self] node, value in self?.tab.edits[node] = value }
         canvas.clickNode = { [weak self] node in self?.click(node) }
-        let edge = NSBox(); edge.boxType = .separator
-        for v in [strip,header,edge,scroll,errorLabel,palette,suggestions] as [NSView] {
+        canvas.submitField = { [weak self] field in
+            guard let self, let group = self.tab.page?.controls[String(field)]?.form,
+                  let id = self.tab.page?.submitTargets?[String(group)] else { return }
+            self.click(id)
+        }
+        toolbar.addSubview(header); header.translatesAutoresizingMaskIntoConstraints = false
+        for v in [scroll,errorLabel,strip,toolbar,palette,suggestions] as [NSView] {
             v.translatesAutoresizingMaskIntoConstraints = false; root.addSubview(v)
         }
         for v in [railScroll,plus] as [NSView] { v.translatesAutoresizingMaskIntoConstraints = false; strip.addSubview(v) }
@@ -133,19 +172,21 @@ final class Browser: NSObject, NSApplicationDelegate, NSWindowDelegate, NSTextFi
         suggestions.wantsLayer = true; suggestions.layer?.backgroundColor = NSColor.windowBackgroundColor.cgColor
         suggestions.layer?.cornerRadius = 8; suggestions.isHidden = true
         NSLayoutConstraint.activate([
-            strip.leadingAnchor.constraint(equalTo:root.leadingAnchor), strip.topAnchor.constraint(equalTo:root.topAnchor),
-            strip.bottomAnchor.constraint(equalTo:root.bottomAnchor), strip.widthAnchor.constraint(equalToConstant:62),
+            strip.leadingAnchor.constraint(equalTo:root.leadingAnchor,constant:8), strip.topAnchor.constraint(equalTo:root.topAnchor,constant:8),
+            strip.bottomAnchor.constraint(equalTo:root.bottomAnchor,constant:-8), strip.widthAnchor.constraint(equalToConstant:54),
             plus.centerXAnchor.constraint(equalTo:strip.centerXAnchor), plus.topAnchor.constraint(equalTo:strip.topAnchor,constant:12),
             plus.widthAnchor.constraint(equalToConstant:40), plus.heightAnchor.constraint(equalToConstant:32),
             railScroll.topAnchor.constraint(equalTo:plus.bottomAnchor,constant:14), railScroll.leadingAnchor.constraint(equalTo:strip.leadingAnchor),
             railScroll.trailingAnchor.constraint(equalTo:strip.trailingAnchor), railScroll.bottomAnchor.constraint(equalTo:strip.bottomAnchor),
             rail.widthAnchor.constraint(equalTo:railScroll.contentView.widthAnchor),
             rail.topAnchor.constraint(equalTo:railScroll.contentView.topAnchor), rail.leadingAnchor.constraint(equalTo:railScroll.contentView.leadingAnchor),
-            header.leadingAnchor.constraint(equalTo:strip.trailingAnchor,constant:12), header.trailingAnchor.constraint(equalTo:root.trailingAnchor,constant:-14),
-            header.topAnchor.constraint(equalTo:root.topAnchor), header.heightAnchor.constraint(equalToConstant:46),
-            edge.topAnchor.constraint(equalTo:header.bottomAnchor), edge.leadingAnchor.constraint(equalTo:strip.trailingAnchor),
-            edge.trailingAnchor.constraint(equalTo:root.trailingAnchor),
-            scroll.topAnchor.constraint(equalTo:edge.bottomAnchor), scroll.leadingAnchor.constraint(equalTo:strip.trailingAnchor),
+            toolbar.leadingAnchor.constraint(equalTo:strip.trailingAnchor,constant:8),
+            toolbar.trailingAnchor.constraint(equalTo:root.trailingAnchor,constant:-8),
+            toolbar.topAnchor.constraint(equalTo:root.topAnchor,constant:8), toolbar.heightAnchor.constraint(equalToConstant:42),
+            header.leadingAnchor.constraint(equalTo:toolbar.leadingAnchor,constant:12),
+            header.trailingAnchor.constraint(equalTo:toolbar.trailingAnchor,constant:-12),
+            header.centerYAnchor.constraint(equalTo:toolbar.centerYAnchor),
+            scroll.topAnchor.constraint(equalTo:root.topAnchor), scroll.leadingAnchor.constraint(equalTo:root.leadingAnchor),
             scroll.trailingAnchor.constraint(equalTo:root.trailingAnchor), scroll.bottomAnchor.constraint(equalTo:root.bottomAnchor),
             errorLabel.leadingAnchor.constraint(equalTo:scroll.leadingAnchor,constant:32), errorLabel.trailingAnchor.constraint(equalTo:scroll.trailingAnchor,constant:-32),
             errorLabel.topAnchor.constraint(equalTo:scroll.topAnchor,constant:42),
@@ -158,6 +199,7 @@ final class Browser: NSObject, NSApplicationDelegate, NSWindowDelegate, NSTextFi
         ])
         let stretch = palette.widthAnchor.constraint(equalTo:scroll.widthAnchor,constant:-36)
         stretch.priority = .defaultHigh; stretch.isActive = true
+        refreshChrome()
         scroll.contentView.postsFrameChangedNotifications = true
         NotificationCenter.default.addObserver(self, selector: #selector(resized), name: NSView.frameDidChangeNotification, object: scroll.contentView)
     }
@@ -179,7 +221,7 @@ final class Browser: NSObject, NSApplicationDelegate, NSWindowDelegate, NSTextFi
             b.setAccessibilityLabel("Flik \(i+1), \(t.title)")
             b.isBordered = false; b.wantsLayer = true
             b.layer?.cornerRadius = 11
-            b.layer?.backgroundColor = (i == selected ? NSColor(srgbRed:0.98,green:0.73,blue:0.30,alpha:1) : NSColor(white:0.25,alpha:1)).cgColor
+            b.layer?.backgroundColor = (i == selected ? spaces.active.tint : NSColor(white:0.25,alpha:1)).cgColor
             b.attributedTitle = NSAttributedString(string:b.title,attributes:[.foregroundColor:i == selected ? ink : NSColor.white,
                                                                       .font:NSFont.systemFont(ofSize:19,weight:.semibold)])
             rail.addArrangedSubview(b)
@@ -206,9 +248,9 @@ final class Browser: NSObject, NSApplicationDelegate, NSWindowDelegate, NSTextFi
             if page.scriptErrors > 0 { status.toolTip = status.stringValue + " · Skriptfel: " + String(page.scriptErrors) }
         }
         for item in policyMenu.items { item.state = (item.representedObject as? String) == tab.mode.rawValue ? .on : .off }
-        window.title = tab.title + " · Queen’s Hive"
+        window.title = (tab.address.hasPrefix("hive:") ? "Queen’s Hive" : origin.stringValue) + "   ·   " + spaces.active.name
         errorLabel.stringValue = tab.error ?? ""; errorLabel.isHidden = tab.error == nil
-        canvas.show(tab.page?.runs ?? [], images:tab.page?.images ?? [:], scale:tab.zoom, edits:tab.edits)
+        canvas.show(tab.page?.runs ?? [], images:tab.page?.images ?? [:], scale:tab.zoom, edits:tab.edits, controls:tab.page?.controls ?? [:], home:tab.address == "hive:home", tint:spaces.active.tint)
         canvas.scroll(NSPoint(x:0,y:tab.y))
     }
 
@@ -256,12 +298,22 @@ final class Browser: NSObject, NSApplicationDelegate, NSWindowDelegate, NSTextFi
             try? reader.close()
             DispatchQueue.main.async {
                 guard t.sequence == generation else { return }
-                if t.waiting || t.page?.interactive == true {
+                if t.waiting || t.page != nil {
                     self.failed("Dokumentprocessen avslutades.", in: t)
                 } else { t.stop() }
             }
         }
-        send(["address": t.address, "mode": t.mode.rawValue, "live": true], to: t)
+        let site = Workspaces.site(t.address) ?? ""
+        let config = spaces.active.tools[site] ?? SiteTools()
+        let seed = cookieSeed(site)
+        send(["address":t.address, "mode":t.mode.rawValue, "live":true, "initiator":t.initiator,
+              "cookies":seed, "custom":["site":site, "css":config.css, "js":config.js]], to:t)
+    }
+
+    private func cookieSeed(_ site: String) -> Any {
+        let rows = cookies.values.filter { $0.site == site && ($0.expires == 0 || $0.expires > Date().timeIntervalSince1970) }
+        let encoded = (try? JSONEncoder().encode(Array(rows))) ?? Data("[]".utf8)
+        return (try? JSONSerialization.jsonObject(with:encoded)) ?? []
     }
 
     private func failed(_ message: String, in t: Tab) {
@@ -288,16 +340,28 @@ final class Browser: NSObject, NSApplicationDelegate, NSWindowDelegate, NSTextFi
 
     private func received(_ page: Page?, error: String?, in t: Tab) {
         guard let page else { failed(error ?? "Ogiltigt svar från dokumentprocessen.", in: t); return }
+        for cookie in page.cookies {
+            let key = [cookie.site,cookie.path,cookie.name].joined(separator:"\n")
+            if cookie.deleted { cookies.removeValue(forKey:key) }
+            else if cookies[key] != nil || cookies.count < 1500 { cookies[key] = cookie }
+        }
         let first = t.page == nil
+        let login = t.pendingLogin
+        t.pendingLogin = nil
+        if page.navigated == true {
+            t.visit(page.address); t.edits = [:]
+        }
         t.waiting = false; t.loading = false
         if !first, let url = page.follow {
-            t.visit(url); load(t); return
+            t.initiator = Workspaces.site(t.address) ?? ""; t.visit(url); load(t); return
         }
         if !first && t === tab { t.y = scroll.contentView.bounds.origin.y }
         t.page = page; t.history[t.index] = page.address
-        if !page.interactive { try? t.input?.close(); t.input = nil }
         if t === tab {
             display()
+            if let login, page.navigated == true, spaces.id != "guest", Workspaces.site(page.address) == login.site {
+                confirmSave(Vault(profile:spaces.id,site:login.site), name:login.username, password:login.password)
+            } else if let notice = page.notice { message(notice) }
             if first, let fragment = URL(string: t.address)?.fragment?.removingPercentEncoding { canvas.reveal(fragment) }
         } else { refreshRail() }
     }
@@ -305,11 +369,17 @@ final class Browser: NSObject, NSApplicationDelegate, NSWindowDelegate, NSTextFi
     private func click(_ node: Int) {
         guard tab.page?.interactive == true && !tab.waiting else { return }
         let edits = Dictionary(uniqueKeysWithValues: tab.edits.map { (String($0.key), String($0.value.prefix(4096))) })
+        if spaces.id != "guest", let (site,user,pass) = loginFields(), let form = tab.page?.controls[String(pass)]?.form,
+           tab.page?.submitTargets?[String(form)] == node, tab.edits[pass] != nil {
+            let name = canvas.value(user), password = canvas.value(pass)
+            if !name.isEmpty && !password.isEmpty { tab.pendingLogin = (site,name,password) }
+        }
         tab.edits = [:]
-        send(["op": "click", "node": node, "edits": edits], to: tab)
+        send(["op": "click", "node": node, "edits": edits, "cookies":cookieSeed(Workspaces.site(tab.address) ?? "")], to: tab)
     }
 
-    private func visit(_ address: String) {
+    private func visit(_ address: String, fromPage: Bool = false) {
+        tab.initiator = fromPage ? Workspaces.site(tab.address) ?? "" : ""
         tab.visit(address); load(tab)
     }
     private func select(_ i: Int) {
@@ -334,7 +404,7 @@ final class Browser: NSObject, NSApplicationDelegate, NSWindowDelegate, NSTextFi
         guard let restored = recentlyClosed.popLast() else { return }
         tab.y = scroll.contentView.bounds.origin.y
         tabs.append(restored); selected = tabs.count - 1; dismiss()
-        if restored.page == nil || restored.page?.interactive == true { load(restored) } else { display() }
+        if restored.task == nil || restored.page == nil { load(restored) } else { display() }
     }
     @objc private func back() { if tab.index > 0 { tab.index -= 1; tab.y = 0; load(tab) } }
     @objc private func forward() { if tab.index + 1 < tab.history.count { tab.index += 1; tab.y = 0; load(tab) } }
@@ -411,6 +481,13 @@ final class Browser: NSObject, NSApplicationDelegate, NSWindowDelegate, NSTextFi
         case "find": openFind()
         case "copy": copyAddress()
         case "keys": visit("hive:keys")
+        case "studio": studio()
+        case "profiles": profilesPanel()
+        case "vault": vaultPanel()
+        case "saveLogin": saveLogin()
+        case "pin": toggleShelf()
+        case "theme": appearancePanel()
+        case "lock": lockProfile()
         default:
             if let mode = Policy(rawValue:choice.action) { tab.mode = mode; load(tab) }
         }
@@ -462,4 +539,183 @@ final class Browser: NSObject, NSApplicationDelegate, NSWindowDelegate, NSTextFi
     }
     func applicationShouldTerminateAfterLastWindowClosed(_ sender: NSApplication) -> Bool { true }
     func applicationWillTerminate(_ notification: Notification) { tabs.forEach { $0.stop() } }
+}
+
+extension Browser {
+    private func refreshChrome() {
+        shelf.isHidden = !(spaces.active.pinned || shelfHot)
+        toolbar.isHidden = !toolbarHot
+    }
+    @objc private func toggleShelf() {
+        var p = spaces.active; p.pinned.toggle(); spaces.update(p)
+        shelfHot = false; refreshChrome()
+    }
+
+    private func message(_ text: String) {
+        let alert = NSAlert()
+        alert.messageText = text; alert.addButton(withTitle:"OK")
+        alert.beginSheetModal(for:window)
+    }
+    @objc private func appearancePanel() {
+        let alert = NSAlert()
+        alert.messageText = "Utseende för " + spaces.active.name
+        let colors = NSPopUpButton(frame:NSRect(x:0,y:0,width:230,height:28))
+        colors.addItems(withTitles:["Bärnsten","Salvia","Iris"]); colors.selectItem(withTitle:spaces.active.accent)
+        alert.accessoryView = colors; alert.addButton(withTitle:"Spara"); alert.addButton(withTitle:"Avbryt")
+        guard alert.runModal() == .alertFirstButtonReturn else { return }
+        var p = spaces.active; p.accent = colors.titleOfSelectedItem ?? "Bärnsten"
+        spaces.update(p); display()
+    }
+    @objc private func profilesPanel() {
+        let alert = NSAlert()
+        alert.messageText = "Profiler"
+        alert.informativeText = "Aktiv profil · " + spaces.active.name
+        let names = NSPopUpButton(frame:NSRect(x:0,y:0,width:260,height:28))
+        names.addItems(withTitles:spaces.profiles.map(\.name)); names.selectItem(withTitle:spaces.active.name)
+        alert.accessoryView = names
+        for title in ["Öppna","Ny profil…","Avbryt"] { alert.addButton(withTitle:title) }
+        switch alert.runModal() {
+        case .alertFirstButtonReturn:
+            let target = spaces.profiles[names.indexOfSelectedItem]
+            if target.id != spaces.id { switchTo(target) }
+        case .alertSecondButtonReturn:
+            let create = NSAlert()
+            create.messageText = "Ny profil"
+            create.informativeText = "Profilen öppnas med Touch ID eller ditt Mac-lösenord."
+            let name = NSTextField(frame:NSRect(x:0,y:0,width:260,height:28))
+            name.placeholderString = "Profilnamn"; create.accessoryView = name
+            create.addButton(withTitle:"Skapa"); create.addButton(withTitle:"Avbryt"); create.window.initialFirstResponder = name
+            guard create.runModal() == .alertFirstButtonReturn else { return }
+            let value = String(name.stringValue.trimmingCharacters(in:.whitespacesAndNewlines).prefix(80))
+            guard !value.isEmpty, !spaces.profiles.contains(where:{$0.name.caseInsensitiveCompare(value) == .orderedSame}) else {
+                message("Ange ett ledigt profilnamn."); return
+            }
+            switchTo(Workspace(id:UUID().uuidString,name:value))
+        default: break
+        }
+    }
+    @objc private func lockOnSystemEvent(_ note: Notification) { lockProfile() }
+    @objc private func lockProfile() {
+        authSerial += 1; switching = false
+        guard spaces.id != "guest" else { return }
+        reset(to:spaces.profiles.first(where:{$0.id=="guest"}) ?? .guest)
+    }
+    private func switchTo(_ profile: Workspace) {
+        if profile.id=="guest" { reset(to:profile); return }
+        guard !switching else { return }
+        switching = true; authSerial += 1
+        let token = authSerial
+        Workspaces.authenticate(profile.name) { [weak self] ok in
+            guard let self, self.authSerial == token else { return }
+            self.switching = false
+            if ok { self.reset(to:profile) }
+            else { self.message("Profilen kunde inte låsas upp.") }
+        }
+    }
+    private func reset(to profile: Workspace) {
+        for t in tabs + recentlyClosed { t.stop(); t.edits.removeAll(); t.page = nil }
+        recentlyClosed = []; tabs = [Tab()]; selected = 0; cookies = [:]
+        spaces.select(profile); dismiss(); shelfHot = false; refreshChrome(); load(tab)
+    }
+    @objc private func studio() {
+        guard let page = tab.page, let site = Workspaces.site(page.address), !tab.waiting else { return }
+        let profileID = spaces.id, initialTab = tab
+        let config = spaces.active.tools[site] ?? SiteTools()
+        let panel = NSAlert()
+        panel.messageText = "Skript och sidstil"
+        panel.informativeText = site + "   ·   " + spaces.active.name
+        let editors = NSTabView(frame:NSRect(x:0,y:0,width:470,height:235))
+        let (jsScroll,js) = editor(config.js), (cssScroll,css) = editor(config.css)
+        for (title,view) in [("JavaScript",jsScroll),("CSS",cssScroll)] {
+            let item = NSTabViewItem(identifier:title); item.label = title; item.view = view; editors.addTabViewItem(item)
+        }
+        panel.accessoryView = editors
+        for title in ["Spara och läs om","Kör JavaScript en gång","Avbryt"] { panel.addButton(withTitle:title) }
+        let result = panel.runModal()
+        guard js.string.utf8.count <= 65536 && css.string.utf8.count <= 32768 else { message("Anpassningen är för stor."); return }
+        guard tab === initialTab, spaces.id == profileID, tab.page?.address == page.address else { return }
+        if result == .alertFirstButtonReturn {
+            var p = spaces.active
+            p.tools[site] = js.string.isEmpty && css.string.isEmpty ? nil : SiteTools(css:css.string,js:js.string)
+            spaces.update(p); load(tab)
+        } else if result == .alertSecondButtonReturn {
+            send(["op":"script","source":js.string],to:tab)
+        }
+    }
+
+    private func loginFields() -> (String, Int, Int)? {
+        guard let p = tab.page, let site = Workspaces.site(p.address), site.hasPrefix("https://") else { return nil }
+        let controls = p.controls.compactMap { key,value -> (Int,Control)? in Int(key).map { ($0,value) } }.sorted { $0.0 < $1.0 }
+        let passwords = controls.filter { $0.1.kind == "password" && $0.1.login && !$0.1.autocomplete.contains("new-password") }
+        guard passwords.count == 1, let password = passwords.first else { return nil }
+        let users = controls.filter { $0.1.form == password.1.form && ["email","text","tel"].contains($0.1.kind) }
+        guard let user = users.first(where:{$0.1.autocomplete.contains("username") || $0.1.kind=="email"}) ?? users.last else { return nil }
+        return (site,user.0,password.0)
+    }
+    private func loginContext() -> (Vault,Int,Int)? {
+        guard spaces.id != "guest" else { message("Öppna en personlig profil via Arbetsyta → Profiler."); return nil }
+        guard let (site,user,pass) = loginFields() else { message("Öppna ett inloggningsformulär med användarnamn och lösenord på samma HTTPS-webbplats."); return nil }
+        return (Vault(profile:spaces.id,site:site),user,pass)
+    }
+    @objc private func saveLogin() {
+        guard let (vault,user,pass) = loginContext() else { return }
+        let name = canvas.value(user), password = canvas.value(pass)
+        guard !name.isEmpty && !password.isEmpty else { message("Fyll i användarnamn och lösenord på sidan först."); return }
+        confirmSave(vault,name:name,password:password)
+    }
+    private func confirmSave(_ vault: Vault, name: String, password: String) {
+        let alert = NSAlert()
+        alert.messageText = "Spara inloggningen i Nyckelring?"
+        alert.informativeText = vault.site + "\n" + name + " · " + spaces.active.name
+        alert.addButton(withTitle:"Spara"); alert.addButton(withTitle:"Avbryt")
+        if alert.runModal() == .alertFirstButtonReturn, spaces.id == vault.profile {
+            do {
+                try vault.save(name,password)
+                var p = spaces.active
+                p.savedSites = Array(Set((p.savedSites ?? []) + [vault.site])).sorted()
+                spaces.update(p)
+            } catch { message(error.localizedDescription) }
+        }
+    }
+    @objc private func vaultPanel() {
+        guard spaces.id != "guest" else { message("Öppna en personlig profil via Arbetsyta → Profiler."); return }
+        let current = loginFields()
+        let sites = Array(Set((spaces.active.savedSites ?? []) + [current?.0].compactMap{$0})).sorted()
+        guard !sites.isEmpty else { message("Valvet är tomt. Spara en inloggning från ett HTTPS-formulär."); return }
+        var site = current?.0 ?? sites[0]
+        if sites.count > 1 {
+            let choose = NSAlert(); choose.messageText = "Webbplatser i " + spaces.active.name
+            let picker = NSPopUpButton(frame:NSRect(x:0,y:0,width:300,height:28))
+            picker.addItems(withTitles:sites); picker.selectItem(withTitle:site); choose.accessoryView = picker
+            choose.addButton(withTitle:"Visa konton"); choose.addButton(withTitle:"Avbryt")
+            guard choose.runModal() == .alertFirstButtonReturn, let picked = picker.titleOfSelectedItem else { return }
+            site = picked
+        }
+        let vault = Vault(profile:spaces.id,site:site)
+        do {
+            let accounts = try vault.accounts()
+            guard !accounts.isEmpty else { message("Inga sparade inloggningar för " + vault.site); return }
+            let alert = NSAlert(); alert.messageText = "Lösenordsvalv"
+            alert.informativeText = vault.site + " · " + spaces.active.name
+            let picker = NSPopUpButton(frame:NSRect(x:0,y:0,width:260,height:28))
+            picker.addItems(withTitles:accounts); alert.accessoryView = picker
+            for title in [current?.0 == site ? "Fyll i" : "Öppna webbplats","Ta bort…","Avbryt"] { alert.addButton(withTitle:title) }
+            let decision = alert.runModal()
+            guard spaces.id == vault.profile, let name = picker.titleOfSelectedItem else { return }
+            if decision == .alertFirstButtonReturn {
+                if let fields = loginFields(), fields.0 == vault.site {
+                    let password = try vault.read(name); canvas.fill(fields.1,name); canvas.fill(fields.2,password)
+                } else { visit(vault.site) }
+            } else if decision == .alertSecondButtonReturn {
+                let confirm = NSAlert(); confirm.messageText = "Ta bort " + name + " från " + vault.site + "?"
+                confirm.addButton(withTitle:"Avbryt"); confirm.addButton(withTitle:"Ta bort")
+                if confirm.runModal() == .alertSecondButtonReturn, spaces.id == vault.profile {
+                    try vault.remove(name)
+                    if try vault.accounts().isEmpty {
+                        var p = spaces.active; p.savedSites?.removeAll(where:{ $0 == vault.site }); spaces.update(p)
+                    }
+                }
+            }
+        } catch { message(error.localizedDescription) }
+    }
 }

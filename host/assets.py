@@ -9,7 +9,7 @@ from transport import fetch, origin
 IMAGES = ("image/png", "image/jpeg", "image/gif", "image/webp")
 
 
-def assets(refs, base, page, mode, cafile, *, media, count, size):
+def assets(refs, base, page, mode, cafile, *, media, count, size, jar=None):
     site = origin(page)
     urls = {}
     for key, href in refs:
@@ -23,7 +23,7 @@ def assets(refs, base, page, mode, cafile, *, media, count, size):
 
     def load(url):
         try:
-            return fetch(url, mode, cafile, within=site, deadline=deadline, media_types=media, max_bytes=size).body
+            return fetch(url, mode, cafile, within=site, deadline=deadline, media_types=media, max_bytes=size, **({"jar":jar} if jar else {})).body
         except (OSError, ValueError, HTTPException):
             return None
 

@@ -13,7 +13,24 @@ struct Run: Decodable {
     let bold, italic, mono, pre: Bool
 }
 
+struct Control: Decodable {
+    let kind, name, autocomplete, placeholder: String
+    let form: Int
+    let login: Bool
+}
+
+struct SiteCookie: Codable {
+    let site, path, name, value, same: String
+    let expires: Double
+    let deleted: Bool
+}
+
 struct Page: Decodable {
+    let controls: [String:Control]
+    let cookies: [SiteCookie]
+    let submitTargets: [String:Int]?
+    let notice: String?
+    let navigated: Bool?
     let address, title, security: String
     let runs: [Run]
     let images: [String:String]
@@ -47,6 +64,8 @@ final class Tab {
     var loading = false
     var task: Process?
     var input: FileHandle?
+    var pendingLogin: (site:String, username:String, password:String)?
+    var initiator = ""
     var edits: [Int:String] = [:]
     var request = 0
     var waiting = false
@@ -62,6 +81,7 @@ final class Tab {
     }
 
     func stop() {
+        pendingLogin = nil
         sequence += 1
         try? input?.close()
         input = nil

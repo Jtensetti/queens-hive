@@ -1,0 +1,52 @@
+"""Translate a user's submit activation into a bounded same-origin HTML form request."""
+from urllib.parse import urlencode, urljoin, urlsplit, urlunsplit
+from transport import origin
+
+
+def form_index(tree, i):
+    attrs = tree.dom[i][2]
+    if "form" in attrs:
+        return next((j for j, row in enumerate(tree.dom) if row[1]=="form" and row[2].get("id")==attrs["form"]),None)
+    return next((j for j in reversed(tree.nodes[i]["path"][:-1]) if tree.nodes[j]["tag"]=="form"),None)
+
+
+def submitter(tag, attrs):
+    return "disabled" not in attrs and ((tag=="button" and attrs.get("type","submit").lower()=="submit") or
+                                       (tag=="input" and attrs.get("type","").lower()=="submit"))
+
+
+def action(tree, form, address, button=None):
+    attrs = tree.dom[form][2]
+    button = button or {}
+    method = button.get("formmethod",attrs.get("method","get")).lower()
+    raw = button.get("formaction",attrs.get("action",""))
+    url = urljoin(tree.base,raw) if raw else address
+    if method not in ("get","post") or origin(url)!=origin(address):
+        raise ValueError("Formuläret måste skickas till samma HTTPS-ursprung.")
+    if button.get("formenctype",attrs.get("enctype","application/x-www-form-urlencoded")).lower()!="application/x-www-form-urlencoded":
+        raise ValueError("Formulärets kodning stöds inte.")
+    return method,url
+
+
+def request(tree, form, clicked, address, values):
+    method,url = action(tree,form,address,tree.dom[clicked][2])
+    pairs = []
+    for i,(ref,tag,attrs,_) in enumerate(tree.dom):
+        name = attrs.get("name")
+        if not name or "disabled" in attrs or tag not in ("input","button") or form_index(tree,i)!=form:
+            continue
+        kind = attrs.get("type","text" if tag=="input" else "submit").lower()
+        if kind in ("file","reset","image","button") or (kind=="submit" and i!=clicked):
+            continue
+        if kind in ("radio","checkbox") and "checked" not in attrs:
+            continue
+        if kind=="password" and method!="post":
+            raise ValueError("Lösenord kräver POST över HTTPS.")
+        pairs.append((name,values.get(str(ref),attrs.get("value","on" if kind in ("radio","checkbox") else ""))))
+    data = urlencode(pairs)
+    if len(data)>65536:
+        raise ValueError("Formuläret är för stort.")
+    if method=="post":
+        return url,data.encode("ascii")
+    p=urlsplit(url)
+    return urlunsplit((p.scheme,p.netloc,p.path,data,p.fragment)),None

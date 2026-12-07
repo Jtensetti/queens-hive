@@ -241,6 +241,13 @@
             }
             return n.dispatchEvent(new Event("click",{bubbles:true,cancelable:true}));
         }
+        case "submit": {
+            const form = byId.get(message.node);
+            if (!form) return false;
+            const e = new Event("submit",{bubbles:true,cancelable:true});
+            e.submitter = byId.get(message.button);
+            return form.dispatchEvent(e);
+        }
         case "snapshot":
             return {tree:children(document).map(pack), listenerErrors, rootClick:!!listeners.get(document)?.get("click")?.length ||
                 !!listeners.get(globalThis)?.get("click")?.length || typeof document.onclick==="function" || typeof globalThis.onclick==="function"};

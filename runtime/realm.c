@@ -13,8 +13,13 @@
 #include <sandbox.h>
 static int isolate(void) {
     char *message = NULL;
-    int result = sandbox_init(kSBXProfilePureComputation, SANDBOX_NAMED, &message);
-    if (message) sandbox_free_error(message);
+    int result;
+    if (__builtin_available(macOS 27.0, *)) {
+        result = sandbox_init("(version 1)(deny default)(allow signal (target self))(allow sysctl-read)", 0, &message);
+    } else {
+        result = sandbox_init("pure-computation", SANDBOX_NAMED, &message);
+    }
+    if (message) { fprintf(stderr, "%s\n", message); sandbox_free_error(message); }
     return result;
 }
 #elif defined(__linux__)

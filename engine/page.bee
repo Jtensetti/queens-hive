@@ -3,7 +3,8 @@ import "layout.bee" as layout
 record Element { editable: Bool, tag: Text, ident: Text, classes: List[Text], style: Text, href: Text, hidden: Bool, ordinal: Int, ref: Int, listener: Bool, parent: Int, children: List[Int], path: List[Int] }
 record Atom { kind: Text, data: Text, node: Int }
 record Document { nodes: List[Element], atoms: List[Atom], css: Text }
-record Rule { selectors: List[Text], props: Dict[Text, Text] }
+record Selector { right: List[Text], left: List[Text], kind: Text }
+record Rule { keys: List[Text], selectors: List[Selector], props: Dict[Text, Text] }
 record Match { rank: Int, props: Dict[Text, Text] }
 record Track { owner: Int, child: Int, row: Int, column: Int, cols: Int, offset: Int, weight: Int, units: Int, gap: Text, rowgap: Text }
 record Tracks { order: Dict[Text, Int], weights: List[Int], gap: Text, rowgap: Text }
@@ -14,9 +15,21 @@ fn prop_name(d: Text) -> Text = quiet(strip(cut_text(d, ":")[0] ?? ""))
 fn declarations(src: Text) -> Dict[Text, Text] =
     {prop_name(d): strip(cut_text(d, ":")[1] ?? "") for d in cut_text(src, ";") where has_text(d, ":")}
 
+fn parts(s: Text) -> List[Text] = layout.words(swap_text(swap_text(s, "#", " #"), ".", " ."))
+
+fn selector(s: Text) -> Selector =
+    let terms = layout.words(swap_text(s, ">", " > "))
+    let n = tally(terms)
+    Selector(right: parts(terms[n - 1] ?? ""), left: if n > 1 then parts(terms[0] ?? "") else [], kind: if n == 1 then "simple" else if n == 2 then "ancestor" else if n == 3 and (terms[1] ?? "") == ">" then "parent" else "unsupported")
+
+fn selector_key(s: Selector) -> Text =
+    let key = s.right[tally(s.right) - 1] ?? ""
+    if begins_with(key, "#") or begins_with(key, ".") then key else quiet(key)
+
 fn rule(src: Text) -> Rule =
     let halves = cut_text(src, "{")
-    Rule(selectors: [strip(s) for s in cut_text(halves[0] ?? "", ",")], props: declarations(halves[1] ?? ""))
+    let selectors = [selector(strip(s)) for s in cut_text(halves[0] ?? "", ",")]
+    Rule(keys: [selector_key(s) for s in selectors], selectors: selectors, props: declarations(halves[1] ?? ""))
 
 let doc: Document = read_json(read_input())
 let rules = [rule(part) for part in cut_text(doc.css, "}") where has_text(part, "{")]
@@ -27,22 +40,18 @@ fn part_score(p: Text, e: Element) -> Int =
     else if e.ident != "" and p == "#" + e.ident then 100
     else if p in ["." + c for c in e.classes] then 10 else -1
 
-fn compound(selector: Text, e: Element) -> Int =
-    let parts = layout.words(swap_text(swap_text(selector, "#", " #"), ".", " ."))
+fn compound(parts: List[Text], e: Element) -> Int =
     let scores = [part_score(p, e) for p in parts]
     if tally(parts) == 0 or -1 in scores then -1 else total(scores)
 
 fn combine(right: Int, left: Int) -> Int = if left < 0 then -1 else right + left
 
-fn specificity(selector: Text, e: Element) -> Int =
-    let terms = layout.words(swap_text(selector, ">", " > "))
-    let n = tally(terms)
-    let target = compound(terms[n - 1] ?? "", e)
-    let first = terms[0] ?? ""
+fn specificity(s: Selector, e: Element) -> Int =
+    let target = compound(s.right, e)
     if target < 0 then -1
-    else if n == 1 then target
-    else if n == 3 and (terms[1] ?? "") == ">" and e.parent >= 0 then combine(target, compound(first, doc.nodes[e.parent] ?? e))
-    else if n == 2 and e.parent >= 0 then combine(target, pick_high([compound(first, doc.nodes[i] ?? e) for i in (doc.nodes[e.parent] ?? e).path]) ?? -1)
+    else if s.kind == "simple" then target
+    else if s.kind == "parent" and e.parent >= 0 then combine(target, compound(s.left, doc.nodes[e.parent] ?? e))
+    else if s.kind == "ancestor" and e.parent >= 0 then combine(target, pick_high([compound(s.left, doc.nodes[i] ?? e) for i in (doc.nodes[e.parent] ?? e).path]) ?? -1)
     else -1
 
 fn match_rule(r: Rule, e: Element) -> Match =
@@ -61,7 +70,9 @@ fn heading_size(t: Text) -> Text =
     if t == "h1" then "38px" else if t == "h2" then "28px" else if t == "h3" then "22px" else if t in ["h4","h5","h6"] then "18px" else ""
 
 fn compute(e: Element) -> Style =
-    let matches = [match_rule(r, e) for r in rules]
+    let id = "#" + e.ident
+    let classes = ["." + c for c in e.classes]
+    let matches = [match_rule(r, e) for r in rules where "*" in r.keys or e.tag in r.keys or id in r.keys or tally([c for c in classes where c in r.keys]) > 0]
     let ms = [m for m in matches where m.rank >= 0]
     let inline = declarations(e.style)
     let display = inline["display"] ?? property(ms, "display", if block(e.tag) then "block" else "inline")

@@ -11,7 +11,7 @@ JS_MEDIA = ("text/javascript", "application/javascript", "text/ecmascript", "app
             "application/x-javascript")
 
 
-def scripts(tree, address, mode, cafile):
+def scripts(tree, address, mode, cafile, jar=None):
     planned = []
     handlers = False
     for i, (ref, tag, attrs, kids) in enumerate(tree.dom):
@@ -28,7 +28,7 @@ def scripts(tree, address, mode, cafile):
         if len(planned) == 24:
             break
     refs = [(ref, attrs["src"]) for ref, _, attrs, _ in planned if attrs.get("src")]
-    fetched = assets(refs, tree.base, address, mode, cafile, media=JS_MEDIA, count=8, size=384*1024) if refs else {}
+    fetched = assets(refs, tree.base, address, mode, cafile, media=JS_MEDIA, count=8, size=384*1024, jar=jar) if refs else {}
     immediate, deferred = [], []
     size = 0
     for ref, kind, attrs, kids in planned:

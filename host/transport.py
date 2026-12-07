@@ -6,6 +6,7 @@ from pathlib import Path
 import sys
 import ssl
 import time
+import zlib
 
 MAX_BYTES = 1024 * 1024
 GROUPS = {
@@ -24,6 +25,7 @@ class Reply:
     group: str
     cipher: str
     csp: bool = False
+    policies: tuple = ()
 
 
 def context(mode, cafile=None):
@@ -55,7 +57,7 @@ def origin(address):
 
 
 def fetch(address, mode, cafile=None, *, media_types=("text/html", "text/plain"),
-          max_bytes=MAX_BYTES, within=None, deadline=None):
+          max_bytes=MAX_BYTES, within=None, deadline=None, jar=None, body=None):
     ctx = context(mode, cafile)
     for hop in range(6):
         p = validate(address)
@@ -75,21 +77,35 @@ def fetch(address, mode, cafile=None, *, media_types=("text/html", "text/plain")
             group, tls, cipher = sock.group(), sock.version(), sock.cipher()[0]
             if not group or group.lower() not in {g.lower() for g in GROUPS[mode].split(":")}:
                 raise ValueError("TLS peer selected a group outside the active policy.")
-            conn.request("GET", target, headers={"Accept": ",".join(media_types),
-                                                 "Accept-Encoding": "identity", "User-Agent": "QueensHive/0.2"})
+            method = "POST" if body is not None else "GET"
+            headers = {"Accept": ",".join(media_types), "Accept-Encoding": "gzip, deflate", "User-Agent":"QueensHive/0.3"}
+            if body is not None:
+                headers["Content-Type"] = "application/x-www-form-urlencoded"
+                headers["Origin"] = "https://" + p.netloc
+            if jar is not None and (cookies := jar.header(address, method)):
+                headers["Cookie"] = cookies
+            conn.request(method, target, body=body, headers=headers)
             response = conn.getresponse()
+            if jar is not None:
+                jar.accept(address, response.headers)
             if response.status in (301, 302, 303, 307, 308):
                 location = response.getheader("Location")
                 if not location or hop == 5:
                     raise ValueError("Invalid redirect or redirect limit reached.")
-                address = urljoin(address, location)
+                redirected = urljoin(address, location)
+                if response.status in (301,302,303):
+                    body = None
+                if body is not None and origin(redirected) != origin(address):
+                    raise ValueError("A POST redirect must stay on the same origin.")
+                address = redirected
                 continue
             if response.status >= 400:
                 raise ValueError(f"Server returned HTTP {response.status}.")
             media = response.headers.get_content_type()
             if media not in media_types:
                 raise ValueError(f"Unsupported content type: {media}.")
-            if response.getheader("Content-Encoding", "identity").lower() != "identity":
+            encoding = response.getheader("Content-Encoding", "identity").lower().strip()
+            if encoding not in ("identity","gzip","deflate"):
                 raise ValueError("Unsupported content encoding.")
             chunks = bytearray()
             while len(chunks) <= max_bytes:
@@ -102,6 +118,14 @@ def fetch(address, mode, cafile=None, *, media_types=("text/html", "text/plain")
             if len(chunks) > max_bytes:
                 raise ValueError("Response exceeds the size limit.")
             data = bytes(chunks)
+            if encoding != "identity":
+                unpack = zlib.decompressobj(zlib.MAX_WBITS + (16 if encoding == "gzip" else 0))
+                try:
+                    data = unpack.decompress(data,max_bytes+1)
+                except zlib.error as exc:
+                    raise ValueError("Invalid compressed response.") from exc
+                if len(data)>max_bytes or not unpack.eof or unpack.unused_data:
+                    raise ValueError("Compressed response exceeds the limit or is incomplete.")
             if media.startswith("image/"):
                 return Reply(data, address, media, tls, group, cipher)
             charset = response.headers.get_content_charset() or "utf-8"
@@ -109,6 +133,6 @@ def fetch(address, mode, cafile=None, *, media_types=("text/html", "text/plain")
                 body = data.decode(charset, errors="replace")
             except (LookupError, UnicodeError):
                 body = data.decode("utf-8", errors="replace")
-            return Reply(body, address, media, tls, group, cipher, bool(response.headers.get_all("Content-Security-Policy")))
+            return Reply(body, address, media, tls, group, cipher, bool(response.headers.get_all("Content-Security-Policy")), tuple(response.headers.get_all("Content-Security-Policy", [])))
         finally:
             conn.close()

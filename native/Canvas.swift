@@ -31,6 +31,18 @@ final class Canvas: NSView, NSTextFieldDelegate {
     var clickNode: (Int) -> Void = { _ in }
     var edited: (Int, String) -> Void = { _, _ in }
     private var fields: [Int:NSTextField] = [:]
+    private var controls: [String:Control] = [:]
+    private var home = false
+    private var homeTint = NSColor.systemOrange
+    var submitField: (Int) -> Void = { _ in }
+    @objc private func commitField(_ field: NSTextField) { submitField(field.tag) }
+    func value(_ id: Int) -> String { fields[id]?.stringValue ?? "" }
+    func fill(_ id: Int, _ value: String) {
+        guard let field = fields[id] else { return }
+        field.stringValue = value
+        edited(id,value)
+        drafts[id] = value
+    }
     private var drafts: [Int:String] = [:]
 
     func controlTextDidChange(_ notification: Notification) {
@@ -77,7 +89,8 @@ final class Canvas: NSView, NSTextFieldDelegate {
         return CGImageSourceCreateThumbnailAtIndex(src, 0, options as CFDictionary)
     }
 
-    func show(_ runs: [Run], images: [String:String], scale: CGFloat, edits: [Int:String] = [:]) {
+    func show(_ runs: [Run], images: [String:String], scale: CGFloat, edits: [Int:String] = [:], controls: [String:Control] = [:], home: Bool = false, tint: NSColor = .systemOrange) {
+        self.controls = controls; self.home = home; homeTint = tint
         for field in fields.values { field.removeFromSuperview() }
         fields = [:]; drafts = edits
         if images != encoded {
@@ -113,12 +126,12 @@ final class Canvas: NSView, NSTextFieldDelegate {
     func reflow() {
         guard let clip = enclosingScrollView?.contentView else { return }
         let width = max(1, clip.bounds.width)
-        let outer = min(max(20, width * 0.084), 100)
-        let contentWidth = max(1, min(860, width - 2 * outer))
+        let outer = home ? min(max(30, width * 0.10), 140) : min(20, width * 0.035)
+        let contentWidth = max(1, width - 2 * outer)
         var margin = outer, measure = contentWidth
         var flow = Flow()
         var path: [Track] = []
-        var y: CGFloat = 44
+        var y: CGFloat = home ? 132 : 22
         var paragraph = NSMutableAttributedString(string: "")
         var pendingSpace = false
         var indent: CGFloat = 0
@@ -168,9 +181,13 @@ final class Canvas: NSView, NSTextFieldDelegate {
             switch r.kind {
             case "input":
                 flush()
-                let field = fields[r.target] ?? NSTextField()
+                let control = controls[String(r.target)]
+                let field = fields[r.target] ?? (control?.kind == "password" ? NSSecureTextField() : NSTextField())
                 if fields[r.target] == nil {
                     field.tag = r.target; field.delegate = self
+                    field.target = self; field.action = #selector(commitField(_:))
+                    field.placeholderString = control?.placeholder
+                    field.setAccessibilityLabel(control?.name ?? "")
                     field.stringValue = drafts[r.target] ?? r.data
                     field.font = NSFont.systemFont(ofSize: 16 * scale)
                     fields[r.target] = field; addSubview(field)
@@ -236,6 +253,12 @@ final class Canvas: NSView, NSTextFieldDelegate {
 
     override func draw(_ dirty: NSRect) {
         paper.setFill(); dirty.fill()
+        if home {
+            NSGradient(starting: homeTint.withAlphaComponent(0.20), ending: paper)?.draw(in: bounds, angle: -70)
+            let x = min(max(30, bounds.width * 0.10), 140)
+            NSApp.applicationIconImage?.draw(in: CGRect(x:x-4,y:42,width:62,height:62), from:.zero,
+                                            operation:.sourceOver, fraction:1, respectFlipped:true, hints:nil)
+        }
         guard let ctx = NSGraphicsContext.current?.cgContext else { return }
         NSColor(white: 0.83, alpha: 1).setFill()
         for rect in dividers where dirty.intersects(rect) { rect.fill() }

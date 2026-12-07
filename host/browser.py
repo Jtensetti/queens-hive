@@ -7,6 +7,8 @@ import subprocess
 import sys
 from urllib.parse import urljoin, urlsplit
 
+from forms import form_index, submitter, action as form_action, request as form_request
+from session_cookies import Cookies, site_key
 from assets import IMAGES, assets
 from document import Document
 from script import Realm, scripts
@@ -17,7 +19,10 @@ LOCAL = {"hive:home":"home.html", "hive:keys":"keys.html", "hive:engine":"engine
 
 
 class Session:
-    def __init__(self, address, mode, engine, resources=RESOURCES, *, cafile=None):
+    def __init__(self, address, mode, engine, resources=RESOURCES, *, cafile=None, jar=None, body=None, custom=None):
+        self.jar = jar
+        self.custom = custom or {}
+        self.options = (mode,engine,resources)
         self.engine, self.mode, self.cafile = Path(engine), mode, cafile
         self.local = address in LOCAL
         self.realm = None
@@ -27,7 +32,7 @@ class Session:
             source = (resources / LOCAL[address]).read_text(encoding="utf-8")
             self.security, policy = "Lokal sida", False
         else:
-            reply = fetch(address, mode, cafile=cafile)
+            reply = fetch(address, mode, cafile=cafile, **({"jar":jar,"body":body} if jar is not None or body is not None else {}))
             source, address = reply.body, reply.address
             if reply.media == "text/plain":
                 source = "<pre>" + html.escape(source) + "</pre>"
@@ -37,21 +42,57 @@ class Session:
         self.tree = Document(address)
         self.tree.feed(source)
         self.tree.close()
+        self.custom = self.custom if self.custom.get("site")==site_key(address) else {}
+        policies = [] if self.local else list(reply.policies)
+        policies += [attrs.get("content","") for _,tag,attrs,_ in self.tree.dom
+                     if tag=="meta" and attrs.get("http-equiv","").lower()=="content-security-policy"]
+        self.forms_allowed = all(self.permits_forms(p) for p in policies) and (not policy or bool(policies))
+        self.blocked = policy or self.tree.csp
         self.links = {}
         self.fields = set()
         self.listener_errors = 0
-        if policy or self.tree.csp:
+        if self.blocked:
             self.status = "blocked-csp"
             return
-        sources, handlers = scripts(self.tree, address, mode, cafile)
-        if sources or handlers:
+        sources, handlers = scripts(self.tree, address, mode, cafile, jar=jar)
+        if sources or handlers or self.custom.get("js"):
             try:
                 self.realm = Realm(engine, address, self.tree, sources)
+                if self.custom.get("js"):
+                    self.evaluate(self.custom["js"])
                 self.update()
                 self.status = "active"
             except (OSError, ValueError, RecursionError):
                 self.close()
                 self.status = "stopped"
+
+    @staticmethod
+    def permits_forms(policy):
+        for directive in policy.lower().split(";"):
+            tokens = directive.split()
+            if tokens[:1]==["sandbox"] and "allow-forms" not in tokens:
+                return False
+            if tokens[:1]==["form-action"] and not {"'self'", "*", "https:"}.intersection(tokens[1:]):
+                return False
+        return True
+
+    def evaluate(self, source):
+        if self.blocked:
+            raise ValueError("Sidans innehållspolicy begränsar skript.")
+        if len(source.encode())>64*1024:
+            raise ValueError("Skriptet är för stort.")
+        if self.realm is None:
+            self.realm = Realm(self.engine,self.address,self.tree,[])
+        try:
+            result = self.realm.command(source,"s")
+        except (ValueError,OSError) as exc:
+            self.close()
+            self.status = "stopped"
+            raise ValueError("Skriptprocessen avslutades.") from exc
+        failed = isinstance(result,dict) and "error" in result
+        self.realm.errors += int(failed)
+        self.status = "active"
+        return not failed
 
     def update(self):
         snapshot = self.realm.command({"op":"snapshot"})
@@ -81,14 +122,18 @@ class Session:
         needed = [(url,url) for url in dict.fromkeys(by_key.values()) if url not in cache]
         if needed and len(cache) < count:
             found = assets(needed, self.tree.base, self.address, self.mode, self.cafile,
-                           media=media, count=count-len(cache), size=size)
+                           media=media, count=count-len(cache), size=size, jar=self.jar)
             cache.update(found)
         return {key:cache[url] for key,url in by_key.items() if url in cache}
 
     def render(self):
         tree = self.tree
         sheets = self.resources(((v,v) for kind,v in tree.styles if kind=="url"), self.sheets, ("text/css",),4,48*1024)
+        for i,(_,tag,attrs,_) in enumerate(tree.dom):
+            if submitter(tag,attrs) and form_index(tree,i) is not None:
+                tree.nodes[i]["listener"] = True
         model = tree.finish(sheets)
+        model["css"] += self.custom.get("css","")[:32768]
         process = subprocess.run([self.engine],input=json.dumps(model,ensure_ascii=False),capture_output=True,
                                  text=True,encoding="utf-8",timeout=15)
         if process.returncode:
@@ -96,13 +141,33 @@ class Session:
         runs = json.loads(process.stdout)
         self.links = {}
         self.fields = set()
+        self.form_buttons = {}
+        controls = {}
+        indices = {n["ref"]:i for i,n in enumerate(tree.nodes)}
         for r in runs:
             if r["href"]:
                 r["href"] = self.resolve(r["href"])
-            if r["kind"] == "input":
+            i = indices.get(r["target"])
+            if r["kind"] == "input" and i is not None:
+                attrs = tree.dom[i][2]
+                form = form_index(tree,i)
+                secure = False
+                if form is not None and not self.local and self.forms_allowed:
+                    try:
+                        secure = form_action(tree,form,self.address)[0]=="post"
+                    except ValueError:
+                        pass
+                kind = attrs.get("type","text").lower()
+                controls[str(r["target"])] = dict(kind=kind,form=form if form is not None else -1,login=secure,
+                    autocomplete=attrs.get("autocomplete","").lower(),name=attrs.get("name",""),placeholder=attrs.get("placeholder",""))
+                if kind=="password":
+                    r["data"] = ""
                 self.fields.add(str(r["target"]))
                 continue
-            if self.realm is None:
+            button = next((j for j in reversed(tree.nodes[i]["path"]) if submitter(tree.dom[j][1],tree.dom[j][2])),None) if i is not None else None
+            if button is not None and self.forms_allowed and not self.local and form_index(tree,button) is not None:
+                self.form_buttons[r["target"]] = button
+            elif self.realm is None:
                 r["target"] = -1
             if r["target"] >= 0:
                 self.links[r["target"]] = r["href"]
@@ -117,8 +182,12 @@ class Session:
                     images[url] = base64.b64encode(pictures[k]).decode("ascii")
                 r["image"] = url if k in pictures else ""
         title = " ".join("".join(tree.titles).split())[:256]
-        return dict(address=self.address,title=title or urlsplit(self.address).hostname or self.address,
-                    security=self.security,runs=runs,images=images,interactive=self.realm is not None,
+        submit_targets = {}
+        for node, button in self.form_buttons.items():
+            submit_targets.setdefault(str(form_index(tree,button)),node)
+        return dict(submitTargets=submit_targets,address=self.address,title=title or urlsplit(self.address).hostname or self.address,
+                    security=self.security,runs=runs,images=images,interactive=self.realm is not None or bool(self.form_buttons), controls=controls,
+                    cookies=self.jar.drain() if self.jar else [],
                     javascript=self.status,scriptErrors=(self.realm.errors if self.realm else 0) + self.listener_errors)
 
     def click(self, node, edits=None):
@@ -128,15 +197,39 @@ class Session:
             if target:
                 anchor = next((self.tree.nodes[i]["ref"] for i in reversed(target["path"])
                                if self.tree.nodes[i]["tag"] == "a" and self.tree.nodes[i]["href"]), None)
-        allowed = False
+        values = {k:v[:4096] for k,v in (edits or {}).items() if k in self.fields and isinstance(v,str)}
+        button = self.form_buttons.get(node)
+        button_ref = self.tree.dom[button][0] if button is not None else None
+        allowed = button is not None
         if self.realm and node in self.links:
             try:
-                values = {k:v[:4096] for k,v in (edits or {}).items() if k in self.fields and isinstance(v,str)}
                 allowed = self.realm.command({"op":"click","node":node,"edits":values}) is True
                 self.update()
             except (OSError, ValueError, RecursionError):
+                allowed = False
                 self.close()
                 self.status = "stopped"
+        if allowed and button_ref is not None:
+            i = next((i for i,e in enumerate(self.tree.nodes) if e["ref"]==button_ref),None)
+            form = form_index(self.tree,i) if i is not None else None
+            if form is not None and self.forms_allowed:
+                if self.realm:
+                    if not self.realm.command({"op":"submit","node":self.tree.dom[form][0],"button":button_ref}):
+                        self.update()
+                        return self.render()
+                    self.update()
+                    i = next((i for i,e in enumerate(self.tree.nodes) if e["ref"]==button_ref),None)
+                    form = form_index(self.tree,i) if i is not None else None
+                    if form is None:
+                        return self.render()
+                    values = {str(ref):v for ref,v in self.tree.form_values.items()}
+                url, body = form_request(self.tree,form,i,self.address,values)
+                other = Session(url,*self.options,cafile=self.cafile,jar=self.jar,body=body,custom=self.custom)
+                self.close()
+                self.__dict__.update(other.__dict__)
+                page = self.render()
+                page["navigated"] = True
+                return page
         page = self.render()
         if allowed and anchor is not None:
             href = next((e["href"] for e in self.tree.nodes if e["ref"] == anchor), "")
@@ -154,18 +247,30 @@ def navigate(address, mode, engine, resources=RESOURCES, *, cafile=None):
 
 
 def main():
-    job = json.loads(sys.stdin.buffer.readline(64*1024))
-    session = Session(job["address"],job["mode"],Path(sys.argv[1]).resolve())
+    job = json.loads(sys.stdin.buffer.readline(1024*1024))
+    jar = Cookies(job.get("cookies",[]), job.get("initiator",""))
+    session = Session(job["address"],job["mode"],Path(sys.argv[1]).resolve(),jar=jar,custom=job.get("custom"))
     try:
         print(json.dumps(session.render()),flush=True)
-        if job.get("live") and session.realm:
+        if job.get("live"):
             for line in sys.stdin.buffer:
                 event = json.loads(line)
-                if event.get("op")!="click" or type(event.get("node")) is not int:
-                    break
-                print(json.dumps(session.click(event["node"], event.get("edits"))),flush=True)
-                if not session.realm:
-                    break
+                try:
+                    if event.get("op")=="script" and isinstance(event.get("source"),str):
+                        ok = session.evaluate(event["source"])
+                        session.update()
+                        page = session.render()
+                        page["notice"] = "Skriptet kördes." if ok else "JavaScript returnerade ett fel."
+                    elif event.get("op")=="click" and type(event.get("node")) is int:
+                        if "cookies" in event:
+                            session.jar.replace_site(session.address,event["cookies"])
+                        page = session.click(event["node"],event.get("edits"))
+                    else:
+                        break
+                except ValueError as exc:
+                    page = session.render()
+                    page["notice"] = str(exc)
+                print(json.dumps(page),flush=True)
     finally:
         session.close()
 

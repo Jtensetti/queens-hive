@@ -53,6 +53,10 @@ jobs:
           export HIVE_ENGINE="$PWD/$bundle/hive-page"
           "$bundle/python/bin/python3.15" -B -m unittest discover -s tests -v
           echo '{"address":"hive:home","mode":"strict"}' | "$bundle/python/bin/python3.15" -B "$bundle/host/browser.py" "$HIVE_ENGINE" | "$bundle/python/bin/python3.15" -B -c 'import json,sys; p=json.load(sys.stdin); assert p["title"]=="Start" and len(p["runs"])>3'
+      - name: Exercise profile separation and Keychain credentials
+        run: |
+          swiftc native/Workspace.swift tests/WorkspaceSmoke.swift -o .build/profile-test
+          .build/profile-test
       - name: Exercise native UI
         run: sh scripts/smoke-mac
       - name: Exercise public MDN page in the Mac window
@@ -66,3 +70,29 @@ jobs:
         with:
           name: QueensHive-mac-${{ matrix.cpu }}
           path: .build/QueensHive-mac.zip
+  release:
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    needs: [engine, mac]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: QueensHive-mac-*
+          path: packages
+      - name: Publish standalone apps for the version in Info.plist
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -eu
+          version=$(python -c 'import plistlib; print(plistlib.load(open("resources/Info.plist","rb"))["CFBundleShortVersionString"])')
+          if gh release view "v$version" >/dev/null 2>&1; then exit 0; fi
+          for cpu in arm64 x86_64; do
+            file="QueensHive-mac-$cpu.zip"
+            cp "packages/QueensHive-mac-$cpu/QueensHive-mac.zip" "$file"
+            unzip -Z1 "$file" | grep -Fx 'QueensHive.app/Contents/MacOS/QueensHive'
+            unzip -Z1 "$file" | grep -Fx 'QueensHive.app/Contents/Resources/crownboard-js'
+          done
+          gh release create "v$version" --target "$GITHUB_SHA" --title "Queen’s Hive $version" --notes "Ladda ned arm64 för Apple Silicon eller x86_64 för Intel. Packa upp zip-filen och öppna QueensHive.app. Ad hoc-signerat macOS-utvecklingsbygge." QueensHive-mac-arm64.zip QueensHive-mac-x86_64.zip

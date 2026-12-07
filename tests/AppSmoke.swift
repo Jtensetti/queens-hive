@@ -41,6 +41,23 @@ final class Probe {
         switch step {
         case 0:
             guard text.contains("Ny flik"), palette.isHidden else { return }
+            guard let root = canvas.window?.contentView as? ChromeRoot,
+                  let desk = app.mainMenu?.item(withTitle:"Arbetsyta")?.submenu,
+                  let pin = desk.item(withTitle:"Fäst eller dölj flikfältet"), let action = pin.action,
+                  let scroll = canvas.enclosingScrollView else { fail("Missing workspace chrome") }
+            let glasses = root.subviews.compactMap { $0 as? NSVisualEffectView }
+            let shelf = glasses.first { $0.frame.width < 65 }
+            root.move(nil)
+            guard shelf?.isHidden == true, abs(scroll.frame.width-root.bounds.width)<1, scroll.scrollerStyle == .overlay else {
+                fail("Shelf or scroll bar takes up page space")
+            }
+            root.move(CGPoint(x:3,y:root.bounds.midY))
+            guard shelf?.isHidden == false else { fail("Shelf did not reveal at the edge") }
+            root.move(nil)
+            _ = app.sendAction(action,to:pin.target,from:pin)
+            guard shelf?.isHidden == false else { fail("Shelf did not pin") }
+            _ = app.sendAction(action,to:pin.target,from:pin)
+            guard shelf?.isHidden == true else { fail("Shelf did not hide") }
             click("Ny flik")
             guard !palette.isHidden, let submit = palette.action else { fail("Missing new-tab palette") }
             palette.stringValue = "hive:keys"
