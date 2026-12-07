@@ -4,7 +4,7 @@ En experimentell webbläsare för macOS. Kommandopaletten är skriven i Bee. Skr
 
 ## Kör på Mac
 
-Hämta **QueensHive-mac-arm64** för Apple Silicon eller **QueensHive-mac-x86_64** för Intel från den senaste gröna [byggkörningen](https://github.com/Jtensetti/queens-hive/actions/workflows/check.yml). Packa upp den nedladdade artefakten och därefter `QueensHive-mac.zip`. Starta `QueensHive.app`. Bygget innehåller Bee-motorn, Python och OpenSSL. Det är ett ad hoc-signerat utvecklingsbygge för byggmaskinens arkitektur. Apple-notarisering ingår ännu inte.
+Hämta **QueensHive-mac-arm64** för Apple Silicon eller **QueensHive-mac-x86_64** för Intel från den senaste gröna [byggkörningen](https://github.com/Jtensetti/queens-hive/actions/workflows/check.yml). Packa upp den nedladdade artefakten och därefter `QueensHive-mac.zip`. Starta `QueensHive.app`. Bygget innehåller Crownboard, QuickJS, Python och OpenSSL. Det är ett ad hoc-signerat utvecklingsbygge för byggmaskinens arkitektur. Apple-notarisering ingår ännu inte.
 
 **Från källkod** på macOS 14 eller senare med Xcode Command Line Tools, Git, Go och Python 3.15 med OpenSSL 3.5 eller senare:
 
@@ -16,22 +16,26 @@ sh scripts/build-mac
 open .build/QueensHive.app
 ```
 
-Bygget hämtar en låst Bee-revision. Ett befintligt kompatibelt `bvm` kan anges med absolut sökväg i `BVM`. Endast utvecklarbygget söker efter en extern Python-installation. Ange vid behov `QH_PYTHON` när du startar appens körbara fil från terminalen.
+Bygget hämtar låsta revisioner av Bee och QuickJS. Ett befintligt kompatibelt `bvm` kan anges med absolut sökväg i `BVM`. Endast utvecklarbygget söker efter en extern Python-installation. Ange vid behov `QH_PYTHON` när du startar appens körbara fil från terminalen.
 
-## Motor
+## Crownboard
 
-Queen’s Hive har en egen dokumentpipeline. En begränsad HTML-trädbyggare använder Pythons standardtokenisering och lämnar element, text och stilmallar som data till en separat, kompilerad **Bee 0.38**-process. Bee matchar selektorer, avgör CSS-prioritet och arv, filtrerar osynligt innehåll och skapar renderingskommandon. AppKit sköter fönster, mus och tangentbord. Den egna ritytan bryter rader, positionerar text och hanterar länkträffar med Core Text. Projektet använder ingen WebView eller befintlig webbläsarmotor.
+**Crownboard** är Queen’s Hives egen webbläsarmotor. Namnet kommer från täckbrädan i en bikupa. Öppna **hive:engine** med ⌘K och prova räknaren.
 
-| Fungerar i 0.1 | Avgränsning |
+Bee 0.38 beräknar CSS-kaskaden, arv, synlighet, länkträffarnas mål och hur elementen fördelas över rader och kolumner. Swift och Core Text mäter och ritar texten och hanterar fönstrets inmatning. Pythons HTML-tokenisering matar en begränsad trädbyggare. En privat QuickJS-process per skriptande dokument kör sidans JavaScript. Crownboards DOM är skrivet i JavaScript och kopplar dokumentets ändringar och händelser till Bee och ritytan.
+
+| Fungerar i 0.2 | Omfattning |
 | --- | --- |
-| HTTPS, omdirigeringar och UTF-8 eller angiven HTTP-teckenkodning | HTTP/1.1 över TLS 1.3. HTML och ren text, högst 1 MiB per dokument |
-| Rubriker, numrerade och nästlade listor, kod, stycken, länkar, fragment, PNG/JPEG/GIF/WebP och alternativtext | Begränsad HTML-trädbyggnad och textlayout |
-| Inbäddade och externa stilmallar samt inline-stil | Tagg-, klass-, id- och universalselektorer. Delmängd av display, color, font-size, font-weight, font-style, font-family, text-align och white-space |
-| Separat historik, zoom och TLS-läge per flik | Tillståndet gäller den aktuella körningen |
+| JavaScript | Klassiska inline-skript, skript från samma ursprung, fristående moduler samt Promise-jobb. Skripten körs i dokumentordning efter HTML-inläsningen. |
+| DOM och interaktion | Söka element, skapa och flytta noder, ändra text, attribut, klasser och stil. Klick med händelsebubbling, fångstfas och avbruten länknavigering. Ändringar i text- och sökfält lämnas till sidan vid nästa aktivering av ett klickmål. |
+| CSS | Tagg-, klass-, id- och universalselektorer, sammansatta selektorer och två led med mellanslag eller barnkombinator. Begränsat stöd för textstil, synlighet och blockflöde. |
+| Grid och flex | Explicita positiva heltal i fr-spår, även repeat med ett fast antal. Flexrad med positiva heltalsvikter eller lika breda kolumner, samt flexkolumn. Nästlade layouter och mellanrum i px. |
+| Dokument och resurser | HTTPS, omdirigeringar, text, länkar, rubriker, listor och PNG/JPEG/GIF/WebP. Upp till 1 MiB per dokument. Externa stilmallar, bilder och skript hämtas från sidans eget HTTPS-ursprung under flikens TLS-profil. |
+| Flikar | Separat historik, zoom och TLS-läge i minnet. Varje navigation skapar ett nytt dokument. |
 
-Externa resurser kräver samma HTTPS-ursprung som sidan och samma TLS-profil genom alla omdirigeringar. En sida kan hämta upp till fyra stilmallar och åtta bilder. Bilder visas som block och animerade bildformat visar första bildrutan.
+QuickJS körs med minnes-, stack- och tidsgränser i en separat process med macOS-sandlåda eller Linux seccomp. Dokument som anger Content Security Policy öppnas med skripten avstängda tills Crownboard kan tolka direktiven. Skript med integritetskrav hoppas över. [QuickJS](https://bellard.org/quickjs/)
 
-För bred webbkompatibilitet återstår bland annat HTML5-trädbyggnad med standardens felåterhämtning, resurser från andra ursprung, flex/grid, SVG, ljud och video, formulär, JavaScript/DOM, cookies/lagring, tillgänglighetsträd, ursprungsisolering och en OS-sandlåda. Varje ny funktion behöver verifieras med relevanta web-platform-tests. Nätinnehåll i denna utgåva kan visa text och länkar. Sidskript körs inte.
+För vardagsbruk återstår bland annat inloggning och beständiga cookies, formulärinskickning, fetch, timers, modulimport, HTML-standardens felåterhämtning, CSS-boxmodellen, mediefrågor, fullständig flex/grid, ljud och video. Textfälten och händelserna räcker redan för att prova MDN:s interaktiva inköpslista.
 
 ## TLS
 
@@ -48,6 +52,7 @@ En misslyckad förhandling visas i fliken. Menyn **Anslutning** låter användar
 ```sh
 sh scripts/build-engine
 python3.15 -m unittest discover -s tests -v
+python3.15 tests/real_sites.py --report .build/live-sites.json
 ```
 
-Testerna använder den kompilerade Bee-motorn och en lokal TLS-server. Det ingår positiva och negativa handskakningar, fel värdnamn, okänd utfärdare och omdirigering till HTTP.
+De deterministiska testerna kör riktig Bee och QuickJS samt en lokal TLS-server. Sajttestet öppnar publika sidor i både strikt och kompatibelt läge och redovisar varje utfall separat i JSON. På Mac provar byggkörningen också riktiga klick i det öppna appfönstret, mäter rutnätets två kolumner och försöker lägga till och ta bort en vara på MDN:s publika sida.

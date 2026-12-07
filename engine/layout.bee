@@ -1,0 +1,32 @@
+fn words(source: Text) -> List[Text] =
+    [s for s in cut_text(swap_text(swap_text(swap_text(strip(source), "\t", " "), "\n", " "), "\r", " "), " ") where s != ""]
+
+let numbers = {spell_value(i): i for i in steps(100)}
+
+fn number(s: Text) -> Int = numbers[strip(s)] ?? -1
+
+fn fr(s: Text) -> Int =
+    let parts = cut_text(s, "fr")
+    if tally(parts) == 2 and (parts[1] ?? "!") == "" then number(parts[0] ?? "") else -1
+
+fn grid_columns(src: Text) -> List[Int] =
+    let value = quiet(strip(src))
+    let body = cut_text(cut_text(value, "repeat(")[1] ?? "", ")")[0] ?? ""
+    let args = cut_text(body, ",")
+    let count = number(args[0] ?? "")
+    let weight = fr(strip(args[1] ?? ""))
+    let raw = [fr(s) for s in words(value)]
+    if begins_with(value, "repeat(") and finishes_with(value, ")") and count > 0 and count <= 32 and weight > 0
+    then [weight for i in steps(count)]
+    else if tally(raw) > 0 and tally(raw) <= 32 and tally([n for n in raw where n <= 0]) == 0 then raw else [1]
+
+fn grow(src: Text) -> Int =
+    let n = number(words(src)[0] ?? "")
+    if n > 0 then n else 1
+
+fn before(weights: List[Int], column: Int) -> Int =
+    total([weights[i] ?? 0 for i in steps(column)])
+
+example grid_columns("1fr 2fr") == [1,2]
+example grid_columns("repeat(3, 1fr)") == [1,1,1]
+example before([1,2,1], 2) == 3

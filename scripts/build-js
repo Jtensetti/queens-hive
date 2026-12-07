@@ -1,0 +1,24 @@
+#!/bin/sh
+set -eu
+cd "$(dirname "$0")/.."
+revision=1febd3c32a91a246a452428b33020a4a5ebc2c21
+qjs=.cache/quickjs
+mkdir -p .build
+if [ ! -d "$qjs/.git" ]; then
+    git init -q "$qjs"
+    git -C "$qjs" fetch -q --depth=1 https://github.com/bellard/quickjs.git "$revision"
+    git -C "$qjs" checkout -q --detach FETCH_HEAD
+fi
+test "$(git -C "$qjs" rev-parse HEAD)" = "$revision"
+make -s -C "$qjs" -j3 libquickjs.a
+python3 - <<'PY'
+from pathlib import Path
+src = Path("runtime/dom.js").read_bytes() + b"\0"
+Path(".build/dom.inc").write_text(",\n".join(",".join(str(n) for n in src[i:i+32]) for i in range(0,len(src),32)))
+PY
+case "$(uname -s)" in
+  Darwin) platform=-lsandbox ;;
+  Linux) platform=-ldl ;;
+  *) exit 1 ;;
+esac
+${CC:-cc} -O2 -std=c11 -D_GNU_SOURCE -I"$qjs" -I.build runtime/realm.c "$qjs/libquickjs.a" -lm -pthread "$platform" -o .build/crownboard-js

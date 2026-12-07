@@ -29,6 +29,15 @@ final class Probe {
             guard let item = menu.item(withTitle:title), let action = item.action,
                   app.sendAction(action,to:item.target,from:item) else { fail("Unavailable menu action \(title)") }
         }
+        func hit(_ text: String) {
+            guard canvas.find(text), let box = canvas.matchBounds, let window = canvas.window else { fail("Missing clickable text") }
+            let point = canvas.convert(CGPoint(x: box.midX, y: box.midY), to: nil)
+            guard let event = NSEvent.mouseEvent(with: .leftMouseDown, location: point, modifierFlags: [],
+                timestamp: 0, windowNumber: window.windowNumber, context: nil, eventNumber: 1, clickCount: 1, pressure: 1) else {
+                fail("Could not create click")
+            }
+            canvas.mouseDown(with: event)
+        }
         switch step {
         case 0:
             guard text.contains("Ny flik"), palette.isHidden else { return }
@@ -49,13 +58,50 @@ final class Probe {
         case 4:
             guard text.contains("Ny flik") else { return }
             click("Öppna stängd flik")
-        default:
+        case 5:
             guard text.contains("föregående flik") else { return }
-            print("PASS native launch, Bee paint, palette, search, tabs, back, forward and restore")
+            click("Öppna…")
+            palette.stringValue = "hive:engine"
+            guard let submit = palette.action else { fail("No palette action") }
+            _ = app.sendAction(submit,to:palette.target,from:palette)
+        case 6:
+            guard text.contains("Antal klick 0") else { return }
+            guard canvas.find("JavaScript"), let left = canvas.matchBounds,
+                  canvas.find("Dokumentet"), let right = canvas.matchBounds,
+                  abs(left.minY - right.minY) < 1, right.minX > left.maxX else { fail("Grid columns are not on the same row") }
+            hit("Räkna ett klick")
+        case 7:
+            guard text.contains("Antal klick 1") else { return }
+            hit("Räkna ett klick")
+        case 8:
+            guard text.contains("Antal klick 2") else { return }
+            print("PASS native launch, Bee paint, palette, search, tabs, history, grid geometry and repeated JS clicks")
+            guard ProcessInfo.processInfo.environment["QH_SMOKE_LIVE"] == "1" else { exit(0) }
+            guard let item = app.mainMenu?.item(withTitle: "Anslutning")?.submenu?.items.last,
+                  let action = item.action else { fail("Missing TLS menu") }
+            _ = app.sendAction(action, to: item.target, from: item)
+            click("Öppna…")
+            palette.stringValue = "https://mdn.github.io/learning-area/javascript/apis/document-manipulation/shopping-list-finished.html"
+            guard let submit = palette.action else { fail("Missing navigation action") }
+            _ = app.sendAction(submit, to: palette.target, from: palette)
+        case 9:
+            guard text.contains("My shopping list") else { return }
+            guard let field = canvas.subviews.compactMap({$0 as? NSTextField}).first,
+                  let window = field.window else { fail("Missing public text field") }
+            window.makeFirstResponder(field)
+            guard let editor = field.currentEditor() as? NSTextView else { fail("Missing field editor") }
+            editor.insertText("Crownboard Mac", replacementRange: NSRange(location: NSNotFound,length: 0))
+            hit("Add item")
+        case 10:
+            guard text.contains("Crownboard Mac"), text.contains("Delete") else { return }
+            hit("Delete")
+        default:
+            guard text.contains("My shopping list"), !text.contains("Crownboard Mac"), !text.contains("Delete") else { return }
+            print("PASS public MDN: native text entry, mouse Add, DOM insertion and mouse Delete")
             exit(0)
         }
         step += 1
-        deadline = Date().addingTimeInterval(20)
+        deadline = Date().addingTimeInterval(40)
     }
 }
 

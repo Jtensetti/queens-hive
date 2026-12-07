@@ -13,7 +13,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "host"))
 from transport import context, fetch, validate
-from browser import navigate
+from browser import navigate, Session
 
 
 class Handler(BaseHTTPRequestHandler):
@@ -24,6 +24,13 @@ class Handler(BaseHTTPRequestHandler):
         elif self.path == "/downgrade":
             self.send_response(302)
             self.send_header("Location", "http://localhost/")
+        elif self.path == "/defer.js":
+            self.send_response(200)
+            self.send_header("Content-Type","text/javascript")
+        elif self.path == "/policy":
+            self.send_response(200)
+            self.send_header("Content-Type","text/html")
+            self.send_header("Content-Security-Policy","script-src 'self'")
         elif self.path in ("/site.css", "/image.png"):
             self.send_response(200)
             self.send_header("Content-Type", "text/css" if self.path.endswith(".css") else "image/png")
@@ -34,6 +41,10 @@ class Handler(BaseHTTPRequestHandler):
         if self.path == "/page":
             self.wfile.write(('<title>Räksmörgås</title><link rel="stylesheet" href="/site.css">'
                               '<p>Bee</p><img src="/image.png" alt="Bild">').encode())
+        elif self.path in ("/script", "/policy"):
+            self.wfile.write(b'<button>Counter</button><p>Idle</p><script src="/defer.js" defer></script>')
+        elif self.path == "/defer.js":
+            self.wfile.write(b'const b=document.querySelector("button");b.addEventListener("click",()=>document.querySelector("p").textContent="External click");')
         elif self.path == "/site.css":
             self.wfile.write(b"p { color: #aa6600 }")
         elif self.path == "/image.png":
@@ -121,6 +132,14 @@ class TLS(unittest.TestCase):
                 self.assertEqual(text["color"], "#aa6600")
                 picture = next(r for r in page["runs"] if r["kind"] == "image")
                 self.assertTrue(base64.b64decode(page["images"][picture["image"]]).startswith(b"\x89PNG"))
+                session = Session(base+"/script", "strict", engine, cafile=self.cert)
+                try:
+                    first = session.render()
+                    node = next(r["target"] for r in first["runs"] if r["data"]=="Counter")
+                    self.assertIn("External click",[r["data"] for r in session.click(node)["runs"]])
+                finally:
+                    session.close()
+                self.assertEqual(navigate(base+"/policy","strict",engine,cafile=self.cert)["javascript"],"blocked-csp")
                 with self.assertRaises(ValueError):
                     fetch(base + "/downgrade", "strict", self.cert)
             finally:

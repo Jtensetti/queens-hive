@@ -23,6 +23,7 @@ class Reply:
     tls: str
     group: str
     cipher: str
+    csp: bool = False
 
 
 def context(mode, cafile=None):
@@ -75,7 +76,7 @@ def fetch(address, mode, cafile=None, *, media_types=("text/html", "text/plain")
             if not group or group.lower() not in {g.lower() for g in GROUPS[mode].split(":")}:
                 raise ValueError("TLS peer selected a group outside the active policy.")
             conn.request("GET", target, headers={"Accept": ",".join(media_types),
-                                                 "Accept-Encoding": "identity", "User-Agent": "QueensHive/0.1"})
+                                                 "Accept-Encoding": "identity", "User-Agent": "QueensHive/0.2"})
             response = conn.getresponse()
             if response.status in (301, 302, 303, 307, 308):
                 location = response.getheader("Location")
@@ -108,6 +109,6 @@ def fetch(address, mode, cafile=None, *, media_types=("text/html", "text/plain")
                 body = data.decode(charset, errors="replace")
             except (LookupError, UnicodeError):
                 body = data.decode("utf-8", errors="replace")
-            return Reply(body, address, media, tls, group, cipher)
+            return Reply(body, address, media, tls, group, cipher, bool(response.headers.get_all("Content-Security-Policy")))
         finally:
             conn.close()

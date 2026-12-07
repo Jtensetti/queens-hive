@@ -1,6 +1,13 @@
 import Foundation
 
+struct Track: Decodable, Equatable {
+    let owner, child, row, column, cols, offset, weight, units: Int
+    let gap, rowgap: String
+}
+
 struct Run: Decodable {
+    let target: Int
+    let tracks: [Track]
     let kind, data, href, color, size, anchor, align, family, image: String
     let indent: Int
     let bold, italic, mono, pre: Bool
@@ -10,6 +17,10 @@ struct Page: Decodable {
     let address, title, security: String
     let runs: [Run]
     let images: [String:String]
+    let follow: String?
+    let interactive: Bool
+    let javascript: String
+    let scriptErrors: Int
 }
 
 enum Policy: String, CaseIterable {
@@ -35,6 +46,10 @@ final class Tab {
     var sequence = 0
     var loading = false
     var task: Process?
+    var input: FileHandle?
+    var edits: [Int:String] = [:]
+    var request = 0
+    var waiting = false
     var title: String { page?.title ?? (URL(string: address)?.host ?? "Ny flik") }
 
     func visit(_ address: String) {
@@ -48,6 +63,9 @@ final class Tab {
 
     func stop() {
         sequence += 1
+        try? input?.close()
+        input = nil
+        waiting = false
         if let task, task.isRunning { task.terminate() }
         task = nil
         loading = false

@@ -24,10 +24,31 @@ private func cssColor(_ value: String) -> NSColor? {
                    blue: CGFloat(n & 255) / 255, alpha: 1)
 }
 
-final class Canvas: NSView {
+final class Canvas: NSView, NSTextFieldDelegate {
     override var isFlipped: Bool { true }
     override var acceptsFirstResponder: Bool { true }
     var follow: (String) -> Void = { _ in }
+    var clickNode: (Int) -> Void = { _ in }
+    var edited: (Int, String) -> Void = { _, _ in }
+    private var fields: [Int:NSTextField] = [:]
+    private var drafts: [Int:String] = [:]
+
+    func controlTextDidChange(_ notification: Notification) {
+        guard let field = notification.object as? NSTextField else { return }
+        drafts[field.tag] = field.stringValue
+        edited(field.tag, field.stringValue)
+    }
+
+    var matchBounds: CGRect? { matches.indices.contains(matchIndex) ? matches[matchIndex] : nil }
+
+    private func destination(_ run: Run) -> String {
+        run.target >= 0 ? "node:" + String(run.target) : run.href
+    }
+
+    private func activate(_ action: String) {
+        if action.hasPrefix("node:"), let node = Int(action.dropFirst(5)) { clickNode(node) }
+        else { follow(action) }
+    }
     private var lines: [DrawLine] = []
     private var dividers: [CGRect] = []
     private var anchors: [String: CGFloat] = [:]
@@ -56,7 +77,9 @@ final class Canvas: NSView {
         return CGImageSourceCreateThumbnailAtIndex(src, 0, options as CFDictionary)
     }
 
-    func show(_ runs: [Run], images: [String:String], scale: CGFloat) {
+    func show(_ runs: [Run], images: [String:String], scale: CGFloat, edits: [Int:String] = [:]) {
+        for field in fields.values { field.removeFromSuperview() }
+        fields = [:]; drafts = edits
         if images != encoded {
             encoded = images
             bitmaps = images.compactMapValues(thumbnail)
@@ -77,11 +100,12 @@ final class Canvas: NSView {
             font = NSFont(descriptor: descriptor, size: size) ?? font
         }
         if r.italic { font = NSFontManager.shared.convert(font, toHaveTrait: .italicFontMask) }
-        let color = cssColor(r.color) ?? (r.href.isEmpty ? ink : amber)
+        let action = destination(r)
+        let color = cssColor(r.color) ?? (action.isEmpty ? ink : amber)
         var a: [NSAttributedString.Key: Any] = [.font: font, .foregroundColor: color]
-        if !r.href.isEmpty {
+        if !action.isEmpty {
             a[.underlineStyle] = NSUnderlineStyle.single.rawValue
-            a[destinationKey] = r.href
+            a[destinationKey] = action
         }
         return a
     }
@@ -89,8 +113,11 @@ final class Canvas: NSView {
     func reflow() {
         guard let clip = enclosingScrollView?.contentView else { return }
         let width = max(1, clip.bounds.width)
-        let margin = min(max(20, width * 0.084), 100)
-        let measure = max(1, min(860, width - 2 * margin))
+        let outer = min(max(20, width * 0.084), 100)
+        let contentWidth = max(1, min(860, width - 2 * outer))
+        var margin = outer, measure = contentWidth
+        var flow = Flow()
+        var path: [Track] = []
         var y: CGFloat = 44
         var paragraph = NSMutableAttributedString(string: "")
         var pendingSpace = false
@@ -132,8 +159,25 @@ final class Canvas: NSView {
         }
 
         for r in source {
+            if path != r.tracks {
+                flush()
+                (margin, measure) = flow.move(to: r.tracks, y: &y, left: outer, width: contentWidth, scale: scale)
+                path = r.tracks
+            }
             if !r.anchor.isEmpty && anchors[r.anchor] == nil { anchors[r.anchor] = y }
             switch r.kind {
+            case "input":
+                flush()
+                let field = fields[r.target] ?? NSTextField()
+                if fields[r.target] == nil {
+                    field.tag = r.target; field.delegate = self
+                    field.stringValue = drafts[r.target] ?? r.data
+                    field.font = NSFont.systemFont(ofSize: 16 * scale)
+                    fields[r.target] = field; addSubview(field)
+                }
+                let height = max(24, field.fittingSize.height)
+                field.frame = CGRect(x: margin, y: y, width: min(measure, 230 * scale), height: height)
+                y += height + 7 * scale
             case "image":
                 if let picture = bitmaps[r.image] {
                     flush()
@@ -141,7 +185,8 @@ final class Canvas: NSView {
                     let h = w * CGFloat(picture.height) / CGFloat(picture.width)
                     let box = CGRect(x:margin, y:y, width:w, height:h)
                     pictureBoxes.append((picture,box))
-                    if !r.href.isEmpty { regions.append((r.href,box)) }
+                    let action = destination(r)
+                    if !action.isEmpty { regions.append((action,box)) }
                     plain += r.data + "\n"; y += h + 7 * scale
                 } else if !r.data.isEmpty {
                     paragraph.append(NSAttributedString(string:r.data, attributes:attributes(r)))
@@ -181,6 +226,7 @@ final class Canvas: NSView {
             }
         }
         flush()
+        _ = flow.move(to: [], y: &y, left: outer, width: contentWidth, scale: scale)
         setFrameSize(NSSize(width: width, height: max(clip.bounds.height, y + 44)))
         setAccessibilityElement(true); setAccessibilityRole(.staticText); setAccessibilityValue(plain)
         if !query.isEmpty { indexMatches() }
@@ -274,13 +320,13 @@ final class Canvas: NSView {
     override func mouseDown(with event: NSEvent) {
         window?.makeFirstResponder(self)
         let p = convert(event.locationInWindow, from: nil)
-        if let link = regions.first(where: { $0.1.contains(p) }) { follow(link.0) }
+        if let link = regions.first(where: { $0.1.contains(p) }) { activate(link.0) }
     }
     override func keyDown(with event: NSEvent) {
         if event.keyCode == 48 && !regions.isEmpty {
             focused = (focused + (event.modifierFlags.contains(.shift) ? regions.count - 1 : 1) + regions.count) % regions.count
             scrollToVisible(regions[focused].1); needsDisplay = true
-        } else if event.keyCode == 36 && regions.indices.contains(focused) { follow(regions[focused].0) }
+        } else if event.keyCode == 36 && regions.indices.contains(focused) { activate(regions[focused].0) }
         else { super.keyDown(with: event) }
     }
     func reveal(_ fragment: String) {

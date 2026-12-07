@@ -1,0 +1,82 @@
+"""A document's private QuickJS process. Its input and output are bounded page data."""
+import json
+from pathlib import Path
+import subprocess
+from urllib.parse import urlsplit
+
+from assets import assets
+
+MAX_WIRE = 4 * 1024 * 1024
+JS_MEDIA = ("text/javascript", "application/javascript", "text/ecmascript", "application/ecmascript",
+            "application/x-javascript")
+
+
+def scripts(tree, address, mode, cafile):
+    planned = []
+    handlers = False
+    for i, (ref, tag, attrs, kids) in enumerate(tree.dom):
+        if any(tree.nodes[p]["tag"] in ("iframe", "template", "noscript", "svg", "math", "object")
+               for p in tree.nodes[i]["ancestors"]):
+            continue
+        handlers |= "onclick" in attrs or "onload" in attrs
+        if tag != "script" or "nomodule" in attrs or "integrity" in attrs:
+            continue
+        kind = attrs.get("type", "").lower().strip()
+        if kind not in ("", "module", *JS_MEDIA):
+            continue
+        planned.append((ref, "m" if kind == "module" else "s", attrs, kids))
+        if len(planned) == 24:
+            break
+    refs = [(ref, attrs["src"]) for ref, _, attrs, _ in planned if attrs.get("src")]
+    fetched = assets(refs, tree.base, address, mode, cafile, media=JS_MEDIA, count=8, size=384*1024) if refs else {}
+    result = []
+    size = 0
+    for ref, kind, attrs, kids in planned:
+        source = fetched.get(ref, "") if "src" in attrs else "".join(x for x in kids if isinstance(x,str))
+        size += len(source.encode("utf-8"))
+        if size > 1024*1024:
+            break
+        if source.strip():
+            result.append((kind, source))
+    return result, handlers
+
+
+class Realm:
+    def __init__(self, engine, address, tree, sources):
+        self.process = subprocess.Popen([Path(engine).with_name("crownboard-js")], stdin=subprocess.PIPE,
+                                        stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, env={})
+        self.errors = 0
+        parts = urlsplit(address)
+        try:
+            self.command({"op":"init", "tree":tree.dom[0][3],
+                          "location":{"href":address, "protocol":parts.scheme + ":", "host":parts.netloc,
+                                      "hostname":parts.hostname or "", "pathname":parts.path,
+                                      "origin":parts.scheme + "://" + parts.netloc if parts.netloc else "null"}})
+            for kind, source in sources:
+                reply = self.command(source, kind)
+                self.errors += isinstance(reply, dict) and "error" in reply
+            self.command({"op":"ready"})
+        except BaseException:
+            self.close()
+            raise
+
+    def command(self, value, kind="d"):
+        msg = (kind + json.dumps(value, separators=(",",":")) + "\n").encode()
+        if len(msg) > MAX_WIRE:
+            raise ValueError("Document script input exceeds budget.")
+        self.process.stdin.write(msg)
+        self.process.stdin.flush()
+        raw = self.process.stdout.readline(MAX_WIRE+2)
+        if not raw.endswith(b"\n") or len(raw)>MAX_WIRE+1:
+            raise ValueError("Document script stopped or exceeded budget.")
+        reply = json.loads(raw)
+        if kind == "d" and isinstance(reply,dict) and "error" in reply:
+            raise ValueError("Document script could not return a DOM.")
+        return reply
+
+    def close(self):
+        if self.process.poll() is None:
+            self.process.kill()
+        self.process.wait()
+        self.process.stdin.close()
+        self.process.stdout.close()

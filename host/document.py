@@ -17,6 +17,8 @@ class Document(HTMLParser):
         self.base = address
         self.has_base = False
         self.nodes = []
+        self.dom = []
+        self.csp = False
         self.atoms = []
         self.stack = []
         self.styles = []
@@ -26,7 +28,7 @@ class Document(HTMLParser):
         self.counters = {}
         self.start("document", {})
 
-    def start(self, tag, attrs):
+    def start(self, tag, attrs, ref=None, listener=False, value=None):
         if len(self.nodes) >= 5000 or len(self.stack) >= 64:
             raise PageTooLarge("Document exceeds the element or nesting limit.")
         number = 0
@@ -40,13 +42,24 @@ class Document(HTMLParser):
                     number = self.integer(attrs.get("value"), self.counters[parent])
                     self.counters[parent] = number + 1
                     break
-        self.stack.append(len(self.nodes))
-        self.nodes.append(dict(tag=tag, ident=attrs.get("id", ""), classes=attrs.get("class", "").split()[:64],
+        index = len(self.nodes)
+        parent = self.stack[-1] if self.stack else -1
+        ref = index if ref is None else ref
+        row = [ref, tag, attrs, []]
+        if parent >= 0:
+            self.dom[parent][3].append(row)
+            self.nodes[parent]["children"].append(index)
+        self.dom.append(row)
+        self.stack.append(index)
+        editable = tag == "input" and attrs.get("type","text").lower() in ("text","search") and "disabled" not in attrs and "readonly" not in attrs
+        self.nodes.append(dict(editable=editable, tag=tag, ident=attrs.get("id", ""), classes=attrs.get("class", "").split()[:64],
                                style=attrs.get("style", "")[:4096], href=attrs.get("href", ""),
-                               hidden="hidden" in attrs, ordinal=number))
+                               hidden="hidden" in attrs, ordinal=number, ref=ref, listener=listener,
+                               parent=parent, children=[], ancestors=self.stack[:-1]))
         if tag == "img" and attrs.get("src"):
             self.images[str(self.stack[-1])] = attrs["src"]
-        self.atom("open", attrs.get("alt", "") if tag == "img" else "")
+        content = (attrs.get("value", "") if value is None else value) if editable else ""
+        self.atom("open", attrs.get("alt", "") if tag == "img" else content)
 
     @staticmethod
     def integer(value, default):
@@ -83,15 +96,20 @@ class Document(HTMLParser):
             self.close_nearest({"li"}, {"ol", "ul"})
         if tag == "body":
             self.close_nearest({"head"}, {"html"})
+        self.note(tag, attrs)
+        self.start(tag, attrs)
+        if tag in VOID:
+            self.pop()
+
+    def note(self, tag, attrs):
+        if tag == "meta" and attrs.get("http-equiv", "").strip().lower() == "content-security-policy":
+            self.csp = True
         if tag == "link" and "stylesheet" in attrs.get("rel", "").lower().split() and attrs.get("href"):
             if attrs.get("media", "").strip().lower() in ("", "all", "screen"):
                 self.styles.append(("url", attrs["href"]))
         if tag == "base" and attrs.get("href") and not self.has_base:
             self.base = urljoin(self.base, attrs["href"])
             self.has_base = True
-        self.start(tag, attrs)
-        if tag in VOID:
-            self.pop()
 
     def handle_startendtag(self, tag, attrs):
         self.handle_starttag(tag, attrs)
@@ -103,6 +121,7 @@ class Document(HTMLParser):
             self.close_nearest({tag}, set())
 
     def handle_data(self, data):
+        self.dom[self.stack[-1]][3].append(data)
         tags = [self.nodes[i]["tag"] for i in self.stack]
         if "style" in tags:
             self.styles.append(("text", data))
@@ -110,6 +129,37 @@ class Document(HTMLParser):
             self.titles.append(data)
         elif not any(t in tags for t in ("script", "template", "head")):
             self.atom("text", data)
+
+    @classmethod
+    def from_snapshot(cls, address, snapshot):
+        doc = cls(address)
+        seen = set()
+
+        def add(row):
+            if isinstance(row, str):
+                doc.handle_data(row)
+                return
+            if not isinstance(row, list) or len(row) != 6:
+                raise ValueError("Invalid DOM node.")
+            ref, tag, attrs, kids, listener, value = row
+            if (type(ref) is not int or not 0 < ref <= 2**31 or ref in seen or
+                not isinstance(tag, str) or not re.fullmatch(r"[a-zA-Z][\w:.-]*", tag) or
+                not isinstance(attrs, dict) or not all(isinstance(v, str) for v in attrs.values()) or
+                not isinstance(kids, list) or type(listener) is not bool or not (value is None or isinstance(value, str))):
+                raise ValueError("Invalid DOM node data.")
+            seen.add(ref)
+            doc.note(tag, attrs)
+            doc.start(tag, attrs, ref, listener, value)
+            if tag == "noscript":
+                doc.nodes[-1]["hidden"] = True
+            for child in kids:
+                add(child)
+            doc.pop()
+
+        doc.nodes[0]["listener"] = snapshot.get("rootClick") is True
+        for row in snapshot["tree"]:
+            add(row)
+        return doc
 
     def finish(self, sheets=None):
         self.close()

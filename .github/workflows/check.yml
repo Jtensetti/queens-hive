@@ -15,6 +15,13 @@ jobs:
       - uses: astral-sh/setup-uv@v6
       - run: uv python install 3.15
       - run: uv run --no-project --managed-python --python 3.15 python -m unittest discover -s tests -v
+      - name: Navigate real sites with Crownboard
+        run: uv run --no-project --managed-python --python 3.15 python tests/real_sites.py --report .build/live-sites.json
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: Crownboard-live-sites
+          path: .build/live-sites.json
   mac:
     strategy:
       fail-fast: false
@@ -48,6 +55,9 @@ jobs:
           echo '{"address":"hive:home","mode":"strict"}' | "$bundle/python/bin/python3.15" -B "$bundle/host/browser.py" "$HIVE_ENGINE" | "$bundle/python/bin/python3.15" -B -c 'import json,sys; p=json.load(sys.stdin); assert p["title"]=="Start" and len(p["runs"])>3'
       - name: Exercise native UI
         run: sh scripts/smoke-mac
+      - name: Exercise public MDN page in the Mac window
+        continue-on-error: true
+        run: QH_SMOKE_LIVE=1 sh scripts/smoke-mac
       - name: Archive app
         run: |
           codesign --verify .build/QueensHive.app

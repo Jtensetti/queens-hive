@@ -1,10 +1,14 @@
-record Element { tag: Text, ident: Text, classes: List[Text], style: Text, href: Text, hidden: Bool, ordinal: Int }
+import "layout.bee" as layout
+
+record Element { editable: Bool, tag: Text, ident: Text, classes: List[Text], style: Text, href: Text, hidden: Bool, ordinal: Int, ref: Int, listener: Bool, parent: Int, children: List[Int], ancestors: List[Int] }
 record Atom { kind: Text, data: Text, path: List[Int] }
 record Document { nodes: List[Element], atoms: List[Atom], css: Text }
 record Rule { selectors: List[Text], props: Dict[Text, Text] }
 record Match { rank: Int, props: Dict[Text, Text] }
-record Style { tag: Text, display: Text, color: Text, weight: Text, slant: Text, size: Text, href: Text, family: Text, whitespace: Text, align: Text, ordinal: Int, hidden: Bool, ident: Text }
-record Run { kind: Text, data: Text, href: Text, color: Text, size: Text, bold: Bool, italic: Bool, mono: Bool, pre: Bool, anchor: Text, indent: Int, align: Text, family: Text, image: Text }
+record Track { owner: Int, child: Int, row: Int, column: Int, cols: Int, offset: Int, weight: Int, units: Int, gap: Text, rowgap: Text }
+record Tracks { order: Dict[Text, Int], weights: List[Int], gap: Text, rowgap: Text }
+record Style { editable: Bool, tag: Text, display: Text, color: Text, weight: Text, slant: Text, size: Text, href: Text, family: Text, whitespace: Text, align: Text, ordinal: Int, hidden: Bool, ident: Text, ref: Int, listener: Bool, columns: Text, direction: Text, gap: Text, rowgap: Text, grow: Text }
+record Run { kind: Text, data: Text, href: Text, color: Text, size: Text, bold: Bool, italic: Bool, mono: Bool, pre: Bool, anchor: Text, indent: Int, align: Text, family: Text, image: Text, target: Int, tracks: List[Track] }
 
 fn prop_name(d: Text) -> Text = quiet(strip(cut_text(d, ":")[0] ?? ""))
 fn declarations(src: Text) -> Dict[Text, Text] =
@@ -14,11 +18,32 @@ fn rule(src: Text) -> Rule =
     let halves = cut_text(src, "{")
     Rule(selectors: [strip(s) for s in cut_text(halves[0] ?? "", ",")], props: declarations(halves[1] ?? ""))
 
-fn specificity(s: Text, e: Element) -> Int =
-    if e.ident != "" and s == "#" + e.ident then 100
-    else if s in ["." + c for c in e.classes] then 10
-    else if quiet(s) == e.tag then 1
-    else if s == "*" then 0 else -1
+let doc: Document = read_json(read_input())
+let rules = [rule(part) for part in cut_text(doc.css, "}") where has_text(part, "{")]
+
+fn part_score(p: Text, e: Element) -> Int =
+    if p == "*" then 0
+    else if quiet(p) == e.tag then 1
+    else if e.ident != "" and p == "#" + e.ident then 100
+    else if p in ["." + c for c in e.classes] then 10 else -1
+
+fn compound(selector: Text, e: Element) -> Int =
+    let parts = layout.words(swap_text(swap_text(selector, "#", " #"), ".", " ."))
+    let scores = [part_score(p, e) for p in parts]
+    if tally(parts) == 0 or -1 in scores then -1 else total(scores)
+
+fn combine(right: Int, left: Int) -> Int = if left < 0 then -1 else right + left
+
+fn specificity(selector: Text, e: Element) -> Int =
+    let terms = layout.words(swap_text(selector, ">", " > "))
+    let n = tally(terms)
+    let target = compound(terms[n - 1] ?? "", e)
+    let first = terms[0] ?? ""
+    if target < 0 then -1
+    else if n == 1 then target
+    else if n == 3 and (terms[1] ?? "") == ">" and e.parent >= 0 then combine(target, compound(first, doc.nodes[e.parent] ?? e))
+    else if n == 2 then combine(target, pick_high([compound(first, doc.nodes[i] ?? e) for i in e.ancestors]) ?? -1)
+    else -1
 
 fn match_rule(r: Rule, e: Element) -> Match =
     Match(rank: pick_high([specificity(s, e) for s in r.selectors]) ?? -1, props: r.props)
@@ -35,7 +60,7 @@ fn invisible(t: Text) -> Bool =
 fn heading_size(t: Text) -> Text =
     if t == "h1" then "38px" else if t == "h2" then "28px" else if t == "h3" then "22px" else if t in ["h4","h5","h6"] then "18px" else ""
 
-fn compute(e: Element, rules: List[Rule]) -> Style =
+fn compute(e: Element) -> Style =
     let matches = [match_rule(r, e) for r in rules]
     let ms = [m for m in matches where m.rank >= 0]
     let inline = declarations(e.style)
@@ -47,20 +72,54 @@ fn compute(e: Element, rules: List[Rule]) -> Style =
     let space = inline["white-space"] ?? property(ms, "white-space", if e.tag == "pre" then "pre" else "")
     let family = inline["font-family"] ?? property(ms, "font-family", if e.tag in ["pre","code","kbd","samp"] then "monospace" else "")
     let align = inline["text-align"] ?? property(ms, "text-align", "")
-    Style(tag: e.tag, display: quiet(display), color: color, weight: quiet(weight), slant: quiet(slant), size: size, href: if e.tag == "a" then e.href else "", family: quiet(family), whitespace: quiet(space), align: quiet(align), ordinal: e.ordinal, hidden: e.hidden or invisible(e.tag) or quiet(display) == "none", ident: e.ident)
+    let columns = inline["grid-template-columns"] ?? property(ms, "grid-template-columns", "")
+    let direction = inline["flex-direction"] ?? property(ms, "flex-direction", "row")
+    let gaps = layout.words(inline["gap"] ?? property(ms, "gap", "0"))
+    let rowgap = inline["row-gap"] ?? property(ms, "row-gap", gaps[0] ?? "0")
+    let colgap = inline["column-gap"] ?? property(ms, "column-gap", gaps[1] ?? (gaps[0] ?? "0"))
+    let grow = inline["flex-grow"] ?? (inline["flex"] ?? property(ms, "flex-grow", property(ms, "flex", "1")))
+    Style(editable: e.editable, tag: e.tag, display: quiet(display), color: color, weight: quiet(weight), slant: quiet(slant), size: size, href: if e.tag == "a" then e.href else "", family: quiet(family), whitespace: quiet(space), align: quiet(align), ordinal: e.ordinal, hidden: e.hidden or invisible(e.tag) or quiet(display) == "none", ident: e.ident, ref: e.ref, listener: e.listener, columns: columns, direction: direction, gap: colgap, rowgap: rowgap, grow: grow)
 
 fn kind(a: Atom, current: Style) -> Text =
-    if a.kind == "text" then "text"
+    if a.kind == "text" and current.display in ["grid","flex"] and strip(a.data) == "" then "skip"
+    else if a.kind == "text" then "text"
     else if a.kind == "open" and current.tag == "br" then "line"
     else if a.kind == "open" and current.tag == "hr" then "rule"
+    else if a.kind == "open" and current.editable then "input"
     else if a.kind == "open" and current.tag == "img" then "image"
     else if a.kind == "open" and current.display == "block" and current.tag == "li" then "item"
-    else if current.display == "block" then "block"
+    else if current.display in ["block","grid","flex"] then "block"
     else if a.kind == "close" and current.tag in ["td","th"] then "space"
     else if a.kind == "open" and current.ident != "" then "anchor" else "skip"
 
-fn render(a: Atom, styles: List[Style]) -> Run =
-    let empty = Style(tag: "", display: "inline", color: "", weight: "", slant: "", size: "", href: "", family: "", whitespace: "", align: "", ordinal: 0, hidden: false, ident: "")
+fn empty_style() -> Style = Style(editable: false, tag: "", display: "inline", color: "", weight: "", slant: "", size: "", href: "", family: "", whitespace: "", align: "", ordinal: 0, hidden: false, ident: "", ref: -1, listener: false, columns: "", direction: "", gap: "0", rowgap: "0", grow: "1")
+
+let empty = empty_style()
+let styles = [compute(node) for node in doc.nodes]
+let inactive = Tracks(order: {}, weights: [], gap: "0", rowgap: "0")
+let blank = Track(owner: -1, child: -1, row: 0, column: 0, cols: 1, offset: 0, weight: 1, units: 1, gap: "0", rowgap: "0")
+let first_node = doc.nodes[0] ?? Element(editable: false, tag:"", ident:"", classes:[], style:"", href:"", hidden:false, ordinal:0, ref:0, listener:false, parent:-1, children:[], ancestors:[])
+
+fn make_tracks(e: Element, pos: Int) -> Tracks =
+    let parent = styles[pos] ?? empty
+    let visible = [i for i in e.children where not (styles[i] ?? empty).hidden]
+    let order = {spell_value(visible[j] ?? -1): j for j in steps(tally(visible))}
+    let weights = if parent.display == "grid" then layout.grid_columns(parent.columns) else if parent.direction == "column" then [1] else [layout.grow((styles[i] ?? empty).grow) for i in visible]
+    Tracks(order: order, weights: weights, gap: parent.gap, rowgap: parent.rowgap)
+
+let frames = [if (styles[i] ?? empty).display in ["grid","flex"] then make_tracks(doc.nodes[i] ?? first_node, i) else inactive for i in steps(tally(styles))]
+
+fn slot(child: Int, parent: Int) -> Track =
+    let frame = frames[parent] ?? inactive
+    let n = pick_high(1, tally(frame.weights))
+    let position = frame.order[spell_value(child)] ?? -1
+    let col = euclidean_leftover(pick_high(0, position), n)
+    Track(owner: if parent >= 0 and position >= 0 then parent else -1, child: child, row: divide_euclidean(pick_high(0,position),n), column: col, cols: n, offset: layout.before(frame.weights, col), weight: frame.weights[col] ?? 1, units: pick_high(1,total(frame.weights)), gap: frame.gap, rowgap: frame.rowgap)
+
+let slots = [slot(i, (doc.nodes[i] ?? first_node).parent) for i in steps(tally(styles))]
+
+fn render(a: Atom) -> Run =
+    let slotpath = [slots[i] ?? blank for i in a.path]
     let branch = [styles[i] ?? empty for i in a.path]
     let idx = a.path[tally(a.path) - 1] ?? 0
     let current = styles[idx] ?? empty
@@ -73,12 +132,10 @@ fn render(a: Atom, styles: List[Style]) -> Run =
     let marker = if last(lists, "ul") == "ol" then spell_value(current.ordinal) + "." else "•"
     let indent = pick_low(10, tally(lists) + tally([true for s in branch where s.tag == "blockquote"]))
     let alignment = last([s.align for s in branch where s.align != ""], "start")
-    Run(kind: k, data: if k == "item" then marker else a.data, href: last([s.href for s in branch where s.href != ""], ""), color: last([s.color for s in branch where s.color != ""], ""), size: last([s.size for s in branch where s.size != ""], "16px"), bold: w in ["bold","bolder","600","700","800","900"], italic: slant in ["italic","oblique"], mono: has_text(family, "monospace"), pre: last([s.whitespace for s in branch where s.whitespace != ""], "normal") in ["pre","pre-wrap"], indent: indent, align: alignment, family: family, image: if k == "image" then spell_value(idx) else "", anchor: if a.kind == "open" then current.ident else "")
+    let target = if current.editable or tally([true for s in branch where s.listener]) > 0 then current.ref else -1
+    Run(target: target, tracks: [t for t in slotpath where t.owner >= 0], kind: k, data: if k == "item" then marker else a.data, href: last([s.href for s in branch where s.href != ""], ""), color: last([s.color for s in branch where s.color != ""], ""), size: last([s.size for s in branch where s.size != ""], "16px"), bold: w in ["bold","bolder","600","700","800","900"], italic: slant in ["italic","oblique"], mono: has_text(family, "monospace"), pre: last([s.whitespace for s in branch where s.whitespace != ""], "normal") in ["pre","pre-wrap"], indent: indent, align: alignment, family: family, image: if k == "image" then spell_value(idx) else "", anchor: if a.kind == "open" then current.ident else "")
 
-let doc: Document = read_json(read_input())
-let rules = [rule(part) for part in cut_text(doc.css, "}") where has_text(part, "{")]
-let styles = [compute(node, rules) for node in doc.nodes]
-let runs = [render(a, styles) for a in doc.atoms]
+let runs = [render(a) for a in doc.atoms]
 print write_json([r for r in runs where r.kind != "skip"])
 
 example heading_size("h1") == "38px"

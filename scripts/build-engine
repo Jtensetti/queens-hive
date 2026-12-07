@@ -23,3 +23,4 @@ else
 fi
 "$compiler" build engine/page.bee --edition 0.38 -o "$root/.build/hive-page"
 "$compiler" build engine/commands.bee --edition 0.38 -o "$root/.build/hive-commands"
+sh scripts/build-js

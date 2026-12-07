@@ -1,9 +1,29 @@
-<!doctype html><html lang="sv"><head><title>Om Queen’s Hive</title></head><body>
-<h1>Om Queen’s Hive</h1>
-<p>Bee beräknar stilregler, synlighet, länkar och block från dokumentträdet. På Mac ritar Queen’s Hive textflödet med Core Text.</p>
+<!doctype html>
+<html lang="sv">
+<head>
+<meta charset="utf-8">
+<title>Crownboard</title>
+<style>
+.columns { display: grid; grid-template-columns: 1fr 1fr; gap: 16px 24px }
+.columns > section { color: #442817 }
+button { color: #85451a; font-weight: bold }
+</style>
+</head>
+<body>
+<h1>Crownboard</h1>
+<p>Queen’s Hives webbläsarmotor. Prova att klicka flera gånger eller fokusera knappen med Tab och tryck Retur.</p>
+<div class="columns">
+<section><h2>JavaScript</h2><button id="add">Räkna ett klick</button></section>
+<section><h2>Dokumentet</h2><p id="count">Antal klick 0</p></section>
+</div>
+<p>Bee väljer stil och placerar rutnätets två kolumner. När du klickar ändrar sidans JavaScript texten i dokumentet och Crownboard ritar om sidan.</p>
 <h2>Anslutning</h2>
-<p>Strikt läge kräver TLS 1.3, hybridgruppen SecP384r1MLKEM1024 och AES-256-GCM. Hybridläget tillåter även X25519MLKEM768. Kompatibelt läge tillåter också klassiskt nyckelutbyte.</p>
-<p>Välj läge för den aktuella fliken i menyn Anslutning. Efter en lyckad hämtning visar sidhuvudet den förhandlade gruppen. Webbplatsens certifikat kontrolleras separat med systemets CA-fil på macOS.</p>
-<h2>Webbstöd i denna version</h2>
-<p>Text, länkar, rubriker, listor och förformaterad kod. Bilder och externa stilmallar kan hämtas från sidans eget ursprung. Sidor som kräver JavaScript, inloggning, formulär eller avancerad layout behöver ytterligare motorstöd.</p>
-<p><a href="hive:home">Till startsidan</a></p></body></html>
+<p>Strikt läge kräver TLS 1.3, hybridgruppen SecP384r1MLKEM1024 och AES-256-GCM. I menyn Anslutning kan du välja hybridläge eller kompatibelt läge för den aktuella fliken. Sidhuvudet visar den förhandlade gruppen.</p>
+<p><a href="hive:home">Till startsidan</a></p>
+<script>
+let clicks = 0;
+document.getElementById("add").addEventListener("click", () => {
+    document.getElementById("count").textContent = "Antal klick " + (++clicks);
+});
+</script>
+</body></html>

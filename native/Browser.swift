@@ -116,6 +116,8 @@ final class Browser: NSObject, NSApplicationDelegate, NSWindowDelegate, NSTextFi
         spring.setContentHuggingPriority(.init(1), for: .horizontal)
         scroll.hasVerticalScroller = true; scroll.autohidesScrollers = true; scroll.documentView = canvas
         canvas.follow = { [weak self] url in self?.visit(url) }
+        canvas.edited = { [weak self] node, value in self?.tab.edits[node] = value }
+        canvas.clickNode = { [weak self] node in self?.click(node) }
         let edge = NSBox(); edge.boxType = .separator
         for v in [strip,header,edge,scroll,errorLabel,palette,suggestions] as [NSView] {
             v.translatesAutoresizingMaskIntoConstraints = false; root.addSubview(v)
@@ -198,16 +200,21 @@ final class Browser: NSObject, NSApplicationDelegate, NSWindowDelegate, NSTextFi
         origin.toolTip = tab.address
         status.stringValue = tab.loading ? "Laddar…" : (tab.page?.security ?? tab.mode.name)
         status.toolTip = status.stringValue
+        if let page = tab.page {
+            if page.javascript == "blocked-csp" { status.toolTip = status.stringValue + " · Sidans CSP begränsar skript" }
+            if page.javascript == "stopped" { status.toolTip = status.stringValue + " · Sidskript stoppades" }
+            if page.scriptErrors > 0 { status.toolTip = status.stringValue + " · Skriptfel: " + String(page.scriptErrors) }
+        }
         for item in policyMenu.items { item.state = (item.representedObject as? String) == tab.mode.rawValue ? .on : .off }
         window.title = tab.title + " · Queen’s Hive"
         errorLabel.stringValue = tab.error ?? ""; errorLabel.isHidden = tab.error == nil
-        canvas.show(tab.page?.runs ?? [], images:tab.page?.images ?? [:], scale:tab.zoom)
+        canvas.show(tab.page?.runs ?? [], images:tab.page?.images ?? [:], scale:tab.zoom, edits:tab.edits)
         canvas.scroll(NSPoint(x:0,y:tab.y))
     }
 
     private func load(_ t: Tab) {
         t.stop()
-        t.page = nil; t.error = nil; t.loading = true
+        t.edits = [:]; t.page = nil; t.error = nil; t.loading = true
         let generation = t.sequence
         if t === tab { display() }
         guard let dir = Bundle.main.resourceURL else { return }
@@ -222,36 +229,84 @@ final class Browser: NSObject, NSApplicationDelegate, NSWindowDelegate, NSTextFi
         child.arguments = ["-E", "-s", "-B", dir.appendingPathComponent("host/browser.py").path, dir.appendingPathComponent("hive-page").path]
         let input = Pipe(), output = Pipe()
         child.standardInput = input; child.standardOutput = output
-        let payload = try! JSONSerialization.data(withJSONObject:["address":t.address,"mode":t.mode.rawValue])
         do { try child.run() } catch {
             t.error = error.localizedDescription; t.loading = false; if t === tab { display() }; return
         }
         t.task = child
-        input.fileHandleForWriting.write(payload); input.fileHandleForWriting.closeFile()
-        DispatchQueue.global(qos:.userInitiated).async {
-            let data = output.fileHandleForReading.readDataToEndOfFile()
-            child.waitUntilExit()
-            let page = try? JSONDecoder().decode(Page.self,from:data)
-            let message = (try? JSONSerialization.jsonObject(with:data) as? [String:Any])?["error"] as? String
+        t.input = input.fileHandleForWriting
+        DispatchQueue.global(qos: .userInitiated).async {
+            let reader = output.fileHandleForReading
+            var buffer = Data()
+            while true {
+                let chunk = reader.availableData
+                if chunk.isEmpty { break }
+                buffer.append(chunk)
+                if buffer.count > 32 * 1024 * 1024 { break }
+                while let end = buffer.firstIndex(of: 10) {
+                    let line = Data(buffer[..<end])
+                    buffer.removeSubrange(...end)
+                    let page = try? JSONDecoder().decode(Page.self, from: line)
+                    let error = page == nil ? (try? JSONSerialization.jsonObject(with: line) as? [String:Any])?["error"] as? String : nil
+                    DispatchQueue.main.async {
+                        guard t.sequence == generation else { return }
+                        self.received(page, error: error, in: t)
+                    }
+                }
+            }
+            try? reader.close()
             DispatchQueue.main.async {
                 guard t.sequence == generation else { return }
-                t.loading = false; t.task = nil
-                if let page {
-                    t.page = page; t.history[t.index] = page.address
-                } else {
-                    t.error = "Sidan kunde inte öppnas.\n\n" + (message ?? "Dokumentprocessen avslutades.") + "\n\nAnslutningsläge: " + t.mode.name
-                }
-                if t === self.tab {
-                    self.display()
-                    if let f = URL(string:t.address)?.fragment?.removingPercentEncoding { self.canvas.reveal(f) }
-                } else { self.refreshRail() }
+                if t.waiting || t.page?.interactive == true {
+                    self.failed("Dokumentprocessen avslutades.", in: t)
+                } else { t.stop() }
             }
         }
-        DispatchQueue.main.asyncAfter(deadline:.now()+30) {
-            guard t.sequence == generation && t.loading else { return }
-            t.stop(); t.error = "Tidsgränsen för att öppna sidan passerades."
-            if t === self.tab { self.display() }
+        send(["address": t.address, "mode": t.mode.rawValue, "live": true], to: t)
+    }
+
+    private func failed(_ message: String, in t: Tab) {
+        t.stop()
+        t.error = message + "\n\nAnslutningsläge: " + t.mode.name
+        if t === tab { display() }
+    }
+
+    private func send(_ message: [String:Any], to t: Tab) {
+        guard let input = t.input, !t.waiting else { return }
+        do {
+            var data = try JSONSerialization.data(withJSONObject: message)
+            data.append(10)
+            try input.write(contentsOf: data)
+        } catch { failed(error.localizedDescription, in: t); return }
+        t.waiting = true
+        t.request += 1
+        let request = t.request, generation = t.sequence
+        DispatchQueue.main.asyncAfter(deadline: .now()+30) {
+            guard t.sequence == generation && t.request == request && t.waiting else { return }
+            self.failed("Tidsgränsen för sidan passerades.", in: t)
         }
+    }
+
+    private func received(_ page: Page?, error: String?, in t: Tab) {
+        guard let page else { failed(error ?? "Ogiltigt svar från dokumentprocessen.", in: t); return }
+        let first = t.page == nil
+        t.waiting = false; t.loading = false
+        if !first, let url = page.follow {
+            t.visit(url); load(t); return
+        }
+        if !first && t === tab { t.y = scroll.contentView.bounds.origin.y }
+        t.page = page; t.history[t.index] = page.address
+        if !page.interactive { try? t.input?.close(); t.input = nil }
+        if t === tab {
+            display()
+            if first, let fragment = URL(string: t.address)?.fragment?.removingPercentEncoding { canvas.reveal(fragment) }
+        } else { refreshRail() }
+    }
+
+    private func click(_ node: Int) {
+        guard tab.page?.interactive == true && !tab.waiting else { return }
+        let edits = Dictionary(uniqueKeysWithValues: tab.edits.map { (String($0.key), String($0.value.prefix(4096))) })
+        tab.edits = [:]
+        send(["op": "click", "node": node, "edits": edits], to: tab)
     }
 
     private func visit(_ address: String) {
@@ -279,7 +334,7 @@ final class Browser: NSObject, NSApplicationDelegate, NSWindowDelegate, NSTextFi
         guard let restored = recentlyClosed.popLast() else { return }
         tab.y = scroll.contentView.bounds.origin.y
         tabs.append(restored); selected = tabs.count - 1; dismiss()
-        if restored.page == nil { load(restored) } else { display() }
+        if restored.page == nil || restored.page?.interactive == true { load(restored) } else { display() }
     }
     @objc private func back() { if tab.index > 0 { tab.index -= 1; tab.y = 0; load(tab) } }
     @objc private func forward() { if tab.index + 1 < tab.history.count { tab.index += 1; tab.y = 0; load(tab) } }
