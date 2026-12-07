@@ -1,0 +1,86 @@
+name: Build and publish a Mac app
+on:
+  workflow_call:
+    inputs:
+      runner: {required: true, type: string}
+      cpu: {required: true, type: string}
+jobs:
+  build:
+    runs-on: ${{ inputs.runner }}
+    permissions:
+      contents: read
+    concurrency:
+      group: mac-${{ inputs.runner }}-${{ github.ref }}
+      cancel-in-progress: true
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version: '1.25.x'
+          cache: false
+      - uses: astral-sh/setup-uv@v6
+      - name: Build standalone app
+        run: |
+          test "$(uname -m)" = "${{ inputs.cpu }}"
+          uv python install 3.15
+          PY=$(uv python find --managed-python 3.15)
+          QH_PYTHON_HOME=$("$PY" -c 'import sys; print(sys.base_prefix)') sh scripts/build-mac
+      - name: Exercise packaged engine and transport
+        run: |
+          bundle=.build/QueensHive.app/Contents/Resources
+          export OPENSSL_BIN="$(brew --prefix openssl@3)/bin/openssl"
+          export HIVE_ENGINE="$PWD/$bundle/hive-page"
+          "$bundle/python/bin/python3.15" -B -m unittest discover -s tests -v
+          echo '{"address":"hive:home","mode":"strict"}' | "$bundle/python/bin/python3.15" -B "$bundle/host/browser.py" "$HIVE_ENGINE" | "$bundle/python/bin/python3.15" -B -c 'import json,sys; p=json.load(sys.stdin); assert p["title"]=="Start" and len(p["runs"])>3'
+      - name: Exercise profile separation and Keychain credentials
+        run: |
+          swiftc native/Workspace.swift tests/WorkspaceSmoke.swift -o .build/profile-test
+          .build/profile-test
+      - name: Exercise native UI
+        run: sh scripts/smoke-mac
+      - name: Exercise public MDN page in the Mac window
+        continue-on-error: true
+        run: QH_SMOKE_LIVE=1 sh scripts/smoke-mac
+      - name: Archive app
+        run: |
+          codesign --verify .build/QueensHive.app
+          ditto -c -k --sequesterRsrc --keepParent .build/QueensHive.app .build/QueensHive-mac.zip
+      - uses: actions/upload-artifact@v4
+        with:
+          name: QueensHive-mac-${{ inputs.cpu }}
+          path: .build/QueensHive-mac.zip
+  publish:
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    needs: build
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    concurrency:
+      group: queens-hive-release
+      cancel-in-progress: false
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          name: QueensHive-mac-${{ inputs.cpu }}
+      - name: Publish the tested app
+        env:
+          GH_TOKEN: ${{ github.token }}
+          CPU: ${{ inputs.cpu }}
+        run: |
+          set -eu
+          version=$(python -c 'import plistlib; print(plistlib.load(open("resources/Info.plist","rb"))["CFBundleShortVersionString"])')
+          file="QueensHive-mac-$CPU.zip"
+          mv QueensHive-mac.zip "$file"
+          unzip -Z1 "$file" > entries.txt
+          grep -Fx 'QueensHive.app/Contents/MacOS/QueensHive' entries.txt
+          grep -Fx 'QueensHive.app/Contents/Resources/crownboard-js' entries.txt
+          if gh release view "v$version" >/dev/null 2>&1; then
+            # Keep both architectures on the exact source commit of this release.
+            tag_commit=$(gh api "repos/$GITHUB_REPOSITORY/commits/v$version" --jq .sha)
+            if [ "$tag_commit" != "$GITHUB_SHA" ]; then exit 0; fi
+            if gh release view "v$version" --json assets --jq '.assets[].name' | grep -Fx "$file"; then exit 0; fi
+            gh release upload "v$version" "$file"
+          else
+            gh release create "v$version" --target "$GITHUB_SHA" --title "Queen’s Hive $version" --notes "Välj arm64 för Apple Silicon eller x86_64 för Intel. Packa upp zip-filen och öppna QueensHive.app. Ad hoc-signerat macOS-utvecklingsbygge. Varje paket läggs till när det har klarat testerna för sin processor." "$file"
+          fi

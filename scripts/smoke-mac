@@ -7,4 +7,21 @@ mkdir -p "$smoke/MacOS"
 cp "$app/Contents/Info.plist" "$smoke/Info.plist"
 ln -sfn "$app/Contents/Resources" "$smoke/Resources"
 swiftc -module-cache-path .build/module-cache native/Browser.swift native/Canvas.swift native/Commands.swift native/Model.swift native/Workspace.swift native/Flow.swift tests/AppSmoke.swift -o "$smoke/MacOS/QueensHive"
-"$smoke/MacOS/QueensHive"
+# A blocked AppKit main thread cannot fire the in-process test timer.
+python3 - "$smoke/MacOS/QueensHive" <<'PYTHON'
+import subprocess
+import sys
+
+with subprocess.Popen([sys.argv[1]]) as app:
+    try:
+        sys.exit(app.wait(timeout=150))
+    except subprocess.TimeoutExpired:
+        try:
+            sample = subprocess.run(["/usr/bin/sample", str(app.pid), "1", "-file", ".build/ui-sample.txt"], timeout=20)
+            if sample.returncode == 0:
+                with open(".build/ui-sample.txt") as report:
+                    print("".join(report.readlines()[:110]), file=sys.stderr)
+        finally:
+            app.kill()
+        sys.exit("AppKit smoke test exceeded 150 seconds")
+PYTHON

@@ -123,6 +123,7 @@ final class Probe {
             print("PASS public MDN: native text entry, mouse Add, DOM insertion and mouse Delete")
             exit(0)
         }
+        FileHandle.standardError.write(Data(("Passed UI step " + String(step) + "\n").utf8))
         step += 1
         deadline = Date().addingTimeInterval(40)
     }
