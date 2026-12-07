@@ -2,6 +2,8 @@
 from dataclasses import dataclass
 from http.client import HTTPSConnection
 from urllib.parse import quote, urljoin, urlsplit, urlunsplit
+from pathlib import Path
+import sys
 import ssl
 
 MAX_BYTES = 1024 * 1024
@@ -25,6 +27,8 @@ class Reply:
 def context(mode, cafile=None):
     if mode not in GROUPS:
         raise ValueError("Unknown TLS mode.")
+    if cafile is None and sys.platform == "darwin" and Path("/etc/ssl/cert.pem").is_file():
+        cafile = "/etc/ssl/cert.pem"
     ctx = ssl.create_default_context(cafile=cafile)
     ctx.minimum_version = ctx.maximum_version = ssl.TLSVersion.TLSv1_3
     ctx.set_groups(GROUPS[mode])

@@ -1,0 +1,110 @@
+import os
+from pathlib import Path
+import shutil
+import ssl
+import subprocess
+import sys
+import tempfile
+import threading
+import unittest
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+
+ROOT = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(ROOT / "host"))
+from transport import context, fetch, validate
+
+
+class Handler(BaseHTTPRequestHandler):
+    def do_GET(self):
+        if self.path == "/redirect":
+            self.send_response(302)
+            self.send_header("Location", "/page")
+        elif self.path == "/downgrade":
+            self.send_response(302)
+            self.send_header("Location", "http://localhost/")
+        else:
+            self.send_response(200)
+            self.send_header("Content-Type", "text/html; charset=utf-8")
+        self.end_headers()
+        if self.path == "/page":
+            self.wfile.write("<title>Räksmörgås</title><p>Bee</p>".encode())
+    def log_message(self, *args):
+        pass
+
+
+class TLS(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        cls.temp = tempfile.TemporaryDirectory()
+        cls.addClassCleanup(cls.temp.cleanup)
+        cls.cert, cls.key = [str(Path(cls.temp.name) / n) for n in ("site.pem", "key.pem")]
+        openssl = os.environ.get("OPENSSL_BIN") or shutil.which("openssl")
+        subprocess.run([openssl, "req", "-x509", "-nodes", "-newkey", "rsa:2048", "-keyout", cls.key,
+                        "-out", cls.cert, "-subj", "/CN=localhost", "-days", "1",
+                        "-addext", "subjectAltName=DNS:localhost", "-addext", "basicConstraints=critical,CA:TRUE"],
+                       check=True, capture_output=True)
+
+    def server_context(self, group):
+        s = ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER)
+        s.minimum_version = s.maximum_version = ssl.TLSVersion.TLSv1_3
+        s.set_groups(group)
+        s.load_cert_chain(self.cert, self.key)
+        return s
+
+    def handshake(self, group, mode, host="localhost", trusted=True):
+        client_ctx = context(mode, self.cert if trusted else None)
+        cin, cout, sin, sout = [ssl.MemoryBIO() for _ in range(4)]
+        client = client_ctx.wrap_bio(cin, cout, server_hostname=host)
+        server = self.server_context(group).wrap_bio(sin, sout, server_side=True)
+        for _ in range(20):
+            completed = 0
+            for actor, outgoing, peer in [(client, cout, sin), (server, sout, cin)]:
+                try:
+                    actor.do_handshake()
+                    completed += 1
+                except ssl.SSLWantReadError:
+                    pass
+                if data := outgoing.read():
+                    peer.write(data)
+            if completed == 2:
+                return client.version(), client.group(), client.cipher()[0]
+        self.fail("TLS handshake stalled")
+
+    def test_strict_negotiation(self):
+        tls, group, cipher = self.handshake("SecP384r1MLKEM1024", "strict")
+        self.assertEqual((tls, group.lower(), cipher), ("TLSv1.3", "secp384r1mlkem1024", "TLS_AES_256_GCM_SHA384"))
+
+    def test_fallback_is_explicit(self):
+        with self.assertRaises(ssl.SSLError):
+            self.handshake("X25519", "strict")
+        with self.assertRaises(ssl.SSLError):
+            self.handshake("X25519", "hybrid")
+        self.assertEqual(self.handshake("X25519MLKEM768", "hybrid")[1].lower(), "x25519mlkem768")
+        self.assertEqual(self.handshake("X25519", "compatible")[1].lower(), "x25519")
+
+    def test_certificate_and_identity(self):
+        for host, trusted in [("wrong.invalid", True), ("localhost", False)]:
+            with self.assertRaises(ssl.SSLCertVerificationError):
+                self.handshake("SecP384r1MLKEM1024", "strict", host, trusted)
+
+    def test_schemes(self):
+        for address in ("http://example.org", "file:///etc/hosts", "https://foo@example.org/", "javascript:1"):
+            with self.assertRaises(ValueError):
+                validate(address)
+
+    def test_http_over_real_tls(self):
+        with ThreadingHTTPServer(("127.0.0.1", 0), Handler) as server:
+            server.socket = self.server_context("SecP384r1MLKEM1024").wrap_socket(server.socket, server_side=True)
+            thread = threading.Thread(target=server.serve_forever, daemon=True)
+            thread.start()
+            base = f"https://localhost:{server.server_port}"
+            try:
+                reply = fetch(base + "/redirect", "strict", self.cert)
+                self.assertEqual(reply.address, base + "/page")
+                self.assertIn("Räksmörgås", reply.body)
+                self.assertEqual(reply.group.lower(), "secp384r1mlkem1024")
+                with self.assertRaises(ValueError):
+                    fetch(base + "/downgrade", "strict", self.cert)
+            finally:
+                server.shutdown()
+                thread.join(3)

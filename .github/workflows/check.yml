@@ -13,3 +13,32 @@ jobs:
           cache: false
       - run: sh scripts/build-engine
       - run: python3 -m unittest discover -s tests -p test_page.py -v
+  mac:
+    runs-on: macos-15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version: '1.25.x'
+          cache: false
+      - uses: astral-sh/setup-uv@v6
+      - name: Build standalone app
+        run: |
+          uv python install 3.15
+          PY=$(uv python find --managed-python 3.15)
+          QH_PYTHON_HOME=$("$PY" -c 'import sys; print(sys.base_prefix)') sh scripts/build-mac
+      - name: Exercise packaged engine and transport
+        run: |
+          bundle=.build/QueensHive.app/Contents/Resources
+          export OPENSSL_BIN="$(brew --prefix openssl@3)/bin/openssl"
+          export HIVE_ENGINE="$PWD/$bundle/hive-page"
+          "$bundle/python/bin/python3.15" -B -m unittest discover -s tests -v
+          echo '{"address":"hive:home","mode":"strict"}' | "$bundle/python/bin/python3.15" -B "$bundle/host/browser.py" "$HIVE_ENGINE" | "$bundle/python/bin/python3.15" -c 'import json,sys; p=json.load(sys.stdin); assert p["title"]=="Start" and len(p["runs"])>3'
+      - name: Archive app
+        run: |
+          codesign --verify .build/QueensHive.app
+          ditto -c -k --sequesterRsrc --keepParent .build/QueensHive.app .build/QueensHive-mac.zip
+      - uses: actions/upload-artifact@v4
+        with:
+          name: QueensHive-mac
+          path: .build/QueensHive-mac.zip

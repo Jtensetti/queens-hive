@@ -1,0 +1,304 @@
+import AppKit
+
+private func symbolButton(_ symbol: String, _ label: String, _ target: AnyObject, _ action: Selector) -> NSButton {
+    let b = NSButton(image: NSImage(systemSymbolName: symbol, accessibilityDescription: label) ?? NSImage(),
+                     target: target, action: action)
+    b.bezelStyle = .accessoryBarAction
+    b.isBordered = false
+    b.toolTip = label
+    b.setAccessibilityLabel(label)
+    return b
+}
+
+final class Browser: NSObject, NSApplicationDelegate, NSWindowDelegate, NSTextFieldDelegate {
+    private var window: NSWindow!
+    private let rail = NSStackView()
+    private let scroll = NSScrollView()
+    private let canvas = Canvas()
+    private let origin = NSTextField(labelWithString: "")
+    private let status = NSTextField(labelWithString: "")
+    private let errorLabel = NSTextField(wrappingLabelWithString: "")
+    private let palette = NSTextField()
+    private var backButton: NSButton!
+    private var forwardButton: NSButton!
+    private let policyMenu = NSMenu(title: "Anslutning")
+    private var monitor: Any?
+    private var tabs = [Tab()]
+    private var selected = 0
+    private var tab: Tab { tabs[selected] }
+    private var lastWidth: CGFloat = 0
+
+    func applicationDidFinishLaunching(_ note: Notification) {
+        window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 1040, height: 720),
+                          styleMask: [.titled, .closable, .resizable, .miniaturizable], backing: .buffered, defer: false)
+        window.title = "Queen’s Hive"
+        window.minSize = NSSize(width: 520, height: 360)
+        window.delegate = self
+        window.appearance = NSAppearance(named: .aqua)
+        window.setFrameAutosaveName("QueensHive")
+        configureMenu()
+        configureWindow()
+        monitor = NSEvent.addLocalMonitorForEvents(matching: .keyDown) { [weak self] event in
+            self?.key(event) == true ? nil : event
+        }
+        window.center()
+        window.makeKeyAndOrderFront(nil)
+        NSApp.activate(ignoringOtherApps: true)
+        load(tab)
+    }
+
+    private func configureMenu() {
+        let bar = NSMenu()
+        let app = NSMenu()
+        let root = NSMenuItem()
+        root.submenu = app; bar.addItem(root)
+        app.addItem(withTitle: "Avsluta Queen’s Hive", action: #selector(NSApplication.terminate(_:)), keyEquivalent: "q")
+        let nav = NSMenu(title: "Navigering")
+        let item = NSMenuItem(title: nav.title, action: nil, keyEquivalent: "")
+        item.submenu = nav; bar.addItem(item)
+        for (s,k,a) in [("Öppna…","k",#selector(openPalette)),("Ny flik","t",#selector(newTab)),
+                        ("Stäng flik","w",#selector(closeTab)),("Bakåt","[",#selector(back)),
+                        ("Framåt","]",#selector(forward)),("Läs om","r",#selector(reloadPage))] {
+            nav.addItem(withTitle: s, action: a, keyEquivalent: k).target = self
+        }
+        let edit = NSMenu(title: "Redigera")
+        let editing = NSMenuItem(title: edit.title, action: nil, keyEquivalent: "")
+        editing.submenu = edit; bar.addItem(editing)
+        for (s,k,a) in [("Kopiera","c","copy:"),("Klistra in","v","paste:"),("Markera allt","a","selectAll:")] {
+            edit.addItem(withTitle: s, action: Selector(a), keyEquivalent: k)
+        }
+        let security = NSMenuItem(title: policyMenu.title, action: nil, keyEquivalent: "")
+        security.submenu = policyMenu; bar.addItem(security)
+        for mode in Policy.allCases {
+            let item = policyMenu.addItem(withTitle: mode.name, action: #selector(setPolicy(_:)), keyEquivalent: "")
+            item.representedObject = mode.rawValue; item.target = self
+        }
+        NSApp.mainMenu = bar
+    }
+
+    private func configureWindow() {
+        let root = NSView()
+        window.contentView = root
+        let strip = NSView()
+        strip.wantsLayer = true; strip.layer?.backgroundColor = ink.cgColor
+        let railScroll = NSScrollView()
+        railScroll.drawsBackground = false; railScroll.hasVerticalScroller = true
+        railScroll.scrollerStyle = .overlay; railScroll.autohidesScrollers = true
+        rail.orientation = .vertical; rail.spacing = 7; rail.alignment = .centerX
+        railScroll.documentView = rail
+        rail.translatesAutoresizingMaskIntoConstraints = false
+        let plus = symbolButton("plus", "Ny flik (⌘T)", self, #selector(newTab))
+        plus.contentTintColor = .white
+        let header = NSStackView()
+        header.spacing = 9; header.orientation = .horizontal
+        backButton = symbolButton("chevron.backward", "Bakåt (⌘[)", self, #selector(back))
+        forwardButton = symbolButton("chevron.forward", "Framåt (⌘])", self, #selector(forward))
+        let open = symbolButton("command", "Öppna (⌘K)", self, #selector(openPalette))
+        origin.font = .systemFont(ofSize: 13, weight: .semibold); origin.lineBreakMode = .byTruncatingMiddle
+        origin.maximumNumberOfLines = 1
+        status.font = .monospacedSystemFont(ofSize: 10, weight: .regular); status.textColor = .secondaryLabelColor
+        status.lineBreakMode = .byTruncatingTail
+        status.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
+        let spring = NSView()
+        for v in [backButton!,forwardButton!,origin,spring,status,open] { header.addArrangedSubview(v) }
+        spring.setContentHuggingPriority(.init(1), for: .horizontal)
+        scroll.hasVerticalScroller = true; scroll.autohidesScrollers = true; scroll.documentView = canvas
+        canvas.follow = { [weak self] url in self?.visit(url) }
+        let edge = NSBox(); edge.boxType = .separator
+        for v in [strip,header,edge,scroll,errorLabel,palette] as [NSView] {
+            v.translatesAutoresizingMaskIntoConstraints = false; root.addSubview(v)
+        }
+        for v in [railScroll,plus] as [NSView] { v.translatesAutoresizingMaskIntoConstraints = false; strip.addSubview(v) }
+        errorLabel.textColor = ink; errorLabel.font = .systemFont(ofSize: 16)
+        errorLabel.isSelectable = true; errorLabel.isHidden = true
+        palette.placeholderString = "Öppna webbadress…"
+        palette.font = .systemFont(ofSize: 20); palette.bezelStyle = .roundedBezel
+        palette.target = self; palette.action = #selector(submit); palette.delegate = self
+        palette.isHidden = true
+        NSLayoutConstraint.activate([
+            strip.leadingAnchor.constraint(equalTo:root.leadingAnchor), strip.topAnchor.constraint(equalTo:root.topAnchor),
+            strip.bottomAnchor.constraint(equalTo:root.bottomAnchor), strip.widthAnchor.constraint(equalToConstant:62),
+            plus.centerXAnchor.constraint(equalTo:strip.centerXAnchor), plus.topAnchor.constraint(equalTo:strip.topAnchor,constant:12),
+            plus.widthAnchor.constraint(equalToConstant:40), plus.heightAnchor.constraint(equalToConstant:32),
+            railScroll.topAnchor.constraint(equalTo:plus.bottomAnchor,constant:14), railScroll.leadingAnchor.constraint(equalTo:strip.leadingAnchor),
+            railScroll.trailingAnchor.constraint(equalTo:strip.trailingAnchor), railScroll.bottomAnchor.constraint(equalTo:strip.bottomAnchor),
+            rail.widthAnchor.constraint(equalTo:railScroll.contentView.widthAnchor),
+            rail.topAnchor.constraint(equalTo:railScroll.contentView.topAnchor), rail.leadingAnchor.constraint(equalTo:railScroll.contentView.leadingAnchor),
+            header.leadingAnchor.constraint(equalTo:strip.trailingAnchor,constant:12), header.trailingAnchor.constraint(equalTo:root.trailingAnchor,constant:-14),
+            header.topAnchor.constraint(equalTo:root.topAnchor), header.heightAnchor.constraint(equalToConstant:46),
+            edge.topAnchor.constraint(equalTo:header.bottomAnchor), edge.leadingAnchor.constraint(equalTo:strip.trailingAnchor),
+            edge.trailingAnchor.constraint(equalTo:root.trailingAnchor),
+            scroll.topAnchor.constraint(equalTo:edge.bottomAnchor), scroll.leadingAnchor.constraint(equalTo:strip.trailingAnchor),
+            scroll.trailingAnchor.constraint(equalTo:root.trailingAnchor), scroll.bottomAnchor.constraint(equalTo:root.bottomAnchor),
+            errorLabel.leadingAnchor.constraint(equalTo:scroll.leadingAnchor,constant:32), errorLabel.trailingAnchor.constraint(equalTo:scroll.trailingAnchor,constant:-32),
+            errorLabel.topAnchor.constraint(equalTo:scroll.topAnchor,constant:42),
+            palette.centerXAnchor.constraint(equalTo:scroll.centerXAnchor), palette.topAnchor.constraint(equalTo:scroll.topAnchor,constant:18),
+            palette.widthAnchor.constraint(lessThanOrEqualToConstant:570), palette.widthAnchor.constraint(lessThanOrEqualTo:scroll.widthAnchor,constant:-36),
+            palette.heightAnchor.constraint(equalToConstant:44)
+        ])
+        let stretch = palette.widthAnchor.constraint(equalTo:scroll.widthAnchor,constant:-36)
+        stretch.priority = .defaultHigh; stretch.isActive = true
+        scroll.contentView.postsFrameChangedNotifications = true
+        NotificationCenter.default.addObserver(self, selector: #selector(resized), name: NSView.frameDidChangeNotification, object: scroll.contentView)
+    }
+
+    @objc private func resized() {
+        guard lastWidth != scroll.contentSize.width else { return }
+        lastWidth = scroll.contentSize.width
+        canvas.reflow()
+    }
+
+    private func refreshRail() {
+        for v in rail.arrangedSubviews { rail.removeArrangedSubview(v); v.removeFromSuperview() }
+        for (i,t) in tabs.enumerated() {
+            let local = t.address.hasPrefix("hive:")
+            let base = URL(string:t.address)?.host ?? ""
+            let letter = String(base.replacingOccurrences(of:"www.",with:"",options:.anchored).prefix(1)).uppercased()
+            let b = NSButton(title: local ? "⬢" : (letter.isEmpty ? "◇" : letter), target: self, action: #selector(choose(_:)))
+            b.tag = i; b.toolTip = t.title + "\n" + t.address
+            b.setAccessibilityLabel("Flik \(i+1), \(t.title)")
+            b.isBordered = false; b.wantsLayer = true
+            b.layer?.cornerRadius = 11
+            b.layer?.backgroundColor = (i == selected ? NSColor(srgbRed:0.98,green:0.73,blue:0.30,alpha:1) : NSColor(white:0.25,alpha:1)).cgColor
+            b.attributedTitle = NSAttributedString(string:b.title,attributes:[.foregroundColor:i == selected ? ink : NSColor.white,
+                                                                      .font:NSFont.systemFont(ofSize:19,weight:.semibold)])
+            rail.addArrangedSubview(b)
+            b.widthAnchor.constraint(equalToConstant:40).isActive = true; b.heightAnchor.constraint(equalToConstant:40).isActive = true
+        }
+        if rail.arrangedSubviews.indices.contains(selected) {
+            let button = rail.arrangedSubviews[selected]
+            rail.layoutSubtreeIfNeeded(); button.scrollToVisible(button.bounds)
+        }
+    }
+
+    private func display() {
+        refreshRail()
+        backButton.isEnabled = tab.index > 0
+        forwardButton.isEnabled = tab.index + 1 < tab.history.count
+        let u = URL(string:tab.address)
+        origin.stringValue = tab.address.hasPrefix("hive:") ? "Queen’s Hive" : ((u?.host ?? tab.address) + (u?.port.map { ":\($0)" } ?? ""))
+        origin.toolTip = tab.address
+        status.stringValue = tab.loading ? "Laddar…" : (tab.page?.security ?? tab.mode.name)
+        status.toolTip = status.stringValue
+        for item in policyMenu.items { item.state = (item.representedObject as? String) == tab.mode.rawValue ? .on : .off }
+        window.title = tab.title + " · Queen’s Hive"
+        errorLabel.stringValue = tab.error ?? ""; errorLabel.isHidden = tab.error == nil
+        canvas.show(tab.page?.runs ?? [], scale:tab.zoom)
+        canvas.scroll(NSPoint(x:0,y:tab.y))
+    }
+
+    private func load(_ t: Tab) {
+        t.stop()
+        t.page = nil; t.error = nil; t.loading = true
+        let generation = t.sequence
+        if t === tab { display() }
+        guard let dir = Bundle.main.resourceURL else { return }
+        let choices = [dir.appendingPathComponent("python/bin/python3.15").path, ProcessInfo.processInfo.environment["QH_PYTHON"], "/opt/homebrew/opt/python@3.15/bin/python3.15",
+                       "/usr/local/opt/python@3.15/bin/python3.15","/Library/Frameworks/Python.framework/Versions/3.15/bin/python3.15"]
+        guard let python = choices.compactMap({$0}).first(where:{FileManager.default.isExecutableFile(atPath:$0)}) else {
+            t.error = "Installera Python 3.15 med brew install python@3.15 och läs sedan om sidan."; t.loading = false
+            if t === tab { display() }; return
+        }
+        let child = Process()
+        child.executableURL = URL(fileURLWithPath:python)
+        child.arguments = ["-E", "-s", "-B", dir.appendingPathComponent("host/browser.py").path, dir.appendingPathComponent("hive-page").path]
+        let input = Pipe(), output = Pipe()
+        child.standardInput = input; child.standardOutput = output
+        let payload = try! JSONSerialization.data(withJSONObject:["address":t.address,"mode":t.mode.rawValue])
+        do { try child.run() } catch {
+            t.error = error.localizedDescription; t.loading = false; if t === tab { display() }; return
+        }
+        t.task = child
+        input.fileHandleForWriting.write(payload); input.fileHandleForWriting.closeFile()
+        DispatchQueue.global(qos:.userInitiated).async {
+            let data = output.fileHandleForReading.readDataToEndOfFile()
+            child.waitUntilExit()
+            let page = try? JSONDecoder().decode(Page.self,from:data)
+            let message = (try? JSONSerialization.jsonObject(with:data) as? [String:Any])?["error"] as? String
+            DispatchQueue.main.async {
+                guard t.sequence == generation else { return }
+                t.loading = false; t.task = nil
+                if let page {
+                    t.page = page; t.history[t.index] = page.address
+                } else {
+                    t.error = "Sidan kunde inte öppnas.\n\n" + (message ?? "Dokumentprocessen avslutades.") + "\n\nAnslutningsläge: " + t.mode.name
+                }
+                if t === self.tab {
+                    self.display()
+                    if let f = URL(string:t.address)?.fragment?.removingPercentEncoding { self.canvas.reveal(f) }
+                } else { self.refreshRail() }
+            }
+        }
+        DispatchQueue.main.asyncAfter(deadline:.now()+30) {
+            guard t.sequence == generation && t.loading else { return }
+            t.stop(); t.error = "Tidsgränsen för att öppna sidan passerades."
+            if t === self.tab { self.display() }
+        }
+    }
+
+    private func visit(_ address: String) {
+        tab.visit(address); load(tab)
+    }
+    private func select(_ i: Int) {
+        guard tabs.indices.contains(i), i != selected else { return }
+        tab.y = scroll.contentView.bounds.origin.y
+        selected = i; dismiss(); display()
+    }
+    @objc private func choose(_ b: NSButton) { select(b.tag) }
+    @objc private func newTab() {
+        tab.y = scroll.contentView.bounds.origin.y
+        tabs.append(Tab()); selected = tabs.count - 1; load(tab); openPalette()
+    }
+    @objc private func closeTab() {
+        tab.stop(); tabs.remove(at:selected)
+        if tabs.isEmpty { tabs = [Tab()]; selected = 0; dismiss(); load(tab) }
+        else { selected = min(selected,tabs.count-1); dismiss(); display() }
+    }
+    @objc private func back() { if tab.index > 0 { tab.index -= 1; tab.y = 0; load(tab) } }
+    @objc private func forward() { if tab.index + 1 < tab.history.count { tab.index += 1; tab.y = 0; load(tab) } }
+    @objc private func reloadPage() { load(tab) }
+    @objc private func setPolicy(_ item: NSMenuItem) {
+        guard let raw = item.representedObject as? String, let p = Policy(rawValue:raw), p != tab.mode else { return }
+        tab.mode = p; load(tab)
+    }
+    @objc private func openPalette() {
+        palette.isHidden = false; palette.stringValue = tab.address == "hive:home" ? "" : tab.address
+        window.makeFirstResponder(palette); palette.selectText(nil)
+    }
+    private func dismiss() { palette.isHidden = true; window.makeFirstResponder(canvas) }
+    @objc private func submit() {
+        var address = palette.stringValue.trimmingCharacters(in:.whitespacesAndNewlines)
+        dismiss()
+        guard !address.isEmpty else { return }
+        if !address.hasPrefix("hive:") && !address.contains("://") { address = "https://" + address }
+        visit(address)
+    }
+    private func key(_ e: NSEvent) -> Bool {
+        let mods = e.modifierFlags.intersection(.deviceIndependentFlagsMask)
+        let c = e.charactersIgnoringModifiers?.lowercased() ?? ""
+        if e.keyCode == 53 {
+            if !palette.isHidden { dismiss(); return true }
+            if tab.loading { tab.stop(); tab.error = "Laddningen avbröts."; display(); return true }
+        }
+        if mods.contains(.control) && e.keyCode == 48 {
+            select((selected + (mods.contains(.shift) ? tabs.count-1 : 1)) % tabs.count); return true
+        }
+        guard mods.contains(.command) else { return false }
+        if let n = Int(c), n > 0 && n <= 9 { select(n-1); return true }
+        switch c {
+        case "k","l": openPalette()
+        case "t": newTab()
+        case "w": closeTab()
+        case "r": reloadPage()
+        case "[": back()
+        case "]": forward()
+        case "+","=","-","0":
+            tab.y = scroll.contentView.bounds.origin.y
+            tab.zoom = c == "0" ? 1 : min(2.5,max(0.65,tab.zoom + (c == "-" ? -0.15 : 0.15))); display()
+        default: return false
+        }
+        return true
+    }
+    func applicationShouldTerminateAfterLastWindowClosed(_ sender: NSApplication) -> Bool { true }
+    func applicationWillTerminate(_ notification: Notification) { tabs.forEach { $0.stop() } }
+}
