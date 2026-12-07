@@ -1,0 +1,78 @@
+record Element { tag: Text, ident: Text, classes: List[Text], style: Text, href: Text, hidden: Bool }
+record Atom { kind: Text, data: Text, path: List[Int] }
+record Document { nodes: List[Element], atoms: List[Atom], css: Text }
+record Rule { selectors: List[Text], props: Dict[Text, Text] }
+record Match { rank: Int, props: Dict[Text, Text] }
+record Style { tag: Text, display: Text, color: Text, weight: Text, slant: Text, size: Text, href: Text, mono: Bool, pre: Bool, hidden: Bool, ident: Text }
+record Run { kind: Text, data: Text, href: Text, color: Text, size: Text, bold: Bool, italic: Bool, mono: Bool, pre: Bool, anchor: Text }
+
+fn prop_name(d: Text) -> Text = quiet(strip(cut_text(d, ":")[0] ?? ""))
+fn declarations(src: Text) -> Dict[Text, Text] =
+    {prop_name(d): strip(cut_text(d, ":")[1] ?? "") for d in cut_text(src, ";") where has_text(d, ":")}
+
+fn rule(src: Text) -> Rule =
+    let halves = cut_text(src, "{")
+    Rule(selectors: [strip(s) for s in cut_text(halves[0] ?? "", ",")], props: declarations(halves[1] ?? ""))
+
+fn specificity(s: Text, e: Element) -> Int =
+    if e.ident != "" and s == "#" + e.ident then 100
+    else if s in ["." + c for c in e.classes] then 10
+    else if quiet(s) == e.tag then 1
+    else if s == "*" then 0 else -1
+
+fn match_rule(r: Rule, e: Element) -> Match =
+    Match(rank: pick_high([specificity(s, e) for s in r.selectors]) ?? -1, props: r.props)
+
+fn last(xs: List[Text], fallback: Text) -> Text = xs[tally(xs) - 1] ?? fallback
+fn property(ms: List[Match], key: Text, fallback: Text) -> Text =
+    let best = pick_high([m.rank for m in ms where key in m.props]) ?? -1
+    last([m.props[key] ?? "" for m in ms where m.rank == best and key in m.props], fallback)
+
+fn block(t: Text) -> Bool =
+    t in ["html","body","main","article","aside","header","footer","nav","section","div","p","pre","blockquote","ul","ol","li","dl","dt","dd","h1","h2","h3","h4","h5","h6","table","tr","figure","figcaption","details","summary","form","address"]
+fn invisible(t: Text) -> Bool =
+    t in ["head","title","script","style","template","noscript","iframe","svg","canvas","object","select","textarea"]
+fn heading_size(t: Text) -> Text =
+    if t == "h1" then "38px" else if t == "h2" then "28px" else if t == "h3" then "22px" else if t in ["h4","h5","h6"] then "18px" else ""
+
+fn compute(e: Element, rules: List[Rule]) -> Style =
+    let matches = [match_rule(r, e) for r in rules]
+    let ms = [m for m in matches where m.rank >= 0]
+    let inline = declarations(e.style)
+    let display = inline["display"] ?? property(ms, "display", if block(e.tag) then "block" else "inline")
+    let size = inline["font-size"] ?? property(ms, "font-size", heading_size(e.tag))
+    let weight = inline["font-weight"] ?? property(ms, "font-weight", if heading_size(e.tag) != "" or e.tag in ["b","strong","th"] then "bold" else "")
+    let slant = inline["font-style"] ?? property(ms, "font-style", if e.tag in ["i","em","cite"] then "italic" else "")
+    let color = inline["color"] ?? property(ms, "color", "")
+    let space = inline["white-space"] ?? property(ms, "white-space", "")
+    Style(tag: e.tag, display: quiet(display), color: color, weight: quiet(weight), slant: quiet(slant), size: size, href: if e.tag == "a" then e.href else "", mono: e.tag in ["pre","code","kbd","samp"], pre: space in ["pre","pre-wrap"] or e.tag == "pre", hidden: e.hidden or invisible(e.tag) or quiet(display) == "none", ident: e.ident)
+
+fn kind(a: Atom, current: Style) -> Text =
+    if a.kind == "text" then "text"
+    else if a.kind == "open" and current.tag == "br" then "line"
+    else if a.kind == "open" and current.tag == "hr" then "rule"
+    else if a.kind == "open" and current.tag == "img" and a.data != "" then "text"
+    else if a.kind == "open" and current.display == "block" and current.tag == "li" then "item"
+    else if current.display == "block" then "block"
+    else if a.kind == "close" and current.tag in ["td","th"] then "space"
+    else if a.kind == "open" and current.ident != "" then "anchor" else "skip"
+
+fn render(a: Atom, styles: List[Style]) -> Run =
+    let empty = Style(tag: "", display: "inline", color: "", weight: "", slant: "", size: "", href: "", mono: false, pre: false, hidden: false, ident: "")
+    let branch = [styles[i] ?? empty for i in a.path]
+    let idx = a.path[tally(a.path) - 1] ?? 0
+    let current = styles[idx] ?? empty
+    let visible = tally([true for s in branch where s.hidden]) == 0
+    let k = if visible then kind(a, current) else "skip"
+    let w = last([s.weight for s in branch where s.weight != ""], "normal")
+    let slant = last([s.slant for s in branch where s.slant != ""], "normal")
+    Run(kind: k, data: a.data, href: last([s.href for s in branch where s.href != ""], ""), color: last([s.color for s in branch where s.color != ""], ""), size: last([s.size for s in branch where s.size != ""], "16px"), bold: w in ["bold","bolder","600","700","800","900"], italic: slant in ["italic","oblique"], mono: tally([true for s in branch where s.mono]) > 0, pre: tally([true for s in branch where s.pre]) > 0, anchor: if a.kind == "open" then current.ident else "")
+
+let doc: Document = read_json(read_input())
+let rules = [rule(part) for part in cut_text(doc.css, "}") where has_text(part, "{")]
+let styles = [compute(node, rules) for node in doc.nodes]
+let runs = [render(a, styles) for a in doc.atoms]
+print write_json([r for r in runs where r.kind != "skip"])
+
+example heading_size("h1") == "38px"
+example block("span") == false

@@ -1,0 +1,96 @@
+"""Turn HTML tokens into a bounded element tree and ordered events for Bee."""
+from html.parser import HTMLParser
+import re
+from urllib.parse import urljoin
+
+VOID = frozenset("area base br col embed hr img input link meta param source track wbr".split())
+P_END = frozenset("address article aside blockquote div dl fieldset footer form h1 h2 h3 h4 h5 h6 header hr main nav ol p pre section table ul".split())
+
+
+class PageTooLarge(ValueError):
+    pass
+
+
+class Document(HTMLParser):
+    def __init__(self, address):
+        super().__init__(convert_charrefs=True)
+        self.base = address
+        self.has_base = False
+        self.nodes = []
+        self.atoms = []
+        self.stack = []
+        self.styles = []
+        self.titles = []
+        self.cost = 0
+        self.start("document", {})
+
+    def start(self, tag, attrs):
+        if len(self.nodes) >= 5000 or len(self.stack) >= 64:
+            raise PageTooLarge("Document exceeds the element or nesting limit.")
+        self.stack.append(len(self.nodes))
+        self.nodes.append(dict(tag=tag, ident=attrs.get("id", ""), classes=attrs.get("class", "").split()[:64],
+                               style=attrs.get("style", "")[:4096], href=attrs.get("href", ""),
+                               hidden="hidden" in attrs))
+        self.atom("open", attrs.get("alt", "") if tag == "img" else "")
+
+    def atom(self, kind, data=""):
+        self.cost += len(self.stack)
+        if self.cost > 100_000 or len(self.atoms) >= 16000:
+            raise PageTooLarge("Document exceeds the rendering budget.")
+        self.atoms.append(dict(kind=kind, data=data, path=self.stack.copy()))
+
+    def pop(self):
+        self.atom("close")
+        self.stack.pop()
+
+    def close_nearest(self, tags, stops):
+        for pos in range(len(self.stack) - 1, 0, -1):
+            tag = self.nodes[self.stack[pos]]["tag"]
+            if tag in stops:
+                return
+            if tag in tags:
+                while len(self.stack) > pos:
+                    self.pop()
+                return
+
+    def handle_starttag(self, tag, pairs):
+        attrs = {k: v or "" for k, v in reversed(pairs)}
+        if tag in P_END:
+            self.close_nearest({"p"}, {"table", "body"})
+        if tag == "li":
+            self.close_nearest({"li"}, {"ol", "ul"})
+        if tag == "body":
+            self.close_nearest({"head"}, {"html"})
+        if tag == "base" and attrs.get("href") and not self.has_base:
+            self.base = urljoin(self.base, attrs["href"])
+            self.has_base = True
+        self.start(tag, attrs)
+        if tag in VOID:
+            self.pop()
+
+    def handle_startendtag(self, tag, attrs):
+        self.handle_starttag(tag, attrs)
+        if tag not in VOID:
+            self.handle_endtag(tag)
+
+    def handle_endtag(self, tag):
+        if tag != "document":
+            self.close_nearest({tag}, set())
+
+    def handle_data(self, data):
+        tags = [self.nodes[i]["tag"] for i in self.stack]
+        if "style" in tags:
+            self.styles.append(data)
+        elif "title" in tags:
+            self.titles.append(data)
+        elif not any(t in tags for t in ("script", "template", "head")):
+            self.atom("text", data)
+
+    def finish(self):
+        self.close()
+        while len(self.stack) > 1:
+            self.pop()
+        css = re.sub(r"/\*.*?\*/", "", "\n".join(self.styles), flags=re.S)
+        if len(css) > 65536 or css.count("{") * len(self.nodes) > 60_000:
+            raise PageTooLarge("Stylesheet exceeds the rendering budget.")
+        return dict(nodes=self.nodes, atoms=self.atoms, css=css)

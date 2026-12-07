@@ -1,0 +1,48 @@
+import os
+from pathlib import Path
+import sys
+import unittest
+
+ROOT = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(ROOT / "host"))
+from browser import navigate
+from document import Document, PageTooLarge
+import json
+import subprocess
+
+ENGINE = Path(os.environ.get("HIVE_ENGINE", ROOT / ".build/hive-page"))
+
+
+def render(markup):
+    doc = Document("https://example.test/a")
+    doc.feed(markup)
+    raw = json.dumps(doc.finish())
+    result = subprocess.run([ENGINE], input=raw, text=True, capture_output=True, timeout=15)
+    assert result.returncode == 0, result.stderr
+    return json.loads(result.stdout)
+
+
+class EngineTests(unittest.TestCase):
+    def test_real_navigation(self):
+        for addr in ("hive:home", "hive:keys", "hive:engine"):
+            page = navigate(addr, "strict", ENGINE)
+            self.assertTrue(page["title"])
+            self.assertTrue(any(r["href"].startswith("hive:") for r in page["runs"]))
+
+    def test_cascade_inheritance_and_links(self):
+        runs = render('<style>#x{color:#120000}.a{color:blue}p{color:red}</style>'
+                      '<p class="a" id="x"><a href="../next"><strong>A &amp; B</strong></a>'
+                      '<span style="color:green">C</span></p>')
+        a, c = [r for r in runs if r["kind"] == "text"]
+        self.assertEqual((a["data"], a["color"], a["bold"], a["href"]), ("A & B", "#120000", True, "../next"))
+        self.assertEqual(c["color"], "green")
+
+    def test_inert_and_malformed(self):
+        runs = render('<style>.off {display:none}</style><p>First<p><i>Second'
+                      '<script>bad()</script><span class="off"><b>secret</b></span><br>Third')
+        self.assertEqual([r["data"] for r in runs if r["kind"] == "text"], ["First", "Second", "Third"])
+        self.assertIn("line", [r["kind"] for r in runs])
+
+    def test_depth_budget(self):
+        with self.assertRaises(PageTooLarge):
+            render("<div>" * 80)
