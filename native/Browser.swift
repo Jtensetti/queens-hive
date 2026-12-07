@@ -115,6 +115,7 @@ final class Browser: NSObject, NSApplicationDelegate, NSWindowDelegate, NSTextFi
         window.titlebarAppearsTransparent = true
         window.acceptsMouseMovedEvents = true
         let strip = shelf
+        shelf.identifier = NSUserInterfaceItemIdentifier("QueenHiveTabShelf")
         for glass in [shelf,toolbar] {
             glass.material = .hudWindow; glass.state = .active; glass.blendingMode = .withinWindow
             glass.appearance = NSAppearance(named:.darkAqua)

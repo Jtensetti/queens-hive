@@ -45,19 +45,25 @@ final class Probe {
                   let desk = app.mainMenu?.item(withTitle:"Arbetsyta")?.submenu,
                   let pin = desk.item(withTitle:"Fäst eller dölj flikfältet"), let action = pin.action,
                   let scroll = canvas.enclosingScrollView else { fail("Missing workspace chrome") }
-            let glasses = root.subviews.compactMap { $0 as? NSVisualEffectView }
-            let shelf = glasses.first { $0.frame.width < 65 }
+            guard let shelf = root.subviews.first(where: { $0.identifier?.rawValue == "QueenHiveTabShelf" }) else {
+                fail("Missing tab shelf")
+            }
             root.move(nil)
-            guard shelf?.isHidden == true, abs(scroll.frame.width-root.bounds.width)<1, scroll.scrollerStyle == .overlay else {
-                fail("Shelf or scroll bar takes up page space")
+            root.layoutSubtreeIfNeeded()
+            guard shelf.isHidden else { fail("Tab shelf remains visible away from the edge") }
+            guard abs(scroll.frame.width-root.bounds.width)<1 else {
+                fail("Viewport width \(scroll.frame.width), window content width \(root.bounds.width)")
+            }
+            guard scroll.autohidesScrollers && abs(scroll.contentSize.width-root.bounds.width)<1 else {
+                fail("Scroll bar reserves width. Viewport \(scroll.contentSize.width), window \(root.bounds.width), style \(scroll.scrollerStyle.rawValue)")
             }
             root.move(CGPoint(x:3,y:root.bounds.midY))
-            guard shelf?.isHidden == false else { fail("Shelf did not reveal at the edge") }
+            guard shelf.isHidden == false else { fail("Shelf did not reveal at the edge") }
             root.move(nil)
             _ = app.sendAction(action,to:pin.target,from:pin)
-            guard shelf?.isHidden == false else { fail("Shelf did not pin") }
+            guard shelf.isHidden == false else { fail("Shelf did not pin") }
             _ = app.sendAction(action,to:pin.target,from:pin)
-            guard shelf?.isHidden == true else { fail("Shelf did not hide") }
+            guard shelf.isHidden == true else { fail("Shelf did not hide") }
             click("Ny flik")
             guard !palette.isHidden, let submit = palette.action else { fail("Missing new-tab palette") }
             palette.stringValue = "hive:keys"
