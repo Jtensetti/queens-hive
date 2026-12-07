@@ -1,7 +1,7 @@
 import Foundation
 
 struct Run: Decodable {
-    let kind, data, href, color, size, anchor, align, family: String
+    let kind, data, href, color, size, anchor, align, family, image: String
     let indent: Int
     let bold, italic, mono, pre: Bool
 }
@@ -9,6 +9,7 @@ struct Run: Decodable {
 struct Page: Decodable {
     let address, title, security: String
     let runs: [Run]
+    let images: [String:String]
 }
 
 enum Policy: String, CaseIterable {

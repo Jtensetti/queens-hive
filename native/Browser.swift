@@ -201,7 +201,7 @@ final class Browser: NSObject, NSApplicationDelegate, NSWindowDelegate, NSTextFi
         for item in policyMenu.items { item.state = (item.representedObject as? String) == tab.mode.rawValue ? .on : .off }
         window.title = tab.title + " · Queen’s Hive"
         errorLabel.stringValue = tab.error ?? ""; errorLabel.isHidden = tab.error == nil
-        canvas.show(tab.page?.runs ?? [], scale:tab.zoom)
+        canvas.show(tab.page?.runs ?? [], images:tab.page?.images ?? [:], scale:tab.zoom)
         canvas.scroll(NSPoint(x:0,y:tab.y))
     }
 

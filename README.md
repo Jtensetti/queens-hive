@@ -25,11 +25,13 @@ Queen’s Hive har en egen dokumentpipeline. En begränsad HTML-trädbyggare anv
 | Fungerar i 0.1 | Avgränsning |
 | --- | --- |
 | HTTPS, omdirigeringar och UTF-8 eller angiven HTTP-teckenkodning | HTTP/1.1 över TLS 1.3. HTML och ren text, högst 1 MiB per dokument |
-| Rubriker, numrerade och nästlade listor, kod, stycken, länkar, fragment, bilders alternativtext | Begränsad HTML-trädbyggnad och textlayout |
-| Inbäddade stilmallar och inline-stil | Tagg-, klass-, id- och universalselektorer. Delmängd av display, color, font-size, font-weight, font-style, font-family, text-align och white-space |
+| Rubriker, numrerade och nästlade listor, kod, stycken, länkar, fragment, PNG/JPEG/GIF/WebP och alternativtext | Begränsad HTML-trädbyggnad och textlayout |
+| Inbäddade och externa stilmallar samt inline-stil | Tagg-, klass-, id- och universalselektorer. Delmängd av display, color, font-size, font-weight, font-style, font-family, text-align och white-space |
 | Separat historik, zoom och TLS-läge per flik | Tillståndet gäller den aktuella körningen |
 
-För bred webbkompatibilitet återstår bland annat HTML5-trädbyggnad med standardens felåterhämtning, externa resurser, flex/grid, bilder och media, formulär, JavaScript/DOM, cookies/lagring, tillgänglighetsträd, ursprungsisolering och en OS-sandlåda. Varje ny funktion behöver verifieras med relevanta web-platform-tests. Nätinnehåll i denna utgåva kan visa text och länkar. Sidskript körs inte.
+Externa resurser kräver samma HTTPS-ursprung som sidan och samma TLS-profil genom alla omdirigeringar. En sida kan hämta upp till fyra stilmallar och åtta bilder. Bilder visas som block och animerade bildformat visar första bildrutan.
+
+För bred webbkompatibilitet återstår bland annat HTML5-trädbyggnad med standardens felåterhämtning, resurser från andra ursprung, flex/grid, SVG, ljud och video, formulär, JavaScript/DOM, cookies/lagring, tillgänglighetsträd, ursprungsisolering och en OS-sandlåda. Varje ny funktion behöver verifieras med relevanta web-platform-tests. Nätinnehåll i denna utgåva kan visa text och länkar. Sidskript körs inte.
 
 ## TLS
 

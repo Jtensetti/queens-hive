@@ -20,6 +20,7 @@ class Document(HTMLParser):
         self.atoms = []
         self.stack = []
         self.styles = []
+        self.images = {}
         self.titles = []
         self.cost = 0
         self.counters = {}
@@ -43,6 +44,8 @@ class Document(HTMLParser):
         self.nodes.append(dict(tag=tag, ident=attrs.get("id", ""), classes=attrs.get("class", "").split()[:64],
                                style=attrs.get("style", "")[:4096], href=attrs.get("href", ""),
                                hidden="hidden" in attrs, ordinal=number))
+        if tag == "img" and attrs.get("src"):
+            self.images[str(self.stack[-1])] = attrs["src"]
         self.atom("open", attrs.get("alt", "") if tag == "img" else "")
 
     @staticmethod
@@ -80,6 +83,9 @@ class Document(HTMLParser):
             self.close_nearest({"li"}, {"ol", "ul"})
         if tag == "body":
             self.close_nearest({"head"}, {"html"})
+        if tag == "link" and "stylesheet" in attrs.get("rel", "").lower().split() and attrs.get("href"):
+            if attrs.get("media", "").strip().lower() in ("", "all", "screen"):
+                self.styles.append(("url", attrs["href"]))
         if tag == "base" and attrs.get("href") and not self.has_base:
             self.base = urljoin(self.base, attrs["href"])
             self.has_base = True
@@ -99,17 +105,22 @@ class Document(HTMLParser):
     def handle_data(self, data):
         tags = [self.nodes[i]["tag"] for i in self.stack]
         if "style" in tags:
-            self.styles.append(data)
+            self.styles.append(("text", data))
         elif "title" in tags:
             self.titles.append(data)
         elif not any(t in tags for t in ("script", "template", "head")):
             self.atom("text", data)
 
-    def finish(self):
+    def finish(self, sheets=None):
         self.close()
         while len(self.stack) > 1:
             self.pop()
-        css = re.sub(r"/\*.*?\*/", "", "\n".join(self.styles), flags=re.S)
-        if len(css) > 65536 or css.count("{") * len(self.nodes) > 60_000:
-            raise PageTooLarge("Stylesheet exceeds the rendering budget.")
+        sheets = sheets or {}
+        parts = [v if kind == "text" else sheets.get(v, "") for kind, v in self.styles]
+        css = re.sub(r"/\*.*?\*/", "", "\n".join(parts), flags=re.S)
+        # Complete rules up to the style budget. A large sheet can still yield a readable document.
+        max_rules = min(512, 60_000 // max(1, len(self.nodes)))
+        css = "}".join(css[:65536].split("}")[:-1][:max_rules])
+        if css:
+            css += "}"
         return dict(nodes=self.nodes, atoms=self.atoms, css=css)

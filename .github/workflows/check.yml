@@ -1,5 +1,8 @@
 name: Queen's Hive
 on: [push, pull_request, workflow_dispatch]
+concurrency:
+  group: queens-hive-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
 permissions:
   contents: read
 jobs:
@@ -12,9 +15,11 @@ jobs:
           go-version: '1.25.x'
           cache: false
       - run: sh scripts/build-engine
-      - run: python3 -m unittest discover -s tests -p test_page.py -v
+      - uses: astral-sh/setup-uv@v6
+      - run: uv python install 3.15
+      - run: uv run --no-project --managed-python --python 3.15 python -m unittest discover -s tests -v
   mac:
-    runs-on: macos-15
+    runs-on: macos-26
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-go@v5

@@ -5,6 +5,7 @@ from urllib.parse import quote, urljoin, urlsplit, urlunsplit
 from pathlib import Path
 import sys
 import ssl
+import time
 
 MAX_BYTES = 1024 * 1024
 GROUPS = {
@@ -16,7 +17,7 @@ GROUPS = {
 
 @dataclass
 class Reply:
-    body: str
+    body: str | bytes
     address: str
     media: str
     tls: str
@@ -47,22 +48,33 @@ def validate(address):
     return p
 
 
-def fetch(address, mode, cafile=None):
+def origin(address):
+    p = validate(address)
+    return p.hostname.lower(), p.port or 443
+
+
+def fetch(address, mode, cafile=None, *, media_types=("text/html", "text/plain"),
+          max_bytes=MAX_BYTES, within=None, deadline=None):
     ctx = context(mode, cafile)
     for hop in range(6):
         p = validate(address)
+        if within is not None and origin(address) != within:
+            raise ValueError("Subresource changed origin.")
+        remaining = 10 if deadline is None else min(3, deadline - time.monotonic())
+        if remaining <= 0:
+            raise TimeoutError("Resource deadline reached.")
         host = p.hostname.encode("idna").decode("ascii")
         port = p.port
         target = urlunsplit(("", "", quote(p.path or "/", safe="/%:@!$&'()*+,;=-._~"),
                              quote(p.query, safe="=&?/:%@!$'()*+,;-._~"), ""))
-        conn = HTTPSConnection(host, port=port, context=ctx, timeout=10)
+        conn = HTTPSConnection(host, port=port, context=ctx, timeout=remaining)
         try:
             conn.connect()
             sock = conn.sock
             group, tls, cipher = sock.group(), sock.version(), sock.cipher()[0]
             if not group or group.lower() not in {g.lower() for g in GROUPS[mode].split(":")}:
                 raise ValueError("TLS peer selected a group outside the active policy.")
-            conn.request("GET", target, headers={"Accept": "text/html,text/plain;q=0.8",
+            conn.request("GET", target, headers={"Accept": ",".join(media_types),
                                                  "Accept-Encoding": "identity", "User-Agent": "QueensHive/0.1"})
             response = conn.getresponse()
             if response.status in (301, 302, 303, 307, 308):
@@ -74,13 +86,23 @@ def fetch(address, mode, cafile=None):
             if response.status >= 400:
                 raise ValueError(f"Server returned HTTP {response.status}.")
             media = response.headers.get_content_type()
-            if media not in {"text/html", "text/plain"}:
+            if media not in media_types:
                 raise ValueError(f"Unsupported content type: {media}.")
             if response.getheader("Content-Encoding", "identity").lower() != "identity":
                 raise ValueError("Unsupported content encoding.")
-            data = response.read(MAX_BYTES + 1)
-            if len(data) > MAX_BYTES:
-                raise ValueError("Document exceeds 1 MiB.")
+            chunks = bytearray()
+            while len(chunks) <= max_bytes:
+                if deadline is not None and time.monotonic() > deadline:
+                    raise TimeoutError("Resource deadline reached.")
+                part = response.read1(min(65536, max_bytes + 1 - len(chunks)))
+                if not part:
+                    break
+                chunks.extend(part)
+            if len(chunks) > max_bytes:
+                raise ValueError("Response exceeds the size limit.")
+            data = bytes(chunks)
+            if media.startswith("image/"):
+                return Reply(data, address, media, tls, group, cipher)
             charset = response.headers.get_content_charset() or "utf-8"
             try:
                 body = data.decode(charset, errors="replace")

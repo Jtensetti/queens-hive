@@ -1,3 +1,4 @@
+import base64
 import os
 from pathlib import Path
 import shutil
@@ -23,12 +24,20 @@ class Handler(BaseHTTPRequestHandler):
         elif self.path == "/downgrade":
             self.send_response(302)
             self.send_header("Location", "http://localhost/")
+        elif self.path in ("/site.css", "/image.png"):
+            self.send_response(200)
+            self.send_header("Content-Type", "text/css" if self.path.endswith(".css") else "image/png")
         else:
             self.send_response(200)
             self.send_header("Content-Type", "text/html; charset=utf-8")
         self.end_headers()
         if self.path == "/page":
-            self.wfile.write("<title>Räksmörgås</title><p>Bee</p>".encode())
+            self.wfile.write(('<title>Räksmörgås</title><link rel="stylesheet" href="/site.css">'
+                              '<p>Bee</p><img src="/image.png" alt="Bild">').encode())
+        elif self.path == "/site.css":
+            self.wfile.write(b"p { color: #aa6600 }")
+        elif self.path == "/image.png":
+            self.wfile.write(base64.b64decode("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+jRZkAAAAASUVORK5CYII="))
     def log_message(self, *args):
         pass
 
@@ -108,7 +117,10 @@ class TLS(unittest.TestCase):
                 page = navigate(base + "/redirect", "strict", engine, cafile=self.cert)
                 self.assertEqual((page["title"], page["address"]), ("Räksmörgås", base + "/page"))
                 self.assertIn("mlkem1024", page["security"].lower())
-                self.assertIn("Bee", [r["data"] for r in page["runs"] if r["kind"] == "text"])
+                text = next(r for r in page["runs"] if r["data"] == "Bee")
+                self.assertEqual(text["color"], "#aa6600")
+                picture = next(r for r in page["runs"] if r["kind"] == "image")
+                self.assertTrue(base64.b64decode(page["images"][picture["image"]]).startswith(b"\x89PNG"))
                 with self.assertRaises(ValueError):
                     fetch(base + "/downgrade", "strict", self.cert)
             finally:

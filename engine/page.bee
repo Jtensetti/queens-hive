@@ -4,7 +4,7 @@ record Document { nodes: List[Element], atoms: List[Atom], css: Text }
 record Rule { selectors: List[Text], props: Dict[Text, Text] }
 record Match { rank: Int, props: Dict[Text, Text] }
 record Style { tag: Text, display: Text, color: Text, weight: Text, slant: Text, size: Text, href: Text, family: Text, whitespace: Text, align: Text, ordinal: Int, hidden: Bool, ident: Text }
-record Run { kind: Text, data: Text, href: Text, color: Text, size: Text, bold: Bool, italic: Bool, mono: Bool, pre: Bool, anchor: Text, indent: Int, align: Text, family: Text }
+record Run { kind: Text, data: Text, href: Text, color: Text, size: Text, bold: Bool, italic: Bool, mono: Bool, pre: Bool, anchor: Text, indent: Int, align: Text, family: Text, image: Text }
 
 fn prop_name(d: Text) -> Text = quiet(strip(cut_text(d, ":")[0] ?? ""))
 fn declarations(src: Text) -> Dict[Text, Text] =
@@ -53,7 +53,7 @@ fn kind(a: Atom, current: Style) -> Text =
     if a.kind == "text" then "text"
     else if a.kind == "open" and current.tag == "br" then "line"
     else if a.kind == "open" and current.tag == "hr" then "rule"
-    else if a.kind == "open" and current.tag == "img" and a.data != "" then "text"
+    else if a.kind == "open" and current.tag == "img" then "image"
     else if a.kind == "open" and current.display == "block" and current.tag == "li" then "item"
     else if current.display == "block" then "block"
     else if a.kind == "close" and current.tag in ["td","th"] then "space"
@@ -73,7 +73,7 @@ fn render(a: Atom, styles: List[Style]) -> Run =
     let marker = if last(lists, "ul") == "ol" then spell_value(current.ordinal) + "." else "•"
     let indent = pick_low(10, tally(lists) + tally([true for s in branch where s.tag == "blockquote"]))
     let alignment = last([s.align for s in branch where s.align != ""], "start")
-    Run(kind: k, data: if k == "item" then marker else a.data, href: last([s.href for s in branch where s.href != ""], ""), color: last([s.color for s in branch where s.color != ""], ""), size: last([s.size for s in branch where s.size != ""], "16px"), bold: w in ["bold","bolder","600","700","800","900"], italic: slant in ["italic","oblique"], mono: has_text(family, "monospace"), pre: last([s.whitespace for s in branch where s.whitespace != ""], "normal") in ["pre","pre-wrap"], indent: indent, align: alignment, family: family, anchor: if a.kind == "open" then current.ident else "")
+    Run(kind: k, data: if k == "item" then marker else a.data, href: last([s.href for s in branch where s.href != ""], ""), color: last([s.color for s in branch where s.color != ""], ""), size: last([s.size for s in branch where s.size != ""], "16px"), bold: w in ["bold","bolder","600","700","800","900"], italic: slant in ["italic","oblique"], mono: has_text(family, "monospace"), pre: last([s.whitespace for s in branch where s.whitespace != ""], "normal") in ["pre","pre-wrap"], indent: indent, align: alignment, family: family, image: if k == "image" then spell_value(idx) else "", anchor: if a.kind == "open" then current.ident else "")
 
 let doc: Document = read_json(read_input())
 let rules = [rule(part) for part in cut_text(doc.css, "}") where has_text(part, "{")]

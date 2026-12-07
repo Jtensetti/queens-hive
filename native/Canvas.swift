@@ -1,5 +1,6 @@
 import AppKit
 import CoreText
+import ImageIO
 
 private let destinationKey = NSAttributedString.Key("HiveDestination")
 private let paper = NSColor(srgbRed: 0.991, green: 0.982, blue: 0.961, alpha: 1)
@@ -38,7 +39,28 @@ final class Canvas: NSView {
     private var source: [Run] = []
     private var scale: CGFloat = 1
 
-    func show(_ runs: [Run], scale: CGFloat) {
+    private var bitmaps: [String:CGImage] = [:]
+    private var pictureBoxes: [(CGImage, CGRect)] = []
+    private var encoded: [String:String] = [:]
+
+    private func thumbnail(_ value: String) -> CGImage? {
+        guard let data = Data(base64Encoded:value),
+              let src = CGImageSourceCreateWithData(data as CFData, nil),
+              let info = CGImageSourceCopyPropertiesAtIndex(src, 0, nil) as? [CFString:Any],
+              let w = info[kCGImagePropertyPixelWidth] as? Int, let h = info[kCGImagePropertyPixelHeight] as? Int,
+              w > 0, h > 0, w <= 16384, h <= 16384, w*h <= 20000000 else { return nil }
+        let options: [CFString:Any] = [kCGImageSourceCreateThumbnailFromImageAlways:true,
+                                       kCGImageSourceCreateThumbnailWithTransform:true,
+                                       kCGImageSourceShouldCacheImmediately:true,
+                                       kCGImageSourceThumbnailMaxPixelSize:1400]
+        return CGImageSourceCreateThumbnailAtIndex(src, 0, options as CFDictionary)
+    }
+
+    func show(_ runs: [Run], images: [String:String], scale: CGFloat) {
+        if images != encoded {
+            encoded = images
+            bitmaps = images.compactMapValues(thumbnail)
+        }
         source = runs
         self.scale = scale
         focused = -1; query = ""; matches = []; matchIndex = -1
@@ -75,7 +97,7 @@ final class Canvas: NSView {
         var indent: CGFloat = 0
         var align = "start"
         var plain = ""
-        lines = []; dividers = []; regions = []; anchors = [:]
+        lines = []; dividers = []; regions = []; anchors = [:]; pictureBoxes = []
 
         func flush() {
             pendingSpace = false
@@ -112,6 +134,18 @@ final class Canvas: NSView {
         for r in source {
             if !r.anchor.isEmpty && anchors[r.anchor] == nil { anchors[r.anchor] = y }
             switch r.kind {
+            case "image":
+                if let picture = bitmaps[r.image] {
+                    flush()
+                    let w = min(measure, CGFloat(picture.width) * scale)
+                    let h = w * CGFloat(picture.height) / CGFloat(picture.width)
+                    let box = CGRect(x:margin, y:y, width:w, height:h)
+                    pictureBoxes.append((picture,box))
+                    if !r.href.isEmpty { regions.append((r.href,box)) }
+                    plain += r.data + "\n"; y += h + 7 * scale
+                } else if !r.data.isEmpty {
+                    paragraph.append(NSAttributedString(string:r.data, attributes:attributes(r)))
+                }
             case "rule":
                 flush(); y += 10
                 dividers.append(CGRect(x: margin, y: y, width: measure, height: 1))
@@ -159,6 +193,10 @@ final class Canvas: NSView {
         guard let ctx = NSGraphicsContext.current?.cgContext else { return }
         NSColor(white: 0.83, alpha: 1).setFill()
         for rect in dividers where dirty.intersects(rect) { rect.fill() }
+        for (picture, rect) in pictureBoxes where dirty.intersects(rect) {
+            ctx.saveGState(); ctx.translateBy(x:rect.minX, y:rect.maxY); ctx.scaleBy(x:1, y:-1)
+            ctx.draw(picture,in:CGRect(origin:.zero,size:rect.size)); ctx.restoreGState()
+        }
         for (i, rect) in matches.enumerated() where dirty.intersects(rect) {
             (i == matchIndex ? NSColor.systemOrange.withAlphaComponent(0.65) : NSColor.systemYellow.withAlphaComponent(0.45)).setFill()
             rect.fill()
