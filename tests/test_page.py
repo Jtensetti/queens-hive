@@ -43,6 +43,10 @@ class EngineTests(unittest.TestCase):
         self.assertEqual([r["data"] for r in runs if r["kind"] == "text"], ["First", "Second", "Third"])
         self.assertIn("line", [r["kind"] for r in runs])
 
+    def test_noscript_fallback(self):
+        runs = render('<script>run()</script><noscript><a href="/news">Nyheter</a></noscript>')
+        self.assertEqual([(r["data"], r["href"]) for r in runs if r["kind"] == "text"], [("Nyheter", "/news")])
+
     def test_depth_budget(self):
         with self.assertRaises(PageTooLarge):
             render("<div>" * 80)

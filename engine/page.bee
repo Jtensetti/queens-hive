@@ -31,7 +31,7 @@ fn property(ms: List[Match], key: Text, fallback: Text) -> Text =
 fn block(t: Text) -> Bool =
     t in ["html","body","main","article","aside","header","footer","nav","section","div","p","pre","blockquote","ul","ol","li","dl","dt","dd","h1","h2","h3","h4","h5","h6","table","tr","figure","figcaption","details","summary","form","address"]
 fn invisible(t: Text) -> Bool =
-    t in ["head","title","script","style","template","noscript","iframe","svg","canvas","object","select","textarea"]
+    t in ["head","title","script","style","template","iframe","svg","canvas","object","select","textarea"]
 fn heading_size(t: Text) -> Text =
     if t == "h1" then "38px" else if t == "h2" then "28px" else if t == "h3" then "22px" else if t in ["h4","h5","h6"] then "18px" else ""
 

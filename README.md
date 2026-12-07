@@ -4,7 +4,7 @@ En experimentell webbläsare för macOS. Kommandopaletten är skriven i Bee. Skr
 
 ## Kör på Mac
 
-Hämta **QueensHive-mac** från den senaste gröna [byggkörningen](https://github.com/Jtensetti/queens-hive/actions/workflows/check.yml). Packa upp den nedladdade artefakten och därefter `QueensHive-mac.zip`. Starta `QueensHive.app`. Bygget innehåller Bee-motorn, Python och OpenSSL. Det är ett ad hoc-signerat utvecklingsbygge för byggmaskinens arkitektur. Apple-notarisering ingår ännu inte.
+Hämta **QueensHive-mac-arm64** för Apple Silicon eller **QueensHive-mac-x86_64** för Intel från den senaste gröna [byggkörningen](https://github.com/Jtensetti/queens-hive/actions/workflows/check.yml). Packa upp den nedladdade artefakten och därefter `QueensHive-mac.zip`. Starta `QueensHive.app`. Bygget innehåller Bee-motorn, Python och OpenSSL. Det är ett ad hoc-signerat utvecklingsbygge för byggmaskinens arkitektur. Apple-notarisering ingår ännu inte.
 
 **Från källkod** på macOS 14 eller senare med Xcode Command Line Tools, Git, Go och Python 3.15 med OpenSSL 3.5 eller senare:
 

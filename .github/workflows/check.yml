@@ -1,8 +1,5 @@
 name: Queen's Hive
 on: [push, pull_request, workflow_dispatch]
-concurrency:
-  group: queens-hive-${{ github.workflow }}-${{ github.ref }}
-  cancel-in-progress: true
 permissions:
   contents: read
 jobs:
@@ -19,7 +16,16 @@ jobs:
       - run: uv python install 3.15
       - run: uv run --no-project --managed-python --python 3.15 python -m unittest discover -s tests -v
   mac:
-    runs-on: macos-26
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - {runner: macos-26, cpu: arm64}
+          - {runner: macos-26-intel, cpu: x86_64}
+    concurrency:
+      group: mac-${{ matrix.cpu }}-${{ github.ref }}
+      cancel-in-progress: true
+    runs-on: ${{ matrix.runner }}
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-go@v5
@@ -29,6 +35,7 @@ jobs:
       - uses: astral-sh/setup-uv@v6
       - name: Build standalone app
         run: |
+          test "$(uname -m)" = "${{ matrix.cpu }}"
           uv python install 3.15
           PY=$(uv python find --managed-python 3.15)
           QH_PYTHON_HOME=$("$PY" -c 'import sys; print(sys.base_prefix)') sh scripts/build-mac
@@ -38,7 +45,7 @@ jobs:
           export OPENSSL_BIN="$(brew --prefix openssl@3)/bin/openssl"
           export HIVE_ENGINE="$PWD/$bundle/hive-page"
           "$bundle/python/bin/python3.15" -B -m unittest discover -s tests -v
-          echo '{"address":"hive:home","mode":"strict"}' | "$bundle/python/bin/python3.15" -B "$bundle/host/browser.py" "$HIVE_ENGINE" | "$bundle/python/bin/python3.15" -c 'import json,sys; p=json.load(sys.stdin); assert p["title"]=="Start" and len(p["runs"])>3'
+          echo '{"address":"hive:home","mode":"strict"}' | "$bundle/python/bin/python3.15" -B "$bundle/host/browser.py" "$HIVE_ENGINE" | "$bundle/python/bin/python3.15" -B -c 'import json,sys; p=json.load(sys.stdin); assert p["title"]=="Start" and len(p["runs"])>3'
       - name: Exercise native UI
         run: sh scripts/smoke-mac
       - name: Archive app
@@ -47,5 +54,5 @@ jobs:
           ditto -c -k --sequesterRsrc --keepParent .build/QueensHive.app .build/QueensHive-mac.zip
       - uses: actions/upload-artifact@v4
         with:
-          name: QueensHive-mac
+          name: QueensHive-mac-${{ matrix.cpu }}
           path: .build/QueensHive-mac.zip
