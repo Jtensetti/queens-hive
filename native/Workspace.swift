@@ -2,6 +2,14 @@ import AppKit
 import LocalAuthentication
 import Security
 
+let hiveMark = Bundle.main.url(forResource:"HiveMark", withExtension:"png").flatMap { NSImage(contentsOf:$0) }
+
+func workspaceAlert() -> NSAlert {
+    let alert = NSAlert()
+    if let hiveMark { alert.icon = hiveMark }
+    return alert
+}
+
 struct SiteTools: Codable {
     var css = ""
     var js = ""

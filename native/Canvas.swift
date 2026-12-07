@@ -32,7 +32,6 @@ final class Canvas: NSView, NSTextFieldDelegate {
     var edited: (Int, String) -> Void = { _, _ in }
     private var fields: [Int:NSTextField] = [:]
     private var controls: [String:Control] = [:]
-    private let homeMark = Bundle.main.url(forResource:"HiveMark", withExtension:"png").flatMap { NSImage(contentsOf:$0) }
     private var home = false
     private var homeTint = NSColor.systemOrange
     var submitField: (Int) -> Void = { _ in }
@@ -257,7 +256,7 @@ final class Canvas: NSView, NSTextFieldDelegate {
         if home {
             NSGradient(starting: homeTint.withAlphaComponent(0.20), ending: paper)?.draw(in: bounds, angle: -70)
             let x = min(max(30, bounds.width * 0.10), 140)
-            homeMark?.draw(in: CGRect(x:x-4,y:42,width:62,height:62), from:.zero,
+            hiveMark?.draw(in: CGRect(x:x-4,y:42,width:62,height:62), from:.zero,
                                             operation:.sourceOver, fraction:1, respectFlipped:true, hints:nil)
         }
         guard let ctx = NSGraphicsContext.current?.cgContext else { return }

@@ -98,7 +98,21 @@ final class Probe {
             hit("Räkna ett klick")
         case 8:
             guard text.contains("Antal klick 2") else { return }
-            print("PASS native launch, Bee paint, palette, search, tabs, history, grid geometry and repeated JS clicks")
+            guard let studio = app.mainMenu?.item(withTitle:"Arbetsyta")?.submenu?.item(withTitle:"Skript och sidstil…"),
+                  let action = studio.action else { fail("Missing script editor") }
+            _ = app.sendAction(action, to:studio.target, from:studio)
+        case 9:
+            guard let panel = canvas.window?.attachedSheet?.contentView else { return }
+            let controls = descendants(panel)
+            guard let editor = controls.compactMap({ $0 as? NSTextView }).first(where: { $0.isEditable }),
+                  let run = controls.compactMap({ $0 as? NSButton }).first(where: { $0.title == "Kör JavaScript en gång" }) else {
+                fail("Missing JavaScript editor or Run button")
+            }
+            editor.string = "document.getElementById('count').textContent = 'Skript fungerar'"
+            run.performClick(nil)
+        case 10:
+            guard text.contains("Skript fungerar") else { return }
+            print("PASS native launch, Bee paint, palette, search, tabs, history, grid geometry and repeated JS clicks and the native script editor")
             guard ProcessInfo.processInfo.environment["QH_SMOKE_LIVE"] == "1" else { exit(0) }
             guard let item = app.mainMenu?.item(withTitle: "Anslutning")?.submenu?.items.last,
                   let action = item.action else { fail("Missing TLS menu") }
@@ -107,7 +121,7 @@ final class Probe {
             palette.stringValue = "https://mdn.github.io/learning-area/javascript/apis/document-manipulation/shopping-list-finished.html"
             guard let submit = palette.action else { fail("Missing navigation action") }
             _ = app.sendAction(submit, to: palette.target, from: palette)
-        case 9:
+        case 11:
             guard text.contains("My shopping list") else { return }
             guard let field = canvas.subviews.compactMap({$0 as? NSTextField}).first,
                   let window = field.window else { fail("Missing public text field") }
@@ -115,7 +129,7 @@ final class Probe {
             guard let editor = field.currentEditor() as? NSTextView else { fail("Missing field editor") }
             editor.insertText("Crownboard Mac", replacementRange: NSRange(location: NSNotFound,length: 0))
             hit("Add item")
-        case 10:
+        case 12:
             guard text.contains("Crownboard Mac"), text.contains("Delete") else { return }
             hit("Delete")
         default:

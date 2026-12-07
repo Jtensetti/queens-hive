@@ -554,12 +554,12 @@ extension Browser {
     }
 
     private func message(_ text: String) {
-        let alert = NSAlert()
+        let alert = workspaceAlert()
         alert.messageText = text; alert.addButton(withTitle:"OK")
         alert.beginSheetModal(for:window)
     }
     @objc private func appearancePanel() {
-        let alert = NSAlert()
+        let alert = workspaceAlert()
         alert.messageText = "Utseende för " + spaces.active.name
         let colors = NSPopUpButton(frame:NSRect(x:0,y:0,width:230,height:28))
         colors.addItems(withTitles:["Bärnsten","Salvia","Iris"]); colors.selectItem(withTitle:spaces.active.accent)
@@ -569,7 +569,7 @@ extension Browser {
         spaces.update(p); display()
     }
     @objc private func profilesPanel() {
-        let alert = NSAlert()
+        let alert = workspaceAlert()
         alert.messageText = "Profiler"
         alert.informativeText = "Aktiv profil · " + spaces.active.name
         let names = NSPopUpButton(frame:NSRect(x:0,y:0,width:260,height:28))
@@ -581,7 +581,7 @@ extension Browser {
             let target = spaces.profiles[names.indexOfSelectedItem]
             if target.id != spaces.id { switchTo(target) }
         case .alertSecondButtonReturn:
-            let create = NSAlert()
+            let create = workspaceAlert()
             create.messageText = "Ny profil"
             create.informativeText = "Profilen öppnas med Touch ID eller ditt Mac-lösenord."
             let name = NSTextField(frame:NSRect(x:0,y:0,width:260,height:28))
@@ -615,6 +615,7 @@ extension Browser {
         }
     }
     private func reset(to profile: Workspace) {
+        if let sheet = window.attachedSheet { window.endSheet(sheet, returnCode:.cancel) }
         for t in tabs + recentlyClosed { t.stop(); t.edits.removeAll(); t.page = nil }
         recentlyClosed = []; tabs = [Tab()]; selected = 0; cookies = [:]
         spaces.select(profile); dismiss(); shelfHot = false; refreshChrome(); load(tab)
@@ -623,7 +624,7 @@ extension Browser {
         guard let page = tab.page, let site = Workspaces.site(page.address), !tab.waiting else { return }
         let profileID = spaces.id, initialTab = tab
         let config = spaces.active.tools[site] ?? SiteTools()
-        let panel = NSAlert()
+        let panel = workspaceAlert()
         panel.messageText = "Skript och sidstil"
         panel.informativeText = site + "   ·   " + spaces.active.name
         let editors = NSTabView(frame:NSRect(x:0,y:0,width:470,height:235))
@@ -633,15 +634,19 @@ extension Browser {
         }
         panel.accessoryView = editors
         for title in ["Spara och läs om","Kör JavaScript en gång","Avbryt"] { panel.addButton(withTitle:title) }
-        let result = panel.runModal()
-        guard js.string.utf8.count <= 65536 && css.string.utf8.count <= 32768 else { message("Anpassningen är för stor."); return }
-        guard tab === initialTab, spaces.id == profileID, tab.page?.address == page.address else { return }
-        if result == .alertFirstButtonReturn {
-            var p = spaces.active
-            p.tools[site] = js.string.isEmpty && css.string.isEmpty ? nil : SiteTools(css:css.string,js:js.string)
-            spaces.update(p); load(tab)
-        } else if result == .alertSecondButtonReturn {
-            send(["op":"script","source":js.string],to:tab)
+        panel.beginSheetModal(for:window) { [weak self] result in
+            guard let self, result == .alertFirstButtonReturn || result == .alertSecondButtonReturn,
+                  self.tab === initialTab, self.spaces.id == profileID, self.tab.page?.address == page.address else { return }
+            guard js.string.utf8.count <= 65536 && css.string.utf8.count <= 32768 else {
+                self.message("Anpassningen är för stor."); return
+            }
+            if result == .alertFirstButtonReturn {
+                var p = self.spaces.active
+                p.tools[site] = js.string.isEmpty && css.string.isEmpty ? nil : SiteTools(css:css.string,js:js.string)
+                self.spaces.update(p); self.load(self.tab)
+            } else {
+                self.send(["op":"script","source":js.string], to:self.tab)
+            }
         }
     }
 
@@ -666,7 +671,7 @@ extension Browser {
         confirmSave(vault,name:name,password:password)
     }
     private func confirmSave(_ vault: Vault, name: String, password: String) {
-        let alert = NSAlert()
+        let alert = workspaceAlert()
         alert.messageText = "Spara inloggningen i Nyckelring?"
         alert.informativeText = vault.site + "\n" + name + " · " + spaces.active.name
         alert.addButton(withTitle:"Spara"); alert.addButton(withTitle:"Avbryt")
@@ -686,7 +691,7 @@ extension Browser {
         guard !sites.isEmpty else { message("Valvet är tomt. Spara en inloggning från ett HTTPS-formulär."); return }
         var site = current?.0 ?? sites[0]
         if sites.count > 1 {
-            let choose = NSAlert(); choose.messageText = "Webbplatser i " + spaces.active.name
+            let choose = workspaceAlert(); choose.messageText = "Webbplatser i " + spaces.active.name
             let picker = NSPopUpButton(frame:NSRect(x:0,y:0,width:300,height:28))
             picker.addItems(withTitles:sites); picker.selectItem(withTitle:site); choose.accessoryView = picker
             choose.addButton(withTitle:"Visa konton"); choose.addButton(withTitle:"Avbryt")
@@ -697,7 +702,7 @@ extension Browser {
         do {
             let accounts = try vault.accounts()
             guard !accounts.isEmpty else { message("Inga sparade inloggningar för " + vault.site); return }
-            let alert = NSAlert(); alert.messageText = "Lösenordsvalv"
+            let alert = workspaceAlert(); alert.messageText = "Lösenordsvalv"
             alert.informativeText = vault.site + " · " + spaces.active.name
             let picker = NSPopUpButton(frame:NSRect(x:0,y:0,width:260,height:28))
             picker.addItems(withTitles:accounts); alert.accessoryView = picker
@@ -709,7 +714,7 @@ extension Browser {
                     let password = try vault.read(name); canvas.fill(fields.1,name); canvas.fill(fields.2,password)
                 } else { visit(vault.site) }
             } else if decision == .alertSecondButtonReturn {
-                let confirm = NSAlert(); confirm.messageText = "Ta bort " + name + " från " + vault.site + "?"
+                let confirm = workspaceAlert(); confirm.messageText = "Ta bort " + name + " från " + vault.site + "?"
                 confirm.addButton(withTitle:"Avbryt"); confirm.addButton(withTitle:"Ta bort")
                 if confirm.runModal() == .alertSecondButtonReturn, spaces.id == vault.profile {
                     try vault.remove(name)
