@@ -27,10 +27,10 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - {runner: macos-26, cpu: arm64}
+          - {runner: macos-15, cpu: arm64}
           - {runner: macos-26-intel, cpu: x86_64}
     concurrency:
-      group: mac-${{ matrix.cpu }}-${{ github.ref }}
+      group: mac-${{ matrix.runner }}-${{ github.ref }}
       cancel-in-progress: true
     runs-on: ${{ matrix.runner }}
     steps:
