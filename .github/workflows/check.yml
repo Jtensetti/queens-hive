@@ -34,6 +34,8 @@ jobs:
           export HIVE_ENGINE="$PWD/$bundle/hive-page"
           "$bundle/python/bin/python3.15" -B -m unittest discover -s tests -v
           echo '{"address":"hive:home","mode":"strict"}' | "$bundle/python/bin/python3.15" -B "$bundle/host/browser.py" "$HIVE_ENGINE" | "$bundle/python/bin/python3.15" -c 'import json,sys; p=json.load(sys.stdin); assert p["title"]=="Start" and len(p["runs"])>3'
+      - name: Exercise native UI
+        run: sh scripts/smoke-mac
       - name: Archive app
         run: |
           codesign --verify .build/QueensHive.app

@@ -193,7 +193,7 @@ final class Browser: NSObject, NSApplicationDelegate, NSWindowDelegate, NSTextFi
         let generation = t.sequence
         if t === tab { display() }
         guard let dir = Bundle.main.resourceURL else { return }
-        let choices = [dir.appendingPathComponent("python/bin/python3.15").path, ProcessInfo.processInfo.environment["QH_PYTHON"], "/opt/homebrew/opt/python@3.15/bin/python3.15",
+        let choices: [String?] = [dir.appendingPathComponent("python/bin/python3.15").path, ProcessInfo.processInfo.environment["QH_PYTHON"], "/opt/homebrew/opt/python@3.15/bin/python3.15",
                        "/usr/local/opt/python@3.15/bin/python3.15","/Library/Frameworks/Python.framework/Versions/3.15/bin/python3.15"]
         guard let python = choices.compactMap({$0}).first(where:{FileManager.default.isExecutableFile(atPath:$0)}) else {
             t.error = "Installera Python 3.15 med brew install python@3.15 och läs sedan om sidan."; t.loading = false

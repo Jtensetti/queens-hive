@@ -1,0 +1,10 @@
+#!/bin/sh
+set -eu
+cd "$(dirname "$0")/.."
+app="$PWD/.build/QueensHive.app"
+smoke="$PWD/.build/QHSmoke.app/Contents"
+mkdir -p "$smoke/MacOS"
+cp "$app/Contents/Info.plist" "$smoke/Info.plist"
+ln -sfn "$app/Contents/Resources" "$smoke/Resources"
+swiftc -module-cache-path .build/module-cache native/Browser.swift native/Canvas.swift native/Model.swift tests/AppSmoke.swift -o "$smoke/MacOS/QueensHive"
+"$smoke/MacOS/QueensHive"
