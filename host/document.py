@@ -22,16 +22,35 @@ class Document(HTMLParser):
         self.styles = []
         self.titles = []
         self.cost = 0
+        self.counters = {}
         self.start("document", {})
 
     def start(self, tag, attrs):
         if len(self.nodes) >= 5000 or len(self.stack) >= 64:
             raise PageTooLarge("Document exceeds the element or nesting limit.")
+        number = 0
+        if tag == "ol":
+            self.counters[len(self.nodes)] = self.integer(attrs.get("start"), 1)
+        elif tag == "li":
+            for parent in reversed(self.stack):
+                if self.nodes[parent]["tag"] == "ul":
+                    break
+                if parent in self.counters:
+                    number = self.integer(attrs.get("value"), self.counters[parent])
+                    self.counters[parent] = number + 1
+                    break
         self.stack.append(len(self.nodes))
         self.nodes.append(dict(tag=tag, ident=attrs.get("id", ""), classes=attrs.get("class", "").split()[:64],
                                style=attrs.get("style", "")[:4096], href=attrs.get("href", ""),
-                               hidden="hidden" in attrs))
+                               hidden="hidden" in attrs, ordinal=number))
         self.atom("open", attrs.get("alt", "") if tag == "img" else "")
+
+    @staticmethod
+    def integer(value, default):
+        try:
+            return int(value) if value and len(value) <= 9 else default
+        except ValueError:
+            return default
 
     def atom(self, kind, data=""):
         self.cost += len(self.stack)

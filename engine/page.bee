@@ -1,10 +1,10 @@
-record Element { tag: Text, ident: Text, classes: List[Text], style: Text, href: Text, hidden: Bool }
+record Element { tag: Text, ident: Text, classes: List[Text], style: Text, href: Text, hidden: Bool, ordinal: Int }
 record Atom { kind: Text, data: Text, path: List[Int] }
 record Document { nodes: List[Element], atoms: List[Atom], css: Text }
 record Rule { selectors: List[Text], props: Dict[Text, Text] }
 record Match { rank: Int, props: Dict[Text, Text] }
-record Style { tag: Text, display: Text, color: Text, weight: Text, slant: Text, size: Text, href: Text, mono: Bool, pre: Bool, hidden: Bool, ident: Text }
-record Run { kind: Text, data: Text, href: Text, color: Text, size: Text, bold: Bool, italic: Bool, mono: Bool, pre: Bool, anchor: Text }
+record Style { tag: Text, display: Text, color: Text, weight: Text, slant: Text, size: Text, href: Text, family: Text, whitespace: Text, align: Text, ordinal: Int, hidden: Bool, ident: Text }
+record Run { kind: Text, data: Text, href: Text, color: Text, size: Text, bold: Bool, italic: Bool, mono: Bool, pre: Bool, anchor: Text, indent: Int, align: Text, family: Text }
 
 fn prop_name(d: Text) -> Text = quiet(strip(cut_text(d, ":")[0] ?? ""))
 fn declarations(src: Text) -> Dict[Text, Text] =
@@ -44,8 +44,10 @@ fn compute(e: Element, rules: List[Rule]) -> Style =
     let weight = inline["font-weight"] ?? property(ms, "font-weight", if heading_size(e.tag) != "" or e.tag in ["b","strong","th"] then "bold" else "")
     let slant = inline["font-style"] ?? property(ms, "font-style", if e.tag in ["i","em","cite"] then "italic" else "")
     let color = inline["color"] ?? property(ms, "color", "")
-    let space = inline["white-space"] ?? property(ms, "white-space", "")
-    Style(tag: e.tag, display: quiet(display), color: color, weight: quiet(weight), slant: quiet(slant), size: size, href: if e.tag == "a" then e.href else "", mono: e.tag in ["pre","code","kbd","samp"], pre: space in ["pre","pre-wrap"] or e.tag == "pre", hidden: e.hidden or invisible(e.tag) or quiet(display) == "none", ident: e.ident)
+    let space = inline["white-space"] ?? property(ms, "white-space", if e.tag == "pre" then "pre" else "")
+    let family = inline["font-family"] ?? property(ms, "font-family", if e.tag in ["pre","code","kbd","samp"] then "monospace" else "")
+    let align = inline["text-align"] ?? property(ms, "text-align", "")
+    Style(tag: e.tag, display: quiet(display), color: color, weight: quiet(weight), slant: quiet(slant), size: size, href: if e.tag == "a" then e.href else "", family: quiet(family), whitespace: quiet(space), align: quiet(align), ordinal: e.ordinal, hidden: e.hidden or invisible(e.tag) or quiet(display) == "none", ident: e.ident)
 
 fn kind(a: Atom, current: Style) -> Text =
     if a.kind == "text" then "text"
@@ -58,7 +60,7 @@ fn kind(a: Atom, current: Style) -> Text =
     else if a.kind == "open" and current.ident != "" then "anchor" else "skip"
 
 fn render(a: Atom, styles: List[Style]) -> Run =
-    let empty = Style(tag: "", display: "inline", color: "", weight: "", slant: "", size: "", href: "", mono: false, pre: false, hidden: false, ident: "")
+    let empty = Style(tag: "", display: "inline", color: "", weight: "", slant: "", size: "", href: "", family: "", whitespace: "", align: "", ordinal: 0, hidden: false, ident: "")
     let branch = [styles[i] ?? empty for i in a.path]
     let idx = a.path[tally(a.path) - 1] ?? 0
     let current = styles[idx] ?? empty
@@ -66,7 +68,12 @@ fn render(a: Atom, styles: List[Style]) -> Run =
     let k = if visible then kind(a, current) else "skip"
     let w = last([s.weight for s in branch where s.weight != ""], "normal")
     let slant = last([s.slant for s in branch where s.slant != ""], "normal")
-    Run(kind: k, data: a.data, href: last([s.href for s in branch where s.href != ""], ""), color: last([s.color for s in branch where s.color != ""], ""), size: last([s.size for s in branch where s.size != ""], "16px"), bold: w in ["bold","bolder","600","700","800","900"], italic: slant in ["italic","oblique"], mono: tally([true for s in branch where s.mono]) > 0, pre: tally([true for s in branch where s.pre]) > 0, anchor: if a.kind == "open" then current.ident else "")
+    let family = last([s.family for s in branch where s.family != ""], "")
+    let lists = [s.tag for s in branch where s.tag in ["ol","ul"]]
+    let marker = if last(lists, "ul") == "ol" then spell_value(current.ordinal) + "." else "•"
+    let indent = pick_low(10, tally(lists) + tally([true for s in branch where s.tag == "blockquote"]))
+    let alignment = last([s.align for s in branch where s.align != ""], "start")
+    Run(kind: k, data: if k == "item" then marker else a.data, href: last([s.href for s in branch where s.href != ""], ""), color: last([s.color for s in branch where s.color != ""], ""), size: last([s.size for s in branch where s.size != ""], "16px"), bold: w in ["bold","bolder","600","700","800","900"], italic: slant in ["italic","oblique"], mono: has_text(family, "monospace"), pre: last([s.whitespace for s in branch where s.whitespace != ""], "normal") in ["pre","pre-wrap"], indent: indent, align: alignment, family: family, anchor: if a.kind == "open" then current.ident else "")
 
 let doc: Document = read_json(read_input())
 let rules = [rule(part) for part in cut_text(doc.css, "}") where has_text(part, "{")]

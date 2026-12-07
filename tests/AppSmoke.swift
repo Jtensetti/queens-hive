@@ -44,12 +44,15 @@ struct AppSmoke {
         guard let submit = palette.action else { fail("Palette has no submit action") }
         _ = app.sendAction(submit, to:palette.target, from:palette)
         guard until({ rendered("Föregående flik") || rendered("föregående flik") }), palette.isHidden else { fail("Keyboard guide did not paint") }
+        guard canvas.find("Öppna"), !canvas.find("ord-som-saknas-123") else { fail("Canvas find failed") }
         click("Bakåt")
         guard until({ rendered("Ny flik") }) else { fail("Tab history failed") }
         click("Framåt")
         guard until({ rendered("föregående flik") }) else { fail("Forward history failed") }
         click("Stäng flik")
         guard until({ rendered("Ny flik") }) else { fail("Closing the tab failed") }
+        click("Öppna stängd flik")
+        guard until({ rendered("föregående flik") }) else { fail("Tab restore failed") }
         print("PASS native launch, Bee paint, palette, tabs, back and forward")
         withExtendedLifetime(browser) {}
     }

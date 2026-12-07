@@ -5,6 +5,7 @@
 <key>CFBundleIdentifier</key><string>io.tensetti.queens-hive</string>
 <key>CFBundleName</key><string>Queen’s Hive</string>
 <key>CFBundleDisplayName</key><string>Queen’s Hive</string>
+<key>CFBundleIconFile</key><string>QueensHive</string>
 <key>CFBundleVersion</key><string>1</string>
 <key>CFBundleShortVersionString</key><string>0.1.0</string>
 <key>CFBundlePackageType</key><string>APPL</string>

@@ -46,3 +46,11 @@ class EngineTests(unittest.TestCase):
     def test_depth_budget(self):
         with self.assertRaises(PageTooLarge):
             render("<div>" * 80)
+
+    def test_list_flow_and_pre_override(self):
+        runs = render('<ol start="4"><li>four<li value="9">nine<ul><li>X</ul></ol>'
+                      '<pre>A<span style="white-space:normal;text-align:right">B</span></pre>')
+        self.assertEqual([(r["data"], r["indent"]) for r in runs if r["kind"] == "item"],
+                         [("4.", 1), ("9.", 1), ("•", 2)])
+        b = next(r for r in runs if r["data"] == "B")
+        self.assertEqual((b["mono"], b["pre"], b["align"]), (True, False, "right"))

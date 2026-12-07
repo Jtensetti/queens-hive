@@ -1,7 +1,8 @@
 import Foundation
 
 struct Run: Decodable {
-    let kind, data, href, color, size, anchor: String
+    let kind, data, href, color, size, anchor, align, family: String
+    let indent: Int
     let bold, italic, mono, pre: Bool
 }
 

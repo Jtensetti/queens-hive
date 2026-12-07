@@ -24,6 +24,8 @@ final class Browser: NSObject, NSApplicationDelegate, NSWindowDelegate, NSTextFi
     private let policyMenu = NSMenu(title: "Anslutning")
     private var monitor: Any?
     private var tabs = [Tab()]
+    private var recentlyClosed: [Tab] = []
+    private var finding = false
     private var selected = 0
     private var tab: Tab { tabs[selected] }
     private var lastWidth: CGFloat = 0
@@ -61,6 +63,9 @@ final class Browser: NSObject, NSApplicationDelegate, NSWindowDelegate, NSTextFi
                         ("Framåt","]",#selector(forward)),("Läs om","r",#selector(reloadPage))] {
             nav.addItem(withTitle: s, action: a, keyEquivalent: k).target = self
         }
+        let restore = nav.addItem(withTitle: "Öppna stängd flik", action: #selector(reopenTab), keyEquivalent: "t")
+        restore.target = self; restore.keyEquivalentModifierMask = [.command, .shift]
+        nav.addItem(withTitle: "Sök på sidan…", action: #selector(openFind), keyEquivalent: "f").target = self
         let edit = NSMenu(title: "Redigera")
         let editing = NSMenuItem(title: edit.title, action: nil, keyEquivalent: "")
         editing.submenu = edit; bar.addItem(editing)
@@ -250,9 +255,18 @@ final class Browser: NSObject, NSApplicationDelegate, NSWindowDelegate, NSTextFi
         tabs.append(Tab()); selected = tabs.count - 1; load(tab); openPalette()
     }
     @objc private func closeTab() {
-        tab.stop(); tabs.remove(at:selected)
+        tab.y = scroll.contentView.bounds.origin.y
+        tab.stop(); recentlyClosed.append(tab)
+        if recentlyClosed.count > 16 { recentlyClosed.removeFirst() }
+        tabs.remove(at:selected)
         if tabs.isEmpty { tabs = [Tab()]; selected = 0; dismiss(); load(tab) }
         else { selected = min(selected,tabs.count-1); dismiss(); display() }
+    }
+    @objc private func reopenTab() {
+        guard let restored = recentlyClosed.popLast() else { return }
+        tab.y = scroll.contentView.bounds.origin.y
+        tabs.append(restored); selected = tabs.count - 1; dismiss()
+        if restored.page == nil { load(restored) } else { display() }
     }
     @objc private func back() { if tab.index > 0 { tab.index -= 1; tab.y = 0; load(tab) } }
     @objc private func forward() { if tab.index + 1 < tab.history.count { tab.index += 1; tab.y = 0; load(tab) } }
@@ -262,13 +276,22 @@ final class Browser: NSObject, NSApplicationDelegate, NSWindowDelegate, NSTextFi
         tab.mode = p; load(tab)
     }
     @objc private func openPalette() {
+        finding = false; palette.placeholderString = "Öppna webbadress…"
         palette.isHidden = false; palette.stringValue = tab.address == "hive:home" ? "" : tab.address
         window.makeFirstResponder(palette); palette.selectText(nil)
+    }
+    @objc private func openFind() {
+        finding = true; palette.placeholderString = "Sök på sidan…"; palette.stringValue = ""
+        palette.isHidden = false; window.makeFirstResponder(palette)
     }
     private func dismiss() { palette.isHidden = true; window.makeFirstResponder(canvas) }
     @objc private func submit() {
         var address = palette.stringValue.trimmingCharacters(in:.whitespacesAndNewlines)
         dismiss()
+        if finding {
+            if !canvas.find(address) && !address.isEmpty { NSSound.beep() }
+            return
+        }
         guard !address.isEmpty else { return }
         if !address.hasPrefix("hive:") && !address.contains("://") { address = "https://" + address }
         visit(address)
@@ -287,7 +310,12 @@ final class Browser: NSObject, NSApplicationDelegate, NSWindowDelegate, NSTextFi
         if let n = Int(c), n > 0 && n <= 9 { select(n-1); return true }
         switch c {
         case "k","l": openPalette()
-        case "t": newTab()
+        case "t": if mods.contains(.shift) { reopenTab() } else { newTab() }
+        case "f": openFind()
+        case "g": if !canvas.find(reverse:mods.contains(.shift)) { NSSound.beep() }
+        case "c" where mods.contains(.shift):
+            let pasteboard = NSPasteboard.general
+            pasteboard.clearContents(); pasteboard.setString(tab.address, forType:.string)
         case "w": closeTab()
         case "r": reloadPage()
         case "[": back()

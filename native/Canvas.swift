@@ -32,13 +32,16 @@ final class Canvas: NSView {
     private var anchors: [String: CGFloat] = [:]
     private var regions: [(String, CGRect)] = []
     private var focused = -1
+    private var query = ""
+    private var matches: [CGRect] = []
+    private var matchIndex = -1
     private var source: [Run] = []
     private var scale: CGFloat = 1
 
     func show(_ runs: [Run], scale: CGFloat) {
         source = runs
         self.scale = scale
-        focused = -1
+        focused = -1; query = ""; matches = []; matchIndex = -1
         reflow()
     }
 
@@ -48,6 +51,9 @@ final class Canvas: NSView {
         let weight: NSFont.Weight = r.bold ? .bold : .regular
         var font = r.mono ? NSFont.monospacedSystemFont(ofSize: size, weight: weight)
                           : NSFont.systemFont(ofSize: size, weight: weight)
+        if !r.mono && r.family == "serif", let descriptor = font.fontDescriptor.withDesign(.serif) {
+            font = NSFont(descriptor: descriptor, size: size) ?? font
+        }
         if r.italic { font = NSFontManager.shared.convert(font, toHaveTrait: .italicFontMask) }
         let color = cssColor(r.color) ?? (r.href.isEmpty ? ink : amber)
         var a: [NSAttributedString.Key: Any] = [.font: font, .foregroundColor: color]
@@ -66,6 +72,8 @@ final class Canvas: NSView {
         var y: CGFloat = 44
         var paragraph = NSMutableAttributedString(string: "")
         var pendingSpace = false
+        var indent: CGFloat = 0
+        var align = "start"
         var plain = ""
         lines = []; dividers = []; regions = []; anchors = [:]
 
@@ -74,22 +82,25 @@ final class Canvas: NSView {
             guard paragraph.length > 0 else { return }
             let text = NSAttributedString(attributedString: paragraph)
             let typesetter = CTTypesetterCreateWithAttributedString(text)
+            let available = max(1, measure - indent)
             var cursor = 0
             while cursor < text.length {
-                var count = CTTypesetterSuggestLineBreak(typesetter, cursor, Double(measure))
+                var count = CTTypesetterSuggestLineBreak(typesetter, cursor, Double(available))
                 if count == 0 { count = (text.string as NSString).rangeOfComposedCharacterSequence(at: cursor).length }
                 let line = CTTypesetterCreateLine(typesetter, CFRange(location: cursor, length: count))
                 var ascent: CGFloat = 0, descent: CGFloat = 0, leading: CGFloat = 0
                 let length = CTLineGetTypographicBounds(line, &ascent, &descent, &leading)
                 let height = ceil((ascent + descent + max(leading, 2)) * 1.18)
-                let box = CGRect(x: margin, y: y, width: CGFloat(length), height: height)
-                lines.append(DrawLine(line: line, origin: CGPoint(x: margin, y: y + ascent),
+                let slack = max(0, available - CGFloat(length))
+                let x = margin + indent + (align == "center" ? slack / 2 : (["end", "right"].contains(align) ? slack : 0))
+                let box = CGRect(x: x, y: y, width: CGFloat(length), height: height)
+                lines.append(DrawLine(line: line, origin: CGPoint(x: x, y: y + ascent),
                                       bounds: box, source: text))
                 text.enumerateAttribute(destinationKey, in: NSRange(location: cursor, length: count)) { v, range, _ in
                     guard let url = v as? String else { return }
                     let a = CTLineGetOffsetForStringIndex(line, range.location, nil)
                     let b = CTLineGetOffsetForStringIndex(line, NSMaxRange(range), nil)
-                    regions.append((url, CGRect(x: margin + min(a,b), y: y, width: abs(b-a), height: height)))
+                    regions.append((url, CGRect(x: x + min(a,b), y: y, width: abs(b-a), height: height)))
                 }
                 y += height; cursor += count
             }
@@ -107,11 +118,15 @@ final class Canvas: NSView {
                 y += 22
             case "block", "item":
                 flush()
-                if r.kind == "item" { paragraph.append(NSAttributedString(string: "•  ", attributes: attributes(r))) }
+                if r.kind == "item" {
+                    indent = min(measure / 2, CGFloat(r.indent) * 20 * scale); align = r.align
+                    paragraph.append(NSAttributedString(string: r.data + "  ", attributes: attributes(r)))
+                }
             case "line":
                 if paragraph.length == 0 { y += 18 * scale } else { flush() }
             case "space": pendingSpace = true
             case "text":
+                if paragraph.length == 0 { indent = min(measure / 2, CGFloat(r.indent) * 20 * scale); align = r.align }
                 let a = attributes(r)
                 if r.pre {
                     let parts = r.data.components(separatedBy: "\n")
@@ -134,6 +149,7 @@ final class Canvas: NSView {
         flush()
         setFrameSize(NSSize(width: width, height: max(clip.bounds.height, y + 44)))
         setAccessibilityElement(true); setAccessibilityRole(.staticText); setAccessibilityValue(plain)
+        if !query.isEmpty { indexMatches() }
         window?.invalidateCursorRects(for: self)
         needsDisplay = true
     }
@@ -143,6 +159,10 @@ final class Canvas: NSView {
         guard let ctx = NSGraphicsContext.current?.cgContext else { return }
         NSColor(white: 0.83, alpha: 1).setFill()
         for rect in dividers where dirty.intersects(rect) { rect.fill() }
+        for (i, rect) in matches.enumerated() where dirty.intersects(rect) {
+            (i == matchIndex ? NSColor.systemOrange.withAlphaComponent(0.65) : NSColor.systemYellow.withAlphaComponent(0.45)).setFill()
+            rect.fill()
+        }
         for row in lines where dirty.intersects(row.bounds.insetBy(dx: -2, dy: -4)) {
             ctx.saveGState()
             ctx.translateBy(x: row.origin.x, y: row.origin.y)
@@ -156,6 +176,58 @@ final class Canvas: NSView {
             amber.setStroke()
             NSBezierPath(roundedRect: regions[focused].1.insetBy(dx: -3, dy: -1), xRadius: 3, yRadius: 3).stroke()
         }
+    }
+
+    private func indexMatches() {
+        matches = []
+        guard !query.isEmpty else { return }
+        // Search each paragraph once. Keep hits that cross a soft line break.
+        var cursor = 0
+        while cursor < lines.count {
+            let start = cursor
+            let source = lines[start].source
+            while cursor < lines.count && lines[cursor].source === source { cursor += 1 }
+            let string = source.string as NSString
+            var offset = 0, rowIndex = start
+            while offset < string.length {
+                let found = string.range(of: query, options: [.caseInsensitive, .diacriticInsensitive],
+                                         range: NSRange(location: offset, length: string.length - offset))
+                if found.location == NSNotFound || found.length == 0 { break }
+                offset = NSMaxRange(found)
+                while rowIndex < cursor {
+                    let range = CTLineGetStringRange(lines[rowIndex].line)
+                    if range.location + range.length > found.location { break }
+                    rowIndex += 1
+                }
+                var i = rowIndex
+                var box = CGRect.null
+                while i < cursor {
+                    let row = lines[i]
+                    let range = CTLineGetStringRange(row.line)
+                    let overlap = NSIntersectionRange(found, NSRange(location: range.location, length: range.length))
+                    if overlap.length == 0 { break }
+                    let a = CTLineGetOffsetForStringIndex(row.line, overlap.location, nil)
+                    let b = CTLineGetOffsetForStringIndex(row.line, NSMaxRange(overlap), nil)
+                    box = box.union(CGRect(x: row.origin.x + min(a,b), y:row.bounds.minY, width:abs(a-b), height:row.bounds.height))
+                    i += 1
+                }
+                if !box.isNull { matches.append(box) }
+            }
+        }
+        if matchIndex >= matches.count { matchIndex = -1 }
+    }
+
+    @discardableResult
+    func find(_ term: String? = nil, reverse: Bool = false) -> Bool {
+        if let term {
+            query = term; matchIndex = -1
+            indexMatches()
+        }
+        guard !matches.isEmpty else { needsDisplay = true; return false }
+        if matchIndex < 0 { matchIndex = reverse ? matches.count-1 : 0 }
+        else { matchIndex = (matchIndex + (reverse ? matches.count-1 : 1)) % matches.count }
+        scrollToVisible(matches[matchIndex].insetBy(dx: -4, dy: -12)); needsDisplay = true
+        return true
     }
 
     override func resetCursorRects() {
