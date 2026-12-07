@@ -10,6 +10,7 @@ export MACOSX_DEPLOYMENT_TARGET=14.0
 swiftc -O -module-cache-path "$root/.build/module-cache" native/*.swift -o "$contents/MacOS/QueensHive"
 swift -module-cache-path "$root/.build/module-cache" scripts/Icon.swift "$contents/Resources/QueensHive.icns"
 install -m 755 .build/hive-page "$contents/Resources/hive-page"
+install -m 755 .build/hive-commands "$contents/Resources/hive-commands"
 cp resources/Info.plist "$contents/Info.plist"
 cp host/*.py "$contents/Resources/host/"
 cp resources/*.html "$contents/Resources/resources/"

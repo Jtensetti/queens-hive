@@ -13,13 +13,13 @@ RESOURCES = Path(__file__).resolve().parents[1] / "resources"
 LOCAL = {"hive:home": "home.html", "hive:keys": "keys.html", "hive:engine": "engine.html"}
 
 
-def navigate(address, mode, engine, resources=RESOURCES):
+def navigate(address, mode, engine, resources=RESOURCES, *, cafile=None):
     local = address in LOCAL
     if local:
         source = (resources / LOCAL[address]).read_text(encoding="utf-8")
         security = "Lokal sida"
     else:
-        reply = fetch(address, mode)
+        reply = fetch(address, mode, cafile=cafile)
         source, address = reply.body, reply.address
         if reply.media == "text/plain":
             source = "<pre>" + html.escape(source) + "</pre>"

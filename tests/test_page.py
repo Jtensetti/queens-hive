@@ -54,3 +54,20 @@ class EngineTests(unittest.TestCase):
                          [("4.", 1), ("9.", 1), ("•", 2)])
         b = next(r for r in runs if r["data"] == "B")
         self.assertEqual((b["mono"], b["pre"], b["align"]), (True, False, "right"))
+
+
+class PaletteTests(unittest.TestCase):
+    def lookup(self, query):
+        tabs = [{"title": "Artikel", "address": "https://example.test/"},
+                {"title": "Start", "address": "hive:home"}]
+        raw = json.dumps({"query": query, "tabs": tabs})
+        output = subprocess.run([ENGINE.with_name("hive-commands")], input=raw, text=True,
+                                capture_output=True, timeout=5, check=True)
+        return json.loads(output.stdout)
+
+    def test_tab_commands_and_address(self):
+        self.assertEqual(self.lookup("@arti")[0]["index"], 0)
+        self.assertEqual(self.lookup("@saknas"), [])
+        self.assertEqual(self.lookup(":strikt")[0]["action"], "strict")
+        self.assertEqual(self.lookup("example.test")[0]["target"], "https://example.test")
+        self.assertEqual([x["action"] for x in self.lookup("")], ["tabs", "commands"])

@@ -22,3 +22,4 @@ else
     (cd "$checkout/b_lang/nativevm" && CGO_ENABLED=0 go build -mod=vendor -trimpath -o "$compiler" .)
 fi
 "$compiler" build engine/page.bee --edition 0.38 -o "$root/.build/hive-page"
+"$compiler" build engine/commands.bee --edition 0.38 -o "$root/.build/hive-commands"

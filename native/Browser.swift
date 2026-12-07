@@ -19,6 +19,13 @@ final class Browser: NSObject, NSApplicationDelegate, NSWindowDelegate, NSTextFi
     private let status = NSTextField(labelWithString: "")
     private let errorLabel = NSTextField(wrappingLabelWithString: "")
     private let palette = NSTextField()
+    private let suggestions = NSStackView()
+    private var options: [Choice] = []
+    private var highlighted = 0
+    private var revision = 0
+    private let matchingQueue = DispatchQueue(label:"io.tensetti.queens-hive.palette", qos:.userInitiated)
+    private var pendingMatch: DispatchWorkItem?
+    private var tabNames: [[String:String]] { tabs.map { ["title":$0.title,"address":$0.address] } }
     private var backButton: NSButton!
     private var forwardButton: NSButton!
     private let policyMenu = NSMenu(title: "Anslutning")
@@ -110,7 +117,7 @@ final class Browser: NSObject, NSApplicationDelegate, NSWindowDelegate, NSTextFi
         scroll.hasVerticalScroller = true; scroll.autohidesScrollers = true; scroll.documentView = canvas
         canvas.follow = { [weak self] url in self?.visit(url) }
         let edge = NSBox(); edge.boxType = .separator
-        for v in [strip,header,edge,scroll,errorLabel,palette] as [NSView] {
+        for v in [strip,header,edge,scroll,errorLabel,palette,suggestions] as [NSView] {
             v.translatesAutoresizingMaskIntoConstraints = false; root.addSubview(v)
         }
         for v in [railScroll,plus] as [NSView] { v.translatesAutoresizingMaskIntoConstraints = false; strip.addSubview(v) }
@@ -120,6 +127,9 @@ final class Browser: NSObject, NSApplicationDelegate, NSWindowDelegate, NSTextFi
         palette.font = .systemFont(ofSize: 20); palette.bezelStyle = .roundedBezel
         palette.target = self; palette.action = #selector(submit); palette.delegate = self
         palette.isHidden = true
+        suggestions.orientation = .vertical; suggestions.spacing = 2; suggestions.alignment = .leading
+        suggestions.wantsLayer = true; suggestions.layer?.backgroundColor = NSColor.windowBackgroundColor.cgColor
+        suggestions.layer?.cornerRadius = 8; suggestions.isHidden = true
         NSLayoutConstraint.activate([
             strip.leadingAnchor.constraint(equalTo:root.leadingAnchor), strip.topAnchor.constraint(equalTo:root.topAnchor),
             strip.bottomAnchor.constraint(equalTo:root.bottomAnchor), strip.widthAnchor.constraint(equalToConstant:62),
@@ -139,7 +149,10 @@ final class Browser: NSObject, NSApplicationDelegate, NSWindowDelegate, NSTextFi
             errorLabel.topAnchor.constraint(equalTo:scroll.topAnchor,constant:42),
             palette.centerXAnchor.constraint(equalTo:scroll.centerXAnchor), palette.topAnchor.constraint(equalTo:scroll.topAnchor,constant:18),
             palette.widthAnchor.constraint(lessThanOrEqualToConstant:570), palette.widthAnchor.constraint(lessThanOrEqualTo:scroll.widthAnchor,constant:-36),
-            palette.heightAnchor.constraint(equalToConstant:44)
+            palette.heightAnchor.constraint(equalToConstant:44),
+            suggestions.topAnchor.constraint(equalTo:palette.bottomAnchor,constant:3),
+            suggestions.leadingAnchor.constraint(equalTo:palette.leadingAnchor),
+            suggestions.trailingAnchor.constraint(equalTo:palette.trailingAnchor)
         ])
         let stretch = palette.widthAnchor.constraint(equalTo:scroll.widthAnchor,constant:-36)
         stretch.priority = .defaultHigh; stretch.isActive = true
@@ -276,29 +289,95 @@ final class Browser: NSObject, NSApplicationDelegate, NSWindowDelegate, NSTextFi
         tab.mode = p; load(tab)
     }
     @objc private func openPalette() {
-        finding = false; palette.placeholderString = "Öppna webbadress…"
+        finding = false; palette.placeholderString = "Webbadress, @flik eller :kommando"
         palette.isHidden = false; palette.stringValue = tab.address == "hive:home" ? "" : tab.address
-        window.makeFirstResponder(palette); palette.selectText(nil)
+        window.makeFirstResponder(palette); palette.selectText(nil); refreshChoices()
     }
     @objc private func openFind() {
-        finding = true; palette.placeholderString = "Sök på sidan…"; palette.stringValue = ""
+        suggestions.isHidden = true; finding = true; palette.placeholderString = "Sök på sidan…"; palette.stringValue = ""
         palette.isHidden = false; window.makeFirstResponder(palette)
     }
-    private func dismiss() { palette.isHidden = true; window.makeFirstResponder(canvas) }
-    @objc private func submit() {
-        var address = palette.stringValue.trimmingCharacters(in:.whitespacesAndNewlines)
+    private func dismiss() { palette.isHidden = true; suggestions.isHidden = true; window.makeFirstResponder(canvas) }
+    func controlTextDidChange(_ notification: Notification) {
+        if !finding && !palette.isHidden { refreshChoices() }
+    }
+
+    private func refreshChoices() {
+        revision += 1
+        let ticket = revision, query = palette.stringValue, names = tabNames
+        pendingMatch?.cancel()
+        options = []; highlighted = 0; showChoices()
+        let work = DispatchWorkItem { [weak self] in
+            let rows = choices(for:query, tabs:names)
+            DispatchQueue.main.async {
+                guard let self, self.revision == ticket, !self.palette.isHidden, !self.finding else { return }
+                self.options = rows; self.showChoices()
+            }
+        }
+        pendingMatch = work
+        matchingQueue.asyncAfter(deadline:.now()+0.04, execute:work)
+    }
+
+    private func showChoices() {
+        for v in suggestions.arrangedSubviews { suggestions.removeArrangedSubview(v); v.removeFromSuperview() }
+        suggestions.isHidden = options.isEmpty || palette.isHidden || finding
+        for (i,c) in options.enumerated() {
+            let b = NSButton(title:"  " + c.label + "    " + c.detail, target:self, action:#selector(pickChoice(_:)))
+            b.tag = i; b.isBordered = false; b.alignment = .left; b.lineBreakMode = .byTruncatingTail
+            b.font = .systemFont(ofSize:13,weight:i == highlighted ? .semibold : .regular)
+            b.contentTintColor = i == highlighted ? amber : ink
+            suggestions.addArrangedSubview(b)
+            b.widthAnchor.constraint(equalTo:suggestions.widthAnchor).isActive = true
+            b.heightAnchor.constraint(equalToConstant:30).isActive = true
+        }
+    }
+
+    @objc private func pickChoice(_ b: NSButton) {
+        if options.indices.contains(b.tag) { apply(options[b.tag]) }
+    }
+
+    private func copyAddress() {
+        NSPasteboard.general.clearContents(); NSPasteboard.general.setString(tab.address, forType:.string)
+    }
+
+    private func apply(_ choice: Choice) {
+        if ["tabs","commands"].contains(choice.action) {
+            palette.stringValue = choice.action == "tabs" ? "@" : ":"
+            window.makeFirstResponder(palette)
+            if let editor = palette.currentEditor() { editor.selectedRange = NSRange(location:1,length:0) }
+            refreshChoices(); return
+        }
         dismiss()
+        switch choice.action {
+        case "open": visit(choice.target)
+        case "tab": select(choice.index)
+        case "new": newTab()
+        case "restore": reopenTab()
+        case "find": openFind()
+        case "copy": copyAddress()
+        case "keys": visit("hive:keys")
+        default:
+            if let mode = Policy(rawValue:choice.action) { tab.mode = mode; load(tab) }
+        }
+    }
+
+    @objc private func submit() {
         if finding {
-            if !canvas.find(address) && !address.isEmpty { NSSound.beep() }
+            let term = palette.stringValue; dismiss()
+            if !canvas.find(term) && !term.isEmpty { NSSound.beep() }
             return
         }
-        guard !address.isEmpty else { return }
-        if !address.hasPrefix("hive:") && !address.contains("://") { address = "https://" + address }
-        visit(address)
+        let current = choices(for:palette.stringValue, tabs:tabNames)
+        guard current.indices.contains(highlighted) else { NSSound.beep(); return }
+        apply(current[highlighted])
     }
     private func key(_ e: NSEvent) -> Bool {
         let mods = e.modifierFlags.intersection(.deviceIndependentFlagsMask)
         let c = e.charactersIgnoringModifiers?.lowercased() ?? ""
+        if !palette.isHidden && !finding && !options.isEmpty && [125,126].contains(e.keyCode) {
+            highlighted = (highlighted + (e.keyCode == 125 ? 1 : options.count - 1)) % options.count
+            showChoices(); return true
+        }
         if e.keyCode == 53 {
             if !palette.isHidden { dismiss(); return true }
             if tab.loading { tab.stop(); tab.error = "Laddningen avbröts."; display(); return true }
@@ -314,8 +393,7 @@ final class Browser: NSObject, NSApplicationDelegate, NSWindowDelegate, NSTextFi
         case "f": openFind()
         case "g": if !canvas.find(reverse:mods.contains(.shift)) { NSSound.beep() }
         case "c" where mods.contains(.shift):
-            let pasteboard = NSPasteboard.general
-            pasteboard.clearContents(); pasteboard.setString(tab.address, forType:.string)
+            copyAddress()
         case "w": closeTab()
         case "r": reloadPage()
         case "[": back()

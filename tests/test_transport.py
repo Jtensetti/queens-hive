@@ -12,6 +12,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "host"))
 from transport import context, fetch, validate
+from browser import navigate
 
 
 class Handler(BaseHTTPRequestHandler):
@@ -103,6 +104,11 @@ class TLS(unittest.TestCase):
                 self.assertEqual(reply.address, base + "/page")
                 self.assertIn("Räksmörgås", reply.body)
                 self.assertEqual(reply.group.lower(), "secp384r1mlkem1024")
+                engine = Path(os.environ.get("HIVE_ENGINE", ROOT / ".build/hive-page"))
+                page = navigate(base + "/redirect", "strict", engine, cafile=self.cert)
+                self.assertEqual((page["title"], page["address"]), ("Räksmörgås", base + "/page"))
+                self.assertIn("mlkem1024", page["security"].lower())
+                self.assertIn("Bee", [r["data"] for r in page["runs"] if r["kind"] == "text"])
                 with self.assertRaises(ValueError):
                     fetch(base + "/downgrade", "strict", self.cert)
             finally:
