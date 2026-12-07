@@ -47,6 +47,15 @@ class EngineTests(unittest.TestCase):
         runs = render('<script>run()</script><noscript><a href="/news">Nyheter</a></noscript>')
         self.assertEqual([(r["data"], r["href"]) for r in runs if r["kind"] == "text"], [("Nyheter", "/news")])
 
+    def test_large_article_reuses_element_paths(self):
+        doc = Document("https://example.test/article")
+        doc.feed("<div>" * 25 + "<p><a>word</a></p>" * 1000 + "</div>" * 25)
+        model = doc.finish()
+        self.assertEqual(len([a for a in model["atoms"] if a["kind"]=="text"]),1000)
+        ref = next(a["node"] for a in model["atoms"] if a["kind"]=="text")
+        self.assertEqual(model["nodes"][ref]["path"][-1],ref)
+        self.assertTrue(all("path" not in a for a in model["atoms"]))
+
     def test_depth_budget(self):
         with self.assertRaises(PageTooLarge):
             render("<div>" * 80)

@@ -52,6 +52,13 @@ class Crownboard(unittest.TestCase):
         self.assertNotIn("Remove", [r["data"] for r in after["runs"]])
         self.assertNotIn("follow",session.click(node))
 
+    def test_body_load_and_link_retarget(self):
+        session = self.open("""<body onload="document.title='Loaded'"><a href="/old"
+            onclick="this.href='/current'"><em>Open</em></a></body>""")
+        page = session.render()
+        self.assertEqual(page["title"],"Loaded")
+        self.assertEqual(session.click(run_with(page,"Open")["target"])["follow"],"https://example.test/current")
+
     def test_edit_create_and_remove(self):
         session = self.open('''<input value="seed"><button id="add">Add</button><ul></ul>
         <script>const field=document.querySelector("input");
@@ -87,6 +94,20 @@ class Crownboard(unittest.TestCase):
         self.assertEqual((a["tracks"][1]["weight"],tracks[1]["weight"],tracks[1]["units"]),(1,2,3))
         self.assertEqual((c["tracks"][0]["column"],d["tracks"][0]["row"],b["color"]),(1,1,"red"))
         self.assertNotIn("invisible",[r["data"] for r in page["runs"]])
+
+    def test_deferred_external_script_and_origin_filter(self):
+        def fetch_script(url, mode, cafile, **options):
+            self.assertEqual((url, options["within"]),("https://example.test/after.js", ("example.test",443)))
+            return Reply("window.order += 'D'",url,"text/javascript","TLS","group","cipher")
+        html = """<script src="/after.js" defer></script><script src="https://other.invalid/site.js"></script>
+        <script defer>window.order='I'</script><script type="module">window.order += 'M'</script>
+        <p></p><script>window.order += 'C';document.addEventListener('DOMContentLoaded',()=>{
+        document.querySelector('p').textContent=order});</script>"""
+        with patch("assets.fetch", side_effect=fetch_script) as calls:
+            page = self.open(html).render()
+        self.assertEqual(calls.call_count,1)
+        run_with(page,"ICDM")
+        self.assertEqual(page["scriptErrors"],0)
 
     def test_permissions_and_unsupported_scripts(self):
         snippet = '<p>fallback</p><script>document.querySelector("p").textContent="ran"</script>'

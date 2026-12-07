@@ -162,6 +162,8 @@
             }
         }
         removeAttribute(k) { k=String(k).toLowerCase(); delete state(this).attrs[k]; if(k==="onclick"||k==="onload") this[k]=null; }
+        get onload() { return this.localName === "body" ? globalThis.onload : state(this).onload; }
+        set onload(fn) { if (this.localName === "body") globalThis.onload = fn; else state(this).onload = fn; }
         get value() { return state(this).value ?? this.getAttribute("value") ?? ""; }
         set value(v) { state(this).value = String(v); }
         get href() { return this.getAttribute("href") || ""; }

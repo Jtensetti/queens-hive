@@ -1,7 +1,7 @@
 import "layout.bee" as layout
 
-record Element { editable: Bool, tag: Text, ident: Text, classes: List[Text], style: Text, href: Text, hidden: Bool, ordinal: Int, ref: Int, listener: Bool, parent: Int, children: List[Int], ancestors: List[Int] }
-record Atom { kind: Text, data: Text, path: List[Int] }
+record Element { editable: Bool, tag: Text, ident: Text, classes: List[Text], style: Text, href: Text, hidden: Bool, ordinal: Int, ref: Int, listener: Bool, parent: Int, children: List[Int], path: List[Int] }
+record Atom { kind: Text, data: Text, node: Int }
 record Document { nodes: List[Element], atoms: List[Atom], css: Text }
 record Rule { selectors: List[Text], props: Dict[Text, Text] }
 record Match { rank: Int, props: Dict[Text, Text] }
@@ -42,7 +42,7 @@ fn specificity(selector: Text, e: Element) -> Int =
     if target < 0 then -1
     else if n == 1 then target
     else if n == 3 and (terms[1] ?? "") == ">" and e.parent >= 0 then combine(target, compound(first, doc.nodes[e.parent] ?? e))
-    else if n == 2 then combine(target, pick_high([compound(first, doc.nodes[i] ?? e) for i in e.ancestors]) ?? -1)
+    else if n == 2 and e.parent >= 0 then combine(target, pick_high([compound(first, doc.nodes[i] ?? e) for i in (doc.nodes[e.parent] ?? e).path]) ?? -1)
     else -1
 
 fn match_rule(r: Rule, e: Element) -> Match =
@@ -98,7 +98,7 @@ let empty = empty_style()
 let styles = [compute(node) for node in doc.nodes]
 let inactive = Tracks(order: {}, weights: [], gap: "0", rowgap: "0")
 let blank = Track(owner: -1, child: -1, row: 0, column: 0, cols: 1, offset: 0, weight: 1, units: 1, gap: "0", rowgap: "0")
-let first_node = doc.nodes[0] ?? Element(editable: false, tag:"", ident:"", classes:[], style:"", href:"", hidden:false, ordinal:0, ref:0, listener:false, parent:-1, children:[], ancestors:[])
+let first_node = doc.nodes[0] ?? Element(editable: false, tag:"", ident:"", classes:[], style:"", href:"", hidden:false, ordinal:0, ref:0, listener:false, parent:-1, children:[], path:[])
 
 fn make_tracks(e: Element, pos: Int) -> Tracks =
     let parent = styles[pos] ?? empty
@@ -119,9 +119,10 @@ fn slot(child: Int, parent: Int) -> Track =
 let slots = [slot(i, (doc.nodes[i] ?? first_node).parent) for i in steps(tally(styles))]
 
 fn render(a: Atom) -> Run =
-    let slotpath = [slots[i] ?? blank for i in a.path]
-    let branch = [styles[i] ?? empty for i in a.path]
-    let idx = a.path[tally(a.path) - 1] ?? 0
+    let idx = a.node
+    let path = (doc.nodes[idx] ?? first_node).path
+    let slotpath = [slots[i] ?? blank for i in path]
+    let branch = [styles[i] ?? empty for i in path]
     let current = styles[idx] ?? empty
     let visible = tally([true for s in branch where s.hidden]) == 0
     let k = if visible then kind(a, current) else "skip"

@@ -18,7 +18,7 @@ SITES = [
     ("Hacker News","https://news.ycombinator.com/news","stories"),
     ("Trelleborgs kommun","https://www.trelleborg.se/","municipality"),
     ("Svenska Wikipedia","https://sv.wikipedia.org/wiki/Trelleborg","article"),
-    ("Example Domain","https://example.com/","reference"),
+    ("IANA","https://www.iana.org/help/example-domains","reference"),
 ]
 
 
@@ -51,8 +51,8 @@ def check_document(page, test, session):
     if test=="article":
         assert "trelleborg" in visible and "skåne" in visible and len(hrefs)>=10, "Article text or links missing"
         return "Article text about Trelleborg and Skåne with navigation"
-    assert "example domain" in visible and len(hrefs)>0, "Reference page content or link missing"
-    return "Reference page heading and outgoing link"
+    assert "example domain" in visible and any("rfc2606" in u.lower() for u in hrefs), "IANA article text or RFC 2606 link missing"
+    return "IANA article text and RFC 2606 reference"
 
 
 def probe(job):
@@ -66,7 +66,8 @@ def probe(job):
         result["security"] = session.security
         page = session.render()
         result.update(finalAddress=page["address"],title=page["title"],javascript=page["javascript"],
-                      scriptErrors=page["scriptErrors"],runs=len(page["runs"]))
+                      scriptErrors=page["scriptErrors"],runs=len(page["runs"]),
+                      links=len({r["href"] for r in page["runs"] if r["href"]}))
         result["check"] = check_document(page,test,session)
         result["passed"] = True
     except Exception as error:
@@ -83,7 +84,7 @@ if __name__=="__main__":
     parser.add_argument("--report",type=Path)
     args = parser.parse_args()
     with ThreadPoolExecutor(max_workers=3) as pool:
-        results = list(pool.map(probe,[(s,m) for m in ("compatible","strict") for s in SITES]))
+        results = list(pool.map(probe,[(s,m) for m in ("compatible","hybrid","strict") for s in SITES]))
     report = dict(utc=datetime.now(timezone.utc).isoformat(),results=results)
     if args.report:
         args.report.write_text(json.dumps(report,indent=2,ensure_ascii=False)+"\n")

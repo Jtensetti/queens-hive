@@ -122,7 +122,12 @@ class Session:
                     javascript=self.status,scriptErrors=(self.realm.errors if self.realm else 0) + self.listener_errors)
 
     def click(self, node, edits=None):
-        href = self.links.get(node, "")
+        anchor = None
+        if self.links.get(node):
+            target = next((e for e in self.tree.nodes if e["ref"] == node), None)
+            if target:
+                anchor = next((self.tree.nodes[i]["ref"] for i in reversed(target["path"])
+                               if self.tree.nodes[i]["tag"] == "a" and self.tree.nodes[i]["href"]), None)
         allowed = False
         if self.realm and node in self.links:
             try:
@@ -133,8 +138,10 @@ class Session:
                 self.close()
                 self.status = "stopped"
         page = self.render()
-        if allowed and href:
-            page["follow"] = href
+        if allowed and anchor is not None:
+            href = next((e["href"] for e in self.tree.nodes if e["ref"] == anchor), "")
+            if href and (address := self.resolve(href)):
+                page["follow"] = address
         return page
 
 

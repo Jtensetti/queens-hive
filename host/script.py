@@ -16,7 +16,7 @@ def scripts(tree, address, mode, cafile):
     handlers = False
     for i, (ref, tag, attrs, kids) in enumerate(tree.dom):
         if any(tree.nodes[p]["tag"] in ("iframe", "template", "noscript", "svg", "math", "object")
-               for p in tree.nodes[i]["ancestors"]):
+               for p in tree.nodes[i]["path"][:-1]):
             continue
         handlers |= "onclick" in attrs or "onload" in attrs
         if tag != "script" or "nomodule" in attrs or "integrity" in attrs:
@@ -29,7 +29,7 @@ def scripts(tree, address, mode, cafile):
             break
     refs = [(ref, attrs["src"]) for ref, _, attrs, _ in planned if attrs.get("src")]
     fetched = assets(refs, tree.base, address, mode, cafile, media=JS_MEDIA, count=8, size=384*1024) if refs else {}
-    result = []
+    immediate, deferred = [], []
     size = 0
     for ref, kind, attrs, kids in planned:
         source = fetched.get(ref, "") if "src" in attrs else "".join(x for x in kids if isinstance(x,str))
@@ -37,8 +37,11 @@ def scripts(tree, address, mode, cafile):
         if size > 1024*1024:
             break
         if source.strip():
-            result.append((kind, source))
-    return result, handlers
+            # Classic inline scripts ignore defer. Modules and deferred external classics
+            # run after the ordinary scripts and before DOMContentLoaded.
+            late = kind == "m" or ("defer" in attrs and "src" in attrs)
+            (deferred if late and "async" not in attrs else immediate).append((kind, source))
+    return immediate + deferred, handlers
 
 
 class Realm:

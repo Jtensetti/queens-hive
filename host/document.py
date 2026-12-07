@@ -31,6 +31,9 @@ class Document(HTMLParser):
     def start(self, tag, attrs, ref=None, listener=False, value=None):
         if len(self.nodes) >= 5000 or len(self.stack) >= 64:
             raise PageTooLarge("Document exceeds the element or nesting limit.")
+        self.cost += len(self.stack) + 1
+        if self.cost > 100_000:
+            raise PageTooLarge("Document exceeds the ancestry budget.")
         number = 0
         if tag == "ol":
             self.counters[len(self.nodes)] = self.integer(attrs.get("start"), 1)
@@ -55,7 +58,7 @@ class Document(HTMLParser):
         self.nodes.append(dict(editable=editable, tag=tag, ident=attrs.get("id", ""), classes=attrs.get("class", "").split()[:64],
                                style=attrs.get("style", "")[:4096], href=attrs.get("href", ""),
                                hidden="hidden" in attrs, ordinal=number, ref=ref, listener=listener,
-                               parent=parent, children=[], ancestors=self.stack[:-1]))
+                               parent=parent, children=[], path=self.stack.copy()))
         if tag == "img" and attrs.get("src"):
             self.images[str(self.stack[-1])] = attrs["src"]
         content = (attrs.get("value", "") if value is None else value) if editable else ""
@@ -69,10 +72,9 @@ class Document(HTMLParser):
             return default
 
     def atom(self, kind, data=""):
-        self.cost += len(self.stack)
-        if self.cost > 100_000 or len(self.atoms) >= 16000:
+        if len(self.atoms) >= 16000:
             raise PageTooLarge("Document exceeds the rendering budget.")
-        self.atoms.append(dict(kind=kind, data=data, path=self.stack.copy()))
+        self.atoms.append(dict(kind=kind, data=data, node=self.stack[-1]))
 
     def pop(self):
         self.atom("close")
@@ -132,6 +134,8 @@ class Document(HTMLParser):
 
     @classmethod
     def from_snapshot(cls, address, snapshot):
+        if not isinstance(snapshot, dict) or not isinstance(snapshot.get("tree"), list):
+            raise ValueError("Invalid DOM snapshot.")
         doc = cls(address)
         seen = set()
 

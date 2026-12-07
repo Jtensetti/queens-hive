@@ -26,7 +26,7 @@ Bee 0.38 beräknar CSS-kaskaden, arv, synlighet, länkträffarnas mål och hur e
 
 | Fungerar i 0.2 | Omfattning |
 | --- | --- |
-| JavaScript | Klassiska inline-skript, skript från samma ursprung, fristående moduler samt Promise-jobb. Skripten körs i dokumentordning efter HTML-inläsningen. |
+| JavaScript | Klassiska inline-skript, skript från samma ursprung, fristående moduler samt Promise-jobb. Efter HTML-inläsningen körs vanliga skript först och därefter uppskjutna skript före DOMContentLoaded. |
 | DOM och interaktion | Söka element, skapa och flytta noder, ändra text, attribut, klasser och stil. Klick med händelsebubbling, fångstfas och avbruten länknavigering. Ändringar i text- och sökfält lämnas till sidan vid nästa aktivering av ett klickmål. |
 | CSS | Tagg-, klass-, id- och universalselektorer, sammansatta selektorer och två led med mellanslag eller barnkombinator. Begränsat stöd för textstil, synlighet och blockflöde. |
 | Grid och flex | Explicita positiva heltal i fr-spår, även repeat med ett fast antal. Flexrad med positiva heltalsvikter eller lika breda kolumner, samt flexkolumn. Nästlade layouter och mellanrum i px. |
@@ -55,4 +55,4 @@ python3.15 -m unittest discover -s tests -v
 python3.15 tests/real_sites.py --report .build/live-sites.json
 ```
 
-De deterministiska testerna kör riktig Bee och QuickJS samt en lokal TLS-server. Sajttestet öppnar publika sidor i både strikt och kompatibelt läge och redovisar varje utfall separat i JSON. På Mac provar byggkörningen också riktiga klick i det öppna appfönstret, mäter rutnätets två kolumner och försöker lägga till och ta bort en vara på MDN:s publika sida.
+De deterministiska testerna kör riktig Bee och QuickJS samt en lokal TLS-server. Sajttestet öppnar publika sidor i strikt läge, hybridläge och kompatibelt läge och redovisar varje utfall separat i JSON. På Mac provar byggkörningen också riktiga klick i det öppna appfönstret, mäter rutnätets två kolumner och försöker lägga till och ta bort en vara på MDN:s publika sida.
