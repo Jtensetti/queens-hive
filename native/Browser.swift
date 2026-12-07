@@ -505,6 +505,7 @@ final class Browser: NSObject, NSApplicationDelegate, NSWindowDelegate, NSTextFi
         apply(current[highlighted])
     }
     private func key(_ e: NSEvent) -> Bool {
+        guard NSApp.modalWindow == nil, window.attachedSheet == nil else { return false }
         let mods = e.modifierFlags.intersection(.deviceIndependentFlagsMask)
         let c = e.charactersIgnoringModifiers?.lowercased() ?? ""
         if !palette.isHidden && !finding && !options.isEmpty && [125,126].contains(e.keyCode) {

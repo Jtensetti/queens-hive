@@ -39,6 +39,10 @@ for (pixels, type) in [(16,"icp4"), (32,"icp5"), (64,"icp6"), (128,"ic07"), (256
     let dest = CGImageDestinationCreateWithData(png, UTType.png.identifier as CFString, 1, nil)!
     CGImageDestinationAddImage(dest, ctx.makeImage()!, nil)
     precondition(CGImageDestinationFinalize(dest))
+    if pixels == 128 {
+        let mark = output.deletingLastPathComponent().appendingPathComponent("HiveMark.png")
+        try (png as Data).write(to: mark)
+    }
     icons.append(chunk(type, png as Data))
 }
 try chunk("icns", icons).write(to: output)
