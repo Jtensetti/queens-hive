@@ -17,11 +17,16 @@ jobs:
       - run: uv run --no-project --managed-python --python 3.15 python -m unittest discover -s tests -v
       - name: Navigate real sites with Crownboard
         run: uv run --no-project --managed-python --python 3.15 python tests/real_sites.py --report .build/live-sites.json
+      - name: Measure layout, peak memory and DOM lookups
+        run: PYTHON="$(uv python find --managed-python 3.15)" sh scripts/bench-engine
       - uses: actions/upload-artifact@v4
         if: always()
         with:
           name: Crownboard-live-sites
-          path: .build/live-sites.json
+          path: |
+            .build/live-sites.json
+            .build/layout-report.json
+            .build/dom-report.json
   mac:
     needs: engine
     strategy:

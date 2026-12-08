@@ -1,41 +1,101 @@
-"""Measure Bee parse/cascade/layout on the same document. No network or paint time."""
+"""Alternate Bee executables on a frozen document; exclude fetching, decoding HTML and painting."""
 import argparse
 import hashlib
 import json
+import os
 from pathlib import Path
 import statistics
 import subprocess
 import sys
+import tempfile
 import time
 
 sys.path.insert(0,str(Path(__file__).resolve().parents[1]/"host"))
+from assets import assets
 from document import Document
+from transport import fetch
 
-def measure(binaries, repeats):
+
+def feed():
     tree = Document("https://example.test/")
     rules = "".join(f".feed > .item{i} {{color: #{i:06x}}}" for i in range(24))
     rows = "".join(f'<p class="item{i%24}"><b>Artikel {i}</b> och en länk <a href="/{i}">Läs</a></p>' for i in range(150))
     tree.feed(f'<style>{rules}</style><main class="feed">{rows}</main>')
-    data = json.dumps(tree.finish()).encode()
+    return tree.finish()
+
+
+def capture(url):
+    response = fetch(url,"compatible")
+    doc = Document(response.address)
+    doc.feed(response.body)
+    doc.close()
+    refs = [(v,v) for kind,v in doc.styles if kind=="url"]
+    sheets = assets(refs,doc.base,response.address,"compatible",None,media=("text/css",),count=4,size=48*1024)
+    return doc.finish(sheets)
+
+
+def run(binary, source, output):
+    source.seek(0)
+    output.seek(0)
+    output.truncate()
+    start = time.perf_counter()
+    with subprocess.Popen([binary],stdin=source,stdout=output) as child:
+        _,status,usage = os.wait4(child.pid,0)
+        child.returncode = os.waitstatus_to_exitcode(status)
+        elapsed = (time.perf_counter()-start)*1000
+        if child.returncode:
+            raise RuntimeError(f"{binary} exited {child.returncode}")
+    output.seek(0)
+    commands = json.load(output)
+    # A legacy fractional track has zero fixed pixel widths.
+    for command in commands:
+        for track in command["tracks"]:
+            for key in ("beforePixels","pixels","totalPixels"):
+                track.setdefault(key,0)
+    digest = hashlib.sha256(json.dumps(commands,sort_keys=True).encode()).hexdigest()
+    peak = usage.ru_maxrss / (1024*1024 if sys.platform=="darwin" else 1024)
+    return elapsed,(usage.ru_utime+usage.ru_stime)*1000,peak,digest
+
+
+def measure(name, model, binaries, repeats):
+    data = json.dumps(model).encode()
     samples = [[] for _ in binaries]
-    digest = None
-    for turn in range(repeats+1):
-        for j in range(len(binaries)):
-            i=(turn+j)%len(binaries)
-            start = time.perf_counter()
-            result = subprocess.run([binaries[i]],input=data,capture_output=True,check=True)
-            elapsed = (time.perf_counter()-start)*1000
-            semantic = hashlib.sha256(json.dumps(json.loads(result.stdout),sort_keys=True).encode()).hexdigest()
-            if digest is not None and digest != semantic:
-                raise RuntimeError("The engines produced different render commands")
-            digest = semantic
-            if turn: samples[i].append(elapsed)
-    for name, timings in zip(binaries,samples):
-        print(f"{name}: {len(tree.nodes)} nodes, {repeats} runs, median {statistics.median(timings):.1f} ms")
+    with tempfile.TemporaryFile() as source, tempfile.TemporaryFile() as output:
+        source.write(data)
+        for turn in range(repeats+1):
+            for j in range(len(binaries)):
+                i=(turn+j)%len(binaries)
+                sample = run(binaries[i],source,output)
+                if turn: samples[i].append(sample)
+    results = []
+    for path,rows in zip(binaries,samples):
+        wall,cpu,peak,digests=zip(*rows)
+        if len(set(digests)) != 1: raise RuntimeError("Nondeterministic render commands")
+        results.append(dict(binary=path,wall_ms=round(statistics.median(wall),3),
+                            cpu_ms=round(statistics.median(cpu),3),peak_MiB=round(max(peak),3),
+                            render_sha256=digests[0]))
+    same=len({r["render_sha256"] for r in results})==1
+    report=dict(name=name,nodes=len(model["nodes"]),samples=repeats,input_sha256=hashlib.sha256(data).hexdigest(),
+                same_render=same,results=results)
+    print(json.dumps(report),flush=True)
+    return report
+
 
 if __name__=="__main__":
     p=argparse.ArgumentParser(description=__doc__)
     p.add_argument("engines",nargs="+")
-    p.add_argument("--repeats",type=int,default=5)
+    p.add_argument("--repeats",type=int,default=9)
+    p.add_argument("--url",action="append",default=[])
+    p.add_argument("--report",type=Path)
+    p.add_argument("--gate",action="store_true",help="Require the 0.4 layout target on the fixed feed.")
     opts=p.parse_args()
-    measure(opts.engines,opts.repeats)
+    if opts.repeats<1 or (opts.gate and len(opts.engines)!=2): p.error("Invalid repeats or baseline/candidate pair")
+    cases=[measure("feed",feed(),opts.engines,opts.repeats)]
+    for url in opts.url:
+        cases.append(measure(url,capture(url),opts.engines,opts.repeats))
+    if opts.report: opts.report.write_text(json.dumps(cases,indent=2)+"\n")
+    if not cases[0]["same_render"]: sys.exit("Feed render commands changed")
+    if opts.gate:
+        old,new=cases[0]["results"]
+        if new["wall_ms"]>old["wall_ms"]*0.75 or new["peak_MiB"]>old["peak_MiB"]*1.05:
+            sys.exit("The 0.4 layout target was missed")

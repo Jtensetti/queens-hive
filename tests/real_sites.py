@@ -97,4 +97,4 @@ if __name__=="__main__":
     for row in results:
         print("PASS" if row["passed"] else "FAIL",row["mode"],row["name"],row.get("check",row.get("error")),
               row.get("security",""),f"({row['seconds']}s)")
-    sys.exit(0 if all(r["passed"] for r in results if r["mode"]=="compatible" and r["name"] in ("MDN shopping list","MDN CSS Grid","MDN superheroes")) else 1)
+    sys.exit(0 if all(r["passed"] for r in results if r["mode"]=="compatible") else 1)
