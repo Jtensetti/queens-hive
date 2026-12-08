@@ -143,7 +143,7 @@ final class Probe {
             guard let submit = palette.action else { fail("Missing navigation action") }
             _ = app.sendAction(submit, to:palette.target, from:palette)
         default:
-            guard ["Super hero squad","Molecule Man","Madame Uppercut","Eternal Flame"].allSatisfy(text.contains) else { return }
+            guard ["Super Hero Squad","Molecule Man","Madame Uppercut","Eternal Flame"].allSatisfy(text.contains) else { return }
             print("PASS public MDN: asynchronous JSON, three DOM cards and native paint")
             exit(0)
         }

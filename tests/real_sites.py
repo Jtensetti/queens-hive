@@ -27,7 +27,7 @@ def check_document(page, test, session):
     text = [r for r in page["runs"] if r["kind"]=="text" and r["data"].strip()]
     if test == "heroes":
         words = {r["data"].strip() for r in text}
-        assert {"Super hero squad","Molecule Man","Madame Uppercut","Eternal Flame"} <= words, "Missing content from the fetched JSON"
+        assert {"Super Hero Squad","Molecule Man","Madame Uppercut","Eternal Flame"} <= words, f"Fetched cards missing; JS {page['javascript']}, {page['scriptErrors']} errors, {len(words)} text runs"
         assert page["javascript"] == "active" and page["scriptErrors"] == 0, "Script failed"
         return "Page fetched JSON and inserted its squad heading and three hero cards into the DOM"
     if test == "shopping":
