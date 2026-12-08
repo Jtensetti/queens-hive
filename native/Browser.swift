@@ -26,6 +26,7 @@ final class Browser: NSObject, NSApplicationDelegate, NSWindowDelegate, NSTextFi
     private let origin = NSTextField(labelWithString: "")
     private let status = NSTextField(labelWithString: "")
     private let errorLabel = NSTextField(wrappingLabelWithString: "")
+    private let pageNotice = NSTextField(labelWithString: "")
     private let palette = NSTextField()
     private let suggestions = NSStackView()
     private var options: [Choice] = []
@@ -159,12 +160,16 @@ final class Browser: NSObject, NSApplicationDelegate, NSWindowDelegate, NSTextFi
             self.click(id)
         }
         toolbar.addSubview(header); header.translatesAutoresizingMaskIntoConstraints = false
-        for v in [scroll,errorLabel,strip,toolbar,palette,suggestions] as [NSView] {
+        for v in [scroll,errorLabel,pageNotice,strip,toolbar,palette,suggestions] as [NSView] {
             v.translatesAutoresizingMaskIntoConstraints = false; root.addSubview(v)
         }
         for v in [railScroll,plus] as [NSView] { v.translatesAutoresizingMaskIntoConstraints = false; strip.addSubview(v) }
         errorLabel.textColor = ink; errorLabel.font = .systemFont(ofSize: 16)
         errorLabel.isSelectable = true; errorLabel.isHidden = true
+        pageNotice.isBezeled = true; pageNotice.bezelStyle = .roundedBezel
+        pageNotice.drawsBackground = true; pageNotice.backgroundColor = .controlBackgroundColor
+        pageNotice.alignment = .center; pageNotice.lineBreakMode = .byTruncatingTail
+        pageNotice.isHidden = true
         palette.identifier = NSUserInterfaceItemIdentifier("QueenHiveCommandPalette")
         palette.placeholderString = "Öppna webbadress…"
         palette.font = .systemFont(ofSize: 20); palette.bezelStyle = .roundedBezel
@@ -192,6 +197,9 @@ final class Browser: NSObject, NSApplicationDelegate, NSWindowDelegate, NSTextFi
             scroll.trailingAnchor.constraint(equalTo:root.trailingAnchor), scroll.bottomAnchor.constraint(equalTo:root.bottomAnchor),
             errorLabel.leadingAnchor.constraint(equalTo:scroll.leadingAnchor,constant:32), errorLabel.trailingAnchor.constraint(equalTo:scroll.trailingAnchor,constant:-32),
             errorLabel.topAnchor.constraint(equalTo:scroll.topAnchor,constant:42),
+            pageNotice.centerXAnchor.constraint(equalTo:root.centerXAnchor),
+            pageNotice.widthAnchor.constraint(lessThanOrEqualTo:root.widthAnchor,constant:-40),
+            pageNotice.bottomAnchor.constraint(equalTo:root.bottomAnchor,constant:-16),
             palette.centerXAnchor.constraint(equalTo:scroll.centerXAnchor), palette.topAnchor.constraint(equalTo:scroll.topAnchor,constant:18),
             palette.widthAnchor.constraint(lessThanOrEqualToConstant:570), palette.widthAnchor.constraint(lessThanOrEqualTo:scroll.widthAnchor,constant:-36),
             palette.heightAnchor.constraint(equalToConstant:44),
@@ -236,6 +244,7 @@ final class Browser: NSObject, NSApplicationDelegate, NSWindowDelegate, NSTextFi
     }
 
     private func display() {
+        pageNotice.isHidden = true
         refreshRail()
         backButton.isEnabled = tab.index > 0
         forwardButton.isEnabled = tab.index + 1 < tab.history.count
@@ -363,9 +372,21 @@ final class Browser: NSObject, NSApplicationDelegate, NSWindowDelegate, NSTextFi
             display()
             if let login, page.navigated == true, spaces.id != "guest", Workspaces.site(page.address) == login.site {
                 confirmSave(Vault(profile:spaces.id,site:login.site), name:login.username, password:login.password)
-            } else if let notice = page.notice { message(notice) }
+            } else if let notice = page.notice { showPageNotice(notice, in:t) }
             if first, let fragment = URL(string: t.address)?.fragment?.removingPercentEncoding { canvas.reveal(fragment) }
         } else { refreshRail() }
+    }
+
+    private func showPageNotice(_ text: String, in t: Tab) {
+        let request = t.request
+        pageNotice.stringValue = text
+        pageNotice.toolTip = text
+        pageNotice.isHidden = false
+        NSAccessibility.post(element:pageNotice, notification:.valueChanged)
+        DispatchQueue.main.asyncAfter(deadline:.now()+5) { [weak self, weak t] in
+            guard let self, let t, self.tab === t, t.request == request else { return }
+            self.pageNotice.isHidden = true
+        }
     }
 
     private func click(_ node: Int) {

@@ -127,7 +127,8 @@ final class Probe {
             editor.string = "document.getElementById('count').textContent = 'Skript fungerar'"
             run.performClick(nil)
         case 10:
-            guard text.contains("Skript fungerar") else { return }
+            guard text.contains("Skript fungerar"), canvas.window?.attachedSheet == nil,
+                  views.contains(where: { !$0.isHidden && ($0 as? NSTextField)?.stringValue == "Skriptet kördes." }) else { return }
             print("PASS native launch, Bee paint, palette, search, tabs, history, grid geometry and repeated JS clicks and the native script editor")
             exit(0)
         case 11:
