@@ -1,4 +1,5 @@
 """A document's private QuickJS process. Its input and output are bounded page data."""
+import hashlib
 import json
 from pathlib import Path
 import subprocess
@@ -49,6 +50,7 @@ class Realm:
         self.process = subprocess.Popen([Path(engine).with_name("crownboard-js")], stdin=subprocess.PIPE,
                                         stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, env={})
         self.errors = 0
+        self.last_snapshot = None
         parts = urlsplit(address)
         try:
             self.command({"op":"init", "tree":tree.dom[0][3], "base":tree.base,
@@ -63,7 +65,18 @@ class Realm:
             self.close()
             raise
 
-    def command(self, value, kind="d"):
+    def snapshot_if_changed(self):
+        raw = self.exchange({"op":"snapshot"},"d")
+        digest = hashlib.sha256(raw).digest()
+        if digest == self.last_snapshot:
+            return None
+        snapshot = json.loads(raw)
+        if not isinstance(snapshot,dict) or "tree" not in snapshot:
+            raise ValueError("Invalid document snapshot.")
+        self.last_snapshot = digest
+        return snapshot
+
+    def exchange(self, value, kind):
         msg = (kind + json.dumps(value, separators=(",",":")) + "\n").encode()
         if len(msg) > MAX_WIRE:
             raise ValueError("Document script input exceeds budget.")
@@ -72,7 +85,10 @@ class Realm:
         raw = self.process.stdout.readline(MAX_WIRE+2)
         if not raw.endswith(b"\n") or len(raw)>MAX_WIRE+1:
             raise ValueError("Document script stopped or exceeded budget.")
-        reply = json.loads(raw)
+        return raw
+
+    def command(self, value, kind="d"):
+        reply = json.loads(self.exchange(value,kind))
         if kind == "d" and isinstance(reply,dict) and "error" in reply:
             raise ValueError("Document script could not return a DOM.")
         return reply

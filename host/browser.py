@@ -23,6 +23,7 @@ LOCAL = {"hive:home":"home.html", "hive:keys":"keys.html", "hive:engine":"engine
 class Session:
     def __init__(self, address, mode, engine, resources=RESOURCES, *, cafile=None, jar=None, body=None, custom=None):
         self.jar = jar
+        self.layout_cache = None
         self.fetch_count = 0
         self.fetch_bytes = 0
         self.custom = custom or {}
@@ -129,7 +130,10 @@ class Session:
 
     def update(self):
         self.settle_fetches()
-        snapshot = self.realm.command({"op":"snapshot"})
+        snapshot = self.realm.snapshot_if_changed()
+        if snapshot is None:
+            return
+        self.layout_cache = None
         self.tree = Document.from_snapshot(self.address, snapshot)
         n = snapshot.get("listenerErrors", 0)
         self.listener_errors = n if type(n) is int and n >= 0 else 0
@@ -168,11 +172,18 @@ class Session:
                 tree.nodes[i]["listener"] = True
         model = tree.finish(sheets)
         model["css"] += self.custom.get("css","")[:32768]
-        process = subprocess.run([self.engine],input=json.dumps(model,ensure_ascii=False),capture_output=True,
-                                 text=True,encoding="utf-8",timeout=15)
-        if process.returncode:
-            raise ValueError("Bee kunde inte rendera dokumentet. " + process.stderr[:200])
-        runs = json.loads(process.stdout)
+        css = model["css"]
+        if self.realm is not None and self.layout_cache is not None and self.layout_cache[0] == css:
+            wire = self.layout_cache[1]
+        else:
+            process = subprocess.run([self.engine],input=json.dumps(model,ensure_ascii=False),capture_output=True,
+                                     text=True,encoding="utf-8",timeout=15)
+            if process.returncode:
+                raise ValueError("Bee kunde inte rendera dokumentet. " + process.stderr[:200])
+            wire = process.stdout
+            self.layout_cache = (css,wire) if self.realm is not None and len(wire)<=1024*1024 else None
+        # Native href, image and form annotations are rebuilt for each response.
+        runs = json.loads(wire)
         self.links = {}
         self.fields = set()
         self.form_buttons = {}

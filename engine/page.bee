@@ -3,7 +3,8 @@ import "layout.bee" as layout
 record Element { editable: Bool, tag: Text, ident: Text, classes: List[Text], style: Text, href: Text, hidden: Bool, ordinal: Int, ref: Int, listener: Bool, parent: Int, children: List[Int], path: List[Int] }
 record Atom { kind: Text, data: Text, node: Int }
 record Document { nodes: List[Element], atoms: List[Atom], css: Text }
-record Selector { right: List[Text], left: List[Text], kind: Text }
+record Step { parts: List[Text], direct: Bool }
+record Selector { right: List[Text], left: List[Text], kind: Text, chain: List[Step], rank: Int }
 record Rule { keys: List[Text], selectors: List[Selector], props: Dict[Text, Text] }
 record Match { rank: Int, props: Dict[Text, Text] }
 record Track { owner: Int, child: Int, row: Int, column: Int, cols: Int, offset: Int, weight: Int, units: Int, beforePixels: Int, pixels: Int, totalPixels: Int, gap: Text, rowgap: Text }
@@ -17,10 +18,16 @@ fn declarations(src: Text) -> Dict[Text, Text] =
 
 fn parts(s: Text) -> List[Text] = layout.words(swap_text(swap_text(s, "#", " #"), ".", " ."))
 
+fn rank_part(p: Text) -> Int =
+    if begins_with(p,"#") then 100 else if begins_with(p,".") then 10 else if p == "*" then 0 else 1
+
 fn selector(s: Text) -> Selector =
     let terms = layout.words(swap_text(s, ">", " > "))
     let n = tally(terms)
-    Selector(right: parts(terms[n - 1] ?? ""), left: if n > 1 then parts(terms[0] ?? "") else [], kind: if n == 1 then "simple" else if n == 2 then "ancestor" else if n == 3 and (terms[1] ?? "") == ">" then "parent" else "unsupported")
+    let chain = [Step(parts: parts(terms[i] ?? ""), direct: i > 0 and (terms[i-1] ?? "") == ">") for i in steps(n) where (terms[i] ?? "") != ">"]
+    let valid = tally(chain) > 0 and tally(chain) <= 8 and (terms[0] ?? ">") != ">" and (terms[n-1] ?? ">") != ">" and tally([true for i in steps(n) where i>0 and (terms[i] ?? "") == ">" and (terms[i-1] ?? "") == ">"]) == 0
+    let mode = if not valid then "unsupported" else if n == 1 then "simple" else if n == 2 then "ancestor" else if n == 3 and (terms[1] ?? "") == ">" then "parent" else "chain"
+    Selector(right: parts(terms[n-1] ?? ""), left: if n>1 then parts(terms[0] ?? "") else [], kind: mode, chain: chain, rank: total([total([rank_part(p) for p in entry.parts]) for entry in chain]))
 
 fn selector_key(s: Selector) -> Text =
     let key = s.right[tally(s.right) - 1] ?? ""
@@ -46,10 +53,18 @@ fn compound(parts: List[Text], e: Element) -> Int =
 
 fn combine(right: Int, left: Int) -> Int = if left < 0 then -1 else right + left
 
+fn chain_match(chain: List[Step], path: List[Int], step: Int, previous: List[Bool], fallback: Element) -> Bool =
+    let entry = chain[step] ?? Step(parts:[],direct:false)
+    let earliest = pick_low([i for i in steps(tally(previous)) where previous[i] ?? false]) ?? tally(path)
+    let hits = [(step==0 or (if entry.direct then i>0 and (previous[i-1] ?? false) else i>earliest)) and compound(entry.parts,doc.nodes[path[i] ?? 0] ?? fallback)>=0 for i in steps(tally(path))]
+    if step+1 == tally(chain) then hits[tally(path)-1] ?? false
+    else if true in hits then chain_match(chain,path,step+1,hits,fallback) else false
+
 fn specificity(s: Selector, e: Element) -> Int =
     let target = compound(s.right, e)
     if target < 0 then -1
     else if s.kind == "simple" then target
+    else if s.kind == "chain" then (if chain_match(s.chain,e.path,0,[],e) then s.rank else -1)
     else if s.kind == "parent" and e.parent >= 0 then combine(target, compound(s.left, doc.nodes[e.parent] ?? e))
     else if s.kind == "ancestor" and e.parent >= 0 then combine(target, pick_high([compound(s.left, doc.nodes[i] ?? e) for i in (doc.nodes[e.parent] ?? e).path]) ?? -1)
     else -1

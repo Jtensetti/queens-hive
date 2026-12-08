@@ -76,6 +76,28 @@ class Crownboard(unittest.TestCase):
         self.assertEqual((a["pixels"],b["beforePixels"],c["beforePixels"],c["totalPixels"]),(120,120,120,120))
         self.assertEqual((b["offset"],b["weight"],c["offset"],c["units"],c["gap"],d["row"]),(0,2,2,3,"10px",1))
 
+    def test_unchanged_click_reuses_layout(self):
+        import subprocess
+        s = self.open("""<button id=b>Press</button><p>start</p><script>
+            let clicks=0; document.getElementById('b').onclick=()=>{
+              if (++clicks===2) document.querySelector('p').textContent='changed'
+            }</script>""")
+        with patch("browser.subprocess.run",wraps=subprocess.run) as engine:
+            page=s.render()
+            target=run_with(page,"Press")["target"]
+            self.assertEqual(engine.call_count,1)
+            run_with(s.click(target),"start")
+            self.assertEqual(engine.call_count,1)
+            run_with(s.click(target),"changed")
+            self.assertEqual(engine.call_count,2)
+
+    def test_chain_can_backtrack_over_a_closer_ancestor(self):
+        page=self.open("""<style>main > .outer .leaf { color: red } main > .leaf { color: blue }</style>
+            <main><div class=outer><section><div class=outer><b class=leaf>A</b></div></section></div></main>
+            <aside><div class=outer><b class=leaf>B</b></div></aside>""").render()
+        self.assertEqual(run_with(page,"A")["color"],"red")
+        self.assertNotEqual(run_with(page,"B")["color"],"red")
+
     def test_dom_events_and_stable_nodes(self):
         session = self.open('''<main><a href="/elsewhere"><em>Change</em></a><p>waiting</p></main>
             <script>const main=document.querySelector("main"); let count=0;
