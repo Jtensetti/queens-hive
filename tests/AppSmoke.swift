@@ -22,7 +22,7 @@ final class Probe {
             fail("Timed out. Windows: \(app.windows.map(\.title)). Labels: \(labels)")
         }
         guard let canvas = views.compactMap({$0 as? Canvas}).first,
-              let palette = views.compactMap({$0 as? NSTextField}).first(where: {$0.isEditable}),
+              let palette = views.compactMap({$0 as? NSTextField}).first(where: {$0.identifier?.rawValue == "QueenHiveCommandPalette"}),
               let menu = app.mainMenu?.item(withTitle:"Navigering")?.submenu else { return }
         let text = canvas.accessibilityValue() as? String ?? ""
         func click(_ title: String) {

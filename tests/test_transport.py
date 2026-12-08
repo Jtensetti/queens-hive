@@ -24,6 +24,9 @@ class Handler(BaseHTTPRequestHandler):
         elif self.path == "/downgrade":
             self.send_response(302)
             self.send_header("Location", "http://localhost/")
+        elif self.path == "/data":
+            self.send_response(200)
+            self.send_header("Content-Type","application/json; charset=iso-8859-1")
         elif self.path == "/defer.js":
             self.send_response(200)
             self.send_header("Content-Type","text/javascript")
@@ -41,6 +44,8 @@ class Handler(BaseHTTPRequestHandler):
         if self.path == "/page":
             self.wfile.write(('<title>Räksmörgås</title><link rel="stylesheet" href="/site.css">'
                               '<p>Bee</p><img src="/image.png" alt="Bild">').encode())
+        elif self.path == "/data":
+            self.wfile.write('{"name":"Räksmörgås"}'.encode("utf-8-sig"))
         elif self.path in ("/script", "/policy"):
             self.wfile.write(b'<button>Counter</button><p>Idle</p><script src="/defer.js" defer></script>')
         elif self.path == "/defer.js":
@@ -123,6 +128,8 @@ class TLS(unittest.TestCase):
                 reply = fetch(base + "/redirect", "strict", self.cert)
                 self.assertEqual(reply.address, base + "/page")
                 self.assertIn("Räksmörgås", reply.body)
+                data = fetch(base+"/data", "strict", self.cert, media_types=("*/*",), fetch_api=True)
+                self.assertEqual(data.body, '{"name":"Räksmörgås"}')
                 self.assertEqual(reply.group.lower(), "secp384r1mlkem1024")
                 engine = Path(os.environ.get("HIVE_ENGINE", ROOT / ".build/hive-page"))
                 page = navigate(base + "/redirect", "strict", engine, cafile=self.cert)

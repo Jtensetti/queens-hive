@@ -165,6 +165,7 @@ final class Browser: NSObject, NSApplicationDelegate, NSWindowDelegate, NSTextFi
         for v in [railScroll,plus] as [NSView] { v.translatesAutoresizingMaskIntoConstraints = false; strip.addSubview(v) }
         errorLabel.textColor = ink; errorLabel.font = .systemFont(ofSize: 16)
         errorLabel.isSelectable = true; errorLabel.isHidden = true
+        palette.identifier = NSUserInterfaceItemIdentifier("QueenHiveCommandPalette")
         palette.placeholderString = "Öppna webbadress…"
         palette.font = .systemFont(ofSize: 20); palette.bezelStyle = .roundedBezel
         palette.target = self; palette.action = #selector(submit); palette.delegate = self
