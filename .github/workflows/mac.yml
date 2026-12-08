@@ -38,8 +38,7 @@ jobs:
           .build/profile-test
       - name: Exercise native UI
         run: sh scripts/smoke-mac
-      - name: Exercise public MDN page in the Mac window
-        continue-on-error: true
+      - name: Exercise public MDN pages in the Mac window
         run: QH_SMOKE_LIVE=1 sh scripts/smoke-mac
       - name: Archive app
         run: |

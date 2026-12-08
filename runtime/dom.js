@@ -10,6 +10,27 @@
             if (element(child)) { yield child; yield* walk(child); }
         }
     };
+    const ids = new Map();
+    function indexId(node, name, add) {
+        if (!name) return;
+        let group = ids.get(name);
+        if (add) {
+            if (!group) ids.set(name, group = new Set());
+            group.add(node);
+        } else if (group) {
+            group.delete(node);
+            if (!group.size) ids.delete(name);
+        }
+    }
+    function connect(node, on) {
+        const s = state(node);
+        s.connected = on;
+        if (s.type === 1) {
+            if (on) byId.set(s.id,node); else byId.delete(s.id);
+            indexId(node,s.attrs.id,on);
+        }
+        for (const child of s.kids) connect(child,on);
+    }
     function simple(node, selector) {
         const parts = selector.match(/^[\w*-]+|[.#][\w-]+/g) || [];
         if (!parts.length || parts.join("") !== selector) throw new SyntaxError("Unsupported selector");
@@ -95,7 +116,16 @@
         }
     }
     class Node extends EventTarget {
-        constructor(type) { super(); nodes.set(this,{type,kids:[],parent:null}); }
+        constructor(type) { super(); nodes.set(this,{type,kids:[],parent:null,connected:type === 9}); }
+        get isConnected() { return state(this).connected; }
+        contains(other) {
+            for (let n=other; n instanceof Node; n=n.parentNode) if (n===this) return true;
+            return false;
+        }
+        get nextSibling() {
+            const parent=this.parentNode;
+            return parent ? children(parent)[children(parent).indexOf(this)+1] ?? null : null;
+        }
         get nodeType() { return state(this).type; }
         get parentNode() { return state(this).parent; }
         get parentElement() { return element(this.parentNode) ? this.parentNode : null; }
@@ -106,17 +136,35 @@
         get ownerDocument() { return this === document ? null : document; }
         get textContent() { return children(this).map(x => x.textContent).join(""); }
         set textContent(value) { this.replaceChildren(...(value == null || value === "" ? [] : [String(value)])); }
-        appendChild(node) {
-            if (!(node instanceof Node) || node.nodeType === 9) throw new TypeError("Expected child");
-            for (let p=this; p; p=p.parentNode) if (p === node) throw new Error("HierarchyRequestError");
-            node.remove(); children(this).push(node); state(node).parent = this;
+        appendChild(node) { return this.insertBefore(node,null); }
+        insertBefore(node, ref) {
+            if (!(node instanceof Node) || node.nodeType === 9 || node.contains(this) || this.nodeType === 3)
+                throw new Error("HierarchyRequestError");
+            if (ref != null && ref.parentNode !== this) throw new Error("NotFoundError");
+            if (node === ref) return node;
+            if (node.nodeType === 11) {
+                for (const child of node.childNodes) this.insertBefore(child,ref);
+                return node;
+            }
+            node.remove();
+            const kids = children(this);
+            if (ref == null) kids.push(node); else kids.splice(kids.indexOf(ref),0,node);
+            state(node).parent = this;
+            if (state(this).connected) connect(node,true);
             return node;
+        }
+        replaceChild(node, old) {
+            if (old.parentNode !== this) throw new Error("NotFoundError");
+            if (node !== old) { this.insertBefore(node,old); this.removeChild(old); }
+            return old;
         }
         append(...items) { for (const x of items) this.appendChild(x instanceof Node ? x : new TextNode(String(x))); }
         removeChild(node) {
             const i = children(this).indexOf(node);
             if (i < 0) throw new Error("NotFoundError");
-            children(this).splice(i,1); state(node).parent = null; return node;
+            children(this).splice(i,1); state(node).parent = null;
+            if (state(node).connected) connect(node,false);
+            return node;
         }
         remove() { if (this.parentNode) this.parentNode.removeChild(this); }
         replaceChildren(...items) { for (const c of this.childNodes) c.remove(); this.append(...items); }
@@ -149,19 +197,27 @@
     class Element extends Node {
         constructor(tag,id=nextId++) {
             super(1); this.localName=String(tag).toLowerCase(); this.tagName=this.localName.toUpperCase();
-            Object.assign(state(this),{id,attrs:Object.create(null)}); byId.set(id,this);
+            Object.assign(state(this),{id,attrs:Object.create(null)});
             this.style=cssStyle(this);
         }
         get nodeName() { return this.tagName; }
         getAttribute(k) { return state(this).attrs[String(k).toLowerCase()] ?? null; }
         hasAttribute(k) { return this.getAttribute(k)!==null; }
         setAttribute(k,v) {
-            k=String(k).toLowerCase(); state(this).attrs[k]=String(v);
+            k=String(k).toLowerCase(); v=String(v);
+            const s=state(this);
+            if (k==="id" && s.connected) { indexId(this,s.attrs.id,false); indexId(this,v,true); }
+            s.attrs[k]=v;
             if (["onclick","onload"].includes(k)) {
                 try { this[k]=Function("event",String(v)); } catch (_) { this[k]=null; }
             }
         }
-        removeAttribute(k) { k=String(k).toLowerCase(); delete state(this).attrs[k]; if(k==="onclick"||k==="onload") this[k]=null; }
+        removeAttribute(k) {
+            k=String(k).toLowerCase();
+            const s=state(this);
+            if (k==="id" && s.connected) indexId(this,s.attrs.id,false);
+            delete s.attrs[k]; if(k==="onclick"||k==="onload") this[k]=null;
+        }
         get onload() { return this.localName === "body" ? globalThis.onload : state(this).onload; }
         set onload(fn) { if (this.localName === "body") globalThis.onload = fn; else state(this).onload = fn; }
         get value() { return state(this).value ?? this.getAttribute("value") ?? ""; }
@@ -186,6 +242,14 @@
         closest(s) { for (let n=this;n;n=n.parentElement) if(matches(n,s)) return n; return null; }
         click() { this.dispatchEvent(new Event("click",{bubbles:true,cancelable:true})); }
     }
+    class DocumentFragment extends Node {
+        constructor() { super(11); }
+        getElementById(id) {
+            id=String(id);
+            if (id) for (const n of walk(this)) if (n.id === id) return n;
+            return null;
+        }
+    }
     class Document extends Node {
         constructor() {super(9); this.readyState="loading";}
         get documentElement() { return this.children.find(x=>x.localName==="html") ?? null; }
@@ -193,7 +257,15 @@
         get body() { return this.documentElement?.children.find(x=>x.localName==="body") ?? null; }
         get title() { return this.querySelector("title")?.textContent ?? ""; }
         set title(v) { let t=this.querySelector("title"); if (!t) {t=this.createElement("title"); this.head.appendChild(t);} t.textContent=v; }
-        getElementById(id) { for(const el of walk(this)) if(el.id===id) return el; return null; }
+        getElementById(id) {
+            const group=ids.get(String(id));
+            if (!group) return null;
+            if (group.size===1) return group.values().next().value;
+            // Duplicate IDs resolve in document order, including after a move.
+            for (const n of walk(this)) if (group.has(n)) return n;
+            return null;
+        }
+        createDocumentFragment() { return new DocumentFragment(); }
         createElement(tag) { return new Element(tag); }
         createTextNode(s) { return new TextNode(s); }
     }
@@ -210,15 +282,83 @@
         const s=state(n), clickable=!!listeners.get(n)?.get("click")?.length || typeof n.onclick==="function";
         return [s.id,n.localName,s.attrs,children(n).map(pack),clickable,n.localName === "input" ? n.value : null];
     }
+    let baseURL, nextRequest=0;
+    const outgoing=[], pending=new Map(), requestState=new WeakMap(), responseState=new WeakMap();
+    function absoluteURL(ref) {
+        if (/^[A-Za-z][A-Za-z0-9+.-]*:/.test(ref)) return ref;
+        if (ref.startsWith("//")) return loadURL.protocol+ref;
+        const base=baseURL || loadURL.href;
+        if (!ref) return base.split("#")[0];
+        if (ref.startsWith("#")) return base.split("#")[0]+ref;
+        if (ref.startsWith("?")) return base.split(/[?#]/)[0]+ref;
+        const match=/^(https?:\/\/[^/?#]+)([^?#]*)/i.exec(base);
+        if (!match) throw new TypeError("Invalid base URL");
+        const split=ref.search(/[?#]/);
+        const path=split<0 ? ref : ref.slice(0,split), suffix=split<0 ? "" : ref.slice(split);
+        const joined=path.startsWith("/") ? path : (match[2] || "/").replace(/[^/]*$/,"")+path;
+        const segments=[];
+        for (const part of joined.slice(1).split("/")) {
+            if (part==="..") segments.pop();
+            else if (part!==".") segments.push(part);
+        }
+        if (joined.endsWith("/.") || joined.endsWith("/..")) segments.push("");
+        return match[1]+"/"+segments.join("/")+suffix;
+    }
+    class Request {
+        constructor(input, options={}) {
+            if (Object.keys(options).some(k=>!["method","credentials","mode"].includes(k)))
+                throw new TypeError("Unsupported fetch option");
+            const old=requestState.get(input);
+            const method=String(options.method ?? old?.method ?? "GET").toUpperCase();
+            const credentials=options.credentials ?? old?.credentials ?? "same-origin";
+            const mode=options.mode ?? old?.mode ?? "cors";
+            if (method!=="GET" || !["omit","same-origin","include"].includes(credentials) ||
+                !["cors","same-origin"].includes(mode)) throw new TypeError("Unsupported request");
+            requestState.set(this,{url:old?.url ?? absoluteURL(String(input)),method,credentials,mode});
+        }
+        get url() { return requestState.get(this).url; }
+        get method() { return requestState.get(this).method; }
+        get credentials() { return requestState.get(this).credentials; }
+        get mode() { return requestState.get(this).mode; }
+    }
+    class Response {
+        constructor(body="", init={}) {
+            const status=Number(init.status ?? 200);
+            if (!Number.isInteger(status) || status<200 || status>599) throw new RangeError("Invalid status");
+            responseState.set(this,{body:String(body ?? ""),used:false,status,url:"",redirected:false});
+        }
+        get status() { return responseState.get(this).status; }
+        get ok() { return this.status>=200 && this.status<300; }
+        get url() { return responseState.get(this).url; }
+        get redirected() { return responseState.get(this).redirected; }
+        get bodyUsed() { return responseState.get(this).used; }
+        async text() {
+            const state=responseState.get(this);
+            if (state.used) throw new TypeError("Response body already read");
+            state.used=true;
+            const body=state.body; state.body=null;
+            return body;
+        }
+        async json() { return JSON.parse(await this.text()); }
+    }
+    function fetch(input, options) {
+        return new Promise((resolve,reject)=>{
+            const r=requestState.get(new Request(input,options));
+            if (nextRequest>=16) throw new TypeError("Document fetch limit reached");
+            const id=++nextRequest;
+            pending.set(id,{resolve,reject});
+            outgoing.push({id,url:r.url,credentials:r.credentials});
+        });
+    }
     for (const k of ["addEventListener","removeEventListener","dispatchEvent"])
         globalThis[k]=EventTarget.prototype[k].bind(globalThis);
-    Object.assign(globalThis,{window:globalThis,self:globalThis,Node,Element,HTMLElement:Element,Document,Event,EventTarget,
-        console:{log(){},warn(){},error(){},info(){},debug(){}},navigator:{userAgent:"QueensHive/0.2",language:"sv-SE"}});
+    Object.assign(globalThis,{window:globalThis,self:globalThis,Node,Element,HTMLElement:Element,Document,DocumentFragment,Event,EventTarget,Request,Response,fetch,
+        console:{log(){},warn(){},error(){},info(){},debug(){}},navigator:{userAgent:"QueensHive/0.4",language:"sv-SE"}});
     return message => {
         switch(message.op) {
         case "init": {
             document = new Document(); globalThis.document=document;
-            loadURL=Object.freeze(message.location); globalThis.location=loadURL; document.location=loadURL;
+            baseURL=message.base; loadURL=Object.freeze(message.location); globalThis.location=loadURL; document.location=loadURL;
             for (const k of message.tree) document.appendChild(unpack(k));
             let html=document.documentElement;
             if (!html) { html=new Element("html"); const old=document.childNodes; document.appendChild(html); html.append(...old); }
@@ -226,12 +366,25 @@
             if (!document.body) { const body=new Element("body"); const old=html.childNodes.filter(n=>n!==document.head); html.appendChild(body); body.append(...old); }
             return true;
         }
+        case "requests": return outgoing.splice(0);
+        case "response": {
+            const p=pending.get(message.id);
+            if (!p) return false;
+            pending.delete(message.id);
+            if (message.error) p.reject(new TypeError("Fetch failed"));
+            else {
+                const r=new Response(message.body,{status:message.status});
+                Object.assign(responseState.get(r),{url:message.url,redirected:message.redirected});
+                p.resolve(r);
+            }
+            return true;
+        }
         case "ready":
             document.readyState="interactive"; document.dispatchEvent(new Event("DOMContentLoaded",{bubbles:true}));
             document.readyState="complete"; globalThis.dispatchEvent(new Event("load")); return true;
         case "click": {
             const n=byId.get(message.node);
-            if (!n || ![...walk(document)].includes(n)) return false;
+            if (!n) return false;
             for (const [id, value] of Object.entries(message.edits || {})) {
                 const input = byId.get(Number(id));
                 if (!input || input.localName !== "input" || input.value === value) continue;

@@ -51,7 +51,7 @@ class Realm:
         self.errors = 0
         parts = urlsplit(address)
         try:
-            self.command({"op":"init", "tree":tree.dom[0][3],
+            self.command({"op":"init", "tree":tree.dom[0][3], "base":tree.base,
                           "location":{"href":address, "protocol":parts.scheme + ":", "host":parts.netloc,
                                       "hostname":parts.hostname or "", "pathname":parts.path,
                                       "origin":parts.scheme + "://" + parts.netloc if parts.netloc else "null"}})

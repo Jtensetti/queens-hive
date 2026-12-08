@@ -2,7 +2,7 @@ import AppKit
 
 // Drive the real application run loop. Rendering and navigation complete asynchronously.
 final class Probe {
-    private var step = 0
+    private var step = ProcessInfo.processInfo.environment["QH_SMOKE_LIVE"] == "1" ? -1 : 0
     private var deadline = Date().addingTimeInterval(30)
 
     private func fail(_ message: String) -> Never {
@@ -39,6 +39,16 @@ final class Probe {
             canvas.mouseDown(with: event)
         }
         switch step {
+        case -1:
+            guard text.contains("Ny flik"), palette.isHidden else { return }
+            guard let item = app.mainMenu?.item(withTitle: "Anslutning")?.submenu?.items.last,
+                  let action = item.action else { fail("Missing TLS menu") }
+            _ = app.sendAction(action, to: item.target, from: item)
+            click("Öppna…")
+            palette.stringValue = "https://mdn.github.io/learning-area/javascript/apis/document-manipulation/shopping-list-finished.html"
+            guard let submit = palette.action else { fail("Missing navigation action") }
+            _ = app.sendAction(submit, to: palette.target, from: palette)
+            step = 10
         case 0:
             guard text.contains("Ny flik"), palette.isHidden else { return }
             guard let root = canvas.window?.contentView as? ChromeRoot,
@@ -91,7 +101,7 @@ final class Probe {
             guard text.contains("Antal klick 0") else { return }
             guard canvas.find("JavaScript"), let left = canvas.matchBounds,
                   canvas.find("Dokumentet"), let right = canvas.matchBounds,
-                  abs(left.minY - right.minY) < 1, right.minX > left.maxX else { fail("Grid columns are not on the same row") }
+                  abs(left.minY - right.minY) < 1, abs((right.minX - left.minX) - 244) < 2 else { fail("Mixed grid columns have incorrect geometry") }
             hit("Räkna ett klick")
         case 7:
             guard text.contains("Antal klick 1") else { return }
@@ -113,14 +123,7 @@ final class Probe {
         case 10:
             guard text.contains("Skript fungerar") else { return }
             print("PASS native launch, Bee paint, palette, search, tabs, history, grid geometry and repeated JS clicks and the native script editor")
-            guard ProcessInfo.processInfo.environment["QH_SMOKE_LIVE"] == "1" else { exit(0) }
-            guard let item = app.mainMenu?.item(withTitle: "Anslutning")?.submenu?.items.last,
-                  let action = item.action else { fail("Missing TLS menu") }
-            _ = app.sendAction(action, to: item.target, from: item)
-            click("Öppna…")
-            palette.stringValue = "https://mdn.github.io/learning-area/javascript/apis/document-manipulation/shopping-list-finished.html"
-            guard let submit = palette.action else { fail("Missing navigation action") }
-            _ = app.sendAction(submit, to: palette.target, from: palette)
+            exit(0)
         case 11:
             guard text.contains("My shopping list") else { return }
             guard let field = canvas.subviews.compactMap({$0 as? NSTextField}).first,
@@ -132,9 +135,16 @@ final class Probe {
         case 12:
             guard text.contains("Crownboard Mac"), text.contains("Delete") else { return }
             hit("Delete")
-        default:
+        case 13:
             guard text.contains("My shopping list"), !text.contains("Crownboard Mac"), !text.contains("Delete") else { return }
-            print("PASS public MDN: native text entry, mouse Add, DOM insertion and mouse Delete")
+            print("PASS public MDN: native text entry, Add and Delete")
+            click("Öppna…")
+            palette.stringValue = "https://mdn.github.io/learning-area/javascript/oojs/json/heroes-finished.html"
+            guard let submit = palette.action else { fail("Missing navigation action") }
+            _ = app.sendAction(submit, to:palette.target, from:palette)
+        default:
+            guard ["Super hero squad","Molecule Man","Madame Uppercut","Eternal Flame"].allSatisfy(text.contains) else { return }
+            print("PASS public MDN: asynchronous JSON, three DOM cards and native paint")
             exit(0)
         }
         FileHandle.standardError.write(Data(("Passed UI step " + String(step) + "\n").utf8))

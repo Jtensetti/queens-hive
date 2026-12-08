@@ -24,6 +24,58 @@ class Crownboard(unittest.TestCase):
         self.addCleanup(session.close)
         return session
 
+    def test_connected_id_index_and_fragment(self):
+        s = self.open("""<main><i id=x>A</i><i id=x>B</i></main><p></p><script>
+            const main=document.querySelector('main'), [a,b]=main.children;
+            const checks=[document.getElementById('x')===a, document.getElementById('')===null];
+            main.insertBefore(b,a); checks.push(document.getElementById('x')===b);
+            b.id='away'; checks.push(document.getElementById('x')===a);
+            const f=document.createDocumentFragment(); f.append(a,b);
+            checks.push(document.getElementById('x')===null, f.getElementById('x')===a, !a.isConnected);
+            main.appendChild(f); checks.push(!f.firstChild, document.getElementById('away')===b);
+            const c=document.createElement('span'); c.id='x'; main.replaceChild(c,a);
+            checks.push(document.getElementById('x')===c, !a.isConnected, b.isConnected);
+            c.removeAttribute('id'); checks.push(document.getElementById('x')===null);
+            document.querySelector('p').textContent=String(checks.every(Boolean));</script>""")
+        run_with(s.render(),"true")
+
+    def test_fetch_promise_status_and_origin(self):
+        html = """<p>Loading</p><script>
+          async function show() {
+            const response=await fetch(new Request('./data',{credentials:'omit'}));
+            const data=await response.json();
+            let consumed=false; try { await response.text() } catch (_) { consumed=true }
+            const error=await fetch('/missing');
+            const blocked=await fetch('https://other.invalid/private').then(()=>false,()=>true);
+            document.querySelector('p').textContent=[data.name,response.ok,response.bodyUsed,consumed,error.status,error.ok,blocked].join('/');
+          } show()</script>"""
+        origin = "https://example.test"
+        seen = []
+        def resource(url,mode,cafile=None,**options):
+            if url == origin+"/":
+                return Reply(html,url,"text/html","","","")
+            self.assertEqual(options["within"],("example.test",443))
+            self.assertEqual(mode,"strict")
+            self.assertTrue(options["http_errors"])
+            self.assertIsNone(options["jar"])
+            seen.append(url)
+            if url == origin+"/data":
+                return Reply('{"name":"Hive"}',url,"application/json","","","")
+            return Reply("missing",url,"text/plain","","","",status=404)
+        with patch("browser.fetch",side_effect=resource):
+            s=Session(origin+"/","strict",ENGINE)
+            self.addCleanup(s.close)
+            run_with(s.render(),"Hive/true/true/true/404/false/true")
+        self.assertEqual(seen,[origin+"/data",origin+"/missing"])
+
+    def test_mixed_grid_track_offsets(self):
+        s=self.open("""<style>main{display:grid;grid-template-columns:120px minmax(0, 2fr) 1fr;grid-gap:10px}</style>
+            <main><p>A</p><p>B</p><p>C</p><p>D</p></main>""")
+        page=s.render()
+        a,b,c,d=[run_with(page,k)["tracks"][-1] for k in "ABCD"]
+        self.assertEqual((a["pixels"],b["beforePixels"],c["beforePixels"],c["totalPixels"]),(120,120,120,120))
+        self.assertEqual((b["offset"],b["weight"],c["offset"],c["units"],c["gap"],d["row"]),(0,2,2,3,"10px",1))
+
     def test_dom_events_and_stable_nodes(self):
         session = self.open('''<main><a href="/elsewhere"><em>Change</em></a><p>waiting</p></main>
             <script>const main=document.querySelector("main"); let count=0;
@@ -119,7 +171,7 @@ class Crownboard(unittest.TestCase):
             <script integrity="dummy">throw 2</script><script type="module">import "./unavailable.js"</script>
             <script>document.getElementById("out").textContent=[typeof fetch,typeof require,typeof std].join("/");</script>''')
         p = session.render()
-        run_with(p,"undefined/undefined/undefined")
+        run_with(p,"function/undefined/undefined")
         self.assertEqual(p["scriptErrors"],1)
 
     def test_unresponsive_script_and_listener_errors(self):

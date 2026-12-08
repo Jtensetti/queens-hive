@@ -38,10 +38,10 @@ struct Flow {
         var x = left, w = width
         for t in path {
             let gaps = CGFloat(max(0, t.cols - 1))
-            let g = min(gap(t.gap, scale: scale), w / max(1, gaps + 1))
-            let unit = max(1, w - gaps * g) / CGFloat(max(1, t.units))
-            x += unit * CGFloat(t.offset) + g * CGFloat(t.column)
-            w = max(1, unit * CGFloat(t.weight))
+            let g = gap(t.gap, scale: scale)
+            let unit = max(0, w - gaps * g - CGFloat(t.totalPixels) * scale) / CGFloat(max(1, t.units))
+            x += CGFloat(t.beforePixels) * scale + unit * CGFloat(t.offset) + g * CGFloat(t.column)
+            w = CGFloat(t.pixels) * scale + unit * CGFloat(t.weight)
         }
         return (x, w)
     }

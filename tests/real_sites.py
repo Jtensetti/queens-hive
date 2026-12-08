@@ -13,6 +13,7 @@ sys.path.insert(0,str(ROOT / "host"))
 from browser import Session
 
 SITES = [
+    ("MDN superheroes", "https://mdn.github.io/learning-area/javascript/oojs/json/heroes-finished.html", "heroes"),
     ("MDN shopping list","https://mdn.github.io/learning-area/javascript/apis/document-manipulation/shopping-list-finished.html","shopping"),
     ("MDN CSS Grid","https://mdn.github.io/css-examples/css-cookbook/columns-grid--download.html","columns"),
     ("Hacker News","https://news.ycombinator.com/news","stories"),
@@ -24,6 +25,11 @@ SITES = [
 
 def check_document(page, test, session):
     text = [r for r in page["runs"] if r["kind"]=="text" and r["data"].strip()]
+    if test == "heroes":
+        words = {r["data"].strip() for r in text}
+        assert {"Super hero squad","Molecule Man","Madame Uppercut","Eternal Flame"} <= words, "Missing content from the fetched JSON"
+        assert page["javascript"] == "active" and page["scriptErrors"] == 0, "Script failed"
+        return "Page fetched JSON and inserted its squad heading and three hero cards into the DOM"
     if test == "shopping":
         add = next(r["target"] for r in text if r["data"].strip()=="Add item")
         field = next(r for r in page["runs"] if r["kind"]=="input")
@@ -91,4 +97,4 @@ if __name__=="__main__":
     for row in results:
         print("PASS" if row["passed"] else "FAIL",row["mode"],row["name"],row.get("check",row.get("error")),
               row.get("security",""),f"({row['seconds']}s)")
-    sys.exit(0 if all(r["passed"] for r in results if r["mode"]=="compatible" and r["name"] in ("MDN shopping list","MDN CSS Grid")) else 1)
+    sys.exit(0 if all(r["passed"] for r in results if r["mode"]=="compatible" and r["name"] in ("MDN shopping list","MDN CSS Grid","MDN superheroes")) else 1)

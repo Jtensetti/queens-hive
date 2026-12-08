@@ -26,6 +26,7 @@ class Reply:
     cipher: str
     csp: bool = False
     policies: tuple = ()
+    status: int = 200
 
 
 def context(mode, cafile=None):
@@ -57,7 +58,7 @@ def origin(address):
 
 
 def fetch(address, mode, cafile=None, *, media_types=("text/html", "text/plain"),
-          max_bytes=MAX_BYTES, within=None, deadline=None, jar=None, body=None):
+          max_bytes=MAX_BYTES, within=None, deadline=None, jar=None, body=None, http_errors=False):
     ctx = context(mode, cafile)
     for hop in range(6):
         p = validate(address)
@@ -78,7 +79,7 @@ def fetch(address, mode, cafile=None, *, media_types=("text/html", "text/plain")
             if not group or group.lower() not in {g.lower() for g in GROUPS[mode].split(":")}:
                 raise ValueError("TLS peer selected a group outside the active policy.")
             method = "POST" if body is not None else "GET"
-            headers = {"Accept": ",".join(media_types), "Accept-Encoding": "gzip, deflate", "User-Agent":"QueensHive/0.3"}
+            headers = {"Accept": ",".join(media_types), "Accept-Encoding": "gzip, deflate", "User-Agent":"QueensHive/0.4"}
             if body is not None:
                 headers["Content-Type"] = "application/x-www-form-urlencoded"
                 headers["Origin"] = "https://" + p.netloc
@@ -99,10 +100,10 @@ def fetch(address, mode, cafile=None, *, media_types=("text/html", "text/plain")
                     raise ValueError("A POST redirect must stay on the same origin.")
                 address = redirected
                 continue
-            if response.status >= 400:
+            if response.status >= 400 and not http_errors:
                 raise ValueError(f"Server returned HTTP {response.status}.")
             media = response.headers.get_content_type()
-            if media not in media_types:
+            if media not in media_types and "*/*" not in media_types:
                 raise ValueError(f"Unsupported content type: {media}.")
             encoding = response.getheader("Content-Encoding", "identity").lower().strip()
             if encoding not in ("identity","gzip","deflate"):
@@ -126,13 +127,13 @@ def fetch(address, mode, cafile=None, *, media_types=("text/html", "text/plain")
                     raise ValueError("Invalid compressed response.") from exc
                 if len(data)>max_bytes or not unpack.eof or unpack.unused_data:
                     raise ValueError("Compressed response exceeds the limit or is incomplete.")
-            if media.startswith("image/"):
+            if media.startswith("image/") and "*/*" not in media_types:
                 return Reply(data, address, media, tls, group, cipher)
             charset = response.headers.get_content_charset() or "utf-8"
             try:
                 body = data.decode(charset, errors="replace")
             except (LookupError, UnicodeError):
                 body = data.decode("utf-8", errors="replace")
-            return Reply(body, address, media, tls, group, cipher, bool(response.headers.get_all("Content-Security-Policy")), tuple(response.headers.get_all("Content-Security-Policy", [])))
+            return Reply(body, address, media, tls, group, cipher, bool(response.headers.get_all("Content-Security-Policy")), tuple(response.headers.get_all("Content-Security-Policy", [])), response.status)
         finally:
             conn.close()

@@ -1,6 +1,8 @@
 """Navigate, render with Bee, and keep each interactive document's realm alive."""
 import base64
 import html
+from http.client import HTTPException
+from time import monotonic
 import json
 from pathlib import Path
 import subprocess
@@ -12,7 +14,7 @@ from session_cookies import Cookies, site_key
 from assets import IMAGES, assets
 from document import Document
 from script import Realm, scripts
-from transport import fetch, validate
+from transport import fetch, origin, validate
 
 RESOURCES = Path(__file__).resolve().parents[1] / "resources"
 LOCAL = {"hive:home":"home.html", "hive:keys":"keys.html", "hive:engine":"engine.html"}
@@ -21,6 +23,8 @@ LOCAL = {"hive:home":"home.html", "hive:keys":"keys.html", "hive:engine":"engine
 class Session:
     def __init__(self, address, mode, engine, resources=RESOURCES, *, cafile=None, jar=None, body=None, custom=None):
         self.jar = jar
+        self.fetch_count = 0
+        self.fetch_bytes = 0
         self.custom = custom or {}
         self.options = (mode,engine,resources)
         self.engine, self.mode, self.cafile = Path(engine), mode, cafile
@@ -94,7 +98,37 @@ class Session:
         self.status = "active"
         return not failed
 
+    def settle_fetches(self):
+        deadline = monotonic() + 8
+        while requests := self.realm.command({"op":"requests"}):
+            if not isinstance(requests,list) or len(requests)>16 or self.fetch_count+len(requests)>16:
+                raise ValueError("Invalid document fetch queue.")
+            for request in requests:
+                self.fetch_count += 1
+                if not isinstance(request,dict) or type(request.get("id")) is not int or not isinstance(request.get("url"),str):
+                    raise ValueError("Invalid script resource request.")
+                reply = {"op":"response","id":request["id"],"error":True}
+                try:
+                    url = request["url"]
+                    site = origin(self.address)
+                    available = min(256*1024, 1024*1024-self.fetch_bytes)
+                    if origin(url) != site or available <= 0 or monotonic() >= deadline:
+                        raise ValueError("Resource outside document fetch policy.")
+                    result = fetch(url,self.mode,self.cafile, within=site, deadline=deadline,
+                                   media_types=("*/*",), max_bytes=available, http_errors=True,
+                                   jar=None if request.get("credentials")=="omit" else self.jar)
+                    used = len(result.body.encode("utf-8"))
+                    if used > available:
+                        raise ValueError("Decoded fetch response exceeds budget.")
+                    self.fetch_bytes += used
+                    reply.update(error=False, body=result.body, status=result.status,
+                                 url=result.address, redirected=result.address!=url)
+                except (ValueError,OSError,HTTPException):
+                    pass
+                self.realm.command(reply)
+
     def update(self):
+        self.settle_fetches()
         snapshot = self.realm.command({"op":"snapshot"})
         self.tree = Document.from_snapshot(self.address, snapshot)
         n = snapshot.get("listenerErrors", 0)

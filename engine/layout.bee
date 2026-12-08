@@ -1,32 +1,54 @@
+record Column { fraction: Int, pixels: Int }
+
 fn words(source: Text) -> List[Text] =
     [s for s in cut_text(swap_text(swap_text(swap_text(strip(source), "\t", " "), "\n", " "), "\r", " "), " ") where s != ""]
 
-let numbers = {spell_value(i): i for i in steps(100)}
+let digits = {spell_value(i): i for i in steps(10)}
+let places = [1,10,100,1000,10000]
 
-fn number(s: Text) -> Int = numbers[strip(s)] ?? -1
+fn separate_digits(s: Text, i: Int) -> Text =
+    if i == 10 then s else separate_digits(swap_text(s,spell_value(i)," " + spell_value(i)), i+1)
 
-fn fr(s: Text) -> Int =
-    let parts = cut_text(s, "fr")
-    if tally(parts) == 2 and (parts[1] ?? "!") == "" then number(parts[0] ?? "") else -1
+fn number(s: Text) -> Int =
+    let chars = words(separate_digits(s,0))
+    let n = tally(chars)
+    if n < 1 or n > 5 then -1
+    else if tally([true for c in chars where not (c in digits)]) > 0 then -1
+    else total([(digits[chars[i] ?? ""] ?? 0) * (places[n - i - 1] ?? 0) for i in steps(n)])
 
-fn grid_columns(src: Text) -> List[Int] =
-    let value = quiet(strip(src))
-    let body = cut_text(cut_text(value, "repeat(")[1] ?? "", ")")[0] ?? ""
-    let args = cut_text(body, ",")
-    let count = number(args[0] ?? "")
-    let weight = fr(strip(args[1] ?? ""))
-    let raw = [fr(s) for s in words(value)]
-    if begins_with(value, "repeat(") and finishes_with(value, ")") and count > 0 and count <= 32 and weight > 0
-    then [weight for i in steps(count)]
-    else if tally(raw) > 0 and tally(raw) <= 32 and tally([n for n in raw where n <= 0]) == 0 then raw else [1]
+fn column(s: Text) -> Column =
+    let fixed = finishes_with(s, "px")
+    let units = if fixed then "px" else "fr"
+    let raw = cut_text(s, units)
+    let n = number(raw[0] ?? "")
+    if s == "0" then Column(fraction: 0, pixels: 0)
+    else if tally(raw) != 2 or (raw[1] ?? "!") != "" or n < 0 or n > 16384 then Column(fraction: -1,pixels: 0)
+    else if fixed then Column(fraction: 0, pixels: n)
+    else if n > 0 then Column(fraction: n, pixels: 0) else Column(fraction: -1, pixels: 0)
+
+fn track(s: Text) -> Column =
+    if begins_with(s, "minmax(0,") and finishes_with(s, "fr)") then column((cut_text((cut_text(s,",")[1] ?? ""), ")")[0] ?? ""))
+    else column(s)
+
+fn grid_columns(src: Text) -> List[Column] =
+    let compact = swap_text(swap_text(stitch(words(quiet(src)), " "), ", ", ","), " ,", ",")
+    let repeated = begins_with(compact,"repeat(") and finishes_with(compact,")")
+    let args = cut_text(cut_text(compact, "repeat(")[1] ?? "", ",")
+    let count = if repeated then number(args[0] ?? "") else 1
+    let pattern = if repeated then cut_text(args[1] ?? "", ")")[0] ?? "" else compact
+    let tracks = [track(s) for s in words(pattern)]
+    let n = tally(tracks)
+    if count > 0 and n > 0 and count * n <= 32 and (not repeated or tally(args) == 2) and tally([true for t in tracks where t.fraction < 0]) == 0
+    then [tracks[euclidean_leftover(i,n)] ?? Column(fraction:1,pixels:0) for i in steps(count*n)]
+    else [Column(fraction:1,pixels:0)]
 
 fn grow(src: Text) -> Int =
     let n = number(words(src)[0] ?? "")
     if n > 0 then n else 1
 
-fn before(weights: List[Int], column: Int) -> Int =
-    total([weights[i] ?? 0 for i in steps(column)])
+fn prefix_ends(values: List[Int], distance: Int) -> List[Int] =
+    if distance >= tally(values) then values
+    else prefix_ends([(values[i] ?? 0) + (if i >= distance then values[i-distance] ?? 0 else 0) for i in steps(tally(values))], distance*2)
 
-example grid_columns("1fr 2fr") == [1,2]
-example grid_columns("repeat(3, 1fr)") == [1,1,1]
-example before([1,2,1], 2) == 3
+example column("240px") == Column(fraction:0,pixels:240)
+example prefix_ends([2,1,3],1) == [2,3,6]
