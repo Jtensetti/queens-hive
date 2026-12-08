@@ -36,6 +36,11 @@ class Crownboard(unittest.TestCase):
             const c=document.createElement('span'); c.id='x'; main.replaceChild(c,a);
             checks.push(document.getElementById('x')===c, !a.isConnected, b.isConnected);
             c.removeAttribute('id'); checks.push(document.getElementById('x')===null);
+            const other=new Document(), copy=other.createElement('i'); copy.id='away'; other.appendChild(copy);
+            checks.push(other.getElementById('away')===copy, document.getElementById('away')===b, copy.ownerDocument===other);
+            const foreign=other.createDocumentFragment(); foreign.append(b); other.append(foreign);
+            checks.push(document.getElementById('away')===null, b.ownerDocument===other);
+            main.append(copy); checks.push(copy.ownerDocument===document, document.getElementById('away')===copy, other.querySelector('#away')===b);
             document.querySelector('p').textContent=String(checks.every(Boolean));</script>""")
         run_with(s.render(),"true")
 

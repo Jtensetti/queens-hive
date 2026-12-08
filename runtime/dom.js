@@ -12,7 +12,7 @@
     };
     const ids = new Map(), duplicates = new Map();
     function indexId(node, name, add) {
-        if (!name) return;
+        if (!name || state(node).owner!==document) return;
         const current=ids.get(name);
         if (add) {
             if (current===undefined) { ids.set(name,node); return; }
@@ -31,14 +31,15 @@
             }
         }
     }
-    function connect(node, on) {
-        const s = state(node);
+    function connect(node, on, owner) {
+        const s = state(node), wasConnected=s.connected;
         s.connected = on;
-        if (s.type === 1) {
+        s.owner = owner;
+        if (s.type === 1 && owner===document && (on || wasConnected)) {
             if (on) byId.set(s.id,node); else byId.delete(s.id);
             indexId(node,s.attrs.id,on);
         }
-        for (const child of s.kids) connect(child,on);
+        for (const child of s.kids) connect(child,on,owner);
     }
     const selectorCache=new Map();
     function compileSelector(value) {
@@ -107,7 +108,7 @@
         return true;
     }
     function tester(plan,scope) {
-        if (scope===document) scope=document.documentElement;
+        if (scope instanceof Document) scope=scope.documentElement;
         const groups=plan.groups.map(group=>{
             if (group.length===1) return n=>compoundMatches(n,group[0].tests,scope);
             // Share ancestor matches within this traversal, then discard them on return.
@@ -132,7 +133,7 @@
     }
     function select(root,selector,first) {
         const plan=compileSelector(selector);
-        if (plan.id && root.isConnected) {
+        if (plan.id && root.isConnected && state(root).owner===document) {
             const hit=ids.get(plan.id);
             if (hit!==null) {
                 const child=hit && hit!==root && (root===document || root.contains(hit)) ? hit : null;
@@ -203,7 +204,7 @@
         }
     }
     class Node extends EventTarget {
-        constructor(type) { super(); nodes.set(this,{type,kids:[],parent:null,connected:type === 9}); }
+        constructor(type) { super(); nodes.set(this,{type,kids:[],parent:null,connected:type === 9,owner:type===9 ? this : document}); }
         get isConnected() { return state(this).connected; }
         contains(other) {
             for (let n=other; n instanceof Node; n=n.parentNode) if (n===this) return true;
@@ -220,7 +221,7 @@
         get children() { return children(this).filter(element); }
         get firstChild() { return children(this)[0] ?? null; }
         get firstElementChild() { return this.children[0] ?? null; }
-        get ownerDocument() { return this === document ? null : document; }
+        get ownerDocument() { return this.nodeType===9 ? null : state(this).owner; }
         get textContent() { return children(this).map(x => x.textContent).join(""); }
         set textContent(value) { this.replaceChildren(...(value == null || value === "" ? [] : [String(value)])); }
         appendChild(node) { return this.insertBefore(node,null); }
@@ -237,7 +238,8 @@
             const kids = children(this);
             if (ref == null) kids.push(node); else kids.splice(kids.indexOf(ref),0,node);
             state(node).parent = this;
-            if (state(this).connected) connect(node,true);
+            const parent=state(this);
+            if (parent.connected || parent.owner!==state(node).owner) connect(node,parent.connected,parent.owner);
             return node;
         }
         replaceChild(node, old) {
@@ -250,7 +252,7 @@
             const i = children(this).indexOf(node);
             if (i < 0) throw new Error("NotFoundError");
             children(this).splice(i,1); state(node).parent = null;
-            if (state(node).connected) connect(node,false);
+            if (state(node).connected) connect(node,false,state(node).owner);
             return node;
         }
         remove() { if (this.parentNode) this.parentNode.removeChild(this); }
@@ -346,6 +348,10 @@
         set title(v) { let t=this.querySelector("title"); if (!t) {t=this.createElement("title"); this.head.appendChild(t);} t.textContent=v; }
         getElementById(id) {
             id=typeof id==="string" ? id : String(id);
+            if (this!==document) {
+                if (id) for (const n of walk(this)) if (n.id===id) return n;
+                return null;
+            }
             const hit=ids.get(id);
             if (hit!==null) return hit ?? null;
             const group=duplicates.get(id);
@@ -353,9 +359,9 @@
             for (const n of walk(this)) if (group.has(n)) return n;
             return null;
         }
-        createDocumentFragment() { return new DocumentFragment(); }
-        createElement(tag) { return new Element(tag); }
-        createTextNode(s) { return new TextNode(s); }
+        createDocumentFragment() { const n=new DocumentFragment(); state(n).owner=this; return n; }
+        createElement(tag) { const n=new Element(tag); state(n).owner=this; return n; }
+        createTextNode(s) { const n=new TextNode(s); state(n).owner=this; return n; }
     }
     function unpack(row) {
         if(typeof row==="string") return new TextNode(row);
