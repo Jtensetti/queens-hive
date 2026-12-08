@@ -13,8 +13,10 @@ private func symbolButton(_ symbol: String, _ label: String, _ target: AnyObject
 final class Browser: NSObject, NSApplicationDelegate, NSWindowDelegate, NSTextFieldDelegate {
     private var window: NSWindow!
     private let rail = NSStackView()
-    private let shelf = NSVisualEffectView()
-    private let toolbar = NSVisualEffectView()
+    private let shelf = NSView()
+    private let edgeMark = EdgeMark()
+    private var shelfHeight: NSLayoutConstraint!
+    private let toolbar = NSView()
     private let spaces = Workspaces()
     private var cookies: [String:SiteCookie] = [:]
     private var switching = false
@@ -117,12 +119,17 @@ final class Browser: NSObject, NSApplicationDelegate, NSWindowDelegate, NSTextFi
         window.acceptsMouseMovedEvents = true
         let strip = shelf
         shelf.identifier = NSUserInterfaceItemIdentifier("QueenHiveTabShelf")
-        for glass in [shelf,toolbar] {
-            glass.material = .hudWindow; glass.state = .active; glass.blendingMode = .withinWindow
-            glass.appearance = NSAppearance(named:.darkAqua)
-            glass.wantsLayer = true; glass.layer?.cornerRadius = 16
-            glass.layer?.masksToBounds = true
+        for panel in [shelf,toolbar,suggestions] as [NSView] {
+            panel.wantsLayer = true
+            panel.layer?.backgroundColor = hiveSurface.cgColor
+            panel.layer?.borderColor = hiveRule.cgColor
+            panel.layer?.borderWidth = 1
+            panel.layer?.cornerRadius = 10
         }
+        edgeMark.identifier = NSUserInterfaceItemIdentifier("QueenHiveEdgeMark")
+        edgeMark.wantsLayer = true
+        edgeMark.layer?.cornerRadius = 2
+        edgeMark.setAccessibilityElement(false)
         root.move = { [weak self,weak root] point in
             guard let self, let root else { return }
             self.shelfHot = point.map { $0.x <= (self.shelf.isHidden ? 9 : 76) } ?? false
@@ -136,7 +143,7 @@ final class Browser: NSObject, NSApplicationDelegate, NSWindowDelegate, NSTextFi
         railScroll.documentView = rail
         rail.translatesAutoresizingMaskIntoConstraints = false
         let plus = symbolButton("plus", "Ny flik (⌘T)", self, #selector(newTab))
-        plus.contentTintColor = .white
+        plus.contentTintColor = ink
         let header = NSStackView()
         header.spacing = 9; header.orientation = .horizontal
         backButton = symbolButton("chevron.backward", "Bakåt (⌘[)", self, #selector(back))
@@ -160,7 +167,7 @@ final class Browser: NSObject, NSApplicationDelegate, NSWindowDelegate, NSTextFi
             self.click(id)
         }
         toolbar.addSubview(header); header.translatesAutoresizingMaskIntoConstraints = false
-        for v in [scroll,errorLabel,pageNotice,strip,toolbar,palette,suggestions] as [NSView] {
+        for v in [scroll,edgeMark,errorLabel,pageNotice,strip,toolbar,palette,suggestions] as [NSView] {
             v.translatesAutoresizingMaskIntoConstraints = false; root.addSubview(v)
         }
         for v in [railScroll,plus] as [NSView] { v.translatesAutoresizingMaskIntoConstraints = false; strip.addSubview(v) }
@@ -172,15 +179,23 @@ final class Browser: NSObject, NSApplicationDelegate, NSWindowDelegate, NSTextFi
         pageNotice.isHidden = true
         palette.identifier = NSUserInterfaceItemIdentifier("QueenHiveCommandPalette")
         palette.placeholderString = "Öppna webbadress…"
-        palette.font = .systemFont(ofSize: 20); palette.bezelStyle = .roundedBezel
+        palette.backgroundColor = hiveSurface; palette.textColor = ink
+        palette.font = .monospacedSystemFont(ofSize: 17, weight: .regular); palette.bezelStyle = .roundedBezel
         palette.target = self; palette.action = #selector(submit); palette.delegate = self
         palette.isHidden = true
         suggestions.orientation = .vertical; suggestions.spacing = 2; suggestions.alignment = .leading
-        suggestions.wantsLayer = true; suggestions.layer?.backgroundColor = NSColor.windowBackgroundColor.cgColor
-        suggestions.layer?.cornerRadius = 8; suggestions.isHidden = true
+        suggestions.edgeInsets = NSEdgeInsets(top:5,left:5,bottom:5,right:5)
+        suggestions.isHidden = true
+        shelfHeight = strip.heightAnchor.constraint(equalToConstant:108)
+        shelfHeight.priority = .defaultHigh
         NSLayoutConstraint.activate([
-            strip.leadingAnchor.constraint(equalTo:root.leadingAnchor,constant:8), strip.topAnchor.constraint(equalTo:root.topAnchor,constant:8),
-            strip.bottomAnchor.constraint(equalTo:root.bottomAnchor,constant:-8), strip.widthAnchor.constraint(equalToConstant:54),
+            edgeMark.leadingAnchor.constraint(equalTo:root.leadingAnchor,constant:2),
+            edgeMark.centerYAnchor.constraint(equalTo:root.centerYAnchor),
+            edgeMark.widthAnchor.constraint(equalToConstant:4), edgeMark.heightAnchor.constraint(equalToConstant:38),
+            strip.leadingAnchor.constraint(equalTo:root.leadingAnchor,constant:8),
+            strip.centerYAnchor.constraint(equalTo:root.centerYAnchor),
+            strip.heightAnchor.constraint(lessThanOrEqualTo:root.heightAnchor,constant:-16),
+            shelfHeight, strip.widthAnchor.constraint(equalToConstant:54),
             plus.centerXAnchor.constraint(equalTo:strip.centerXAnchor), plus.topAnchor.constraint(equalTo:strip.topAnchor,constant:12),
             plus.widthAnchor.constraint(equalToConstant:40), plus.heightAnchor.constraint(equalToConstant:32),
             railScroll.topAnchor.constraint(equalTo:plus.bottomAnchor,constant:14), railScroll.leadingAnchor.constraint(equalTo:strip.leadingAnchor),
@@ -221,6 +236,8 @@ final class Browser: NSObject, NSApplicationDelegate, NSWindowDelegate, NSTextFi
     }
 
     private func refreshRail() {
+        shelfHeight.constant = CGFloat(72 + tabs.count * 47)
+        edgeMark.layer?.backgroundColor = spaces.active.tint.blended(withFraction:0.38, of:ink)?.cgColor
         for v in rail.arrangedSubviews { rail.removeArrangedSubview(v); v.removeFromSuperview() }
         for (i,t) in tabs.enumerated() {
             let local = t.address.hasPrefix("hive:")
@@ -230,9 +247,9 @@ final class Browser: NSObject, NSApplicationDelegate, NSWindowDelegate, NSTextFi
             b.tag = i; b.toolTip = t.title + "\n" + t.address
             b.setAccessibilityLabel("Flik \(i+1), \(t.title)")
             b.isBordered = false; b.wantsLayer = true
-            b.layer?.cornerRadius = 11
-            b.layer?.backgroundColor = (i == selected ? spaces.active.tint : NSColor(white:0.25,alpha:1)).cgColor
-            b.attributedTitle = NSAttributedString(string:b.title,attributes:[.foregroundColor:i == selected ? ink : NSColor.white,
+            b.layer?.cornerRadius = 7
+            b.layer?.backgroundColor = (i == selected ? spaces.active.tint : hiveLinen).cgColor
+            b.attributedTitle = NSAttributedString(string:b.title,attributes:[.foregroundColor:ink,
                                                                       .font:NSFont.systemFont(ofSize:19,weight:.semibold)])
             rail.addArrangedSubview(b)
             b.widthAnchor.constraint(equalToConstant:40).isActive = true; b.heightAnchor.constraint(equalToConstant:40).isActive = true
@@ -402,6 +419,10 @@ final class Browser: NSObject, NSApplicationDelegate, NSWindowDelegate, NSTextFi
     }
 
     private func visit(_ address: String, fromPage: Bool = false) {
+        if fromPage && tab.address == "hive:home" && address == "hive:open" {
+            openPalette()
+            return
+        }
         tab.initiator = fromPage ? Workspaces.site(tab.address) ?? "" : ""
         tab.visit(address); load(tab)
     }
@@ -470,12 +491,21 @@ final class Browser: NSObject, NSApplicationDelegate, NSWindowDelegate, NSTextFi
         for v in suggestions.arrangedSubviews { suggestions.removeArrangedSubview(v); v.removeFromSuperview() }
         suggestions.isHidden = options.isEmpty || palette.isHidden || finding
         for (i,c) in options.enumerated() {
-            let b = NSButton(title:"  " + c.label + "    " + c.detail, target:self, action:#selector(pickChoice(_:)))
+            let b = NSButton(title:c.label, target:self, action:#selector(pickChoice(_:)))
             b.tag = i; b.isBordered = false; b.alignment = .left; b.lineBreakMode = .byTruncatingTail
-            b.font = .systemFont(ofSize:13,weight:i == highlighted ? .semibold : .regular)
-            b.contentTintColor = i == highlighted ? amber : ink
+            b.wantsLayer = true; b.layer?.cornerRadius = 5
+            if i == highlighted {
+                b.layer?.backgroundColor = spaces.active.tint.blended(withFraction:0.65,of:hiveSurface)?.cgColor
+            }
+            let title = NSMutableAttributedString(string:"   " + c.label,
+                attributes:[.font:NSFont.systemFont(ofSize:14,weight:.medium), .foregroundColor:ink])
+            title.append(NSAttributedString(string:"    " + c.detail,
+                attributes:[.font:NSFont.monospacedSystemFont(ofSize:11,weight:.regular), .foregroundColor:NSColor.secondaryLabelColor]))
+            b.attributedTitle = title
+            b.setAccessibilityLabel(c.label + ", " + c.detail)
+            b.toolTip = c.label + " · " + c.detail
             suggestions.addArrangedSubview(b)
-            b.widthAnchor.constraint(equalTo:suggestions.widthAnchor).isActive = true
+            b.widthAnchor.constraint(equalTo:suggestions.widthAnchor,constant:-10).isActive = true
             b.heightAnchor.constraint(equalToConstant:30).isActive = true
         }
     }
@@ -568,6 +598,7 @@ final class Browser: NSObject, NSApplicationDelegate, NSWindowDelegate, NSTextFi
 extension Browser {
     private func refreshChrome() {
         shelf.isHidden = !(spaces.active.pinned || shelfHot)
+        edgeMark.isHidden = !shelf.isHidden
         toolbar.isHidden = !toolbarHot
     }
     @objc private func toggleShelf() {

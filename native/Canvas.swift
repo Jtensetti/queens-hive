@@ -252,10 +252,13 @@ final class Canvas: NSView, NSTextFieldDelegate {
     }
 
     override func draw(_ dirty: NSRect) {
-        paper.setFill(); dirty.fill()
+        (home ? hiveLinen : paper).setFill(); dirty.fill()
         if home {
-            NSGradient(starting: homeTint.withAlphaComponent(0.20), ending: paper)?.draw(in: bounds, angle: -70)
             let x = min(max(30, bounds.width * 0.10), 140)
+            hiveRule.setFill()
+            CGRect(x:x,y:114,width:max(0,bounds.width-2*x),height:1).fill()
+            homeTint.setFill()
+            CGRect(x:x,y:113,width:40,height:3).fill()
             hiveMark?.draw(in: CGRect(x:x-4,y:42,width:62,height:62), from:.zero,
                                             operation:.sourceOver, fraction:1, respectFlipped:true, hints:nil)
         }
