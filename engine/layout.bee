@@ -33,12 +33,13 @@ fn track(s: Text) -> Column =
 fn grid_columns(src: Text) -> List[Column] =
     let compact = swap_text(swap_text(stitch(words(quiet(src)), " "), ", ", ","), " ,", ",")
     let repeated = begins_with(compact,"repeat(") and finishes_with(compact,")")
-    let args = cut_text(cut_text(compact, "repeat(")[1] ?? "", ",")
+    let body = cut_text(cut_text(compact, "repeat(")[1] ?? "", ")")
+    let args = cut_text(stitch([body[i] ?? "" for i in steps(tally(body)-1)], ")"), ",")
     let count = if repeated then number(args[0] ?? "") else 1
-    let pattern = if repeated then cut_text(args[1] ?? "", ")")[0] ?? "" else compact
+    let pattern = if repeated then stitch([args[i] ?? "" for i in steps(tally(args)) where i>0], ",") else compact
     let tracks = [track(s) for s in words(pattern)]
     let n = tally(tracks)
-    if count > 0 and n > 0 and count * n <= 32 and (not repeated or tally(args) == 2) and tally([true for t in tracks where t.fraction < 0]) == 0
+    if count > 0 and n > 0 and count * n <= 32 and tally([true for t in tracks where t.fraction < 0]) == 0
     then [tracks[euclidean_leftover(i,n)] ?? Column(fraction:1,pixels:0) for i in steps(count*n)]
     else [Column(fraction:1,pixels:0)]
 
@@ -51,4 +52,5 @@ fn prefix_ends(values: List[Int], distance: Int) -> List[Int] =
     else prefix_ends([(values[i] ?? 0) + (if i >= distance then values[i-distance] ?? 0 else 0) for i in steps(tally(values))], distance*2)
 
 example column("240px") == Column(fraction:0,pixels:240)
+example grid_columns("repeat(2, minmax(0, 1fr) 40px)") == [Column(fraction:1,pixels:0),Column(fraction:0,pixels:40),Column(fraction:1,pixels:0),Column(fraction:0,pixels:40)]
 example prefix_ends([2,1,3],1) == [2,3,6]

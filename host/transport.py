@@ -58,7 +58,7 @@ def origin(address):
 
 
 def fetch(address, mode, cafile=None, *, media_types=("text/html", "text/plain"),
-          max_bytes=MAX_BYTES, within=None, deadline=None, jar=None, body=None, http_errors=False):
+          max_bytes=MAX_BYTES, within=None, deadline=None, jar=None, body=None, fetch_api=False):
     ctx = context(mode, cafile)
     for hop in range(6):
         p = validate(address)
@@ -100,7 +100,7 @@ def fetch(address, mode, cafile=None, *, media_types=("text/html", "text/plain")
                     raise ValueError("A POST redirect must stay on the same origin.")
                 address = redirected
                 continue
-            if response.status >= 400 and not http_errors:
+            if response.status >= 400 and not fetch_api:
                 raise ValueError(f"Server returned HTTP {response.status}.")
             media = response.headers.get_content_type()
             if media not in media_types and "*/*" not in media_types:
@@ -129,7 +129,7 @@ def fetch(address, mode, cafile=None, *, media_types=("text/html", "text/plain")
                     raise ValueError("Compressed response exceeds the limit or is incomplete.")
             if media.startswith("image/") and "*/*" not in media_types:
                 return Reply(data, address, media, tls, group, cipher)
-            charset = response.headers.get_content_charset() or "utf-8"
+            charset = "utf-8-sig" if fetch_api else (response.headers.get_content_charset() or "utf-8")
             try:
                 body = data.decode(charset, errors="replace")
             except (LookupError, UnicodeError):

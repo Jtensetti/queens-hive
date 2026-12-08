@@ -10,16 +10,25 @@
             if (element(child)) { yield child; yield* walk(child); }
         }
     };
-    const ids = new Map();
+    const ids = new Map(), duplicates = new Map();
     function indexId(node, name, add) {
         if (!name) return;
-        let group = ids.get(name);
+        const current=ids.get(name);
         if (add) {
-            if (!group) ids.set(name, group = new Set());
-            group.add(node);
-        } else if (group) {
+            if (current===undefined) { ids.set(name,node); return; }
+            if (current!==null) {
+                duplicates.set(name,new Set([current,node]));
+                ids.set(name,null);
+            } else duplicates.get(name).add(node);
+        } else if (current===node) {
+            ids.delete(name);
+        } else if (current===null) {
+            const group=duplicates.get(name);
             group.delete(node);
-            if (!group.size) ids.delete(name);
+            if (group.size===1) {
+                ids.set(name,group.values().next().value);
+                duplicates.delete(name);
+            }
         }
     }
     function connect(node, on) {
@@ -31,30 +40,108 @@
         }
         for (const child of s.kids) connect(child,on);
     }
-    function simple(node, selector) {
-        const parts = selector.match(/^[\w*-]+|[.#][\w-]+/g) || [];
-        if (!parts.length || parts.join("") !== selector) throw new SyntaxError("Unsupported selector");
-        return parts.every(p => p[0] === "#" ? node.id === p.slice(1) :
-            p[0] === "." ? node.classList.contains(p.slice(1)) : p === "*" || node.localName === p.toLowerCase());
+    const selectorCache=new Map();
+    function compileSelector(value) {
+        const source=String(value).trim();
+        if (selectorCache.has(source)) return selectorCache.get(source);
+        if (!source || source.length>2048) throw new SyntaxError("Invalid selector");
+        const groups=[];
+        let rest=source, parts=[], direct=false;
+        while (rest) {
+            const tests=[];
+            const tag=/^(\*|[\w-]+)/.exec(rest);
+            if (tag) { tests.push(["tag",tag[1].toLowerCase()]); rest=rest.slice(tag[0].length); }
+            while (rest && !/^[\s>,]/.test(rest)) {
+                let m=/^([.#])([\w-]+)/.exec(rest);
+                if (m) tests.push([m[1],m[2]]);
+                else if ((m=/^:(scope|first-child|last-child)(?![\w-])/.exec(rest))) tests.push([":",m[1]]);
+                else if ((m=/^\[\s*([\w:-]+)\s*(?:(~=|\|=|\^=|\$=|\*=|=)\s*(?:"([^"]*)"|'([^']*)'|([\w-]+))\s*(?:\s+([is]))?)?\s*\]/i.exec(rest))) {
+                    tests.push(["attr",m[1].toLowerCase(),m[2]||"",m[3]??m[4]??m[5]??"",m[6]?.toLowerCase()==="i"]);
+                } else throw new SyntaxError("Unsupported selector");
+                rest=rest.slice(m[0].length);
+            }
+            if (!tests.length || parts.length>=8) throw new SyntaxError("Invalid selector");
+            parts.push({tests,direct});
+            if (!rest) break;
+            rest=rest.trimStart(); direct=false;
+            if (rest.startsWith(",")) { groups.push(parts); parts=[]; rest=rest.slice(1).trimStart(); }
+            else if (rest.startsWith(">")) { direct=true; rest=rest.slice(1).trimStart(); }
+            if (!rest) throw new SyntaxError("Missing selector");
+        }
+        groups.push(parts);
+        const plan={groups, id:/^#[\w-]+$/.test(source) ? source.slice(1) : null};
+        if (selectorCache.size>=128) selectorCache.delete(selectorCache.keys().next().value);
+        selectorCache.set(source,plan);
+        return plan;
     }
-    function matches(node, selector) {
-        return String(selector).split(",").some(s => {
-            const parts = s.trim().replace(/\s*>\s*/g," > ").split(/\s+/);
-            let i = parts.length - 1, n = node;
-            if (!simple(n,parts[i--])) return false;
-            while (i >= 0) {
-                n = n.parentElement;
-                if (parts[i] === ">") {
-                    i--;
-                    if (!n || !simple(n,parts[i--])) return false;
-                } else {
-                    while (n && !simple(n,parts[i])) n = n.parentElement;
-                    if (!n) return false;
-                    i--;
+    function attributeMatches(value,op,want,insensitive) {
+        if (value==null) return false;
+        if (!op) return true;
+        if (insensitive) {
+            const lower=s=>s.replace(/[A-Z]/g,c=>c.toLowerCase());
+            value=lower(value); want=lower(want);
+        }
+        if (op==="=") return value===want;
+        if (op==="|=") return value===want || value.startsWith(want+"-");
+        if (!want) return false;
+        if (op==="~=") return value.split(/\s+/).includes(want);
+        if (op==="^=") return value.startsWith(want);
+        if (op==="$=") return value.endsWith(want);
+        return value.includes(want);
+    }
+    function compoundMatches(n,tests,scope) {
+        const attrs=state(n).attrs;
+        for (const [kind,key,op,value,flag] of tests) {
+            if (kind==="tag" && key!=="*" && n.localName!==key) return false;
+            if (kind==="#" && attrs.id!==key) return false;
+            if (kind==="." && !(attrs.class || "").split(/\s+/).includes(key)) return false;
+            if (kind==="attr" && !attributeMatches(attrs[key],op,value,flag)) return false;
+            if (kind===":") {
+                if (key==="scope" && n!==scope) return false;
+                if (key!=="scope") {
+                    const kids=n.parentNode?.children || [n];
+                    if (n!==(key==="first-child" ? kids[0] : kids.at(-1))) return false;
                 }
             }
-            return true;
+        }
+        return true;
+    }
+    function tester(plan,scope) {
+        if (scope===document) scope=document.documentElement;
+        const groups=plan.groups.map(group=>{
+            if (group.length===1) return n=>compoundMatches(n,group[0].tests,scope);
+            // Share ancestor matches within this traversal, then discard them on return.
+            const memo=group.map(()=>new WeakMap());
+            function fits(n,i) {
+                if (!n) return false;
+                if (memo[i].has(n)) return memo[i].get(n);
+                let ok=compoundMatches(n,group[i].tests,scope);
+                if (ok && i) {
+                    ok=false;
+                    for (let p=n.parentElement;p;p=p.parentElement) {
+                        if (fits(p,i-1)) { ok=true; break; }
+                        if (group[i].direct) break;
+                    }
+                }
+                memo[i].set(n,ok);
+                return ok;
+            }
+            return n=>fits(n,group.length-1);
         });
+        return n=>groups.some(match=>match(n));
+    }
+    function select(root,selector,first) {
+        const plan=compileSelector(selector);
+        if (plan.id && root.isConnected) {
+            const hit=ids.get(plan.id);
+            if (hit!==null) {
+                const child=hit && hit!==root && (root===document || root.contains(hit)) ? hit : null;
+                return first ? child : child ? [child] : [];
+            }
+        }
+        const match=tester(plan,root), found=[];
+        for (const node of walk(root)) if (match(node)) { if (first) return node; found.push(node); }
+        return first ? null : found;
     }
     class Event {
         constructor(type, options = {}) {
@@ -168,8 +255,8 @@
         }
         remove() { if (this.parentNode) this.parentNode.removeChild(this); }
         replaceChildren(...items) { for (const c of this.childNodes) c.remove(); this.append(...items); }
-        querySelectorAll(selector) { return [...walk(this)].filter(n=>matches(n,selector)); }
-        querySelector(selector) { for (const n of walk(this)) if (matches(n,selector)) return n; return null; }
+        querySelectorAll(selector) { return select(this,selector,false); }
+        querySelector(selector) { return select(this,selector,true); }
         getElementsByTagName(tag) { return this.querySelectorAll(tag); }
         getElementsByClassName(names) { return this.querySelectorAll("." + String(names).trim().split(/\s+/).join(".")); }
     }
@@ -225,7 +312,7 @@
         get href() { return this.getAttribute("href") || ""; }
         set href(v) { this.setAttribute("href", v); }
         focus() { document.activeElement = this; }
-        get id() { return this.getAttribute("id") || ""; }
+        get id() { return state(this).attrs.id ?? ""; }
         set id(v) { this.setAttribute("id",v); }
         get className() { return this.getAttribute("class") || ""; }
         set className(v) { this.setAttribute("class",v); }
@@ -238,8 +325,8 @@
                 remove:(...cs)=>{const s=get(); cs.forEach(c=>s.delete(c)); save(s);},
                 toggle:(c,on)=>{const s=get(), v=on===undefined ? !s.has(c) : !!on; if(v)s.add(c);else s.delete(c);save(s);return v;}};
         }
-        matches(s) { return matches(this,s); }
-        closest(s) { for (let n=this;n;n=n.parentElement) if(matches(n,s)) return n; return null; }
+        matches(s) { return tester(compileSelector(s),this)(this); }
+        closest(s) { const match=tester(compileSelector(s),this); for (let n=this;n;n=n.parentElement) if(match(n)) return n; return null; }
         click() { this.dispatchEvent(new Event("click",{bubbles:true,cancelable:true})); }
     }
     class DocumentFragment extends Node {
@@ -258,9 +345,10 @@
         get title() { return this.querySelector("title")?.textContent ?? ""; }
         set title(v) { let t=this.querySelector("title"); if (!t) {t=this.createElement("title"); this.head.appendChild(t);} t.textContent=v; }
         getElementById(id) {
-            const group=ids.get(String(id));
-            if (!group) return null;
-            if (group.size===1) return group.values().next().value;
+            id=typeof id==="string" ? id : String(id);
+            const hit=ids.get(id);
+            if (hit!==null) return hit ?? null;
+            const group=duplicates.get(id);
             // Duplicate IDs resolve in document order, including after a move.
             for (const n of walk(this)) if (group.has(n)) return n;
             return null;

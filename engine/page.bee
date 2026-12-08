@@ -12,7 +12,9 @@ record Tracks { order: Dict[Text, Int], fractionEnds: List[Int], pixelEnds: List
 record Style { editable: Bool, tag: Text, display: Text, color: Text, weight: Text, slant: Text, size: Text, href: Text, family: Text, whitespace: Text, align: Text, ordinal: Int, hidden: Bool, ident: Text, ref: Int, listener: Bool, columns: Text, direction: Text, gap: Text, rowgap: Text, grow: Text }
 record Run { kind: Text, data: Text, href: Text, color: Text, size: Text, bold: Bool, italic: Bool, mono: Bool, pre: Bool, anchor: Text, indent: Int, align: Text, family: Text, image: Text, target: Int, tracks: List[Track] }
 
-fn prop_name(d: Text) -> Text = quiet(strip(cut_text(d, ":")[0] ?? ""))
+fn prop_name(d: Text) -> Text =
+    let key = quiet(strip(cut_text(d, ":")[0] ?? ""))
+    if key == "grid-gap" then "gap" else if key == "grid-row-gap" then "row-gap" else if key == "grid-column-gap" then "column-gap" else key
 fn declarations(src: Text) -> Dict[Text, Text] =
     {prop_name(d): strip(cut_text(d, ":")[1] ?? "") for d in cut_text(src, ";") where has_text(d, ":")}
 
@@ -95,7 +97,7 @@ fn styled(e: Element, ms: List[Match], inline: Dict[Text, Text]) -> Style =
     let align = inline["text-align"] ?? property(ms, "text-align", "")
     let columns = inline["grid-template-columns"] ?? property(ms, "grid-template-columns", "")
     let direction = inline["flex-direction"] ?? property(ms, "flex-direction", "row")
-    let gaps = layout.words(inline["gap"] ?? property(ms, "gap", inline["grid-gap"] ?? property(ms, "grid-gap", "0")))
+    let gaps = layout.words(inline["gap"] ?? property(ms, "gap", "0"))
     let rowgap = inline["row-gap"] ?? property(ms, "row-gap", gaps[0] ?? "0")
     let colgap = inline["column-gap"] ?? property(ms, "column-gap", gaps[1] ?? (gaps[0] ?? "0"))
     let grow = inline["flex-grow"] ?? (inline["flex"] ?? property(ms, "flex-grow", property(ms, "flex", "1")))
@@ -108,10 +110,13 @@ let plain = Element(editable: false, tag:"", ident:"", classes:[], style:"", hre
 let tag_names = {node.tag: true for node in doc.nodes}
 let defaults = {tag: styled(plain with {tag: tag}, [], {}) for tag in labels(tag_names)}
 
+let tag_rules = {tag: [r for r in rules where "*" in r.keys or tag in r.keys] for tag in labels(tag_names)}
+
 fn compute(e: Element) -> Style =
     let id = "#" + e.ident
     let classes = ["." + c for c in e.classes]
-    let matches = [match_rule(r, e) for r in rules where "*" in r.keys or e.tag in r.keys or id in r.keys or tally([c for c in classes where c in r.keys]) > 0]
+    let matches = if e.ident == "" and tally(classes) == 0 then [match_rule(r,e) for r in (tag_rules[e.tag] ?? [])]
+        else [match_rule(r, e) for r in rules where "*" in r.keys or e.tag in r.keys or id in r.keys or tally([c for c in classes where c in r.keys]) > 0]
     let ms = [m for m in matches where m.rank >= 0]
     let base = defaults[e.tag] ?? empty
     if tally(ms) == 0 and e.style == "" then base with {editable: e.editable, href: if e.tag == "a" then e.href else "", hidden: base.hidden or e.hidden, ident: e.ident, ref: e.ref, ordinal: e.ordinal, listener: e.listener}
@@ -142,7 +147,8 @@ fn make_tracks(e: Element, pos: Int) -> Tracks =
     let weights = if tally(grid) > 0 then [t.fraction for t in grid] else if parent.direction == "column" then [1] else [layout.grow((styles[i] ?? empty).grow) for i in visible]
     Tracks(order: order, fractionEnds: layout.prefix_ends(weights,1), pixelEnds: layout.prefix_ends([t.pixels for t in grid],1), gap: parent.gap, rowgap: parent.rowgap)
 
-let frames = [if (styles[i] ?? empty).display in ["grid","flex"] then make_tracks(doc.nodes[i] ?? first_node, i) else inactive for i in steps(tally(styles))]
+let has_frames = tally([true for s in styles where s.display in ["grid","flex"]]) > 0
+let frames = if has_frames then [if (styles[i] ?? empty).display in ["grid","flex"] then make_tracks(doc.nodes[i] ?? first_node, i) else inactive for i in steps(tally(styles))] else []
 
 fn slot(child: Int, parent: Int) -> Track =
     let frame = frames[parent] ?? inactive
@@ -154,7 +160,6 @@ fn slot(child: Int, parent: Int) -> Track =
     if parent < 0 or position < 0 then blank
     else Track(owner: parent, child: child, row: divide_euclidean(position,n), column: col, cols: n, offset: offset, weight: (frame.fractionEnds[col] ?? 1) - offset, units: frame.fractionEnds[n-1] ?? 0, beforePixels: before, pixels: (frame.pixelEnds[col] ?? 0) - before, totalPixels: frame.pixelEnds[n-1] ?? 0, gap: frame.gap, rowgap: frame.rowgap)
 
-let has_frames = tally([true for s in styles where s.display in ["grid","flex"]]) > 0
 let slots = if has_frames then [slot(i, (doc.nodes[i] ?? first_node).parent) for i in steps(tally(styles))] else []
 
 fn paint(idx: Int) -> Run =

@@ -6,7 +6,7 @@ En experimentell webbläsare för macOS. Kommandopaletten är skriven i Bee. Skr
 
 Hämta [Queen’s Hive för Apple Silicon](https://github.com/Jtensetti/queens-hive/releases/latest/download/QueensHive-mac-arm64.zip) eller [Intel](https://github.com/Jtensetti/queens-hive/releases/latest/download/QueensHive-mac-x86_64.zip). Packa upp **en** zip-fil och öppna **QueensHive.app**. Python, OpenSSL, Bee och QuickJS medföljer. Bygget är ad hoc-signerat och saknar Apple-notarisering.
 
-## Arbetsytan i 0.3
+## Arbetsytan
 
 Sidan fyller fönstret. För pekaren till vänsterkanten för flikarna eller till överkanten för navigeringen. **⌘⌥S** fäster flikfältet. Menyn **Arbetsyta** och kommandon som **:profil** och **:skript** ger åtkomst från tangentbordet.
 
@@ -37,18 +37,18 @@ Bygget hämtar låsta revisioner av Bee och QuickJS. Ett befintligt kompatibelt 
 
 Bee 0.38 beräknar CSS-kaskaden, arv, synlighet, länkträffarnas mål och hur elementen fördelas över rader och kolumner. Swift och Core Text mäter och ritar texten och hanterar fönstrets inmatning. Pythons HTML-tokenisering matar en begränsad trädbyggare. En privat QuickJS-process per skriptande dokument kör sidans JavaScript. Crownboards DOM är skrivet i JavaScript och kopplar dokumentets ändringar och händelser till Bee och ritytan.
 
-| Fungerar i 0.2 | Omfattning |
+| Fungerar i 0.4 | Omfattning |
 | --- | --- |
-| JavaScript | Klassiska inline-skript, skript från samma ursprung, fristående moduler samt Promise-jobb. Efter HTML-inläsningen körs vanliga skript först och därefter uppskjutna skript före DOMContentLoaded. |
-| DOM och interaktion | Söka element, skapa och flytta noder, ändra text, attribut, klasser och stil. Klick med händelsebubbling, fångstfas och avbruten länknavigering. Ändringar i text- och sökfält lämnas till sidan vid nästa aktivering av ett klickmål. |
-| CSS | Tagg-, klass-, id- och universalselektorer, sammansatta selektorer och två led med mellanslag eller barnkombinator. Begränsat stöd för textstil, synlighet och blockflöde. |
-| Grid och flex | Explicita positiva heltal i fr-spår, även repeat med ett fast antal. Flexrad med positiva heltalsvikter eller lika breda kolumner, samt flexkolumn. Nästlade layouter och mellanrum i px. |
+| JavaScript | Klassiska inline-skript, skript från samma ursprung, fristående moduler samt Promise-jobb. Efter HTML-inläsningen körs vanliga skript först och därefter uppskjutna skript före DOMContentLoaded. `fetch` med GET till sidans eget HTTPS-ursprung kan läsa text och JSON, följa omdirigeringar inom ursprunget och välja bort cookies. Gränsen är 16 anrop per dokument, 256 KiB per svar och 1 MiB sammanlagt. |
+| DOM och interaktion | Indexerade id-uppslag, `DocumentFragment`, infogning, flytt och ersättning av noder. `querySelector`, `matches` och `closest` förstår bland annat attribut, selektorlistor, barn, ättlingar och `:scope`. Skript kan ändra text, attribut, klasser och stil. Klick med händelsebubbling, fångstfas och avbruten länknavigering. Ändringar i text- och sökfält lämnas till sidan vid nästa aktivering av ett klickmål. |
+| CSS | Tagg-, klass-, id- och universalselektorer, sammansatta selektorer och kedjor med upp till åtta led med mellanslag eller barnkombinator. Begränsat stöd för textstil, synlighet och blockflöde. |
+| Grid och flex | Fasta spår i `px` kan blandas med `fr`, `minmax(0, Nfr)` och fast repetition av ett spårmönster med `repeat`. Spårbredderna använder heltal. Flexrad med positiva heltalsvikter eller lika breda kolumner, samt flexkolumn. Nästlade layouter och mellanrum i px. |
 | Dokument och resurser | HTTPS, omdirigeringar, text, länkar, rubriker, listor och PNG/JPEG/GIF/WebP. Upp till 1 MiB per dokument. Externa stilmallar, bilder och skript hämtas från sidans eget HTTPS-ursprung under flikens TLS-profil. |
 | Flikar | Separat historik, zoom och TLS-läge i minnet. Varje navigation skapar ett nytt dokument. |
 
 QuickJS körs med minnes-, stack- och tidsgränser i en separat process med macOS-sandlåda eller Linux seccomp. Dokument som anger Content Security Policy öppnas med skripten avstängda tills Crownboard kan tolka direktiven. Skript med integritetskrav hoppas över. [QuickJS](https://bellard.org/quickjs/)
 
-För bredare vardagsbruk återstår bland annat federerad inloggning, beständiga sessionscookies, filer och flerdelade formulär, fetch, timers, modulimport, HTML-standardens felåterhämtning, CSS-boxmodellen, mediefrågor, fullständig flex/grid, ljud och video. Textfälten och händelserna räcker redan för att prova MDN:s interaktiva inköpslista.
+För bredare vardagsbruk återstår bland annat federerad inloggning, beständiga sessionscookies, filer och flerdelade formulär, hämtning över ursprungsgränser, timers, modulimport, HTML-standardens felåterhämtning, CSS-boxmodellen, mediefrågor, fullständig flex/grid, ljud och video. På MDN:s inköpslista går det att lägga till och ta bort varor. MDN:s superhjältesida kan hämta sin JSON-fil och skapa tre kort i DOM.
 
 ## TLS
 
@@ -68,6 +68,6 @@ python3.15 -m unittest discover -s tests -v
 python3.15 tests/real_sites.py --report .build/live-sites.json
 ```
 
-De deterministiska testerna kör riktig Bee och QuickJS samt en lokal TLS-server. Sajttestet öppnar publika sidor i strikt läge, hybridläge och kompatibelt läge och redovisar varje utfall separat i JSON. På Mac provar byggkörningen också riktiga klick i det öppna appfönstret, mäter rutnätets två kolumner och försöker lägga till och ta bort en vara på MDN:s publika sida.
+De deterministiska testerna använder Bee, QuickJS och en lokal TLS-server. Sajttestet öppnar sju publika sidor under alla tre TLS-profilerna. I kompatibelt läge måste alla sidkontroller gå igenom. På Mac kontrolleras även kolumngeometri i fönstret, klick i MDN:s inköpslista och de tre korten på MDN:s superhjältesida.
 
-Prestandaprovet **python3.15 tests/bench_layout.py .build/hive-page** mäter arbetet från JSON-dokument till ritkommandon. Med två motorbinärer kontrollerar provet att ritkommandona blir identiska och varvar mätningarna mellan versionerna.
+**Prestanda.** Med Git, Python 3.15, `time` och Chrome installerade kör `PYTHON=python3.15 CHROME=google-chrome sh scripts/bench-engine` hela jämförelsen efter `sh scripts/build-engine`. Provet bygger Crownboard 0.3.1 med samma Bee-version. Det varvar elva mätningar per motor på samma indata och redovisar median för layout­tid och CPU-tid samt högsta uppmätta processminne. På flödet med 453 noder ska layouten ta minst 25 procent kortare tid, ge samma ritkommandon och använda högst 5 procent mer toppminne. Tre sidkopior mäts också. Ett separat prov jämför `getElementById` med Chrome på samma maskin. JSON-rapporterna finns i byggkörningens artefakter.

@@ -56,7 +56,7 @@ class Crownboard(unittest.TestCase):
                 return Reply(html,url,"text/html","","","")
             self.assertEqual(options["within"],("example.test",443))
             self.assertEqual(mode,"strict")
-            self.assertTrue(options["http_errors"])
+            self.assertTrue(options["fetch_api"])
             self.assertIsNone(options["jar"])
             seen.append(url)
             if url == origin+"/data":
@@ -75,6 +75,14 @@ class Crownboard(unittest.TestCase):
         a,b,c,d=[run_with(page,k)["tracks"][-1] for k in "ABCD"]
         self.assertEqual((a["pixels"],b["beforePixels"],c["beforePixels"],c["totalPixels"]),(120,120,120,120))
         self.assertEqual((b["offset"],b["weight"],c["offset"],c["units"],c["gap"],d["row"]),(0,2,2,3,"10px",1))
+
+    def test_repeated_minmax_and_gap_alias_cascade(self):
+        page=self.open("""<style>.wide { grid-gap:12px } main { gap:3px; display:grid;
+            grid-template-columns:repeat(2, minmax(0, 1fr) 40px) }</style>
+            <main class=wide><b>A</b><b>B</b><b>C</b><b>D</b></main>""").render()
+        tracks=[run_with(page,x)["tracks"][-1] for x in "ABCD"]
+        self.assertEqual([(t["weight"],t["pixels"]) for t in tracks],[(1,0),(0,40)]*2)
+        self.assertEqual([t["gap"] for t in tracks],["12px"]*4)
 
     def test_unchanged_click_reuses_layout(self):
         import subprocess
@@ -97,6 +105,17 @@ class Crownboard(unittest.TestCase):
             <aside><div class=outer><b class=leaf>B</b></div></aside>""").render()
         self.assertEqual(run_with(page,"A")["color"],"red")
         self.assertNotEqual(run_with(page,"B")["color"],"red")
+
+    def test_dom_selectors_are_scoped_and_follow_mutation(self):
+        p=self.open("""<main><section class=one><div><span class=one><b data-code="A B">hit</b></span></div></section></main>
+            <p></p><script>const root=document.querySelector('main'), b=root.querySelector('b');
+            const hits=root.querySelectorAll(':scope > section.one [data-code~="b" i], #missing');
+            const checks=[hits.length===1 && hits[0]===b, b.matches('main > .one b:first-child'),
+              b.closest('[data-code]')===b, root.querySelector('main > .one b')===b];
+            b.removeAttribute('data-code'); checks.push(root.querySelector('[data-code]')===null);
+            let invalid=false; try { document.createElement('i').querySelector('a >') } catch(e) { invalid=true }
+            document.querySelector('p').textContent=String(checks.every(Boolean) && invalid);</script>""").render()
+        run_with(p,"true")
 
     def test_dom_events_and_stable_nodes(self):
         session = self.open('''<main><a href="/elsewhere"><em>Change</em></a><p>waiting</p></main>

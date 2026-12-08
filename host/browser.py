@@ -116,7 +116,7 @@ class Session:
                     if origin(url) != site or available <= 0 or monotonic() >= deadline:
                         raise ValueError("Resource outside document fetch policy.")
                     result = fetch(url,self.mode,self.cafile, within=site, deadline=deadline,
-                                   media_types=("*/*",), max_bytes=available, http_errors=True,
+                                   media_types=("*/*",), max_bytes=available, fetch_api=True,
                                    jar=None if request.get("credentials")=="omit" else self.jar)
                     used = len(result.body.encode("utf-8"))
                     if used > available:

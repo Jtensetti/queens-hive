@@ -3,6 +3,7 @@ import argparse
 import hashlib
 import json
 import os
+import re
 from pathlib import Path
 import statistics
 import subprocess
@@ -39,12 +40,21 @@ def run(binary, source, output):
     output.seek(0)
     output.truncate()
     start = time.perf_counter()
-    with subprocess.Popen([binary],stdin=source,stdout=output) as child:
+    # A small time(1) process launches the engine. A direct fork from this Python
+    # process can charge our large parsed fixture to the child's peak RSS on Linux.
+    time_args=["/usr/bin/time","-l"] if sys.platform=="darwin" else ["/usr/bin/time","-f","%M"]
+    with tempfile.TemporaryFile() as metrics, subprocess.Popen([*time_args,binary],stdin=source,stdout=output,stderr=metrics) as child:
         _,status,usage = os.wait4(child.pid,0)
         child.returncode = os.waitstatus_to_exitcode(status)
         elapsed = (time.perf_counter()-start)*1000
+        metrics.seek(0)
+        usage_text=metrics.read().decode()
         if child.returncode:
-            raise RuntimeError(f"{binary} exited {child.returncode}")
+            raise RuntimeError(f"{binary} exited {child.returncode}: {usage_text}")
+        if sys.platform=="darwin":
+            peak=int(re.search(r"(\d+)\s+maximum resident set size",usage_text)[1])/(1024*1024)
+        else:
+            peak=int(usage_text.strip().splitlines()[-1])/1024
     output.seek(0)
     commands = json.load(output)
     # A legacy fractional track has zero fixed pixel widths.
@@ -53,7 +63,6 @@ def run(binary, source, output):
             for key in ("beforePixels","pixels","totalPixels"):
                 track.setdefault(key,0)
     digest = hashlib.sha256(json.dumps(commands,sort_keys=True).encode()).hexdigest()
-    peak = usage.ru_maxrss / (1024*1024 if sys.platform=="darwin" else 1024)
     return elapsed,(usage.ru_utime+usage.ru_stime)*1000,peak,digest
 
 
