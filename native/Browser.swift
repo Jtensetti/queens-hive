@@ -621,21 +621,58 @@ extension Browser {
         recentlyClosed = []; tabs = [Tab()]; selected = 0; cookies = [:]
         spaces.select(profile); dismiss(); shelfHot = false; refreshChrome(); load(tab)
     }
+    @objc private func finishScriptSheet(_ button: NSButton) {
+        guard let sheet = button.window, sheet.sheetParent === window else { return }
+        window.endSheet(sheet, returnCode: NSApplication.ModalResponse(rawValue: button.tag))
+    }
+
     @objc private func studio() {
-        guard let page = tab.page, let site = Workspaces.site(page.address), !tab.waiting else { return }
+        guard window.attachedSheet == nil, let page = tab.page, let site = Workspaces.site(page.address), !tab.waiting else { return }
         let profileID = spaces.id, initialTab = tab
         let config = spaces.active.tools[site] ?? SiteTools()
-        let panel = workspaceAlert()
-        panel.messageText = "Skript och sidstil"
-        panel.informativeText = site + "   ·   " + spaces.active.name
-        let editors = NSTabView(frame:NSRect(x:0,y:0,width:470,height:235))
+        let panel = NSPanel(contentRect: NSRect(x:0,y:0,width:510,height:326),
+                            styleMask:[.titled], backing:.buffered, defer:false)
+        panel.title = "Skript och sidstil"
+        let content = NSView()
+        panel.contentView = content
+        let context = NSTextField(labelWithString: site + "   ·   " + spaces.active.name)
+        context.textColor = .secondaryLabelColor
+        context.lineBreakMode = .byTruncatingMiddle
+        let editors = NSTabView()
         let (jsScroll,js) = editor(config.js), (cssScroll,css) = editor(config.css)
         for (title,view) in [("JavaScript",jsScroll),("CSS",cssScroll)] {
             let item = NSTabViewItem(identifier:title); item.label = title; item.view = view; editors.addTabViewItem(item)
         }
-        panel.accessoryView = editors
-        for title in ["Spara och läs om","Kör JavaScript en gång","Avbryt"] { panel.addButton(withTitle:title) }
-        panel.beginSheetModal(for:window) { [weak self] result in
+        let buttons = NSStackView()
+        buttons.spacing = 8
+        let actions: [(String, NSApplication.ModalResponse)] = [
+            ("Avbryt", .cancel), ("Kör JavaScript en gång", .alertSecondButtonReturn), ("Spara och läs om", .alertFirstButtonReturn)
+        ]
+        for (title, response) in actions {
+            let button = NSButton(title:title, target:self, action:#selector(finishScriptSheet(_:)))
+            button.bezelStyle = .rounded
+            button.tag = response.rawValue
+            if response == .cancel { button.keyEquivalent = "\u{1b}" }
+            buttons.addArrangedSubview(button)
+        }
+        for view in [context, editors, buttons] as [NSView] {
+            view.translatesAutoresizingMaskIntoConstraints = false
+            content.addSubview(view)
+        }
+        NSLayoutConstraint.activate([
+            context.leadingAnchor.constraint(equalTo:content.leadingAnchor,constant:20),
+            context.trailingAnchor.constraint(equalTo:content.trailingAnchor,constant:-20),
+            context.topAnchor.constraint(equalTo:content.topAnchor,constant:14),
+            editors.leadingAnchor.constraint(equalTo:context.leadingAnchor),
+            editors.trailingAnchor.constraint(equalTo:context.trailingAnchor),
+            editors.topAnchor.constraint(equalTo:context.bottomAnchor,constant:10),
+            editors.bottomAnchor.constraint(equalTo:buttons.topAnchor,constant:-12),
+            buttons.trailingAnchor.constraint(equalTo:context.trailingAnchor),
+            buttons.bottomAnchor.constraint(equalTo:content.bottomAnchor,constant:-14)
+        ])
+        panel.initialFirstResponder = js
+        window.beginSheet(panel) { [weak self, weak panel] result in
+            panel?.orderOut(nil)
             guard let self, result == .alertFirstButtonReturn || result == .alertSecondButtonReturn,
                   self.tab === initialTab, self.spaces.id == profileID, self.tab.page?.address == page.address else { return }
             guard js.string.utf8.count <= 65536 && css.string.utf8.count <= 32768 else {

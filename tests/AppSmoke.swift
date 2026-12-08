@@ -110,7 +110,13 @@ final class Probe {
             guard text.contains("Antal klick 2") else { return }
             guard let studio = app.mainMenu?.item(withTitle:"Arbetsyta")?.submenu?.item(withTitle:"Skript och sidstil…"),
                   let action = studio.action else { fail("Missing script editor") }
+            let start = ProcessInfo.processInfo.systemUptime
             _ = app.sendAction(action, to:studio.target, from:studio)
+            let seconds = ProcessInfo.processInfo.systemUptime - start
+            guard seconds < 8, canvas.window?.attachedSheet?.title == "Skript och sidstil" else {
+                fail("Script editor failed to open promptly (\(seconds) s)")
+            }
+            print("Script editor opened in \(Int(seconds*1000)) ms")
         case 9:
             guard let panel = canvas.window?.attachedSheet?.contentView else { return }
             let controls = descendants(panel)
