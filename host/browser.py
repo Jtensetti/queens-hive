@@ -144,7 +144,7 @@ class Session:
             self.realm = None
 
     def resolve(self, href):
-        if self.local and href in LOCAL:
+        if (self.local and href in LOCAL) or (self.address == "hive:home" and href == "hive:open"):
             return href
         try:
             url = urljoin(self.tree.base, href)

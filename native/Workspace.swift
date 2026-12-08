@@ -118,6 +118,14 @@ struct Vault {
     }
 }
 
+let hiveLinen = NSColor(srgbRed:0.961, green:0.949, blue:0.922, alpha:1)
+let hiveSurface = NSColor(srgbRed:0.980, green:0.973, blue:0.957, alpha:1)
+let hiveRule = NSColor(srgbRed:0.839, green:0.812, blue:0.761, alpha:1)
+
+final class EdgeMark: NSView {
+    override func hitTest(_ point: NSPoint) -> NSView? { nil }
+}
+
 final class ChromeRoot: NSView {
     var move: (CGPoint?) -> Void = { _ in }
     private var area: NSTrackingArea?

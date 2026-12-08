@@ -60,6 +60,8 @@ final class Probe {
             }
             root.move(nil)
             root.layoutSubtreeIfNeeded()
+            guard let mark = root.subviews.first(where: { $0.identifier?.rawValue == "QueenHiveEdgeMark" }),
+                  !mark.isHidden, mark.hitTest(.zero) == nil else { fail("Missing transparent edge hint") }
             guard shelf.isHidden else { fail("Tab shelf remains visible away from the edge") }
             guard abs(scroll.frame.width-root.bounds.width)<1 else {
                 fail("Viewport width \(scroll.frame.width), window content width \(root.bounds.width)")
@@ -68,12 +70,14 @@ final class Probe {
                 fail("Scroll bar reserves width. Viewport \(scroll.contentSize.width), window \(root.bounds.width), style \(scroll.scrollerStyle.rawValue)")
             }
             root.move(CGPoint(x:3,y:root.bounds.midY))
-            guard shelf.isHidden == false else { fail("Shelf did not reveal at the edge") }
+            guard !shelf.isHidden, mark.isHidden, shelf.frame.height < root.bounds.height else { fail("Compact shelf did not reveal at the edge") }
             root.move(nil)
             _ = app.sendAction(action,to:pin.target,from:pin)
             guard shelf.isHidden == false else { fail("Shelf did not pin") }
             _ = app.sendAction(action,to:pin.target,from:pin)
             guard shelf.isHidden == true else { fail("Shelf did not hide") }
+            hit("Öppna webbplats")
+            guard !palette.isHidden else { fail("Start page did not open command palette") }
             click("Ny flik")
             guard !palette.isHidden, let submit = palette.action else { fail("Missing new-tab palette") }
             palette.stringValue = "hive:keys"
