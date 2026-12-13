@@ -56,6 +56,23 @@ struct SearchQueries {
             }
             print("\(engine.rawValue) \(passed)/\(suite.queries.count) offline")
         }
+        // A plausible search expression does not make the rest of a pasted URL safe.
+        for value in ["https://user:pass@example.org", "user@example.org", "file:///Users/jane/secret",
+                      "token=abc", "25% token=abc", "25% alice@company.test", "API:secret 3/4",
+                      "25% /private/data", "abc%20secret words", #"C:\Users\test"#, "kl. https://a.test",
+                      "mailto:person@example.org", "example.org/path?key=private", "localhost:8080/a",
+                      "https://example.org/a 3/4", "https://example.org/?q=25%25", "www. example.org"] {
+            let choices = navigationChoices(value,tabs:[])
+            guard choices.allSatisfy({ $0.detail == "Öppna" && SearchProvider.originalQuery($0.target) == nil }) else {
+                print("Unexpected search for a protected input")
+                exit(1)
+            }
+        }
+        for (value,expected) in [("example.org","https://example.org"), ("http://example.org","https://example.org"),
+                                 ("example.org:8443/path","https://example.org:8443/path"),
+                                 ("https://example.org/a%20b","https://example.org/a%20b")] {
+            precondition(navigationChoices(value,tabs:[]).first?.target == expected)
+        }
         if failed { exit(1) }
     }
 }

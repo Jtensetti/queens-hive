@@ -21,6 +21,27 @@ func choices(for query: String, tabs: [[String:String]]) -> [Choice] {
     return (try? JSONDecoder().decode([Choice].self, from:result)) ?? []
 }
 
+// Recognize punctuation as part of a word or quantity only in a phrase.
+// Never retry a rejected URL as a search. A path, userinfo, encoded bytes or
+// a query assignment must not be sent to a different service by accident.
+private func isSearchPhrase(_ text: String) -> Bool {
+    guard !text.contains("@"), !text.contains("=") else { return false }
+    let words = text.split(whereSeparator: { $0.isWhitespace })
+    guard words.count > 1, words[0].lowercased() != "localhost" else { return false }
+    for (index, word) in words.enumerated() {
+        if word.contains("/") || word.contains(":") || word.contains("%") {
+            // Fractions, percentages, times, and inflected abbreviations like EU:s.
+            guard word.range(of: #"^(?:[0-9]+/[0-9]+|[0-9]+(?:[.,][0-9]+)?%|[0-9]{1,2}:[0-5][0-9]|\p{Lu}{1,5}:\p{Ll}{1,2})[?,!]?$"#,
+                             options: .regularExpression) != nil else { return false }
+        } else if index == 0 && word.contains(".") {
+            // A short abbreviation followed by prose, never a dotted hostname.
+            guard word.lowercased() != "www.",
+                  word.range(of: #"^(?:\p{L}{1,4}\.)+$"#, options: .regularExpression) != nil else { return false }
+        }
+    }
+    return true
+}
+
 // No network suggestions. Only a submitted search is sent to the search provider.
 func navigationChoices(_ raw: String, tabs: [[String:String]], provider: SearchProvider = .mojeek) -> [Choice] {
     let q = raw.trimmingCharacters(in:.whitespacesAndNewlines)
@@ -33,7 +54,7 @@ func navigationChoices(_ raw: String, tabs: [[String:String]], provider: SearchP
     let first = q.prefix { !$0.isWhitespace }
     let looksLikeAddress = q.contains("/") || q.contains("@") || q.contains(":") ||
         first.contains(".") || first.contains("%") || first.lowercased() == "localhost"
-    if looksLikeAddress {
+    if looksLikeAddress && !isSearchPhrase(q) {
         var value = q
         if value.lowercased().hasPrefix("http://") { value = "https://" + String(value.dropFirst(7)) }
         if !value.contains("://") { value = "https://" + value }
