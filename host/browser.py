@@ -41,11 +41,13 @@ class Session:
         self.realm = None
         self.sheets, self.pictures = {}, {}
         self.status = "none"
+        self.http_status = 200
         if self.local:
             source = (resources / LOCAL[address]).read_text(encoding="utf-8")
             self.security, policy = "Lokal sida", False
         else:
-            reply = fetch(address, mode, cafile=cafile, **({"jar":jar,"body":body} if jar is not None or body is not None else {}))
+            reply = fetch(address, mode, cafile=cafile, navigation=True, **({"jar":jar,"body":body} if jar is not None or body is not None else {}))
+            self.http_status = reply.status
             source, address = reply.body, reply.address
             if reply.media == "text/plain":
                 source = "<pre>" + html.escape(source) + "</pre>"
@@ -81,6 +83,13 @@ class Session:
         self.listener_errors = 0
         self.scroll_ref = None
         self.replacement = None
+        if self.http_status >= 400:
+            # Show only the site's explanation and explicit HTTPS links. No
+            # active verification attempts, background resources or forms.
+            self.blocked = True
+            self.offer_allowed = self.forms_allowed = False
+            self.status = "blocked-http"
+            return
         if self.blocked:
             self.status = "blocked-profile" if block_js and not self.local else "blocked-csp"
             return
@@ -128,6 +137,8 @@ class Session:
         return True
 
     def evaluate(self, source):
+        if self.status=="blocked-http":
+            raise ValueError("Skript är avstängda på felsidor.")
         if self.blocked or self.has_csp:
             raise ValueError("Profilen blockerar skript." if self.status == "blocked-profile" else "Sidans innehållspolicy begränsar skript.")
         if len(source.encode())>64*1024:
@@ -234,7 +245,7 @@ class Session:
             return ""
 
     def resources(self, refs, cache, media, count, size, preview=None):
-        if self.local:
+        if self.local or self.http_status >= 400:
             return {}
         by_key = {key:urljoin(self.tree.base, ref) for key,ref in refs}
         if self.nonce_policy:
@@ -285,7 +296,7 @@ class Session:
             model["atoms"] = atoms
         meta = [attrs.get("content","") for _,tag,attrs,_ in tree.dom
                 if tag=="meta" and attrs.get("http-equiv","").strip().lower()=="content-security-policy"]
-        videos = {} if self.local else media.candidates(tree,self.address,self.media_policies+meta)
+        videos = {} if self.local or self.http_status >= 400 else media.candidates(tree,self.address,self.media_policies+meta)
         media.insert_controls(model,videos)
         if self.realm is None:
             inactive_search(tree,model)
@@ -302,6 +313,8 @@ class Session:
             self.layout_cache = (css,wire) if self.realm is not None and len(wire)<=1024*1024 else None
         # Native href, image and form annotations are rebuilt for each response.
         runs = json.loads(wire)
+        if self.http_status >= 400:
+            runs = [r for r in runs if r["kind"] not in ("input","image")]
         self.links = {}
         self.fields = set()
         self.form_buttons = {}
@@ -337,7 +350,7 @@ class Session:
                 r["target"] = -1
             if r["target"] >= 0:
                 self.links[r["target"]] = r["href"]
-        refs = decorate(self,runs) if not self.local else {}
+        refs = decorate(self,runs) if not self.local and self.http_status < 400 else {}
         visible = {r["image"] for r in runs if r["kind"]=="image"}
         refs.update({k:v for k,v in tree.images.items() if k in visible})
         title = " ".join("".join(tree.titles).split())[:256]
@@ -371,7 +384,7 @@ class Session:
                         images[url] = base64.b64encode(pictures[k]).decode("ascii")
                         budget -= len(pictures[k])
                     r["image"] = url if url in images else ""
-            return dict(continuation=destination,scrollIndex=None if provisional else scroll_index,
+            return dict(httpStatus=self.http_status,continuation=destination,scrollIndex=None if provisional else scroll_index,
                         responsive=tree.responsive or self.realm is not None,submitTargets=submit_targets,address=self.document_url,title=title or urlsplit(self.address).hostname or self.address,
                         security=self.security,runs=painted,images=images,interactive=self.realm is not None or bool(self.form_buttons), controls=controls,
                         cookies=self.jar.drain() if self.jar and not provisional else [],

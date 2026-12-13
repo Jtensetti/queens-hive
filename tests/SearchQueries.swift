@@ -45,6 +45,8 @@ struct SearchQueries {
                 let expected = endpoint + encoded(query)
                 let choices = navigationChoices(query,tabs:[],provider:engine)
                 guard engine.address(for:query) == expected, SearchProvider.originalQuery(expected) == query,
+                      SearchProvider.allCases.allSatisfy({ editableSearch(expected,provider:$0) == query }),
+                      editableSearch(expected + "&tracking=123",provider:engine) == nil,
                       choices.count == 1, let choice = choices.first, choice.action == "open",
                       choice.target == expected, choice.label == query, choice.detail == "Sök med " + engine.rawValue,
                       engine != .mojeek || navigationChoices(query,tabs:[]).first?.target == expected else {
@@ -72,6 +74,10 @@ struct SearchQueries {
                                  ("example.org:8443/path","https://example.org:8443/path"),
                                  ("https://example.org/a%20b","https://example.org/a%20b")] {
             precondition(navigationChoices(value,tabs:[]).first?.target == expected)
+        }
+        for value in ["@tab",":new","hive:home","token=private","user@example.org","https://example.org"] {
+            let url = SearchProvider.mojeek.address(for:value)!
+            precondition(editableSearch(url,provider:.google) == nil)
         }
         if failed { exit(1) }
     }

@@ -38,6 +38,7 @@ final class Browser: NSObject, NSApplicationDelegate, NSWindowDelegate, NSTextFi
     private let origin = NSTextField(labelWithString: "")
     private let status = NSTextField(labelWithString: "")
     private lazy var connectionChoice = NSButton(title:"Välj anslutning för fliken…",target:self,action:#selector(chooseConnection))
+    private lazy var changeSearch = NSButton(title:"Välj en annan sökmotor…",target:self,action:#selector(editSearch))
     private let errorLabel = NSTextField(wrappingLabelWithString: "")
     private let pageNotice = NSTextField(labelWithString: "")
     private let palette = NSTextField()
@@ -263,12 +264,16 @@ final class Browser: NSObject, NSApplicationDelegate, NSWindowDelegate, NSTextFi
             self.click(id)
         }
         toolbar.addSubview(header); header.translatesAutoresizingMaskIntoConstraints = false
-        for v in [scroll,handle,errorLabel,connectionChoice,pageNotice,strip,toolbar,addressBox,suggestions] as [NSView] {
+        for v in [scroll,handle,errorLabel,connectionChoice,pageNotice,changeSearch,strip,toolbar,addressBox,suggestions] as [NSView] {
             v.translatesAutoresizingMaskIntoConstraints = false; root.addSubview(v)
         }
         for v in [railScroll,plus,profile,settings] as [NSView] { v.translatesAutoresizingMaskIntoConstraints = false; strip.addSubview(v) }
         connectionChoice.isHidden = true
         connectionChoice.controlSize = .large
+        changeSearch.isHidden = true
+        changeSearch.identifier = NSUserInterfaceItemIdentifier("QueenHiveChangeSearch")
+        changeSearch.controlSize = .large
+        changeSearch.toolTip = "Välj sökmotor och tryck på returtangenten för att söka igen."
         errorLabel.textColor = ink; errorLabel.font = .systemFont(ofSize: 16)
         errorLabel.isSelectable = true; errorLabel.isHidden = true
         pageNotice.isBezeled = true; pageNotice.bezelStyle = .roundedBezel
@@ -332,6 +337,8 @@ final class Browser: NSObject, NSApplicationDelegate, NSWindowDelegate, NSTextFi
             errorLabel.topAnchor.constraint(equalTo:scroll.topAnchor,constant:68),
             connectionChoice.leadingAnchor.constraint(equalTo:errorLabel.leadingAnchor),
             connectionChoice.topAnchor.constraint(equalTo:errorLabel.bottomAnchor,constant:18),
+            changeSearch.centerXAnchor.constraint(equalTo:scroll.centerXAnchor),
+            changeSearch.bottomAnchor.constraint(equalTo:pageNotice.topAnchor,constant:-8),
             pageNotice.centerXAnchor.constraint(equalTo:root.centerXAnchor),
             pageNotice.widthAnchor.constraint(lessThanOrEqualTo:root.widthAnchor,constant:-40),
             pageNotice.bottomAnchor.constraint(equalTo:root.bottomAnchor,constant:-16),
@@ -374,6 +381,25 @@ final class Browser: NSObject, NSApplicationDelegate, NSWindowDelegate, NSTextFi
     }
 
     #if QH_SMOKE
+    // Exercise the real controls with an offline response in a disposable tab.
+    func withTestPage(_ page: Page, check: (Tab) -> Void) {
+        let old = selected
+        let sample = freshTab()
+        sample.visit(page.address)
+        sample.page = page
+        tabs.append(sample)
+        selected = tabs.count - 1
+        display()
+        defer {
+            dismiss()
+            sample.stop()
+            tabs.removeLast()
+            selected = old
+            display()
+        }
+        check(sample)
+    }
+
     // A resize can still be queued after the final image frame.
     var settledPage: Page? {
         guard let page = tab.page, !tab.loading, !tab.waiting, page.provisional != true,
@@ -455,7 +481,11 @@ final class Browser: NSObject, NSApplicationDelegate, NSWindowDelegate, NSTextFi
                 (run.kind == "text" && !run.data.trimmingCharacters(in:.whitespacesAndNewlines).isEmpty)
             }
         } ?? false
-        errorLabel.stringValue = tab.error ?? (empty ? "Queen’s Hive kunde inte visa innehållet på den här sidan. Tryck ⌘R för att försöka igen eller ⌘L för att öppna en annan sida." : "")
+        let blockedSearch = tab.page?.accessNotice != nil || tab.page?.title.localizedCaseInsensitiveContains("captcha") == true
+        changeSearch.isHidden = tab.loading || !(blockedSearch || empty || tab.error != nil)
+            || editableSearch(tab.address,provider:spaces.active.searchProvider) == nil
+        let emptyMessage = tab.page?.accessNotice ?? "Queen’s Hive kunde inte visa innehållet på den här sidan. Tryck ⌘R för att försöka igen eller ⌘L för att öppna en annan sida."
+        errorLabel.stringValue = tab.error ?? (empty ? emptyMessage : "")
         errorLabel.isHidden = tab.loading || (tab.error == nil && !empty)
         if tab.loading && !mediaDownload.pending {
             pageNotice.stringValue = tab.page?.provisional == true ? "Hämtar bilder…" : "Öppnar " + origin.stringValue + "…"
@@ -561,6 +591,8 @@ final class Browser: NSObject, NSApplicationDelegate, NSWindowDelegate, NSTextFi
             detail = "Sidan finns inte på den här adressen. Kontrollera länken eller välj Bakåt."
         } else if message.contains("Document exceeds") || message.contains("exceeds the size limit") || message.contains("Compressed response exceeds") {
             detail = "Sidan är för stor eller för komplex för den här versionen av Queen’s Hive."
+        } else if message.contains("HTTP 429") {
+            detail = "För många förfrågningar. Vänta innan du försöker igen."
         } else if message.contains("HTTP 403") {
             detail = "Webbplatsen nekade åtkomst till sidan."
         } else if message.contains("Server returned HTTP 5") {
@@ -634,12 +666,14 @@ final class Browser: NSObject, NSApplicationDelegate, NSWindowDelegate, NSTextFi
             if completing, let queuedClick, page.runs.contains(where: { $0.target == queuedClick }) {
                 click(queuedClick)
             }
-            if let login, page.navigated == true, spaces.id != "guest", Workspaces.site(page.address) == login.site {
+            if let login, page.navigated == true, (page.httpStatus ?? 200) < 400, spaces.id != "guest", Workspaces.site(page.address) == login.site {
                 confirmSave(Vault(profile:spaces.id,site:login.site), name:login.username, password:login.password)
             } else if let notice = page.notice { showPageNotice(notice, in:t) }
-            if first || completing, SearchProvider.originalQuery(t.address) != nil,
+            if first || completing || page.navigated == true, let notice = page.accessNotice {
+                showPageNotice(notice,in:t)
+            } else if first || completing, SearchProvider.originalQuery(t.address) != nil,
                page.title.localizedCaseInsensitiveContains("captcha") {
-                showPageNotice("Sökmotorn kräver verifiering. Tryck ⌘L för att välja en annan.",in:t)
+                showPageNotice("Sökmotorn kräver verifiering.",in:t)
             }
             if first || completing, let fragment = URL(string: t.address)?.fragment?.removingPercentEncoding { canvas.reveal(fragment) }
         } else { refreshRail() }
@@ -813,14 +847,21 @@ final class Browser: NSObject, NSApplicationDelegate, NSWindowDelegate, NSTextFi
         guard !palette.isHidden, !finding else { return }
         // A provider change only prepares a new search. The user must confirm it.
         if palette.stringValue == tab.address,
-           let query = SearchProvider.originalQuery(tab.address),
-           let target = provider.address(for:query),
-           navigationChoices(query,tabs:[],provider:provider).first?.target == target {
+           let query = editableSearch(tab.address,provider:provider) {
             palette.stringValue = query
             palette.selectText(nil)
         }
         window.makeFirstResponder(palette)
         refreshChoices()
+    }
+
+    @objc private func editSearch() {
+        guard let query = editableSearch(tab.address,provider:spaces.active.searchProvider) else { return }
+        openPalette()
+        palette.stringValue = query
+        palette.selectText(nil)
+        refreshChoices()
+        window.makeFirstResponder(providerPicker)
     }
 
     @objc private func openPalette() {

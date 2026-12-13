@@ -67,3 +67,14 @@ func navigationChoices(_ raw: String, tabs: [[String:String]], provider: SearchP
           let address = provider.address(for:q) else { return [] }
     return [Choice(action:"open",label:q,detail:"Sök med " + provider.rawValue,target:address,index:-1)]
 }
+
+// Only prefill a provider switch for a plain search that the address field
+// would still accept. Never interpret a URL or command as the new query.
+func editableSearch(_ address: String, provider: SearchProvider) -> String? {
+    guard let query = SearchProvider.originalQuery(address),
+          !query.hasPrefix("@"), !query.hasPrefix(":"), !query.hasPrefix("hive:"),
+          let target = provider.address(for:query),
+          let choice = navigationChoices(query,tabs:[],provider:provider).first,
+          choice.action == "open", choice.target == target else { return nil }
+    return query
+}

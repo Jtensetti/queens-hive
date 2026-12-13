@@ -62,6 +62,15 @@ struct SiteCookie: Codable {
 }
 
 struct Page: Decodable {
+    let httpStatus: Int?
+    var accessNotice: String? {
+        switch httpStatus {
+        case 403: return "Webbplatsen nekade åtkomst."
+        case 429: return "För många förfrågningar. Vänta innan du försöker igen."
+        default: return nil
+        }
+    }
+
     let scrollIndex: Int?
     let provisional: Bool?
     let pendingSearchTargets: [Int]?

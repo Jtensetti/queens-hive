@@ -32,6 +32,9 @@ def measure(app, url, iteration):
         if "error" in page:
             report["error"] = page["error"][:160]
             continue
+        if page.get("httpStatus",200)>=400:
+            report["error"] = f"HTTP {page['httpStatus']}"
+            continue
         digest = hashlib.sha256(json.dumps([page["runs"],page["images"]],sort_keys=True).encode()).hexdigest()
         report["frames"].append(dict(ms=elapsed, provisional=page.get("provisional",False),
                                      images=len(page["images"]), runs=len(page["runs"]), digest=digest))

@@ -17,6 +17,39 @@ final class Probe {
         [view] + view.subviews.flatMap(descendants)
     }
 
+    private func testSearchRecovery(_ browser: Browser, _ views: [NSView], _ palette: NSTextField) {
+        let query = "bibliotek i Trelleborg"
+        guard let address = SearchProvider.mojeek.address(for:query),
+              let button = views.compactMap({$0 as? NSButton}).first(where: {
+                  $0.identifier?.rawValue == "QueenHiveChangeSearch"
+              }), button.isHidden,
+              let picker = palette.superview?.subviews.compactMap({$0 as? NSPopUpButton}).first,
+              let original = picker.titleOfSelectedItem else { fail("Unexpected initial search controls") }
+        for status in [403,429] {
+            let frame: [String:Any] = ["address":address,"httpStatus":status,"title":"Denied",
+                "interactive":false,"javascript":"blocked-http","scriptErrors":0,"security":"TLS",
+                "controls":[String:Any](),"cookies":[],"images":[String:String](),"runs":[]]
+            guard let data = try? JSONSerialization.data(withJSONObject:frame),
+                  let page = try? JSONDecoder().decode(Page.self,from:data),
+                  page.accessNotice != nil else { fail("Missing access notice") }
+            browser.withTestPage(page) { sample in
+                guard !button.isHidden else { fail("Missing provider action") }
+                button.performClick(nil)
+                guard !palette.isHidden, palette.stringValue == query,
+                      let select = picker.action else { fail("Search query not restored") }
+                for name in [SearchProvider.qwant.rawValue, original] {
+                    picker.selectItem(withTitle:name)
+                    guard NSApp.sendAction(select,to:picker.target,from:picker), sample.address == address,
+                          sample.task == nil, !sample.loading, palette.stringValue == query else {
+                        fail("Switching providers sent a request or lost the question")
+                    }
+                }
+            }
+            guard button.isHidden, palette.isHidden else { fail("Recovery UI leaked to another tab") }
+        }
+        print("PASS 403 and 429, edit query and switch provider without sending a request")
+    }
+
     private func testProgressiveInput(in window: NSWindow) {
         let scroll = NSScrollView(frame:NSRect(x:0,y:0,width:420,height:160))
         let preview = Canvas()
@@ -67,7 +100,7 @@ final class Probe {
     private func resultLink(_ query: String, on page: Page, canvas: Canvas, text: String,
                             restoring: Bool = false) -> (href: String, box: CGRect) {
         let site = "https://www.trelleborg.se"
-        guard Workspaces.site(page.address) == site,
+        guard page.httpStatus == 200, Workspaces.site(page.address) == site,
               URLComponents(string:page.address)?.queryItems?.filter({ $0.name == "s" }).map(\.value) == [query],
               text.contains("Sökresultat"), text.contains("träffar på"), !text.contains("Din sökning gav inga träffar"),
               text.lowercased().components(separatedBy:query).count > 2 else {
@@ -161,6 +194,7 @@ final class Probe {
                 fail("Split UTF-8, multiple frames or per-message byte limit")
             }
             testProgressiveInput(in:window)
+            testSearchRecovery(browser,views,palette)
             let example = Tab()
             example.recordFailure("CERTIFICATE_VERIFY_FAILED",description:"certificate")
             guard !example.canChooseConnection else { fail("Unexpected certificate retry") }
@@ -386,7 +420,7 @@ final class Probe {
         case 18, 21:
             guard let page = browser.settledPage, palette.isHidden else { return }
             let query = step == 18 ? "bibliotek" : "bygglov"
-            guard page.address == expectedHit, page.title.localizedCaseInsensitiveContains(query),
+            guard page.httpStatus == 200, page.address == expectedHit, page.title.localizedCaseInsensitiveContains(query),
                   text.localizedCaseInsensitiveContains(query) else {
                 fail("Click did not open the expected \(query) article with matching title and content")
             }

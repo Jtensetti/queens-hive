@@ -24,6 +24,8 @@ def paint(index,url):
         job = subprocess.run([os.environ["QH_PYTHON"],"host/browser.py",".build/hive-page"],
                              input=request.encode(),capture_output=True,timeout=32,check=True)
         page = json.loads(job.stdout)
+        if page.get("httpStatus",200)>=400:
+            return f"HTTP {page['httpStatus']}"
         if not any(r["kind"]=="image" and r["image"] or r["kind"]=="text" and r["data"].strip() for r in page["runs"]):
             return "empty document"
         data.write_bytes(job.stdout)

@@ -112,8 +112,11 @@ def _exchange(key, pool, target, method, body, headers, deadline, fetch_api):
 
 
 def fetch(address, mode, cafile=None, *, media_types=("text/html", "text/plain"),
-          max_bytes=MAX_BYTES, within=None, deadline=None, jar=None, body=None, fetch_api=False, _batch=None, _pool=None):
+          max_bytes=MAX_BYTES, within=None, deadline=None, jar=None, body=None, fetch_api=False, navigation=False, _batch=None, _pool=None):
     ctx = context(mode, cafile) if _batch is None else _batch
+    # A top-level GET may display a refusal. Never reinterpret an asset,
+    # form POST (including its redirects) or API response as a document.
+    show_denial = navigation and body is None and within is None and media_types == ("text/html", "text/plain")
     for hop in range(6):
         p = validate(address)
         if within is not None and origin(address) != within:
@@ -147,7 +150,7 @@ def fetch(address, mode, cafile=None, *, media_types=("text/html", "text/plain")
                     raise ValueError("A POST redirect must stay on the same origin.")
                 address = redirected
                 continue
-            if response.status >= 400 and not fetch_api:
+            if response.status >= 400 and not fetch_api and not (show_denial and response.status in (403,429)):
                 raise ValueError(f"Server returned HTTP {response.status}.")
             media = response.headers.get_content_type()
             if media not in media_types and "*/*" not in media_types:
