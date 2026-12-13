@@ -1,4 +1,5 @@
 """A document's private QuickJS process. Its input and output are bounded page data."""
+import base64
 import hashlib
 import json
 from pathlib import Path
@@ -12,8 +13,35 @@ JS_MEDIA = ("text/javascript", "application/javascript", "text/ecmascript", "app
             "application/x-javascript")
 
 
+def _integrity(value):
+    """Bounded, canonical SHA metadata only. Never fall back to a weaker hash."""
+    if len(value)>4096 or not value.isascii() or any(
+            c.isspace() and c not in " \t\n\r\f" for c in value):
+        return None
+    strongest = 0
+    accepted = set()
+    for token in value.split():
+        name, _, encoded = token.partition("-")
+        size = {"sha256":32,"sha384":48,"sha512":64}.get(name)
+        if not size:
+            return None
+        try:
+            digest = base64.b64decode(encoded,validate=True)
+        except ValueError:
+            return None
+        if len(digest)!=size or base64.b64encode(digest).decode()!=encoded:
+            return None
+        if size>strongest:
+            strongest = size
+            accepted.clear()
+        if size==strongest:
+            accepted.add(digest)
+    return (f"sha{strongest*8}", accepted) if accepted else None
+
+
 def scripts(tree, address, mode, cafile, jar=None, *, policy=None):
     planned = []
+    integrity = {}
     handlers = False
     for i, (ref, tag, attrs, kids) in enumerate(tree.dom):
         if any(tree.nodes[p]["tag"] in ("iframe", "template", "noscript", "svg", "math", "object")
@@ -24,20 +52,34 @@ def scripts(tree, address, mode, cafile, jar=None, *, policy=None):
                 continue
         else:
             handlers |= "onclick" in attrs or "onload" in attrs
-        if tag != "script" or "nomodule" in attrs or "integrity" in attrs:
+        if tag != "script" or "nomodule" in attrs:
             continue
         kind = attrs.get("type", "").lower().strip()
         if kind not in ("", "module", *JS_MEDIA):
             continue
+        if "integrity" in attrs:
+            check = _integrity(attrs["integrity"])
+            if not check or not attrs.get("src","").strip():
+                continue
+            integrity[ref] = check
         planned.append((ref, "m" if kind == "module" else "s", attrs, kids))
         if len(planned) == 24:
             break
     refs = [(ref, attrs["src"]) for ref, _, attrs, _ in planned if attrs.get("src")]
-    fetched = assets(refs, tree.base, address, mode, cafile, media=JS_MEDIA, count=8, size=384*1024, jar=jar) if refs else {}
+    fetched = assets(refs, tree.base, address, mode, cafile, media=JS_MEDIA, count=8, size=384*1024,
+                     jar=jar, raw_keys=integrity.keys()) if refs else {}
     immediate, deferred = [], []
     size = 0
     for ref, kind, attrs, kids in planned:
         source = fetched.get(ref, "") if "src" in attrs else "".join(x for x in kids if isinstance(x,str))
+        if ref in integrity:
+            algorithm, accepted = integrity[ref]
+            if not isinstance(source,bytes) or hashlib.new(algorithm, source).digest() not in accepted:
+                continue
+            try:
+                source = source.decode("utf-8-sig")
+            except UnicodeDecodeError:
+                continue
         size += len(source.encode("utf-8"))
         if size > 1024*1024:
             break

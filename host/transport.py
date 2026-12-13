@@ -27,6 +27,14 @@ class Reply:
     csp: bool = False
     policies: tuple = ()
     status: int = 200
+    charset: str | None = None
+
+
+def decode_text(data, charset):
+    try:
+        return data.decode(charset or "utf-8", errors="replace")
+    except (LookupError, UnicodeError):
+        return data.decode("utf-8", errors="replace")
 
 
 def context(mode, cafile=None):
@@ -112,7 +120,7 @@ def _exchange(key, pool, target, method, body, headers, deadline, fetch_api):
 
 
 def fetch(address, mode, cafile=None, *, media_types=("text/html", "text/plain"),
-          max_bytes=MAX_BYTES, within=None, deadline=None, jar=None, body=None, fetch_api=False, navigation=False, _batch=None, _pool=None):
+          max_bytes=MAX_BYTES, within=None, deadline=None, jar=None, body=None, fetch_api=False, navigation=False, raw_body=False, _batch=None, _pool=None):
     ctx = context(mode, cafile) if _batch is None else _batch
     # A top-level GET may display a refusal. Never reinterpret an asset,
     # form POST (including its redirects) or API response as a document.
@@ -187,12 +195,11 @@ def fetch(address, mode, cafile=None, *, media_types=("text/html", "text/plain")
                 reply = Reply(data, address, media, tls, group, cipher, status=response.status)
             else:
                 charset = "utf-8-sig" if fetch_api else (response.headers.get_content_charset() or "utf-8")
-                try:
-                    decoded = data.decode(charset, errors="replace")
-                except (LookupError, UnicodeError):
-                    decoded = data.decode("utf-8", errors="replace")
+                # SRI covers the representation after decompressing, before any text conversion.
+                decoded = data if raw_body else decode_text(data, charset)
                 policies = tuple(response.headers.get_all("Content-Security-Policy", []))
-                reply = Reply(decoded, address, media, tls, group, cipher, bool(policies), policies, response.status)
+                reply = Reply(decoded, address, media, tls, group, cipher, bool(policies), policies, response.status,
+                              charset if raw_body else None)
             # Only fully consumed, unambiguously framed success responses are reusable.
             reusable = (pool is not None and response.status == 200 and response.version == 11
                     and not response.will_close and response.isclosed() and conn.sock is not None

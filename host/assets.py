@@ -5,7 +5,7 @@ from threading import Lock
 from time import monotonic
 from urllib.parse import urljoin
 
-from transport import context, fetch, origin
+from transport import context, decode_text, fetch, origin
 from visuals import svg_paths
 
 IMAGES = ("image/png", "image/jpeg", "image/gif", "image/webp", "image/svg+xml")
@@ -34,7 +34,7 @@ class _AssetPool:
         self.idle.clear()
 
 
-def assets(refs, base, page, mode, cafile, *, media, count, size, jar=None, preview=None):
+def assets(refs, base, page, mode, cafile, *, media, count, size, jar=None, preview=None, raw_keys=()):
     site = origin(page)
     urls = {}
     for key, href in refs:
@@ -60,25 +60,35 @@ def assets(refs, base, page, mode, cafile, *, media, count, size, jar=None, prev
     def load(url):
         try:
             target = origin(url)
+            raw = raw_keys and any(key in raw_keys for key in urls[url])
             reply = fetch(url,mode,cafile,within=target,deadline=deadline,media_types=media,max_bytes=size,_batch=tls,
-                          _pool=connections,
+                          _pool=connections, **({"raw_body":True} if raw else {}),
                           **({"jar":jar} if jar and target==site else {}))
-            if media==IMAGES and (reply.media=="image/svg+xml" or reply.body.lstrip().startswith(b"<")):
-                return svg_paths(reply.body)
-            return reply.body
+            if raw:
+                if not isinstance(reply.body,bytes):
+                    return {}
+                # One download can serve tags with different integrity metadata,
+                # and ordinary scripts which keep their existing charset handling.
+                keys = urls[url]
+                plain = [key for key in keys if key not in raw_keys]
+                batch = dict.fromkeys(plain, decode_text(reply.body,reply.charset)) if plain else {}
+                if reply.status == 200:
+                    batch.update((key,reply.body) for key in keys if key in raw_keys)
+                return batch
+            data = reply.body
+            if media==IMAGES and (reply.media=="image/svg+xml" or data.lstrip().startswith(b"<")):
+                data = svg_paths(data)
+            return dict.fromkeys(urls[url],data) if data is not None else {}
         except (OSError, ValueError, HTTPException):
-            return None
+            return {}
 
     def collect(jobs, ready=None):
         # Keep document order, even when the first URL is the last to finish.
         results = {}
-        for url, job in jobs.items():
+        for job in jobs.values():
             if ready is not None and job not in ready:
                 continue
-            data = job.result()
-            if data is not None:
-                for key in urls[url]:
-                    results[key] = data
+            results.update(job.result())
         return results
 
     try:
