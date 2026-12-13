@@ -9,7 +9,7 @@ import java.io.File;
 public class NavigationTest {
     static JButton find(Container parent,String name) {
         for(Component child:parent.getComponents()){
-            if(child instanceof JButton b && b.getText().equals(name)) return b;
+            if(child instanceof JButton b && name.equals(b.getText())) return b;
             if(child instanceof Container c){
                 JButton result=find(c,name);
                 if(result!=null)return result;
@@ -37,9 +37,21 @@ public class NavigationTest {
     }
     public static void main(String[] args)throws Exception{
         SwingUtilities.invokeAndWait(()->{
-            Hive app=new Hive();
+            var isolated=java.util.prefs.Preferences.userNodeForPackage(Hive.class).node("test-"+java.util.UUID.randomUUID());
+            Hive app=new Hive(isolated);
             try{
                 capture(app,"start");
+                if(app.engines.getSelectedItem()!=Reader.SearchEngine.Mojeek)throw new AssertionError("Default search");
+                app.input.setText("röda hus");
+                app.engines.setSelectedItem(Reader.SearchEngine.Qwant);
+                if(!app.settings.get("searchEngine","").equals("Qwant") || !app.tab.current().isEmpty())throw new AssertionError("Preference leaked a search");
+                click(app,"Sök");
+                if(!app.tab.current().equals("https://www.qwant.com/?q=r%C3%B6da%20hus") || app.engines.isShowing())throw new AssertionError("Search");
+                click(app,"Byt sökmotor");
+                if(!app.input.getText().equals("röda hus"))throw new AssertionError("Previous query");
+                app.engines.hidePopup();
+                click(app,"Bakåt");
+                app.engines.setSelectedItem(Reader.SearchEngine.Mojeek);
                 app.input.setText("example.org");
                 click(app,"Öppna");
                 if(!app.tab.current().equals("https://example.org"))throw new AssertionError("URL");
@@ -54,7 +66,10 @@ public class NavigationTest {
                 app.window.setSize(620,430);
                 capture(app,"small");
             }catch(Exception e){throw new RuntimeException(e);}
-            finally{app.window.dispose();}
+            finally{
+                app.window.dispose();
+                try{isolated.removeNode();}catch(java.util.prefs.BackingStoreException error){throw new RuntimeException(error);}
+            }
         });
         System.exit(0);
     }

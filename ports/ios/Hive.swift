@@ -1,25 +1,12 @@
 import SwiftUI
 
-struct Tab: Identifiable {
-    let id = UUID()
-    var history = [URL]()
-    var index = -1
-    var url: URL? { index < 0 ? nil : history[index] }
-    mutating func visit(_ url: URL) {
-        guard url != self.url else { return }
-        history.removeSubrange((index+1)...)
-        history.append(url)
-        if history.count > 100 { history.removeFirst() }
-        index = history.count - 1
-    }
-}
-
 @main struct Hive: App {
     var body: some Scene { WindowGroup { Browser() } }
 }
 
 struct Browser: View {
     @Environment(\.colorScheme) private var colorScheme
+    @AppStorage("searchEngine") private var engine: SearchEngine = .mojeek
     @State private var tabs = [Tab()]
     @State private var selected = 0
     @State private var field = ""
@@ -41,8 +28,9 @@ struct Browser: View {
     }
     func open(_ url: URL) { tabs[selected].visit(url); show() }
     func submit() {
-        guard let url = address(field) else { invalid = true; return }
-        open(url)
+        guard let url = engine.destination(field) else { invalid = true; return }
+        tabs[selected].visit(url,query:SearchEngine.isQuery(field) ? field : nil)
+        show()
     }
     func newTab() { tabs.append(Tab()); selected = tabs.count-1; showTabs = false; show(); typing = true }
     func close(_ index: Int) {
@@ -59,10 +47,13 @@ struct Browser: View {
                 Button { field = current.url?.absoluteString ?? ""; editing = true; typing = true } label: {
                     Label(host,systemImage:"magnifyingglass").font(.subheadline)
                         .lineLimit(1).truncationMode(.middle).frame(minHeight:44)
-                }.accessibilityLabel("Ändra webbadress, "+host)
+                }.accessibilityLabel("Sök eller ändra webbadress, "+host)
             }
             ScrollView {
                 LazyVStack(alignment:.leading,spacing:14) {
+                    if let query=current.query {
+                        Button("Byt sökmotor") { field=query; editing=true; typing=false }.frame(minHeight:44)
+                    }
                     if current.url == nil {
                         Color.clear.frame(height:1)
                     } else if loading { ProgressView("Öppnar sidan…") }
@@ -87,13 +78,24 @@ struct Browser: View {
                         VStack(spacing:16) {
                             if current.url == nil { Text("Queen’s Hive").font(.title2.bold()) }
                             HStack {
-                                TextField("Webbadress",text:$field).textFieldStyle(.roundedBorder)
-                                    .keyboardType(.URL).textInputAutocapitalization(.never).autocorrectionDisabled()
-                                    .submitLabel(.go).onSubmit(submit).focused($typing).accessibilityLabel("Webbadress")
-                                Button("Öppna",action:submit).buttonStyle(.borderedProminent).controlSize(.large)
+                                TextField("Sök eller skriv adress",text:$field).textFieldStyle(.roundedBorder)
+                                    .keyboardType(.webSearch).textInputAutocapitalization(.never).autocorrectionDisabled()
+                                    .submitLabel(.go).onSubmit(submit).focused($typing).accessibilityLabel("Sök eller skriv en webbadress")
+                                Button(SearchEngine.isQuery(field) ? "Sök" : "Öppna",action:submit).buttonStyle(.borderedProminent).controlSize(.large)
                             }.padding(.horizontal)
-                            if editing { Button("Avbryt") { editing=false; typing=false } }
-                            else { Text("Läsläge för text och länkar").font(.footnote).foregroundStyle(.secondary) }
+                            HStack {
+                                Text("Sökmotor").font(.subheadline)
+                                Picker("Sökmotor",selection:$engine) {
+                                    ForEach(SearchEngine.allCases,id:\.self) { option in
+                                        Text(option.rawValue).tag(option)
+                                    }
+                                }.pickerStyle(.menu).frame(minHeight:44)
+                                if editing {
+                                    Spacer()
+                                    Button("Avbryt") { editing=false; typing=false }.frame(minHeight:44)
+                                }
+                            }.padding(.horizontal)
+                            if !editing { Text("Läsläge för text och länkar").font(.footnote).foregroundStyle(.secondary) }
                         }.padding(.vertical).frame(maxWidth:560).background(.regularMaterial,in:RoundedRectangle(cornerRadius:20)).padding(8)
                     }
                 }
@@ -109,7 +111,7 @@ struct Browser: View {
                 Button("Ny flik",action:newTab)
             }.buttonStyle(.plain).foregroundStyle(.tint).controlSize(.regular).padding(.horizontal,8).frame(minHeight:48)
         }.tint(colorScheme == .dark ? Color.mint : Color(red:0.03,green:0.35,blue:0.32))
-        .alert("Kontrollera webbadressen",isPresented:$invalid) { Button("OK") {} } message: { Text("Skriv till exempel example.org. Bara HTTPS stöds.") }
+        .alert("Kontrollera det du skrev",isPresented:$invalid) { Button("OK") {} } message: { Text("Skriv ett sökord eller en giltig HTTPS-adress, till exempel example.org.") }
         .sheet(isPresented:$showTabs) {
             NavigationStack {
                 List {
@@ -134,8 +136,8 @@ struct Browser: View {
                 let (final,items) = try await readPage(url)
                 guard ticket==id, !Task.isCancelled else { return }
                 let index = current.index
-                tabs[selected].history[index] = final
-                if !typing { field=final.absoluteString }
+                tabs[selected].history[index].url = final
+                if !editing { field=final.absoluteString }
                 rows=items
                 if rows.isEmpty { message="Ingen läsbar text. Sidan kan kräva JavaScript." }
             } catch {

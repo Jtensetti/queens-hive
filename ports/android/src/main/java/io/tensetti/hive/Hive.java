@@ -21,7 +21,8 @@ public final class Hive extends Activity {
     LinearLayout body,bar;
     ScrollView scroll;
     EditText input;
-    Button back,forward,list;
+    Button back,forward,list,choose,go;
+    Reader.SearchEngine engine;
 
     int dp(int n){return Math.round(n*getResources().getDisplayMetrics().density);}
     LinearLayout stack(boolean row){
@@ -52,13 +53,29 @@ public final class Hive extends Activity {
             v.setPadding(dp(12)+i.getSystemWindowInsetLeft(),dp(12)+i.getSystemWindowInsetTop(),
                 dp(12)+i.getSystemWindowInsetRight(),dp(12)+i.getSystemWindowInsetBottom());return i;
         });
-        bar=stack(true);bar.setBackgroundColor(PAPER); input=new EditText(this);
-        input.setHint("Webbadress");input.setTextSize(17);input.setSingleLine(true);input.setSelectAllOnFocus(true);
-        input.setInputType(InputType.TYPE_CLASS_TEXT|InputType.TYPE_TEXT_VARIATION_URI);
-        input.setImeOptions(EditorInfo.IME_ACTION_GO);input.setMinHeight(dp(48));
-        input.setOnEditorActionListener((v,i,e)->{open(input.getText().toString());return true;});
-        bar.addView(input,new LinearLayout.LayoutParams(0,-2,1));
-        bar.addView(button("Öppna",true,()->open(input.getText().toString())));
+        engine=Reader.SearchEngine.fromSetting(getPreferences(MODE_PRIVATE).getString("searchEngine",""));
+        bar=stack(false);bar.setBackgroundColor(PAPER);
+        LinearLayout row=stack(true);input=new EditText(this);
+        input.setHint("Sök eller skriv adress");input.setTextSize(16);input.setSingleLine(true);input.setSelectAllOnFocus(true);
+        input.setInputType(InputType.TYPE_CLASS_TEXT|InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS);
+        input.setImeOptions(EditorInfo.IME_ACTION_GO|EditorInfo.IME_FLAG_NO_PERSONALIZED_LEARNING);input.setMinHeight(dp(48));
+        input.setOnEditorActionListener((v,i,e)->{
+            if(e==null || e.getAction()==KeyEvent.ACTION_DOWN && e.getRepeatCount()==0) submit();
+            return true;
+        });
+        row.addView(input,new LinearLayout.LayoutParams(0,-2,1));
+        go=button("Öppna",true,this::submit);row.addView(go);bar.addView(row);
+        input.addTextChangedListener(new android.text.TextWatcher(){
+            public void beforeTextChanged(CharSequence s,int start,int count,int after){}
+            public void onTextChanged(CharSequence s,int start,int before,int count){
+                go.setText(Reader.isQuery(s.toString())?"Sök":"Öppna");
+            }
+            public void afterTextChanged(android.text.Editable s){}
+        });
+        choose=button("Sökmotor · "+engine,false,this::chooseEngine);
+        LinearLayout.LayoutParams lpChoice=new LinearLayout.LayoutParams(-2,-2);
+        lpChoice.topMargin=dp(8);lpChoice.gravity=Gravity.CENTER_HORIZONTAL;
+        bar.addView(choose,lpChoice);
         scroll=new ScrollView(this);body=stack(false);body.setPadding(0,dp(8),0,dp(10));scroll.addView(body);
         FrameLayout stage=new FrameLayout(this);
         stage.addView(scroll);
@@ -88,9 +105,29 @@ public final class Hive extends Activity {
         }).setPositiveButton("Ny flik",(d,i)->newTab()).show();
     }
     void move(int delta){int n=tab.position+delta;if(n>=-1&&n<tab.history.size()){tab.position=n;show();}}
+    void chooseEngine(){
+        Reader.SearchEngine[] options=Reader.SearchEngine.values();
+        String[] names=new String[options.length];
+        for(int i=0;i<options.length;i++)names[i]=options[i].name();
+        new AlertDialog.Builder(this).setTitle("Välj sökmotor").setSingleChoiceItems(names,engine.ordinal(),(dialog,index)->{
+            engine=options[index];
+            getPreferences(MODE_PRIVATE).edit().putString("searchEngine",engine.name()).apply();
+            choose.setText("Sökmotor · "+engine);dialog.dismiss();
+        }).setNegativeButton("Avbryt",null).show();
+    }
+    void submit(){
+        try{tab.submit(input.getText().toString(),engine);show();}
+        catch(IllegalArgumentException ex){input.setError("Skriv ett sökord eller en giltig HTTPS-adress, till exempel example.org.");}
+    }
     void open(String s){
         try{tab.visit(Reader.address(s));show();}
         catch(IllegalArgumentException ex){input.setError("Skriv en webbadress, till exempel example.org. Bara HTTPS stöds.");}
+    }
+    void prepareBody(){
+        body.removeAllViews();
+        if(!tab.query().isEmpty())body.addView(button("Byt sökmotor",false,()->{
+            input.setText(tab.query());bar.setVisibility(View.VISIBLE);chooseEngine();
+        }));
     }
     void show(){
         long ticket=++serial;
@@ -100,12 +137,11 @@ public final class Hive extends Activity {
         back.setEnabled(tab.position>=0);forward.setEnabled(tab.position+1<tab.history.size());
         for(Button b:new Button[]{back,forward})b.setAlpha(b.isEnabled()?1f:0.45f);
         list.setText("Flikar ("+tabs.size()+")");
-        body.removeAllViews();scroll.scrollTo(0,0);
+        prepareBody();scroll.scrollTo(0,0);
         bar.setVisibility(url.isEmpty()?View.VISIBLE:View.GONE);
         if(url.isEmpty()){
             text("Queen’s Hive",24);
-            text("Skriv en webbadress i mitten, till exempel example.org.",18);
-            text("Läsläget visar text och länkar. Bilder, formulär och JavaScript stöds ännu inte.",15);return;
+            text("Läsläge för text och länkar",15);return;
         }
         text("Öppnar sidan…",20);
         job=pool.submit(()->{
@@ -113,7 +149,7 @@ public final class Hive extends Activity {
                 Reader.Page p=Reader.load(url);
                 runOnUiThread(()->{
                     if(ticket!=serial)return;
-                    tab.history.set(tab.position,p.url);if(!input.hasFocus())input.setText(p.url);body.removeAllViews();
+                    tab.history.set(tab.position,p.url);if(!bar.isShown())input.setText(p.url);prepareBody();
                     if(p.rows.isEmpty())text("Ingen läsbar text. Sidan kan kräva JavaScript.",18);
                     for(Reader.Row row:p.rows){
                         if(row.link.isEmpty())text(row.text,row.heading?25:17);
@@ -128,7 +164,7 @@ public final class Hive extends Activity {
                 });
             }catch(Exception e){runOnUiThread(()->{
                 if(ticket!=serial)return;
-                body.removeAllViews();text("Sidan kunde inte öppnas",26);
+                prepareBody();text("Sidan kunde inte öppnas",26);
                 text("Kontrollera adressen. Läsläget stöder HTTPS och textsidor upp till 2 MB.",17);
                 body.addView(button("Försök igen",true,this::show));
             });}

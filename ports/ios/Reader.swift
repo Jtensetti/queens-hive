@@ -1,6 +1,24 @@
 import Foundation
 import libxml2
 
+struct Tab: Identifiable {
+    let id = UUID()
+    var history = [(url:URL,query:String?)]()
+    var index = -1
+    var url: URL? { index < 0 ? nil : history[index].url }
+    var query: String? { index < 0 ? nil : history[index].query }
+    mutating func visit(_ url: URL, query: String? = nil) {
+        if url == self.url {
+            history[index].query=query
+            return
+        }
+        history.removeSubrange((index+1)...)
+        history.append((url,query))
+        if history.count > 100 { history.removeFirst() }
+        index = history.count - 1
+    }
+}
+
 struct Row: Identifiable {
     let id: Int
     let text: String
@@ -10,7 +28,8 @@ struct Row: Identifiable {
 
 func secure(_ url: URL?) -> URL? {
     guard let u = url?.absoluteURL, u.scheme?.lowercased() == "https",
-          u.host?.isEmpty == false, u.user == nil, u.password == nil,
+          let host=u.host, !host.isEmpty, u.user == nil, u.password == nil,
+          host.allSatisfy({ $0.isLetter || $0.isNumber || "-.[]:".contains($0) }),
           (1...65535).contains(u.port ?? 443), u.absoluteString.utf8.count <= 4096 else { return nil }
     return u
 }
@@ -19,6 +38,41 @@ func address(_ raw: String) -> URL? {
     let s = raw.trimmingCharacters(in: .whitespacesAndNewlines)
     guard !s.isEmpty, !s.hasPrefix("/"), !s.contains("\\") else { return nil }
     return secure(URL(string:s.contains("://") ? s : "https://" + s))
+}
+
+enum SearchEngine: String, CaseIterable {
+    case mojeek = "Mojeek"
+    case qwant = "Qwant"
+    case duckDuckGo = "DuckDuckGo"
+    case google = "Google"
+
+    private var prefix: String {
+        switch self {
+        case .mojeek: return "https://www.mojeek.com/search?q="
+        case .qwant: return "https://www.qwant.com/?q="
+        case .duckDuckGo: return "https://html.duckduckgo.com/html/?q="
+        case .google: return "https://www.google.com/search?q="
+        }
+    }
+
+    static func isQuery(_ raw: String) -> Bool {
+        let s = raw.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard let start = s.first, !"~#?".contains(start),
+              !s.contains(where: { ":/\\@".contains($0) }),
+              !s.replacingOccurrences(of:" = ",with:" ").contains("=") else { return false }
+        let first = s.prefix { !$0.isWhitespace }
+        return !first.contains(".") && !first.contains("%") && first.lowercased() != "localhost"
+    }
+
+    // Only the explicit user action submits a query. Links and redirects use secure().
+    func destination(_ raw: String) -> URL? {
+        guard raw.utf8.count <= 4096, raw.rangeOfCharacter(from:.controlCharacters) == nil else { return nil }
+        let s = raw.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard Self.isQuery(s) else { return address(s) }
+        let allowed = CharacterSet(charactersIn:"abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789-._~")
+        guard let encoded = s.addingPercentEncoding(withAllowedCharacters:allowed) else { return nil }
+        return secure(URL(string:prefix+encoded))
+    }
 }
 
 func parse(_ data: Data, base: URL) -> [Row] {

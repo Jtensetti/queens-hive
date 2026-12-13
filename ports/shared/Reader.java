@@ -6,6 +6,7 @@ import org.jsoup.select.NodeVisitor;
 import javax.net.ssl.HttpsURLConnection;
 import java.io.*;
 import java.net.*;
+import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
@@ -25,16 +26,64 @@ public final class Reader {
     }
     public static final class Tab {
         public final ArrayList<String> history=new ArrayList<>();
+        private final ArrayList<String> queries=new ArrayList<>();
         public int position=-1;
         public String current(){return position<0 ? "" : history.get(position);}
-        public void visit(String url){
-            if (url.equals(current())) return;
+        public String query(){return position<0 ? "" : queries.get(position);}
+        public void visit(String url){visit(url,"");}
+        public void submit(String input,SearchEngine engine){
+            visit(engine.destination(input),isQuery(input)?input.trim():"");
+        }
+        private void visit(String url,String query){
+            if (url.equals(current())) {
+                if(position>=0)queries.set(position,query);
+                return;
+            }
             history.subList(position+1,history.size()).clear();
-            history.add(url);
-            if(history.size()>100) history.remove(0);
+            queries.subList(position+1,queries.size()).clear();
+            history.add(url);queries.add(query);
+            if(history.size()>100) {history.remove(0);queries.remove(0);}
             position=history.size()-1;
         }
     }
+    public enum SearchEngine {
+        Mojeek("https://www.mojeek.com/search?q="),
+        Qwant("https://www.qwant.com/?q="),
+        DuckDuckGo("https://html.duckduckgo.com/html/?q="),
+        Google("https://www.google.com/search?q=");
+
+        final String prefix;
+        SearchEngine(String prefix){this.prefix=prefix;}
+        public static SearchEngine fromSetting(String name){
+            for(SearchEngine engine:values()) if(engine.name().equals(name)) return engine;
+            return Mojeek;
+        }
+        // Only explicit input from the address field may become a query. Links,
+        // redirects and history must pass the URL check without search fallback.
+        public String destination(String input){
+            String value=input.trim();
+            if(value.isEmpty() || value.length()>4096 || input.matches("(?s).*\\p{Cntrl}.*")) throw new IllegalArgumentException();
+            if(!isQuery(value)) return address(value);
+            StringBuilder result=new StringBuilder(prefix);
+            final String hex="0123456789ABCDEF";
+            for(byte b:value.getBytes(StandardCharsets.UTF_8)){
+                int c=b&255;
+                if((c>='a'&&c<='z')||(c>='A'&&c<='Z')||(c>='0'&&c<='9')||"-._~".indexOf(c)>=0) result.append((char)c);
+                else result.append('%').append(hex.charAt(c>>4)).append(hex.charAt(c&15));
+            }
+            return address(result.toString());
+        }
+    }
+
+    public static boolean isQuery(String raw){
+        String s=raw.trim();
+        if(s.isEmpty() || s.startsWith("~") || s.startsWith("#") || s.startsWith("?")) return false;
+        for(char symbol:new char[]{':','/','\\','@'}) if(s.indexOf(symbol)>=0) return false;
+        if(s.replace(" = "," ").contains("=")) return false;
+        String first=s.split("\\s+",2)[0];
+        return !first.contains(".") && !first.equalsIgnoreCase("localhost") && !first.contains("%");
+    }
+
     public static String address(String raw) {
         String s=raw.trim();
         if(s.isEmpty() || s.length()>4096 || s.startsWith("/") || s.contains("\\")) throw new IllegalArgumentException();

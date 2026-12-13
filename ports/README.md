@@ -1,6 +1,10 @@
 # Queen’s Hive i läsläge
 
-Skriv **www.iana.org/help/example-domains** i fältet **Webbadress** och välj **Öppna**. Fältet försvinner när du öppnar sidan. Välj **Webbadress** eller Ctrl+L på datorn, **Adress** på Android eller sidans namn överst på iPhone för att visa fältet igen. På Android finns **Ny flik** under **Flikar**. Följ en länk. Välj **Bakåt** för att gå tillbaka. **Ny flik** öppnar en tom sida och **Flikar** visar dina öppna sidor.
+Skriv **trelleborg.se** i fältet mitt på skärmen och välj **Öppna**. Skriv **bibliotek i Trelleborg** och välj **Sök** för en webbsökning. **Mojeek** är förvalt. Under **Sökmotor** kan du välja **Qwant**, **DuckDuckGo** eller **Google**. Appen kommer ihåg valet på enheten när du startar om den.
+
+En sökning skickas först när du väljer **Sök** eller trycker på retur. Vissa sökmotorer kräver JavaScript eller en verifiering som läsläget saknar. Välj då **Byt sökmotor**, välj en annan tjänst och tryck på **Sök** igen. Appen behåller den inskrivna sökningen i flikens tillfälliga historik. Ett byte av sökmotor skickar ingen ny sökning.
+
+Fältet försvinner när du öppnar sidan. Välj **Webbadress** eller Ctrl+L på datorn, **Adress** på Android eller sidans namn överst på iPhone för att visa fältet igen. På Android finns **Ny flik** under **Flikar**. Följ en länk. Välj **Bakåt** för att gå tillbaka. **Ny flik** öppnar en tom sida och **Flikar** visar dina öppna sidor.
 
 | Plattform | Starta testversionen | Bygg från repots rot |
 | --- | --- | --- |

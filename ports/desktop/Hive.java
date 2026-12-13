@@ -7,6 +7,7 @@ import java.awt.*;
 import java.awt.event.*;
 import java.net.URI;
 import java.util.ArrayList;
+import java.util.prefs.Preferences;
 
 public final class Hive {
     final Color paper=new Color(0xfafaf9), ink=new Color(0x24211e), green=new Color(0x075952);
@@ -15,6 +16,8 @@ public final class Hive {
     final JPanel body=new JPanel(new BorderLayout());
     final JPanel bar=new JPanel(new BorderLayout(8,6));
     final JTextField input=new JTextField();
+    final JComboBox<Reader.SearchEngine> engines=new JComboBox<>(Reader.SearchEngine.values());
+    final Preferences settings;
     final ArrayList<Reader.Tab> tabs=new ArrayList<>();
     final JButton back=button("Bakåt",()->move(-1)), forward=button("Framåt",()->move(1));
     final JButton list=button("Flikar",this::list);
@@ -53,7 +56,9 @@ public final class Hive {
         root.getInputMap(JComponent.WHEN_IN_FOCUSED_WINDOW).put(KeyStroke.getKeyStroke(key),key);
         root.getActionMap().put(key,new AbstractAction(){public void actionPerformed(ActionEvent e){ action.run(); }});
     }
-    Hive(){
+    Hive(){this(Preferences.userNodeForPackage(Hive.class));}
+    Hive(Preferences preferences){
+        settings=preferences;
         window.setDefaultCloseOperation(JFrame.EXIT_ON_CLOSE);
         window.setMinimumSize(new Dimension(620,430));
         window.setSize(1000,720);
@@ -66,13 +71,30 @@ public final class Hive {
         nav.add(button("Stäng flik",this::close));
         nav.add(button("Webbadress",this::editAddress));
         root.add(nav,BorderLayout.NORTH);
-        input.getAccessibleContext().setAccessibleName("Webbadress");
+        input.getAccessibleContext().setAccessibleName("Sök eller skriv en webbadress");
         input.setFont(new Font("SansSerif",Font.PLAIN,17));
         input.setBorder(BorderFactory.createCompoundBorder(BorderFactory.createLineBorder(new Color(0x9aaca7)),new EmptyBorder(9,12,9,12)));
-        input.setToolTipText("Webbadress (Ctrl+L)");
-        input.addActionListener(e->open(input.getText()));
+        input.setToolTipText("Sök eller skriv en webbadress (Ctrl+L)");
+        input.addActionListener(e->submit());
         bar.add(input);
-        JButton go=button("Öppna",()->open(input.getText()));
+        JButton go=button("Öppna",this::submit);
+        input.getDocument().addDocumentListener(new javax.swing.event.DocumentListener(){
+            void update(){go.setText(Reader.isQuery(input.getText())?"Sök":"Öppna");}
+            public void changedUpdate(javax.swing.event.DocumentEvent e){update();}
+            public void insertUpdate(javax.swing.event.DocumentEvent e){update();}
+            public void removeUpdate(javax.swing.event.DocumentEvent e){update();}
+        });
+        JPanel settingsRow=new JPanel(new FlowLayout(FlowLayout.LEFT,4,0));
+        settingsRow.setOpaque(false);
+        JLabel label=new JLabel("Sökmotor");
+        label.setLabelFor(engines);label.setForeground(green);settingsRow.add(label);
+        engines.setSelectedItem(Reader.SearchEngine.fromSetting(settings.get("searchEngine","")));
+        engines.addActionListener(e->{
+            settings.put("searchEngine",engines.getSelectedItem().toString());
+            input.requestFocusInWindow();
+        });
+        settingsRow.add(engines);
+        bar.add(settingsRow,BorderLayout.SOUTH);
         go.setBackground(green); go.setForeground(Color.WHITE);
         bar.add(go,BorderLayout.EAST);
         JLayeredPane stage=new JLayeredPane(){
@@ -111,11 +133,31 @@ public final class Hive {
         menu.show(list,0,list.getHeight());
     }
     void move(int delta){ int n=tab.position+delta; if(n>=-1&&n<tab.history.size()){tab.position=n;show();} }
+    void submit(){
+        try{
+            Reader.SearchEngine engine=(Reader.SearchEngine)engines.getSelectedItem();
+            tab.submit(input.getText(),engine);show();
+        }catch(IllegalArgumentException ex){
+            input.requestFocusInWindow();input.selectAll();
+            JOptionPane.showMessageDialog(window,"Skriv ett sökord eller en giltig HTTPS-adress, till exempel example.org.");
+        }
+    }
     void open(String address){
         try {tab.visit(Reader.address(address));show();}
         catch(IllegalArgumentException ex){input.requestFocusInWindow();input.selectAll();JOptionPane.showMessageDialog(window,"Skriv en webbadress, till exempel example.org. Bara HTTPS stöds.");}
     }
-    void display(JComponent view){body.removeAll();body.add(view);body.revalidate();body.repaint();}
+    void display(JComponent view){
+        body.removeAll();
+        if(!tab.query().isEmpty()){
+            JPanel options=new JPanel(new FlowLayout(FlowLayout.LEFT,0,0));options.setOpaque(false);
+            options.add(button("Byt sökmotor",()->{
+                input.setText(tab.query());bar.setVisible(true);bar.validate();
+                engines.requestFocusInWindow();engines.showPopup();
+            }));
+            body.add(options,BorderLayout.NORTH);
+        }
+        body.add(view);body.revalidate();body.repaint();
+    }
     void message(String title,String detail){
         JPanel p=new JPanel(new GridBagLayout()); p.setOpaque(false);
         JPanel card=new JPanel();card.setLayout(new BoxLayout(card,BoxLayout.Y_AXIS));card.setOpaque(false);
@@ -144,9 +186,9 @@ public final class Hive {
             JPanel home=new JPanel(new GridBagLayout());home.setOpaque(false);
             JLabel title=new JLabel("Queen’s Hive");
             title.setFont(new Font("SansSerif",Font.BOLD,24));title.setForeground(ink);
-            GridBagConstraints c=new GridBagConstraints();c.gridy=0;c.insets=new Insets(0,0,108,0);
+            GridBagConstraints c=new GridBagConstraints();c.gridy=0;c.insets=new Insets(0,0,146,0);
             home.add(title,c);c.gridy=1;c.insets=new Insets(0,0,0,0);
-            home.add(new JLabel("Skriv en webbadress, till exempel example.org   ·   Ctrl + L"),c);
+            home.add(new JLabel("Sök eller skriv en webbadress   ·   Ctrl + L"),c);
             display(home);
             input.requestFocusInWindow();return;
         }

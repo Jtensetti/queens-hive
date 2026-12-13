@@ -12,5 +12,5 @@ javac -encoding UTF-8 --release 17 -cp "$work/input/jsoup.jar" -d "$work/classes
 echo 'Class-Path: jsoup.jar' > "$work/manifest"
 jar --create --file "$work/input/Hive.jar" --manifest "$work/manifest" --main-class io.tensetti.hive.Hive -C "$work/classes" .
 (cd "$work/input" && java -ea -cp Hive.jar io.tensetti.hive.ReaderTest)
-jpackage --name QueensHive --type app-image --input "$work/input" --main-jar Hive.jar --add-modules java.desktop,jdk.crypto.ec --dest .build
+jpackage --name QueensHive --type app-image --input "$work/input" --main-jar Hive.jar --add-modules java.desktop,java.prefs,jdk.crypto.ec --dest .build
 tar -czf .build/QueensHive.tar.gz -C .build QueensHive
