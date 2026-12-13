@@ -15,6 +15,7 @@ ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0,str(ROOT / "host"))
 from browser import Session
 from forms import request as form_request
+from network_phase import network_phase
 from transport import origin
 
 SITES = [
@@ -80,6 +81,15 @@ def check_document(page, test, session):
     return "IANA article text and RFC 2606 reference"
 
 
+def record_fetches(result, session, start=0):
+    """Snapshot only diagnostic fields, never request URLs or response data."""
+    keys = ("id", "ms", "status", "error", "network_phase")
+    result["fetch_observations"] = [
+        {key: row[key] for key in keys if key in row}
+        for row in session.fetch_observations[start:]
+    ]
+
+
 def probe(job):
     (name,url,test), mode = job
     result = dict(name=name,url=url,mode=mode)
@@ -99,6 +109,7 @@ def probe(job):
         result.update(passed=False,error=f"{type(error).__name__}: {error}")
     finally:
         if session is not None:
+            record_fetches(result, session)
             session.close()
     result["seconds"] = round(time.monotonic()-start,2)
     return result
@@ -159,34 +170,28 @@ def submit_query(session, page, result, *, name=None):
             return parse_qs(urlsplit(url).query).get(control["name"])==[result["query"]]
         if body is not None or not submitted(address):
             continue
-        new = checked(session.click(target,edits))
+        # A script can handle submission in the current document. Exclude
+        # fetches from its initial load or Back. Navigation starts a new list.
+        previous = session.fetch_observations
+        start = len(previous)
+        try:
+            new = checked(session.click(target,edits))
+        finally:
+            record_fetches(result, session, start if previous is session.fetch_observations else 0)
         result["address_updated"] = submitted(new["address"]) and origin(new["address"])==origin(address)
         return new
     result["error"]="MissingSearchControl"
     return None
 
 
-# Report only fixed operation names. A socket read can be part of the TLS
-# handshake, the response headers or the body. Never record request arguments,
-# headers, form data, server responses or exception messages for this flow.
-NETWORK_PHASES = {
-    ("socket", "getaddrinfo"): "dns",
-    ("socket", "create_connection"): "connect",
-    ("ssl", "do_handshake"): "tls",
-    ("http.client", "request"): "send",
-    ("http.client", "getresponse"): "headers",
-    ("http.client", "read1"): "body",
-}
-
-
 def record_error(result, exc):
     if isinstance(exc, HTTPFailure):
         result["httpStatus"] = exc.status
-    for frame, line in traceback.walk_tb(exc.__traceback__):
-        phase = NETWORK_PHASES.get((frame.f_globals.get("__name__"), frame.f_code.co_name))
-        if phase:
-            result["network_phase"] = phase
-    result.update(error=type(exc).__name__,source=Path(frame.f_code.co_filename).name,line=line)
+    phase = network_phase(exc)
+    if phase != "unknown":
+        result["network_phase"] = phase
+    frame = traceback.extract_tb(exc.__traceback__, limit=-1)[0]
+    result.update(error=type(exc).__name__,source=Path(frame.filename).name,line=frame.lineno)
 
 
 @contextmanager
@@ -217,6 +222,8 @@ def search_probe(home=None, *, block_js=False):
                 page = submit_query(s,page,result)
             if page is None or not result["address_updated"]:
                 return result
+        else:
+            record_fetches(result, s)
         result.update(script=s.status,errors=page["scriptErrors"],listener_errors=s.listener_errors,
                       failed_sources=s.realm.failed_sources if s.realm else [],
                       requests=s.fetch_count,sent=s.fetch_upload_bytes,received=s.fetch_bytes,
@@ -270,7 +277,7 @@ if __name__=="__main__":
         args.report.write_text(json.dumps(report,indent=2,ensure_ascii=False)+"\n")
     for row in results:
         print("PASS" if row["passed"] else "FAIL",row["mode"],row["name"],row.get("check",row.get("error")),
-              row.get("security",""),f"({row['seconds']}s)")
+              row.get("security",""),f"({row['seconds']}s)",row.get("fetch_observations") or "")
     search = report["municipal_search"]
     if not (search["opened"] and search.get("restored") and
             all(search.get("second",{}).get(k) for k in ("address_updated","opened","distinct"))):

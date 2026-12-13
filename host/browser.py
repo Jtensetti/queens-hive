@@ -1,4 +1,5 @@
 """Navigate, render with Bee, and keep each interactive document's realm alive."""
+from contextlib import closing
 import base64
 import re
 import html
@@ -20,7 +21,8 @@ from visuals import decorate, inactive_search, menu_label
 from document import Document
 from csp import NoncePolicy, split_policies, allows_link_offer
 from script import Realm, scripts
-from transport import fetch, origin, validate
+from transport import fetch, origin, validate, InitialConnection
+from network_phase import network_phase
 
 RESOURCES = Path(__file__).resolve().parents[1] / "resources"
 LOCAL = {"hive:home":"home.html", "hive:keys":"keys.html", "hive:engine":"engine.html"}
@@ -66,11 +68,16 @@ def filter_target(tree, index, targets):
 
 class Session:
     def __init__(self, address, mode, engine, resources=RESOURCES, *, cafile=None, jar=None, body=None, custom=None, block_js=False, width=1280):
+        with closing(InitialConnection()) as initial:
+            self._open(address,mode,engine,resources,cafile,jar,body,custom,block_js,width,initial)
+
+    def _open(self,address,mode,engine,resources,cafile,jar,body,custom,block_js,width,initial):
         self.width = max(240,min(8192,int(width)))
         self.block_js = block_js
         self.jar = jar
         self.layout_cache = None
         self.fetch_count = 0
+        self.fetch_observations = []
         self.fetch_bytes = 0
         self.fetch_upload_bytes = 0
         self.custom = custom or {}
@@ -85,7 +92,7 @@ class Session:
             source = (resources / LOCAL[address]).read_text(encoding="utf-8")
             self.security, policy = "Lokal sida", False
         else:
-            reply = fetch(address, mode, cafile=cafile, navigation=True, **({"jar":jar,"body":body} if jar is not None or body is not None else {}))
+            reply = fetch(address, mode, cafile=cafile, navigation=True, _initial=initial, **({"jar":jar,"body":body} if jar is not None or body is not None else {}))
             self.http_status = reply.status
             source, address = reply.body, reply.address
             if reply.media == "text/plain":
@@ -144,7 +151,7 @@ class Session:
                 self.realm = Realm(engine, address, self.tree, sources,self.width,restricted=self.has_csp)
                 if not self.has_csp and self.custom.get("js"):
                     self.evaluate(self.custom["js"])
-                self.update()
+                self.update(initial)
                 self.status = "active"
             except (OSError, ValueError, RecursionError):
                 self.close()
@@ -212,7 +219,7 @@ class Session:
         self.fetch_upload_bytes += len(body)
         return body.encode("ascii")
 
-    def settle_fetches(self):
+    def settle_fetches(self,initial=None):
         deadline = monotonic() + 8
         while requests := self.realm.command({"op":"requests"}):
             if not isinstance(requests,list) or len(requests)>16 or self.fetch_count+len(requests)>16:
@@ -222,6 +229,8 @@ class Session:
                 if not isinstance(request,dict) or type(request.get("id")) is not int or not isinstance(request.get("url"),str):
                     raise ValueError("Invalid script resource request.")
                 reply = {"op":"response","id":request["id"],"error":True}
+                start = monotonic()
+                observation = {"id":self.fetch_count}
                 try:
                     url = request["url"]
                     site = origin(self.address)
@@ -233,6 +242,7 @@ class Session:
                     result = fetch(url,self.mode,self.cafile, within=site, deadline=deadline,
                                    media_types=("*/*",), max_bytes=available, fetch_api=True,
                                    body=self.fetch_body(request),
+                                   _initial=None if request["credentials"]=="omit" else initial,
                                    jar=None if request["credentials"]=="omit" else self.jar)
                     used = len(result.body.encode("utf-8"))
                     if used > available:
@@ -240,12 +250,15 @@ class Session:
                     self.fetch_bytes += used
                     reply.update(error=False, body=result.body, status=result.status,
                                  url=result.address, redirected=result.address!=url)
-                except (ValueError,OSError,HTTPException):
-                    pass
+                    observation["status"] = result.status
+                except (ValueError,OSError,HTTPException) as exc:
+                    observation.update(error=type(exc).__name__,network_phase=network_phase(exc))
+                observation["ms"] = round((monotonic()-start)*1000,1)
+                self.fetch_observations.append(observation)
                 self.realm.command(reply)
 
-    def update(self):
-        self.settle_fetches()
+    def update(self,initial=None):
+        self.settle_fetches(initial)
         snapshot = self.realm.snapshot_if_changed()
         if snapshot is None:
             return

@@ -94,6 +94,42 @@ class SearchObserver(unittest.TestCase):
         self.assertEqual([urlsplit(c.args[0]).path for c in network.call_args_list],
                          ["/","/search","/bibliotek","/search","/search","/bygglov"])
 
+    def test_fetch_observations_follow_query_without_repeating_back(self):
+        def reply(url,*args,**kwargs):
+            parts=urlsplit(url)
+            if kwargs.get("fetch_api"):
+                return Reply("private body",url,"text/plain","","","",status=next(statuses))
+            if parts.path=="/":
+                phrase=parse_qs(parts.query)["s"][0]
+                html=f"""<form><input type="search" name="s" value="{phrase}">
+                    <button>Search</button></form>
+                    <div part="results"><a href="/{phrase}">{phrase}</a></div>
+                    <script>fetch('/private-load');</script>"""
+                if ajax:
+                    html+="""<script>
+                    document.querySelector("form").addEventListener("submit",e=>{
+                        e.preventDefault();
+                        const q=document.querySelector("input").value;
+                        history.replaceState(null,"","?s="+q);
+                        document.querySelector("a").textContent=q;
+                        document.querySelector("a").href="/"+q;
+                        fetch("/private-submit");
+                    });
+                    </script>"""
+            else:
+                heading=parts.path.strip("/")
+                html=f"<title>{heading}</title><h1>{heading}</h1>"
+            return Reply(html,url,"text/html","","","")
+
+        for ajax in (False,True):
+            statuses=iter([200,201,202])
+            with self.subTest(ajax=ajax), patch("browser.fetch",side_effect=reply):
+                result=search_probe()
+                self.assertTrue(result["restored"] and result["second"]["distinct"])
+                self.assertEqual([r["status"] for r in result["fetch_observations"]],[200])
+                self.assertEqual([r["status"] for r in result["second"]["fetch_observations"]],[202])
+                self.assertNotIn("private",repr(result))
+
     def test_no_post_to_search_like_forms(self):
         url="https://example.org/"
         html='<form method="post"><input type="search" name="q"><button>Submit</button></form>'
@@ -103,6 +139,21 @@ class SearchObserver(unittest.TestCase):
 
 
 class FailureReport(unittest.TestCase):
+    def test_failed_card_check_reports_private_fetch_timing(self):
+        url="https://example.org/"
+        html="<p>Waiting</p><script>fetch('/private?q=token').catch(()=>{});</script>"
+        document=Reply(html,url,"text/html","","","")
+        with patch("browser.fetch",side_effect=[document,TimeoutError("private message")]):
+            result=probe((("Cards",url,"heroes"),"compatible"))
+        self.assertFalse(result["passed"])
+        self.assertIn("Fetched cards missing",result["error"])
+        observation,=result["fetch_observations"]
+        self.assertEqual(set(observation),{"id","ms","error","network_phase"})
+        self.assertEqual(observation["error"],"TimeoutError")
+        self.assertEqual(observation["network_phase"],"unknown")
+        self.assertGreaterEqual(observation["ms"],0)
+        self.assertNotIn("private",repr(result))
+
     def test_denial_is_not_a_passing_site(self):
         url="https://example.org/"
         html='<a href="/rfc2606">Example domain</a>'

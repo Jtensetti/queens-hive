@@ -5,6 +5,7 @@ from urllib.parse import quote, urljoin, urlsplit, urlunsplit
 from pathlib import Path
 import sys
 import ssl
+import select
 import time
 import zlib
 
@@ -80,6 +81,46 @@ def _fetch_timeout(deadline):
     return remaining
 
 
+class InitialConnection:
+    """One HTTP/1.1 socket for a document's initial same-origin GETs only."""
+    def __init__(self):
+        self.idle = None
+        self.tls = None
+
+    def context(self, mode, cafile):
+        if self.tls is None:
+            self.tls = (mode,cafile,context(mode,cafile))
+        if self.tls[:2] != (mode,cafile):
+            raise ValueError("TLS policy changed during document load.")
+        return self.tls[2]
+
+    def put(self, key, conn):
+        self.close()
+        self.idle = (key,conn,time.monotonic())
+
+    def take(self, key):
+        if self.idle is None:
+            return None
+        last,conn,since = self.idle
+        self.idle = None
+        # A server may have closed the idle connection or sent extra bytes.
+        # Discard it before sending, never replay a page's Fetch request.
+        try:
+            if (last[:4] == key[:4] and last[4] is key[4] and time.monotonic()-since < 1
+                    and conn.sock is not None and not conn.sock.pending()
+                    and not select.select([conn.sock],[],[],0)[0]):
+                return conn
+        except (OSError,ValueError):
+            pass
+        conn.close()
+        return None
+
+    def close(self):
+        if self.idle is not None:
+            self.idle[1].close()
+            self.idle = None
+
+
 def _exchange(key, pool, target, method, body, headers, deadline, fetch_api):
     ctx, mode, host, port, _ = key
     while True:
@@ -110,7 +151,7 @@ def _exchange(key, pool, target, method, body, headers, deadline, fetch_api):
             return conn, conn.getresponse(), group, tls, cipher
         except (RemoteDisconnected, ConnectionResetError, BrokenPipeError, ssl.SSLEOFError):
             conn.close()
-            if not reused:
+            if not reused or fetch_api:
                 raise
             # One fresh attempt for a stale idle GET, never after receiving a response.
             pool = None
@@ -120,8 +161,13 @@ def _exchange(key, pool, target, method, body, headers, deadline, fetch_api):
 
 
 def fetch(address, mode, cafile=None, *, media_types=("text/html", "text/plain"),
-          max_bytes=MAX_BYTES, within=None, deadline=None, jar=None, body=None, fetch_api=False, navigation=False, raw_body=False, _batch=None, _pool=None):
-    ctx = context(mode, cafile) if _batch is None else _batch
+          max_bytes=MAX_BYTES, within=None, deadline=None, jar=None, body=None, fetch_api=False, navigation=False, raw_body=False,
+          _batch=None, _pool=None, _initial=None):
+    if _initial is not None and body is None and (navigation or (fetch_api and within is not None)):
+        ctx = _initial.context(mode,cafile)
+    else:
+        _initial = None
+        ctx = context(mode, cafile) if _batch is None else _batch
     # A top-level GET may display a refusal. Never reinterpret an asset,
     # form POST (including its redirects) or API response as a document.
     show_denial = navigation and body is None and within is None and media_types == ("text/html", "text/plain")
@@ -141,7 +187,7 @@ def fetch(address, mode, cafile=None, *, media_types=("text/html", "text/plain")
         if jar is not None and (cookies := jar.header(address, method)):
             headers["Cookie"] = cookies
         key = (ctx, mode, host, port, jar)
-        pool = _pool if method == "GET" and within is not None and not fetch_api else None
+        pool = _pool if method == "GET" and within is not None and not fetch_api else _initial
         conn, response, group, tls, cipher = _exchange(key, pool, target, method, body, headers, deadline, fetch_api)
         reusable = False
         try:

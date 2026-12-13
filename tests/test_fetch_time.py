@@ -6,7 +6,7 @@ import unittest
 from unittest.mock import Mock, patch
 
 sys.path.insert(0,str(Path(__file__).resolve().parents[1]/"host"))
-from transport import fetch
+from transport import InitialConnection, fetch
 
 
 class FetchTime(unittest.TestCase):
@@ -42,6 +42,44 @@ class FetchTime(unittest.TestCase):
             finally:
                 self.assertEqual(connection.request.call_count,1)
                 connection.close.assert_called_once()
+
+    def test_idle_socket_requires_same_endpoint_trust_and_jar(self):
+        initial=InitialConnection()
+        self.addCleanup(initial.close)
+        key=(object(),"compatible","first.test",443,object())
+        for i,value in enumerate((object(),"strict","other.test",444,object())):
+            conn=Mock()
+            initial.put(key,conn)
+            other=key[:i]+(value,)+key[i+1:]
+            self.assertIsNone(initial.take(other))
+            conn.close.assert_called_once()
+        for elapsed,pending,ready in ((1.01,0,[]),(0.1,1,[]),(0.1,0,[object()])):
+            conn=Mock()
+            conn.sock.pending.return_value=pending
+            with patch("transport.time.monotonic",side_effect=[0,elapsed]), \
+                    patch("transport.select.select",return_value=(ready,[],[])):
+                initial.put(key,conn)
+                self.assertIsNone(initial.take(key))
+            conn.close.assert_called_once()
+
+    def test_interrupted_reused_fetch_is_not_replayed(self):
+        initial=InitialConnection()
+        self.addCleanup(initial.close)
+        conn=Mock()
+        conn.sock.pending.return_value=0
+        conn.sock.group.return_value="x25519"
+        conn.sock.cipher.return_value=("TLS_AES_128_GCM_SHA256",)
+        conn.getresponse.side_effect=ConnectionResetError()
+        ctx=object()
+        with patch("transport.context",return_value=ctx), patch("transport.HTTPSConnection") as fresh, \
+                patch("transport.select.select",return_value=([],[],[])):
+            initial.put((ctx,"compatible","library.test",None,None),conn)
+            with self.assertRaises(ConnectionResetError):
+                fetch("https://library.test/api","compatible",_initial=initial,
+                      within=("library.test",443),fetch_api=True)
+            conn.request.assert_called_once()
+            conn.close.assert_called_once()
+            fresh.assert_not_called()
 
     def test_slow_fetch_can_use_remaining_time(self):
         self.assertEqual(self.delayed(3.2,after=0.25),"data")

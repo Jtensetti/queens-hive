@@ -176,6 +176,61 @@ class TLS(unittest.TestCase):
             with self.assertRaises(ValueError):
                 validate(address)
 
+    def test_navigation_and_first_fetch_share_only_the_document_connection(self):
+        class InitialLoad(BaseHTTPRequestHandler):
+            protocol_version = "HTTP/1.1"
+            disable_nagle_algorithm = True
+
+            def do_GET(self):
+                case,part=self.path.strip("/").split("/")
+                self.server.visits.append((self.client_address,part))
+                if part=="page":
+                    data=b"""<p>Loading</p><script>
+                      fetch("data").then(r=>r.json()).then(data=>{
+                        document.querySelector("p").textContent=data.title;
+                      });
+                    </script>"""
+                    if case=="anonymous":
+                        data=data.replace(b'fetch("data")',b'fetch("data",{credentials:"omit"})')
+                else:
+                    data=b'{"title":"Library"}'
+                self.send_response(200)
+                self.send_header("Content-Type","text/html" if part=="page" else "application/json")
+                self.send_header("Content-Length",str(len(data)))
+                if case=="close":
+                    self.send_header("Connection","close")
+                self.end_headers()
+                self.wfile.write(data)
+
+            def log_message(self,*args):
+                pass
+
+        with ThreadingHTTPServer(("127.0.0.1",0),InitialLoad) as server:
+            server.socket = self.server_context("X25519").wrap_socket(server.socket,server_side=True)
+            server.visits = []
+            thread = threading.Thread(target=server.serve_forever,daemon=True)
+            thread.start()
+            base = f"https://localhost:{server.server_port}"
+            engine = Path(os.environ.get("HIVE_ENGINE",ROOT/".build/hive-page"))
+            try:
+                for case in ("first","second","close","anonymous"):
+                    page=Session(f"{base}/{case}/page","compatible",engine,cafile=self.cert)
+                    try:
+                        self.assertIn("Library",[r["data"] for r in page.render()["runs"]])
+                        self.assertEqual(page.fetch_count,1)
+                    finally:
+                        page.close()
+                self.assertEqual([p for _,p in server.visits],["page","data"]*4)
+                clients = [client for client,_ in server.visits]
+                self.assertEqual(clients[0],clients[1])
+                self.assertEqual(clients[2],clients[3])
+                self.assertNotEqual(clients[0],clients[2])
+                self.assertNotEqual(clients[4],clients[5])
+                self.assertNotEqual(clients[6],clients[7])
+            finally:
+                server.shutdown()
+                thread.join(3)
+
     def test_persistent_asset_batch(self):
         with ThreadingHTTPServer(("127.0.0.1",0),StaticHandler) as server:
             server.socket = self.server_context("X25519").wrap_socket(server.socket,server_side=True)
