@@ -235,9 +235,13 @@ class Document(HTMLParser):
         if tag == "link" and "stylesheet" in attrs.get("rel", "").lower().split() and attrs.get("href"):
             if attrs.get("media", "").strip().lower() in ("", "all", "screen"):
                 self.styles.append(("url", attrs["href"]))
-        if tag == "base" and attrs.get("href") and not self.has_base:
-            self.base = urljoin(self.base, attrs["href"])
+        if tag == "base" and "href" in attrs and not self.has_base:
             self.has_base = True
+            try:
+                self.base = urljoin(self.base, attrs["href"])
+            except ValueError:
+                # An unusable first base still precludes any later base.
+                pass
 
     def handle_startendtag(self, tag, attrs):
         self.handle_starttag(tag, attrs)

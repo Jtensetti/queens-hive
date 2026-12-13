@@ -58,6 +58,13 @@ class Session:
         self.tree.close()
         self.custom = self.custom if self.custom.get("site")==site_key(address) else {}
         policies = [] if self.local else split_policies(reply.policies)
+        self.base_policies = policies + [
+            attrs.get("content","") for i,(_,tag,attrs,_) in enumerate(self.tree.dom)
+            if i not in self.tree.template_content and tag=="meta" and
+            attrs.get("http-equiv","").strip().lower()=="content-security-policy"]
+        if policy and not reply.policies:
+            self.base_policies.append("base-uri 'none'")
+        self.apply_base(self.tree)
         policies += [attrs.get("content","") for _,tag,attrs,_ in self.tree.dom
                      if tag=="meta" and attrs.get("http-equiv","").strip().lower()=="content-security-policy"]
         self.media_policies = policies if policies or not (policy or self.tree.csp) else ["media-src 'none'"]
@@ -88,6 +95,23 @@ class Session:
             except (OSError, ValueError, RecursionError):
                 self.close()
                 self.status = "stopped"
+
+    def apply_base(self, tree):
+        # Resolve against the verified response URL, including after a DOM snapshot.
+        # The reader understands 'self'. Other source expressions grant no access.
+        if tree.has_base and not self.local:
+            try:
+                same = origin(tree.base)==origin(self.address)
+                for policy in self.base_policies:
+                    for directive in re.split("[;,]",policy):
+                        tokens = directive.lower().split()
+                        if tokens[:1]==["base-uri"] and not (same and "'self'" in tokens[1:]):
+                            tree.base = self.document_url
+                            return
+                return
+            except ValueError:
+                pass
+        tree.base = self.document_url
 
     @staticmethod
     def permits_forms(policy):
@@ -179,8 +203,7 @@ class Session:
                     or origin(replacement) != origin(self.address)):
                 raise ValueError("Invalid history replacement.")
             self.document_url = replacement
-        if not tree.has_base:
-            tree.base = self.document_url
+        self.apply_base(tree)
         self.tree = tree
         target = snapshot.get("scrollToNode")
         if type(target) is int and target > 0:
