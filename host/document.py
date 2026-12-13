@@ -117,6 +117,9 @@ class Document(HTMLParser):
         self.images = {}
         # Keep template descendants for the JS parser without activating resources or controls.
         self.template_content = set()
+        # Native hit testing is separate from successful form controls. A field
+        # in an inert panel can still contribute its value to an active form.
+        self.inactive = set()
         self.component_states = {}
         self.form_values = {}
         self.ids = {}
@@ -146,6 +149,9 @@ class Document(HTMLParser):
                     break
         index = len(self.nodes)
         parent = self.stack[-1] if self.stack else -1
+        closed = tag=="dialog" and "open" not in attrs
+        if closed or "inert" in attrs or parent in self.inactive:
+            self.inactive.add(index)
         ref = index if ref is None else ref
         row = [ref, tag, attrs, []]
         if parent >= 0:
@@ -167,7 +173,7 @@ class Document(HTMLParser):
                     editable = "disabled" not in attrs and "readonly" not in attrs
         self.nodes.append(dict(editable=editable, tag=tag, ident=attrs.get("id", ""), classes=attrs.get("class", "").split()[:64],
                                style=attrs.get("style", "")[:4096], href=attrs.get("href", ""),
-                               hidden="hidden" in attrs, ordinal=number, ref=ref, listener=listener,
+                               hidden=closed or "hidden" in attrs, ordinal=number, ref=ref, listener=listener,
                                parent=parent, children=[], path=self.stack.copy()))
         if tag == "input" and value is not None:
             self.form_values[ref] = value

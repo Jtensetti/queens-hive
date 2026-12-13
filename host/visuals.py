@@ -47,7 +47,8 @@ def menu_text(children):
             yield child
             continue
         _,tag,attrs,kids = child
-        if ("hidden" in attrs or attrs.get("aria-hidden","").lower()=="true" or
+        if ("hidden" in attrs or "inert" in attrs or (tag=="dialog" and "open" not in attrs) or
+                attrs.get("aria-hidden","").lower()=="true" or
                 tag in ("template","script","style","svg","iframe","object","canvas")):
             continue
         block = tag in ("div","p","li","section","h1","h2","h3","h4","h5","h6")
@@ -142,7 +143,7 @@ def decorate(session,runs):
     for j,n in enumerate(nodes):
         if len(groups)>=12:
             break
-        if n["tag"]!="button" or not headers.intersection(n["path"]):
+        if n["tag"]!="button" or j in tree.inactive or not headers.intersection(n["path"]):
             continue
         attrs = tree.dom[j][2]
         target = attrs.get("aria-controls")
@@ -155,7 +156,8 @@ def decorate(session,runs):
         if parent is not None and parent not in n["path"]:
             links = []
             for k,e in enumerate(nodes):
-                if parent not in e["path"] or e["tag"]!="a" or not e["href"] or e["hidden"] or k in tree.template_content:
+                if (parent not in e["path"] or e["tag"]!="a" or not e["href"] or e["hidden"] or
+                        k in tree.template_content or k in tree.inactive):
                     continue
                 if k not in labels:
                     labels[k] = menu_label(tree.dom[k])
@@ -185,7 +187,7 @@ def decorate(session,runs):
             r["accent"] = primary
             if any(nodes[j]["tag"]=="nav" and nodes[j]["ident"] for j in path):
                 r["visual"]="drawer"
-            elif (button:=next((j for j in path if j in groups),None)) is not None:
+            elif i not in tree.inactive and (button:=next((j for j in path if j in groups),None)) is not None:
                 r["visual"]="toggle"
                 if r["kind"]=="text" and r["data"].strip():
                     r["menu"]=groups[button]

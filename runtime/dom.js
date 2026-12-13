@@ -637,13 +637,18 @@
         set value(v) { state(this).value = String(v); }
         get href() { return this.getAttribute("href") || ""; }
         set href(v) { this.setAttribute("href", v); }
-        focus() { if (state(this).owner===document && this.isConnected) document.activeElement = this; }
+        focus() {
+            if (state(this).owner===document && this.isConnected && !inactiveForUser(this))
+                document.activeElement = this;
+        }
         get id() { return state(this).attrs.id ?? ""; }
         set id(v) { this.setAttribute("id",v); }
         get className() { return this.getAttribute("class") || ""; }
         set className(v) { this.setAttribute("class",v); }
         get hidden() { return this.hasAttribute("hidden"); }
         set hidden(v) { if (v) this.setAttribute("hidden",""); else this.removeAttribute("hidden"); }
+        get inert() { return this.hasAttribute("inert"); }
+        set inert(v) { if (v) this.setAttribute("inert",""); else this.removeAttribute("inert"); }
         get classList() {
             const get=()=>new Set(this.className.split(/\s+/).filter(Boolean));
             const save=s=>{this.className=[...s].join(" ");};
@@ -809,13 +814,27 @@
         set value(v) { if (isCheckable(this)) this.setAttribute("value",v); else super.value=v; }
         get form() { return formOwner(this); }
     }
+    class DialogElement extends Element {
+        get open() { return this.hasAttribute("open"); }
+        set open(v) { if (v) this.setAttribute("open",""); else this.removeAttribute("open"); }
+    }
     function makeElement(tag,id) {
         tag=String(tag).toLowerCase();
         if (tag==="input") return new HTMLInputElement(inputToken,id);
         if (tag==="form") return new HTMLFormElement(inputToken,id);
+        if (tag==="dialog") return new DialogElement(tag,id);
         return new Element(tag,id);
     }
-    function activate(n) {
+    function inactiveForUser(n) {
+        for (;n;n=n.parentElement) {
+            if (n.hasAttribute("inert") || (n.localName==="dialog" && !n.hasAttribute("open"))) return true;
+        }
+        return false;
+    }
+    function activate(n,fromCanvas=false) {
+        // A label can be outside an inactive panel. Check again when
+        // forwarding native clicks, while preserving scripted .click().
+        if (fromCanvas && inactiveForUser(n)) return false;
         const event=new Event("click",{bubbles:true,cancelable:true});
         if (!isCheckable(n)) {
             const label=n.closest?.("label");
@@ -830,7 +849,7 @@
                     break;
                 }
             }
-            if (isCheckable(control) && control.isConnected && label.isConnected) activate(control);
+            if (isCheckable(control) && control.isConnected && label.isConnected) activate(control,fromCanvas);
             return true;
         }
         const s=state(n);
@@ -1232,7 +1251,7 @@
                 input.dispatchEvent(new Event("input",{bubbles:true}));
                 input.dispatchEvent(new Event("change",{bubbles:true}));
             }
-            return activate(n);
+            return activate(n,true);
         }
         case "submit": {
             const form = byId.get(message.node);

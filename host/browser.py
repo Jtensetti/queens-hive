@@ -47,7 +47,7 @@ def filter_labels(tree):
                     break
     names, targets = {}, {}
     for j,i in associations.items():
-        if i in tree.toggles and "hidden" not in tree.dom[j][2]:
+        if i in tree.toggles and "hidden" not in tree.dom[j][2] and j not in tree.inactive:
             targets[j] = tree.dom[i][0]
             if not names.get(i):
                 names[i] = menu_label(tree.dom[j])
@@ -401,6 +401,8 @@ class Session:
         meta = [attrs.get("content","") for _,tag,attrs,_ in tree.dom
                 if tag=="meta" and attrs.get("http-equiv","").strip().lower()=="content-security-policy"]
         videos = {} if self.local or self.http_status >= 400 else media.candidates(tree,self.address,self.media_policies+meta)
+        for i in tree.inactive:
+            videos.pop(i,None)
         media.insert_controls(model,videos)
         if self.realm is None:
             inactive_search(tree,model)
@@ -435,16 +437,26 @@ class Session:
                 r.pop("background",None)
             if not r.get("backgroundEnd"):
                 r.pop("backgroundEnd",None)
+            inactive = r["node"] in tree.inactive
             if r["node"] in tree.toggles:
                 i = r["node"]
                 r.update(href="",target=-1)
                 if r["kind"]=="input":
                     filters.append(r)
-                    if enabled(tree,i):
+                    if not inactive and enabled(tree,i):
                         ref = tree.dom[i][0]
                         r["target"] = ref
                         self.toggle_targets[ref] = i
                         self.links[ref] = ""
+                continue
+            if inactive:
+                # Preserve visible content, but never send an editable field,
+                # an inherited action or a password to the native canvas.
+                r.update(href="",target=-1)
+                if r["kind"]=="input":
+                    attrs = tree.dom[r["node"]][2]
+                    value = "" if attrs.get("type","").lower()=="password" else r["data"]
+                    r.update(kind="text",data=value or attrs.get("placeholder",""))
                 continue
             if r["node"] in videos and r["kind"]=="text" and r["data"]==media.LABEL:
                 r.update(videoURL=videos.pop(r["node"]),target=-1,href="")
@@ -488,7 +500,7 @@ class Session:
             checked = checked_controls(tree)
             names, targets = filter_labels(tree)
             for r in runs:
-                if r["kind"]!="text" or r["href"] or not r["data"].strip():
+                if r["kind"]!="text" or r["href"] or not r["data"].strip() or r["node"] in tree.inactive:
                     continue
                 target = filter_target(tree,r["node"],targets)
                 if target not in self.toggle_targets:
