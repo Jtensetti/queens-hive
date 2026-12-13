@@ -353,7 +353,7 @@
         cloneNode(deep=false) {
             const s=state(this);
             if (s.type===9) throw new Error("NotSupportedError");
-            const copy=s.type===3 ? new TextNode(this.data) :
+            const copy=s.type===10 ? new DocumentType(docToken) : s.type===3 ? new TextNode(this.data) :
                 s.type===11 ? new DocumentFragment() : makeElement(this.localName);
             state(copy).owner=s.owner;
             if (s.type===1) {
@@ -385,7 +385,10 @@
         set textContent(value) { this.replaceChildren(...(value == null || value === "" ? [] : [String(value)])); }
         appendChild(node) { return this.insertBefore(node,null); }
         insertBefore(node, ref) {
-            if (!(node instanceof Node) || node.nodeType === 9 || node.contains(this) || this.nodeType === 3)
+            if (!(node instanceof Node) || node.nodeType === 9 || node.contains(this) ||
+                    this.nodeType === 3 || this.nodeType === 10 ||
+                    (node.nodeType===10 && (this.nodeType!==9 || this===document || this.doctype ||
+                                            (this.documentElement && ref!==this.documentElement))))
                 throw new Error("HierarchyRequestError");
             if (ref != null && ref.parentNode !== this) throw new Error("NotFoundError");
             if (node === ref) return node;
@@ -500,7 +503,7 @@
             return n>0 && n<=0x10ffff && !(n>=0xd800 && n<=0xdfff) ? String.fromCodePoint(n) : "\ufffd";
         });
     }
-    function textFragment(source, markup) {
+    function textFragment(source, markup, inert=false) {
         if (source.length>65536) throw new RangeError("Fragment too large");
         const root=new DocumentFragment();
         let parent=root, count=0, depth=0, pos=0;
@@ -511,7 +514,9 @@
         // On unsupported markup keep the entire original as a single text node.
         // No partial parse is visible to the document, even on a budget error.
         const literal=()=>new TextNode(decodeText(source));
-        const tag=/<(\/?)(b|strong|em|i|mark|br)[\t\n\f\r ]*(\/?)>/iy;
+        // Off-screen documents also admit structural elements without attributes.
+        const tag=inert ? /<(\/?)(b|strong|em|i|mark|br|div|span|form|section)[\t\n\f\r ]*(\/?)>/iy :
+            /<(\/?)(b|strong|em|i|mark|br)[\t\n\f\r ]*(\/?)>/iy;
         while (pos<source.length) {
             let at=source.indexOf(markup ? "<" : "\n",pos);
             if (at<0) at=source.length;
@@ -537,7 +542,7 @@
             } else if (name==="br") {
                 add(new Element("br"));
             } else {
-                if (match[3]) return literal();
+                if (match[3] || (name==="form" && parent.closest?.("form"))) return literal();
                 if (++depth>16) throw new RangeError("Fragment nested too deeply");
                 const child=new Element(name);
                 add(child);
@@ -553,7 +558,9 @@
             const name=child.localName;
             if (name==="br") return markup ? "<br>" : "\n";
             const text=fragmentText(child,markup);
-            return markup && ["b","strong","em","i","mark"].includes(name) ? "<"+name+">"+text+"</"+name+">" : text;
+            const allowed=["b","strong","em","i","mark"].includes(name) ||
+                (state(node).owner!==document && ["form","span","div","section","title"].includes(name));
+            return markup && allowed ? "<"+name+">"+text+"</"+name+">" : text;
         }).join("");
     }
     let pendingScroll;
@@ -583,7 +590,7 @@
         get innerHTML() { return fragmentText(state(this).content ?? this,true); }
         set innerHTML(value) {
             const target=state(this).content ?? this;
-            target.replaceChildren(textFragment(value===null ? "" : String(value),true));
+            target.replaceChildren(textFragment(value===null ? "" : String(value),true,state(this).owner!==document));
         }
         scrollIntoView() {
             const s=state(this);
@@ -605,7 +612,7 @@
             if (k==="id" && s.connected) { indexId(this,s.attrs.id,false); indexId(this,v,true); }
             const old=s.attrs[k] ?? null;
             s.attrs[k]=v;
-            if (!restrictedScripts && ["onclick","onload"].includes(k)) {
+            if (!restrictedScripts && s.owner===document && ["onclick","onload"].includes(k)) {
                 try { this[k]=Function("event",String(v)); } catch (_) { this[k]=null; }
             }
             changed(this,k,old,v);
@@ -618,13 +625,13 @@
             delete s.attrs[k]; if(k==="onclick"||k==="onload") this[k]=null;
             if (old!==undefined) changed(this,k,old,null);
         }
-        get onload() { return this.localName === "body" ? globalThis.onload : state(this).onload; }
-        set onload(fn) { if (this.localName === "body") globalThis.onload = fn; else state(this).onload = fn; }
+        get onload() { return this.localName === "body" && state(this).owner===document ? globalThis.onload : state(this).onload; }
+        set onload(fn) { if (this.localName === "body" && state(this).owner===document) globalThis.onload = fn; else state(this).onload = fn; }
         get value() { return state(this).value ?? (this.localName==="textarea" ? this.textContent : this.getAttribute("value") ?? ""); }
         set value(v) { state(this).value = String(v); }
         get href() { return this.getAttribute("href") || ""; }
         set href(v) { this.setAttribute("href", v); }
-        focus() { document.activeElement = this; }
+        focus() { if (state(this).owner===document && this.isConnected) document.activeElement = this; }
         get id() { return state(this).attrs.id ?? ""; }
         set id(v) { this.setAttribute("id",v); }
         get className() { return this.getAttribute("class") || ""; }
@@ -775,12 +782,54 @@
             return null;
         }
     }
+    const docToken=Symbol();
+    class DocumentType extends Node {
+        constructor(token) {
+            if (token!==docToken) throw new TypeError("Illegal constructor");
+            super(10);
+        }
+        get name() { return "html"; }
+        get nodeName() { return this.name; }
+        get publicId() { return ""; }
+        get systemId() { return ""; }
+        get textContent() { return null; }
+        set textContent(_) {}
+    }
+    class DOMImplementation {
+        constructor(token) {
+            if (token!==docToken) throw new TypeError("Illegal constructor");
+        }
+        createHTMLDocument(title) {
+            // No browsing context, navigation, shared ID index or parser-run scripts.
+            const doc=new Document();
+            doc.readyState="complete";
+            const html=doc.createElement("html"), head=doc.createElement("head");
+            doc.append(new DocumentType(docToken),html);
+            html.append(head,doc.createElement("body"));
+            if (title!==undefined) {
+                const node=doc.createElement("title");
+                node.appendChild(doc.createTextNode(String(title)));
+                head.appendChild(node);
+            }
+            doc.activeElement=doc.body;
+            return doc;
+        }
+    }
     class Document extends Node {
         constructor() {super(9); this.readyState="loading";}
+        get implementation() { return state(this).implementation ??= new DOMImplementation(docToken); }
+        get doctype() { return children(this).find(n=>n.nodeType===10) ?? null; }
+        get defaultView() { return this===document ? globalThis : null; }
+        get location() { return null; }
+        get URL() { return "about:blank"; }
+        get documentURI() { return this.URL; }
+        get baseURI() { return this.URL; }
+        get contentType() { return "text/html"; }
+        get nodeName() { return "#document"; }
         get documentElement() { return this.children.find(x=>x.localName==="html") ?? null; }
         get head() { return this.documentElement?.children.find(x=>x.localName==="head") ?? null; }
         get body() { return this.documentElement?.children.find(x=>x.localName==="body") ?? null; }
-        get title() { return this.querySelector("title")?.textContent ?? ""; }
+        get title() { return (this.querySelector("title")?.textContent ?? "").replace(/[\t\n\f\r ]+/g," ").replace(/^ | $/g,""); }
         set title(v) { let t=this.querySelector("title"); if (!t) {t=this.createElement("title"); this.head.appendChild(t);} t.textContent=v; }
         getElementById(id) {
             id=typeof id==="string" ? id : String(id);
@@ -1018,7 +1067,7 @@
     }
     for (const k of ["addEventListener","removeEventListener","dispatchEvent"])
         globalThis[k]=EventTarget.prototype[k].bind(globalThis);
-    Object.assign(globalThis,{window:globalThis,self:globalThis,parent:globalThis,customElements,Node,Element,HTMLElement:Element,HTMLInputElement,Document,DocumentFragment,Event,EventTarget,Request,Response,fetch,
+    Object.assign(globalThis,{window:globalThis,self:globalThis,parent:globalThis,customElements,Node,Element,HTMLElement:Element,HTMLInputElement,Document,DocumentType,DOMImplementation,DocumentFragment,Event,EventTarget,Request,Response,fetch,
         console:{log(){},warn(){},error(){},info(){},debug(){}},navigator:{userAgent:"QueensHive/0.4",language:"sv-SE"}});
     let viewport = 1280;
     const queries = new Set();
