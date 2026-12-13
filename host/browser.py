@@ -10,12 +10,13 @@ import subprocess
 import sys
 from urllib.parse import urljoin, urlsplit
 
-from forms import form_index, submit_label, submitter, action as form_action, request as form_request
+from forms import (checked_controls, enabled, form_index, submit_label, submitter, toggle,
+                   action as form_action, request as form_request)
 from session_cookies import Cookies, site_key
 from assets import IMAGES, assets
 import media
 import continuation
-from visuals import decorate, inactive_search
+from visuals import decorate, inactive_search, menu_label
 from document import Document
 from csp import NoncePolicy, split_policies, allows_link_offer
 from script import Realm, scripts
@@ -23,6 +24,44 @@ from transport import fetch, origin, validate
 
 RESOURCES = Path(__file__).resolve().parents[1] / "resources"
 LOCAL = {"hive:home":"home.html", "hive:keys":"keys.html", "hive:engine":"engine.html"}
+
+
+def filter_labels(tree):
+    """Match explicit labels by ID and implicit ones to the first labelable child."""
+    associations = {}
+    for i,(_,tag,attrs,_) in enumerate(tree.dom):
+        if i in tree.template_content:
+            continue
+        if tag=="label" and "for" in attrs:
+            associations[i] = tree.ids.get(attrs["for"])
+        elif tag in ("input","button","meter","output","progress","select","textarea"):
+            if tag=="input" and attrs.get("type","").lower()=="hidden":
+                continue
+            for j in reversed(tree.nodes[i]["path"][:-1]):
+                if tree.nodes[j]["tag"]=="label":
+                    associations.setdefault(j,i)
+                    break
+    names, targets = {}, {}
+    for j,i in associations.items():
+        if i in tree.toggles and "hidden" not in tree.dom[j][2]:
+            targets[j] = tree.dom[i][0]
+            if not names.get(i):
+                names[i] = menu_label(tree.dom[j])
+    for i in tree.toggles:
+        attrs = tree.dom[i][2]
+        name = attrs.get("aria-label","").strip() or names.get(i) or attrs.get("name","")
+        names[i] = " ".join(name.split())[:120]
+    return names, targets
+
+
+def filter_target(tree, index, targets):
+    for j in reversed(tree.nodes[index]["path"]):
+        tag = tree.dom[j][1]
+        if tag in ("a","button","input","select","textarea","summary","video","audio"):
+            return None
+        if tag=="label":
+            return targets.get(j)
+    return None
 
 
 class Session:
@@ -80,6 +119,8 @@ class Session:
         self.blocked = (self.has_csp and self.nonce_policy is None) or (block_js and not self.local)
         self.links = {}
         self.fields = set()
+        self.toggle_targets = {}
+        self.text_edits = {}
         self.listener_errors = 0
         self.scroll_ref = None
         self.replacement = None
@@ -317,10 +358,24 @@ class Session:
             runs = [r for r in runs if r["kind"] not in ("input","image")]
         self.links = {}
         self.fields = set()
+        self.password_fields = set()
         self.form_buttons = {}
+        self.toggle_targets = {}
+        filters = []
         controls = {}
         indices = {n["ref"]:i for i,n in enumerate(tree.nodes)}
         for r in runs:
+            if r["node"] in tree.toggles:
+                i = r["node"]
+                r.update(href="",target=-1)
+                if r["kind"]=="input":
+                    filters.append(r)
+                    if enabled(tree,i):
+                        ref = tree.dom[i][0]
+                        r["target"] = ref
+                        self.toggle_targets[ref] = i
+                        self.links[ref] = ""
+                continue
             if r["node"] in videos and r["kind"]=="text" and r["data"]==media.LABEL:
                 r.update(videoURL=videos.pop(r["node"]),target=-1,href="")
                 continue
@@ -340,7 +395,10 @@ class Session:
                 controls[str(r["target"])] = dict(kind=kind,form=form if form is not None else -1,login=secure,
                     autocomplete=attrs.get("autocomplete","").lower(),name=attrs.get("name",""),placeholder=attrs.get("placeholder",""))
                 if kind=="password":
+                    self.password_fields.add(str(r["target"]))
                     r["data"] = ""
+                elif self.realm is None:
+                    r["data"] = self.text_edits.get(str(r["target"]),r["data"])
                 self.fields.add(str(r["target"]))
                 continue
             button = next((j for j in reversed(tree.nodes[i]["path"]) if submitter(tree.dom[j][1],tree.dom[j][2])),None) if i is not None else None
@@ -351,6 +409,27 @@ class Session:
             if r["target"] >= 0:
                 self.links[r["target"]] = r["href"]
         refs = decorate(self,runs) if not self.local and self.http_status < 400 else {}
+        if filters:
+            checked = checked_controls(tree)
+            names, targets = filter_labels(tree)
+            for r in runs:
+                if r["kind"]!="text" or r["href"] or not r["data"].strip():
+                    continue
+                target = filter_target(tree,r["node"],targets)
+                if target not in self.toggle_targets:
+                    continue
+                # Scripted labels must receive the original event, which may
+                # cancel activation. Without a realm the label acts directly.
+                ref = tree.dom[r["node"]][0] if self.realm else target
+                r.update(target=ref,visual="filter-label")
+                self.links[ref] = ""
+            for r in filters:
+                i = r["node"]
+                kind = tree.toggles[i]
+                mixed = kind=="checkbox" and tree.dom[i][0] in tree.mixed_inputs
+                r.update(kind="toggle",visual=kind,data="mixed" if mixed else "1" if i in checked else "0")
+                if names[i]:
+                    r["controlLabel"] = names[i]
         visible = {r["image"] for r in runs if r["kind"]=="image"}
         refs.update({k:v for k,v in tree.images.items() if k in visible})
         title = " ".join("".join(tree.titles).split())[:256]
@@ -367,7 +446,7 @@ class Session:
             self.scroll_ref = None
 
         destination = None
-        if not self.local and self.offer_allowed and not tree.csp:
+        if not filters and not self.local and self.offer_allowed and not tree.csp:
             destination = continuation.offer(tree,self.document_url,runs,self.replacement,self.blocked)
 
         def frame(pictures, provisional=False):
@@ -386,7 +465,7 @@ class Session:
                     r["image"] = url if url in images else ""
             return dict(httpStatus=self.http_status,continuation=destination,scrollIndex=None if provisional else scroll_index,
                         responsive=tree.responsive or self.realm is not None,submitTargets=submit_targets,address=self.document_url,title=title or urlsplit(self.address).hostname or self.address,
-                        security=self.security,runs=painted,images=images,interactive=self.realm is not None or bool(self.form_buttons), controls=controls,
+                        security=self.security,runs=painted,images=images,interactive=self.realm is not None or bool(self.form_buttons or self.toggle_targets), controls=controls,
                         cookies=self.jar.drain() if self.jar and not provisional else [],
                         javascript=self.status,scriptErrors=(self.realm.errors if self.realm else 0) + self.listener_errors)
 
@@ -423,6 +502,14 @@ class Session:
                 anchor = next((self.tree.nodes[i]["ref"] for i in reversed(target["path"])
                                if self.tree.nodes[i]["tag"] == "a" and self.tree.nodes[i]["href"]), None)
         values = {k:v[:4096] for k,v in (edits or {}).items() if k in self.fields and isinstance(v,str)}
+        if self.realm is None:
+            if node in self.toggle_targets:
+                # The native view sends pending edits with every activation.
+                # Preserve text locally, never passwords or synthetic toggle values.
+                self.text_edits.update((key,value) for key,value in values.items() if key not in self.password_fields)
+                toggle(self.tree,self.toggle_targets[node])
+                return self.render()
+            values = self.text_edits | values
         button = self.form_buttons.get(node)
         button_ref = self.tree.dom[button][0] if button is not None else None
         allowed = button is not None

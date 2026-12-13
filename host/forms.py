@@ -6,34 +6,69 @@ from transport import origin
 def _form_owner(tree, i):
     attrs = tree.dom[i][2]
     if "form" in attrs:
-        if not attrs["form"]:
-            return None
-        for j, (_, tag, other, _) in enumerate(tree.dom):
-            if j not in tree.template_content and other.get("id")==attrs["form"]:
-                return j if tag=="form" else None
-        return None
+        j = tree.ids.get(attrs["form"])
+        return j if j is not None and tree.dom[j][1]=="form" else None
     return next((j for j in reversed(tree.nodes[i]["path"][:-1]) if tree.nodes[j]["tag"]=="form"),None)
 
 
-def form_index(tree, i):
-    """Resolve the target for a control that can participate in submission."""
+def enabled(tree, i):
     attrs = tree.dom[i][2]
     if i in tree.template_content or "disabled" in attrs:
-        return None
+        return False
     path = tree.nodes[i]["path"]
     for parent, child in zip(path, path[1:]):
         tag = tree.dom[parent][1]
         if tag=="datalist":
-            return None
+            return False
         # A disabled fieldset exempts only descendants of its first legend.
         # Apply this for each ancestor, even to controls with an explicit form.
         if tag=="fieldset" and "disabled" in tree.dom[parent][2]:
             if tree.dom[child][1]!="legend":
-                return None
+                return False
             first = next(j for j in tree.nodes[parent]["children"] if tree.dom[j][1]=="legend")
             if child!=first:
-                return None
-    return _form_owner(tree,i)
+                return False
+    return True
+
+
+def form_index(tree, i):
+    """Resolve the target for a control that can participate in submission."""
+    return _form_owner(tree,i) if enabled(tree,i) else None
+
+
+def radio_group(tree, i):
+    name = tree.dom[i][2].get("name")
+    return (_form_owner(tree,i),name) if name else None
+
+
+def checked_controls(tree):
+    """Only the last default in each named group wins, even when disabled."""
+    checked, groups = set(), {}
+    for i,kind in tree.toggles.items():
+        if "checked" not in tree.dom[i][2]:
+            continue
+        if kind=="radio" and (group := radio_group(tree,i)):
+            groups[group] = i
+        else:
+            checked.add(i)
+    checked.update(groups.values())
+    return checked
+
+
+def toggle(tree, i):
+    """Update an unscripted document locally, independently of form submission."""
+    if i not in tree.toggles or not enabled(tree,i):
+        return
+    attrs = tree.dom[i][2]
+    if tree.toggles[i]=="checkbox":
+        if "checked" in attrs:
+            del attrs["checked"]
+            return
+    elif (group := radio_group(tree,i)):
+        for j,kind in tree.toggles.items():
+            if kind=="radio" and radio_group(tree,j)==group:
+                tree.dom[j][2].pop("checked",None)
+    attrs["checked"] = ""
 
 
 def submitter(tag, attrs):
@@ -61,13 +96,7 @@ def request(tree, form, clicked, address, values, *, allow_search_alias=False):
     if not submitter(tag,attrs) or form_index(tree,clicked)!=form:
         raise ValueError("Knappen kan inte skicka formuläret.")
     method,url = action(tree,form,address,attrs,allow_search_alias=allow_search_alias)
-    # Without a script realm, multiple markup defaults may still be present.
-    # Resolve each group before omitting disabled controls from submission.
-    selected = {}
-    for i,(_,tag,attrs,_) in enumerate(tree.dom):
-        if (tag=="input" and "checked" in attrs and attrs.get("type","").lower()=="radio"
-                and attrs.get("name") and i not in tree.template_content and _form_owner(tree,i)==form):
-            selected[attrs["name"]] = i
+    checked = checked_controls(tree)
     pairs = []
     for i,(ref,tag,attrs,_) in enumerate(tree.dom):
         name = attrs.get("name")
@@ -76,7 +105,7 @@ def request(tree, form, clicked, address, values, *, allow_search_alias=False):
         kind = attrs.get("type","text" if tag=="input" else "submit").lower()
         if kind in ("file","reset","image","button") or (kind=="submit" and i!=clicked):
             continue
-        if (kind=="radio" and selected.get(name)!=i) or (kind=="checkbox" and "checked" not in attrs):
+        if kind in ("radio","checkbox") and i not in checked:
             continue
         if origin(url)!=origin(address) and (tag!="input" or kind!="search" or pairs or str(ref) not in values):
             raise ValueError("Endast ett manuellt sökord kan skickas till www-adressen.")

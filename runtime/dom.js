@@ -645,7 +645,7 @@
 
     // Content attributes carry the defaults. Script and user edits live in the
     // input's private state, including when a filter is cloned or moved.
-    let initializing=true, hasRadios=false;
+    let initializing=true, hasRadios=false, hasMixed=false;
     const isCheckable=n=>n instanceof HTMLInputElement && (n.type==="checkbox" || n.type==="radio");
     function treeRoot(node) {
         while (state(node).parent) node=state(node).parent;
@@ -697,7 +697,10 @@
         get defaultChecked() { return this.hasAttribute("checked"); }
         set defaultChecked(v) { if (v) this.setAttribute("checked",""); else this.removeAttribute("checked"); }
         get indeterminate() { return !!state(this).indeterminate; }
-        set indeterminate(v) { state(this).indeterminate=!!v; }
+        set indeterminate(v) {
+            state(this).indeterminate=!!v;
+            if (v) hasMixed=true;
+        }
         get disabled() { return this.hasAttribute("disabled"); }
         set disabled(v) { if (v) this.setAttribute("disabled",""); else this.removeAttribute("disabled"); }
         get type() { return (this.getAttribute("type") || "text").toLowerCase(); }
@@ -718,7 +721,22 @@
     }
     function activate(n) {
         const event=new Event("click",{bubbles:true,cancelable:true});
-        if (!isCheckable(n)) return n.dispatchEvent(event);
+        if (!isCheckable(n)) {
+            const label=n.closest?.("label");
+            if (!label || n.closest("a,button,input,select,textarea,summary,video,audio")) return n.dispatchEvent(event);
+            if (!n.dispatchEvent(event)) return false;
+            let control;
+            if (label.hasAttribute("for")) control=label.ownerDocument.getElementById(label.getAttribute("for"));
+            else for (const child of walk(label)) {
+                if (child.localName==="input" && child.type==="hidden") continue;
+                if (["input","button","meter","output","progress","select","textarea"].includes(child.localName)) {
+                    control=child;
+                    break;
+                }
+            }
+            if (isCheckable(control) && control.isConnected && label.isConnected) activate(control);
+            return true;
+        }
         const s=state(n);
         if (n.disabled || s.activating) return false;
         for (let p=n.parentElement;p;p=p.parentElement)
@@ -1091,12 +1109,13 @@
         case "snapshot": {
             const scrollToNode=byId.has(pendingScroll) ? pendingScroll : undefined;
             pendingScroll=undefined;
-            const states=Object.create(null);
-            if (definitions.size) for (const [id,node] of byId) {
+            const states=Object.create(null), mixedInputs=[];
+            if (definitions.size || hasMixed) for (const [id,node] of byId) {
                 const s=state(node);
                 if (s.definition && s.internals) states[id]=[...s.internals.states].slice(0,128);
+                if (s.indeterminate && node.type==="checkbox") mixedInputs.push(id);
             }
-            return {states,historyURL,replaceLocation,tree:children(document).map(pack), scrollToNode, listenerErrors, rootClick:!!listeners.get(document)?.get("click")?.length ||
+            return {states,...(mixedInputs.length ? {mixedInputs} : {}),historyURL,replaceLocation,tree:children(document).map(pack), scrollToNode, listenerErrors, rootClick:!!listeners.get(document)?.get("click")?.length ||
                 !!listeners.get(globalThis)?.get("click")?.length || typeof document.onclick==="function" || typeof globalThis.onclick==="function"};
         }
         default: throw new Error("Unknown document command");

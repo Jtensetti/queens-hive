@@ -119,6 +119,9 @@ class Document(HTMLParser):
         self.template_content = set()
         self.component_states = {}
         self.form_values = {}
+        self.ids = {}
+        self.toggles = {}
+        self.mixed_inputs = set()
         self.titles = []
         self.cost = 0
         self.counters = {}
@@ -152,7 +155,16 @@ class Document(HTMLParser):
             self.nodes[parent]["children"].append(index)
         self.dom.append(row)
         self.stack.append(index)
-        editable = index not in self.template_content and tag == "input" and attrs.get("type","text").lower() in ("text","search","email","password","url","tel") and "disabled" not in attrs and "readonly" not in attrs
+        editable = False
+        if index not in self.template_content:
+            if attrs.get("id"):
+                self.ids.setdefault(attrs["id"],index)
+            if tag=="input":
+                kind = attrs.get("type","text").lower()
+                if kind in ("checkbox","radio"):
+                    self.toggles[index] = kind
+                elif kind in ("text","search","email","password","url","tel"):
+                    editable = "disabled" not in attrs and "readonly" not in attrs
         self.nodes.append(dict(editable=editable, tag=tag, ident=attrs.get("id", ""), classes=attrs.get("class", "").split()[:64],
                                style=attrs.get("style", "")[:4096], href=attrs.get("href", ""),
                                hidden="hidden" in attrs, ordinal=number, ref=ref, listener=listener,
@@ -295,6 +307,11 @@ class Document(HTMLParser):
         doc.nodes[0]["listener"] = snapshot.get("rootClick") is True
         for row in snapshot["tree"]:
             add(row)
+        mixed = snapshot.get("mixedInputs",[])
+        if (not isinstance(mixed,list) or len(mixed)>len(seen) or
+                any(type(ref) is not int or ref not in seen for ref in mixed)):
+            raise ValueError("Invalid indeterminate controls.")
+        doc.mixed_inputs = set(mixed)
         states = snapshot.get("states",{})
         if not isinstance(states,dict) or len(states)>10000:
             raise ValueError("Invalid element states.")
@@ -317,6 +334,10 @@ class Document(HTMLParser):
         nodes = self.nodes.copy()
         for i,node in enumerate(self.nodes):
             attrs = self.dom[i][2]
+            # Reuse Bee's input geometry and CSS visibility. Do not copy the
+            # control's submission value into a text field or an atom.
+            if i in self.toggles:
+                nodes[i] = dict(node,editable=True)
             # Provide readable fallback tracks for navigation lists and utility grids
             # when framework sheets are absent or exceed the document budget.
             columns = ""
@@ -342,7 +363,7 @@ class Document(HTMLParser):
                 columns = columns or f"repeat({count},1fr)"
             if columns and "display" not in node["style"] and "grid-template-columns" not in node["style"]:
                 self.responsive = True
-                nodes[i] = dict(node,style=f"-qh-display:grid;-qh-columns:{columns};-qh-gap:12px;"+node["style"])
+                nodes[i] = dict(nodes[i],style=f"-qh-display:grid;-qh-columns:{columns};-qh-gap:12px;"+node["style"])
                 for child in node["children"]:
                     item = nodes[child]
                     if item["tag"]=="li" and "display" not in item["style"]:
