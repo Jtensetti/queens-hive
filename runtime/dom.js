@@ -328,6 +328,16 @@
             }
         }
     }
+    function sibling(node,step,elementsOnly=false) {
+        const parent=state(node).parent;
+        if (!parent) return null;
+        const kids=children(parent), index=kids.indexOf(node);
+        if (index<0) return null;
+        for (let i=index+step; i>=0 && i<kids.length; i+=step) {
+            if (!elementsOnly || element(kids[i])) return kids[i];
+        }
+        return null;
+    }
     class Node extends EventTarget {
         constructor(type) { super(); nodes.set(this,{type,kids:[],parent:null,connected:type === 9,owner:type===9 ? this : document}); }
         cloneNode(deep=false) {
@@ -350,17 +360,14 @@
             for (let n=other; n instanceof Node; n=n.parentNode) if (n===this) return true;
             return false;
         }
-        get nextSibling() {
-            const parent=this.parentNode;
-            return parent ? children(parent)[children(parent).indexOf(this)+1] ?? null : null;
-        }
+        get previousSibling() { return sibling(this,-1); }
+        get nextSibling() { return sibling(this,1); }
         get nodeType() { return state(this).type; }
         get parentNode() { return state(this).parent; }
         get parentElement() { return element(this.parentNode) ? this.parentNode : null; }
         get childNodes() { return children(this).slice(); }
-        get children() { return children(this).filter(element); }
         get firstChild() { return children(this)[0] ?? null; }
-        get firstElementChild() { return this.children[0] ?? null; }
+        get lastChild() { return children(this).at(-1) ?? null; }
         get ownerDocument() { return this.nodeType===9 ? null : state(this).owner; }
         get textContent() { return children(this).map(x => x.textContent).join(""); }
         set textContent(value) { this.replaceChildren(...(value == null || value === "" ? [] : [String(value)])); }
@@ -656,6 +663,25 @@
         }
         createTextNode(s) { const n=new TextNode(s); state(n).owner=this; return n; }
     }
+    // ParentNode and NonDocumentTypeChildNode have different sets of receivers.
+    const parentTraversal=Object.getOwnPropertyDescriptors({
+        get children() { return children(this).filter(element); },
+        get firstElementChild() { return children(this).find(element) ?? null; },
+        get lastElementChild() { return children(this).findLast(element) ?? null; },
+        get childElementCount() {
+            let count=0;
+            for (const child of children(this)) if (element(child)) count++;
+            return count;
+        }
+    });
+    for (const ctor of [Element,Document,DocumentFragment])
+        Object.defineProperties(ctor.prototype,parentTraversal);
+    const siblingTraversal=Object.getOwnPropertyDescriptors({
+        get previousElementSibling() { return sibling(this,-1,true); },
+        get nextElementSibling() { return sibling(this,1,true); }
+    });
+    for (const ctor of [Element,TextNode])
+        Object.defineProperties(ctor.prototype,siblingTraversal);
     function unpack(row) {
         if(typeof row==="string") return new TextNode(row);
         const [id,tag,attrs,kids]=row, n=new Element(tag,id);
