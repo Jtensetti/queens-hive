@@ -16,7 +16,7 @@ ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0,str(ROOT / "host"))
 from browser import Session
 from result_colors import hit_colors
-from forms import request as form_request
+from forms import action as form_action, request as form_request
 from network_phase import network_phase
 from transport import origin
 
@@ -112,6 +112,9 @@ def probe(job):
                       links=len({r["href"] for r in page["runs"] if r["href"]}))
         result["check"] = check_document(page,test,session)
         result["passed"] = True
+    except TimeoutError as error:
+        result["passed"] = False
+        record_error(result,error)
     except Exception as error:
         result.update(passed=False,error=f"{type(error).__name__}: {error}")
     finally:
@@ -208,6 +211,45 @@ def open_hit(session, page, result, engine):
             dest.close()
 
 
+def expand_search(session, page, result):
+    """Use one visible, labelled, non-submitting control, never change the DOM ourselves."""
+    if any(c["kind"]=="search" for c in page["controls"].values()):
+        return page
+    tree = session.tree
+    for run in page["runs"]:
+        if (run["kind"]!="text" or run["target"]<0 or run["href"] or
+                run["target"] in session.form_buttons or run["data"].strip().casefold() not in ("search","sök")):
+            continue
+        path = tree.nodes[run["node"]]["path"]
+        button = next((i for i in reversed(path) if tree.dom[i][1]=="button"),None)
+        if button is None:
+            continue
+        attrs = tree.dom[button][2]
+        if (attrs.get("type","").lower()!="button" or "disabled" in attrs or
+                attrs.get("aria-expanded")!="false" or not tree.nodes[button]["listener"]):
+            continue
+        form = tree.ids.get(attrs.get("aria-controls",""))
+        if form is None or tree.dom[form][1]!="form" or tree.dom[form][2].get("role")!="search":
+            continue
+        try:
+            if form_action(tree,form,session.document_url)[0]!="get":
+                continue
+        except ValueError:
+            continue
+        result["panel_clicked"] = True
+        form_ref = tree.dom[form][0]
+        address = page["address"]
+        opened = checked(session.click(run["target"]))
+        if opened.get("follow") or opened.get("navigated") or opened["address"]!=address:
+            raise ValueError("Unexpected search panel navigation")
+        result["panel_opened"] = any(
+            c["kind"]=="search" and c["form"]>=0 and session.tree.dom[c["form"]][0]==form_ref
+            for c in opened["controls"].values())
+        result["panel_errors"] = opened["scriptErrors"]
+        return opened if result["panel_opened"] else page
+    return page
+
+
 def submit_query(session, page, result, *, name=None):
     """Use a visible search input with a GET submit button. Never guess an endpoint."""
     for key,control in page["controls"].items():
@@ -277,6 +319,11 @@ def search_probe(home=None, *, block_js=False):
             page = checked(s.render())
         if home:
             record_fetches(result.setdefault("initial",{}), s)
+            result["initial"].update(script=s.status, errors=page["scriptErrors"],
+                                     search_fields=sum(c["kind"]=="search" for c in page["controls"].values()))
+            if not result["initial"]["search_fields"] and s.status=="active":
+                with stage(result,"expand_search"):
+                    page = expand_search(s,page,result["initial"])
             with stage(result, "first_results"):
                 page = submit_query(s,page,result)
             if page is None or not result["address_updated"]:
@@ -321,12 +368,26 @@ def search_probe(home=None, *, block_js=False):
     return result
 
 
+def probe_sites(sites):
+    """Preserve the case list and report order without racing one HTTPS origin."""
+    by_origin = {}
+    jobs = [(s,m) for m in ("compatible","hybrid","strict") for s in sites]
+    for i,job in enumerate(jobs):
+        by_origin.setdefault(origin(job[0][1]),[]).append((i,job))
+
+    def ordered(bucket):
+        return [(i,probe(job)) for i,job in bucket]
+
+    with ThreadPoolExecutor(max_workers=3) as pool:
+        rows = [pair for group in pool.map(ordered,by_origin.values()) for pair in group]
+    return [row for _,row in sorted(rows)]
+
+
 if __name__=="__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--report",type=Path)
     args = parser.parse_args()
-    with ThreadPoolExecutor(max_workers=3) as pool:
-        results = list(pool.map(probe,[(s,m) for m in ("compatible","hybrid","strict") for s in SITES]))
+    results = probe_sites(SITES)
     report = dict(utc=datetime.now(timezone.utc).isoformat(),results=results,municipal_search=search_probe())
     print("Municipal search",report["municipal_search"],flush=True)
     # Keep the original eight sites and direct result URL as separate measurements.
