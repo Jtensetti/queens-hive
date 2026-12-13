@@ -1,23 +1,27 @@
 # Queen’s Hive
 
-En experimentell webbläsare för macOS. Kommandopaletten är skriven i Bee. Skriv en adress, sök bland öppna flikar med `@namn` eller filtrera kommandon med `:kommando`. Vänsterkanten visar flikar med titlar eller enbart ikoner. Öppna en adress med **⌘K**, byt flik med **Ctrl-Tab** och justera storleken med **⌘+ / ⌘−**. Sök i sidan med **⌘F**, återöppna en stängd flik med **⌘⇧T** och kopiera sidans adress med **⌘⇧C**. Sidhuvudet visar webbplatsens värdnamn och den faktiska TLS-anslutningen. Flikarnas historik och anslutningsläge lever i minnet.
+Välj **Öppna en webbsida** på Mac, skriv en adress och tryck på returtangenten. Med **Visa öppna flikar** hittar du tillbaka till en annan sida. **Öppna ny flik** lämnar den första sidan öppen.
+
+[Windows, Linux, Android och iOS](ports/README.md) har separata försöksversioner för att läsa text och följa länkar. Mac-appen använder Crownboard och har fler funktioner.
 
 ![Ny flik i Queen’s Hive](docs/start.png)
 
 ## Kör på Mac
 
-Hämta [Queen’s Hive för Apple Silicon](https://github.com/Jtensetti/queens-hive/releases/latest/download/QueensHive-mac-arm64.zip) eller [Intel](https://github.com/Jtensetti/queens-hive/releases/latest/download/QueensHive-mac-x86_64.zip). Packa upp **en** zip-fil och öppna **QueensHive.app**. Python, OpenSSL, Bee och QuickJS medföljer. Bygget är ad hoc-signerat och saknar Apple-notarisering.
+Den senaste utgåvan kan vara äldre än denna gren. Hämta [Queen’s Hive för Apple Silicon](https://github.com/Jtensetti/queens-hive/releases/latest/download/QueensHive-mac-arm64.zip) eller [Intel](https://github.com/Jtensetti/queens-hive/releases/latest/download/QueensHive-mac-x86_64.zip). Packa upp **en** zip-fil och öppna **QueensHive.app**. Python, OpenSSL, Bee och QuickJS medföljer. Bygget är ad hoc-signerat och saknar Apple-notarisering.
 
-## Arbetsytan
+## Arbetsytan på Mac
 
-Sidan fyller fönstret. För pekaren till vänsterkanten för flikarna eller till överkanten för navigeringen. **⌘⌥S** fäster flikfältet bredvid sidan. Standardstartsidan genereras av Crownboard när appen byggs. Nya flikar delar den lokala sidmodellen utan egna dokumentprocesser tills du navigerar eller kör skript. Egna sparade startstilar och skript använder den vanliga dokumentprocessen. Menyn **Arbetsyta** och kommandon som **:profil** och **:skript** ger åtkomst från tangentbordet.
+Med **⌘L** kan du skriva en adress direkt. Skriv `@namn` för att söka bland flikar eller `:kommando` för att filtrera verktyg. Under **Navigering** finns kortkommandon och motortest.
+
+På en ny flik syns navigeringen direkt. När du läser en sida fyller den fönstret. För pekaren till vänsterkanten för flikarna eller till överkanten för navigeringen. **⌘⌥S** fäster flikfältet bredvid sidan. Standardstartsidan genereras av Crownboard när appen byggs. Nya flikar delar den lokala sidmodellen utan egna dokumentprocesser tills du navigerar eller kör skript. Egna sparade startstilar och skript använder den vanliga dokumentprocessen. Menyn **Arbetsyta** och kommandon som **:profil** och **:skript** ger åtkomst från tangentbordet.
 
 | Funktion | Användning |
 | --- | --- |
 | **⌘⌥P** Profiler | Skapa en lokal profil eller öppna den med Touch ID eller Mac-lösenordet. Vid omstart börjar appen i Gäst. Profilbyte och låsning avslutar den tidigare sessionen. |
 | **⌘⌥V** Lösenordsvalv | Spara, välj, fyll i och ta bort konton. Lösenorden finns i macOS-nyckelringen per profil och HTTPS-ursprung. Sparande kräver bekräftelse. |
 | **⌘⌥J** Skript och sidstil | Kör JavaScript en gång eller spara JavaScript och CSS till den aktuella webbplatsen i profilen. Sidskripten körs i Crownboards begränsade dokumentprocess. Dokument med CSP behåller skriptspärren. |
-| **Utseende** | Välj mellan fem accentfärger, kompakt flikfält och blockering av JavaScript på webben. Blockeringen gäller även egna skript på webbsidor från nästa laddning. Redan öppna dokument behåller sitt läge. Zoom styrs per flik med ⌘+ och ⌘−. |
+| **Ändra utseende** | Välj mellan fem accentfärger, kompakt flikfält och blockering av JavaScript på webben. Blockeringen gäller även egna skript på webbsidor från nästa laddning. Redan öppna dokument behåller sitt läge. Zoom styrs per flik med ⌘+ och ⌘−. |
 
 Vanliga HTML-formulär kan skicka GET eller URL-kodad POST till samma HTTPS-ursprung. Lösenordsfält är maskerade. Cookies hanteras per ursprung och sökväg i den aktiva profilen och töms vid låsning, profilbyte och avslut. Profiler och valv är lokala. Enhetssynk och inloggning med Google eller Bitwarden ingår ännu inte.
 
@@ -60,7 +64,7 @@ För bredare vardagsbruk återstår bland annat federerad inloggning, beständig
 | Hybrid | Även X25519MLKEM768 |
 | Kompatibelt | Även X25519 och secp256r1 |
 
-En misslyckad förhandling visas i fliken. Menyn **Anslutning** byter läge för den aktuella fliken. Under **Arbetsyta → Utseende** kan varje profil välja läge för nya flikar. Ett misslyckat försök ändrar aldrig läget automatiskt. Varje omdirigering kräver HTTPS, certifikatkedja, rätt värdnamn och samma valda profil. PQ-egenskapen gäller nyckelutbytet. Certifikatens signaturer kan vara klassiska. [OpenSSL-grupper](https://docs.openssl.org/3.5/man3/SSL_CTX_set1_curves/) · [Python ssl](https://docs.python.org/3.15/library/ssl.html)
+En misslyckad förhandling visas i fliken. Menyn **Anslutning** byter läge för den aktuella fliken. Under **Arbetsyta → Ändra utseende** kan varje profil välja läge för nya flikar. Ett misslyckat försök ändrar aldrig läget automatiskt. Varje omdirigering kräver HTTPS, certifikatkedja, rätt värdnamn och samma valda profil. PQ-egenskapen gäller nyckelutbytet. Certifikatens signaturer kan vara klassiska. [OpenSSL-grupper](https://docs.openssl.org/3.5/man3/SSL_CTX_set1_curves/) · [Python ssl](https://docs.python.org/3.15/library/ssl.html)
 
 ## Testa
 
