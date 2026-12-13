@@ -370,6 +370,16 @@ final class Browser: NSObject, NSApplicationDelegate, NSWindowDelegate, NSTextFi
         max(240,min(8192,Int(scroll.contentSize.width / t.zoom)))
     }
 
+    #if QH_SMOKE
+    // A resize can still be queued after the final image frame.
+    var settledPage: Page? {
+        guard let page = tab.page, !tab.loading, !tab.waiting, page.provisional != true,
+              page.address == tab.address,
+              page.responsive != true || tab.layoutWidth == viewport(tab) else { return nil }
+        return page
+    }
+    #endif
+
     private func scheduleLayout() {
         resizeWork?.cancel()
         let t = tab

@@ -10,15 +10,17 @@ smoke="$PWD/.build/QHSmoke.app/Contents"
 mkdir -p "$smoke/MacOS"
 cp "$app/Contents/Info.plist" "$smoke/Info.plist"
 ln -sfn "$app/Contents/Resources" "$smoke/Resources"
-MACOSX_DEPLOYMENT_TARGET=14.0 swiftc -module-cache-path .build/module-cache native/Browser.swift native/Video.swift native/MediaDownload.swift native/Canvas.swift native/Commands.swift native/Model.swift native/Workspace.swift native/Flow.swift tests/AppSmoke.swift -o "$smoke/MacOS/QueensHive"
+MACOSX_DEPLOYMENT_TARGET=14.0 swiftc -D QH_SMOKE -module-cache-path .build/module-cache native/Browser.swift native/Video.swift native/MediaDownload.swift native/Canvas.swift native/Commands.swift native/Model.swift native/Workspace.swift native/Flow.swift tests/AppSmoke.swift -o "$smoke/MacOS/QueensHive"
 # A blocked AppKit main thread cannot fire the in-process test timer.
 python3 - "$smoke/MacOS/QueensHive" <<'PYTHON'
+import os
 import subprocess
 import sys
 
+timeout = 240 if os.environ.get("QH_SMOKE_LIVE") == "1" else 150
 with subprocess.Popen([sys.argv[1]]) as app:
     try:
-        sys.exit(app.wait(timeout=150))
+        sys.exit(app.wait(timeout=timeout))
     except subprocess.TimeoutExpired:
         try:
             sample = subprocess.run(["/usr/bin/sample", str(app.pid), "1", "-file", ".build/ui-sample.txt"], timeout=20)
@@ -27,5 +29,5 @@ with subprocess.Popen([sys.argv[1]]) as app:
                     print("".join(report.readlines()[:110]), file=sys.stderr)
         finally:
             app.kill()
-        sys.exit("AppKit smoke test exceeded 150 seconds")
+        sys.exit(f"AppKit smoke test exceeded {timeout} seconds")
 PYTHON

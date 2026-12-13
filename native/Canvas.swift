@@ -60,6 +60,16 @@ final class Canvas: NSView, NSTextFieldDelegate {
         return run.target >= 0 ? "node:" + String(run.target) : run.href
     }
 
+    #if QH_SMOKE
+    // Use the same target and hit order as mouseDown, including scripted anchors.
+    func linkBounds(for run: Run, below y: CGFloat) -> CGRect? {
+        let action = destination(run)
+        guard !run.href.isEmpty, let box = regions.first(where: { $0.0 == action && $0.1.minY >= y && !$0.1.isEmpty })?.1,
+              regions.first(where: { $0.1.contains(CGPoint(x:box.midX,y:box.midY)) })?.0 == action else { return nil }
+        return box
+    }
+    #endif
+
     private func activate(_ action: String) {
         if action.hasPrefix("video:") {
             playVideo(String(action.dropFirst(6)))

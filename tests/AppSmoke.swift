@@ -4,6 +4,8 @@ import AppKit
 final class Probe {
     private var step = ProcessInfo.processInfo.environment["QH_SMOKE_LIVE"] == "1" ? -3 : 0
     private var entered = false
+    private var savedResults = ""
+    private var expectedHit = ""
     private var deadline = Date().addingTimeInterval(30)
 
     private func fail(_ message: String) -> Never {
@@ -38,6 +40,50 @@ final class Probe {
         print("PASS early input, focus and selection survive final image frame")
     }
 
+    private func searchField(on page: Page, in canvas: Canvas, value: String) -> NSTextField? {
+        canvas.subviews.compactMap({$0 as? NSTextField}).first(where: {
+            guard let control = page.controls[String($0.tag)] else { return false }
+            return control.kind == "search" && control.name == "s" && page.submitTargets?[String(control.form)] != nil
+                && $0.stringValue == value
+        })
+    }
+
+    private func submitSearch(_ query: String, in field: NSTextField) {
+        field.scrollToVisible(field.bounds)
+        guard let submit = field.action, let window = field.window, window.makeFirstResponder(field),
+              let editor = field.currentEditor() as? NSTextView else { fail("Search field is not editable") }
+        editor.insertText(query, replacementRange:NSRange(location:0,length:editor.string.utf16.count))
+        guard editor.string == query, NSApp.sendAction(submit,to:field.target,from:field) else {
+            fail("Could not submit search")
+        }
+    }
+
+    private func resultLink(_ query: String, on page: Page, canvas: Canvas, text: String,
+                            restoring: Bool = false) -> (href: String, box: CGRect) {
+        let site = "https://www.trelleborg.se"
+        guard Workspaces.site(page.address) == site,
+              URLComponents(string:page.address)?.queryItems?.filter({ $0.name == "s" }).map(\.value) == [query],
+              text.contains("Sökresultat"), text.contains("träffar på"), !text.contains("Din sökning gav inga träffar"),
+              text.lowercased().components(separatedBy:query).count > 2 else {
+            fail("Wrong address or no populated results for \(query)")
+        }
+        let viewport = canvas.visibleRect
+        guard canvas.find("träffar på"), let summary = canvas.matchBounds, summary.intersects(viewport) else {
+            fail("Result summary outside viewport before Find")
+        }
+        // Only click same-site article links below the summary. Ignore the menu,
+        // external services, query strings, downloads and administrative paths.
+        for run in page.runs where run.kind == "text" && run.data.localizedCaseInsensitiveContains(query) {
+            guard !restoring || run.href == expectedHit,
+                  Workspaces.site(run.href) == site, let url = URLComponents(string:run.href),
+                  url.query == nil, url.fragment == nil, url.path.localizedCaseInsensitiveContains(query),
+                  url.percentEncodedPath.range(of:#"^/(?!wp-|search/)(?:[a-z0-9-]+/)+$"#,options:.regularExpression) != nil,
+                  let box = canvas.linkBounds(for:run,below:summary.maxY) else { continue }
+            return (run.href,box)
+        }
+        fail("No matching clickable article below the results summary for \(query)")
+    }
+
     func tick() {
         let app = NSApplication.shared
         let views = app.windows.compactMap(\.contentView).flatMap(descendants)
@@ -50,7 +96,8 @@ final class Probe {
             let labels = views.compactMap { ($0 as? NSTextField)?.stringValue }.filter { !$0.isEmpty }
             fail("Timed out. Windows: \(app.windows.map(\.title)). Labels: \(labels)")
         }
-        guard let canvas = views.compactMap({$0 as? Canvas}).first,
+        guard let browser = app.delegate as? Browser,
+              let canvas = views.compactMap({$0 as? Canvas}).first,
               let palette = views.compactMap({$0 as? NSTextField}).first(where: {$0.identifier?.rawValue == "QueenHiveCommandPalette"}),
               let menu = app.mainMenu?.item(withTitle:"Navigering")?.submenu else { return }
         let text = canvas.accessibilityValue() as? String ?? ""
@@ -58,14 +105,18 @@ final class Probe {
             guard let item = menu.item(withTitle:title), let action = item.action,
                   app.sendAction(action,to:item.target,from:item) else { fail("Unavailable menu action \(title)") }
         }
-        func hit(_ text: String) {
-            guard canvas.find(text), let box = canvas.matchBounds, let window = canvas.window else { fail("Missing clickable text") }
+        func hit(_ box: CGRect) {
+            guard let window = canvas.window else { fail("Missing canvas window") }
             let point = canvas.convert(CGPoint(x: box.midX, y: box.midY), to: nil)
             guard let event = NSEvent.mouseEvent(with: .leftMouseDown, location: point, modifierFlags: [],
                 timestamp: 0, windowNumber: window.windowNumber, context: nil, eventNumber: 1, clickCount: 1, pressure: 1) else {
                 fail("Could not create click")
             }
             canvas.mouseDown(with: event)
+        }
+        func hit(_ text: String) {
+            guard canvas.find(text), let box = canvas.matchBounds else { fail("Missing clickable text") }
+            hit(box)
         }
         switch step {
         case -3:
@@ -272,6 +323,9 @@ final class Probe {
             let width = screen.frame.width
             if !entered && deadline.timeIntervalSinceNow > 38 { return }
             root.layoutSubtreeIfNeeded()
+            guard let page = browser.settledPage else { return }
+            let site = Workspaces.site(page.address)
+            guard site == "https://trelleborg.se" || site == "https://www.trelleborg.se" else { fail("Unexpected municipal origin") }
             print("Screen, window, root, scroll, canvas:",width, window.frame.width, root.bounds.width,scroll.contentSize.width,canvas.bounds.width)
             guard [window.frame.width, root.bounds.width,scroll.contentSize.width,canvas.bounds.width].allSatisfy({abs($0-width)<2}),
                   abs(window.frame.minX-screen.frame.minX)<2 else { fail("Fullscreen letterboxing") }
@@ -290,34 +344,52 @@ final class Probe {
             // The input has 24pt leading padding, a 10pt gap and a 110pt submit button.
             print("Search fields:",canvas.subviews.compactMap { ($0 as? NSTextField)?.frame }, "menu visible:", text.contains("Stäng"))
             guard palette.isHidden, text.contains("Barn och utbildning"), !text.contains("Stäng"),
-                  let field = canvas.subviews.compactMap({$0 as? NSTextField}).first,
+                  let field = searchField(on:page,in:canvas,value:""),
                   field.frame.width >= 300, abs(field.frame.midX+48-width/2)<3 else { return }
             guard canvas.bounds.height>scroll.contentSize.height else { fail("Missing content below fold") }
             canvas.scroll(NSPoint(x:0,y:100))
             guard scroll.contentView.bounds.minY > 0 else { fail("Scrolling failed") }
             canvas.scroll(NSPoint.zero)
             print("PASS public trelleborg.se from bare hostname in full-width viewport")
-            guard let submit = field.action, window.makeFirstResponder(field),
-                  let editor = field.currentEditor() as? NSTextView else { fail("Search field is not editable") }
-            editor.insertText("bibliotek", replacementRange:NSRange(location:0,length:editor.string.utf16.count))
-            guard app.sendAction(submit,to:field.target,from:field) else { fail("Could not submit search") }
-        case 17:
-            guard !canvas.waitingForImages, palette.isHidden, let root = canvas.window?.contentView,
-                  text.contains("Sökresultat"), text.lowercased().contains("bibliotek") else { return }
-            if let rep = root.bitmapImageRepForCachingDisplay(in:root.bounds) {
+            submitSearch("bibliotek", in:field)
+        case 17, 20:
+            guard let page = browser.settledPage, !canvas.waitingForImages, palette.isHidden,
+                  let root = canvas.window?.contentView else { return }
+            let query = step == 17 ? "bibliotek" : "bygglov"
+            if step == 17, let rep = root.bitmapImageRepForCachingDisplay(in:root.bounds) {
                 root.cacheDisplay(in:root.bounds,to:rep)
                 try? rep.representation(using:.png,properties:[:])?.write(to:URL(fileURLWithPath:".build/search-results.png"))
             }
-            guard text.contains("träffar på"), !text.contains("Din sökning gav inga träffar"),
-                  text.lowercased().components(separatedBy:"bibliotek").count > 2 else {
-                fail("No populated results after typing in the public search field")
+            let link = resultLink(query,on:page,canvas:canvas,text:text)
+            if step == 17 {
+                savedResults = page.address
+            } else if link.href == expectedHit {
+                fail("Second search led to the same article")
             }
-            let viewport = canvas.visibleRect
-            guard canvas.find("träffar på"), let box=canvas.matchBounds, box.intersects(viewport) else {
-                fail("Result summary outside viewport before Find")
+            expectedHit = link.href
+            canvas.scrollToVisible(link.box)
+            guard canvas.visibleRect.contains(CGPoint(x:link.box.midX,y:link.box.midY)) else { fail("Hit is off screen") }
+            hit(link.box)
+        case 18, 21:
+            guard let page = browser.settledPage, palette.isHidden else { return }
+            let query = step == 18 ? "bibliotek" : "bygglov"
+            guard page.address == expectedHit, page.title.localizedCaseInsensitiveContains(query),
+                  text.localizedCaseInsensitiveContains(query) else {
+                fail("Click did not open the expected \(query) article with matching title and content")
             }
-            print("PASS public search, real keyboard field, result summary and matching text in the Mac window")
-            exit(0)
+            if step == 21 {
+                print("PASS public search, first article, Back, second search and distinct article in the Mac window")
+                exit(0)
+            }
+            click("Bakåt")
+        case 19:
+            guard let page = browser.settledPage, palette.isHidden else { return }
+            guard page.address == savedResults else { fail("Back lost the search address") }
+            _ = resultLink("bibliotek",on:page,canvas:canvas,text:text,restoring:true)
+            guard let field = searchField(on:page,in:canvas,value:"bibliotek") else {
+                fail("Back did not restore the submitted search field")
+            }
+            submitSearch("bygglov",in:field)
         default:
             fail("Unknown test step")
         }
