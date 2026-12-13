@@ -39,7 +39,68 @@ public class ReaderTest {
         if(failures!=0) throw new AssertionError(failures+" search submission failures");
     }
 
+    private static void continuation() {
+        String start="https://search.test/link/out", target="https://library.test/books/?first=1&last=2";
+        String refresh="<meta http-equiv='Refresh' content='0; URL=https://library.test/books/?first=1&amp;last=2'>";
+        String markup="<title>Vidare till sidan</title><body><script>location.replace('https://ignored.test/')</script>"
+            +"<noscript>"+refresh+"</noscript></body>";
+        Reader.Page page=Reader.parse(markup,start,List.of("default-src 'none'; script-src 'none', DEFAULT-SRC 'self'",
+            "base-uri 'none'; form-action 'none'; block-all-mixed-content;"));
+        assert page.url.equals(start) && page.title.equals("Vidare till sidan") && page.rows.size()==1;
+        Reader.Row row=page.rows.get(0);
+        assert row.continuation && !row.heading && row.link.equals(target) && row.text.equals("Fortsätt till library.test");
+        assert Reader.parse(refresh,start).rows.get(0).link.equals(target);
+        String quoted="<meta http-equiv=refresh content=\"00.0 ; uRl = 'https://other.test:8443/path'\">";
+        assert Reader.parse(quoted,start).rows.get(0).text.equals("Fortsätt till other.test:8443");
+
+        for(String invalid:new String[]{""," ",";;","sandbox","navigate-to *","default-src *, sandbox",
+                "script-src 'none'; SCRIPT-src 'self'","report-to a,",",img-src *","script-src *\n",
+                "default-src å","script-src *; unknown-directive *"}){
+            assert Reader.parse(refresh,start,List.of("default-src *",invalid)).rows.isEmpty():invalid;
+        }
+        for(String content:new String[]{"1;URL=https://other.test/","0.01; URL=https://other.test/","0",
+                "0;URL=//other.test/","0;URL=/relative","0;URL=http://other.test/","0;URL=javascript:alert(1)",
+                "0;URL=https://user:pass@other.test/","0;URL=https://other.test:0/","0;URL=https://other.test:65536/",
+                "0;URL=https://bad host/","0;URL=https://oth%65r.test/","0;URL=https://other.test/\\a",
+                "0;URL="+start+"#part","0;URL=https://SEARCH.test:443/link/out","0;URL=https://search.test/link/../link/out",
+                "0;URL=https://other.test/;URL=https://a.test/","0;URL=https://other.test/%ZZ",
+                "0;URL=&quot;https://other.test/","0;URL=https://other.test/"+"x".repeat(4096)}){
+            assert Reader.parse("<meta http-equiv=refresh content='"+content+"'>",start).rows.isEmpty():content;
+        }
+        for(String extra:new String[]{refresh,"<form></form>","<input>","<img src='a'>","<iframe></iframe>",
+                "<template></template>","<svg></svg>","<button></button>","<style>body{}</style>",
+                "<div class='captcha'></div>","<script src='/app.js'></script>","<meta http-equiv='unknown'>",
+                "<meta http-equiv='content-security-policy' content=\"default-src 'none'\">",
+                "<title>Verifiera att du är människa</title>","<title>Security check</title>"}){
+            assert Reader.parse(refresh+extra,start).rows.stream().noneMatch(r->r.continuation):extra;
+        }
+        for(String duplicate:new String[]{"content='0;URL=https://other.test/'","http-equiv='other'"}){
+            assert Reader.parse(refresh.substring(0,refresh.length()-1)+" "+duplicate+">",start).rows.isEmpty();
+        }
+        assert Reader.parse("<template>"+refresh+"</template>",start).rows.isEmpty();
+        assert Reader.parse("<script>location.replace('https://library.test/')</script>",start).rows.isEmpty();
+        Reader.Page content=Reader.parse(refresh+"<p>Verify</p><a href='/next'>Continue</a>",start);
+        assert content.rows.size()==2 && content.rows.get(0).text.equals("Verify") && !content.rows.get(1).continuation;
+
+        Reader.Tab tab=new Reader.Tab();
+        tab.submit("bibliotek",Reader.SearchEngine.Mojeek);
+        tab.follow(start,false);
+        tab.visit("https://old.test/");
+        tab.position--;
+        tab.follow(row.link,row.continuation);
+        assert tab.history.size()==2 && tab.position==1 && tab.current().equals(target) && tab.query().isEmpty();
+        tab.position--;
+        assert tab.query().equals("bibliotek");
+        tab.follow(target,true);
+        assert tab.history.size()==1 && tab.current().equals(target) && tab.query().isEmpty();
+        Reader.Tab empty=new Reader.Tab();
+        empty.follow(target,true);
+        assert empty.position==0 && empty.history.size()==1 && empty.current().equals(target);
+        System.out.println("PASS explicit continuation, policy and back/forward");
+    }
+
     public static void main(String[] args) throws Exception {
+        continuation();
         assert Reader.address(" example.org ").equals("https://example.org");
         for(String bad:new String[]{"","file:///tmp/x","http://example.org","https://user@example.org","javascript:bad","//example.org","https://a:70000"}) {
             try { Reader.address(bad); throw new AssertionError(bad); } catch(IllegalArgumentException expected){}

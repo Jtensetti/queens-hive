@@ -119,8 +119,8 @@ public final class Hive extends Activity {
         try{tab.submit(input.getText().toString(),engine);show();}
         catch(IllegalArgumentException ex){input.setError("Skriv ett sökord eller en giltig HTTPS-adress, till exempel example.org.");}
     }
-    void open(String s){
-        try{tab.visit(Reader.address(s));show();}
+    void open(Reader.Row row){
+        try{tab.follow(Reader.address(row.link),row.continuation);show();}
         catch(IllegalArgumentException ex){input.setError("Skriv en webbadress, till exempel example.org. Bara HTTPS stöds.");}
     }
     void prepareBody(){
@@ -154,7 +154,7 @@ public final class Hive extends Activity {
                     for(Reader.Row row:p.rows){
                         if(row.link.isEmpty())text(row.text,row.heading?25:17);
                         else{
-                            Button b=button(row.text,false,()->open(row.link));
+                            Button b=button(row.text,row.continuation,()->{if(ticket==serial)open(row);});
                             b.setGravity(Gravity.START|Gravity.CENTER_VERTICAL);b.setTooltipText(row.link);
                             LinearLayout.LayoutParams lp=new LinearLayout.LayoutParams(-1,-2);lp.bottomMargin=dp(6);
                             body.addView(b,lp);

@@ -4,6 +4,8 @@ Skriv **trelleborg.se** i fältet mitt på skärmen och välj **Öppna**. Skriv 
 
 En sökning skickas först när du väljer **Sök** eller trycker på retur. Vissa sökmotorer kräver JavaScript eller en verifiering som läsläget saknar. Välj då **Byt sökmotor**, välj en annan tjänst och tryck på **Sök** igen. Appen behåller den inskrivna sökningen i flikens tillfälliga historik. Ett byte av sökmotor skickar ingen ny sökning.
 
+Ibland leder en sökträff till en tom mellansida. Om den innehåller en entydig HTTPS-adress för omedelbar vidarebefordran kan du välja **Fortsätt till** följt av webbplatsens namn. Kontrollera namnet innan du väljer. **Bakåt** tar dig direkt till träfflistan.
+
 Fältet försvinner när du öppnar sidan. Välj **Webbadress** eller Ctrl+L på datorn, **Adress** på Android eller sidans namn överst på iPhone för att visa fältet igen. På Android finns **Ny flik** under **Flikar**. Följ en länk. Välj **Bakåt** för att gå tillbaka. **Ny flik** öppnar en tom sida och **Flikar** visar dina öppna sidor.
 
 | Plattform | Starta testversionen | Bygg från repots rot |
@@ -36,3 +38,9 @@ Ge en förstagångsanvändare tre uppgifter. Be personen öppna example.org, öp
 ### Sökprov 13 december 2026
 
 Läsarna använder samma [20 låsta frågor](../tests/search-queries.sv.json) som Mac. Testerna anropar varje valbar tjänsts adressfunktion lokalt. Inga frågor skickas. Java-koden för Windows, Linux och Android samt iOS-koden gick från 64/80 till 80/80 var på Mac med JDK 17 respektive Swift. Skyddsfall omfattar bland annat inloggningsuppgifter, filvägar och kodade adresser. Testerna körs från repots rot som en del av skrivbordsbygget och iOS-kontrollen. De visar att användarens text hamnar i rätt sökadress. Återkomst från verkliga resultat och verifiering på enheter återstår. Läsläget kan fortfarande inte skapa kommunens JavaScript-styrda sökresultat.
+
+### Mellansidor och historik, 13 december 2026
+
+Ett sparat svar från en sökträff för den första frågan hos DuckDuckGo återspelades med sitt CSP-huvud. Både Java och Swift gick från noll läsbara rader till en bekräftelselänk med rätt adress till Trelleborgs bibliotek. Länken kommer från ett omedelbart HTML-direktiv i noscript. Inget skript kördes. I den lokala Swing-kontrollen vid 620 × 430 och 1000 × 720 valdes länken och historiken återställde frågan. Provet omfattade ingen ny nätbegäran. Sidor med synlig verifieringstext, okända eller begränsande CSP-direktiv, dubbletter och fördröjda eller ogiltiga mål ska inte få någon sådan länk.
+
+[Java](shared/ReaderTest.java) och [Swift](ios/ReaderTest.swift) kontrollerar även Framåt och tom flik. Båda behöll 80 av 80 låsta adressval. Android-koden kompilerades lokalt och iOS-läsaren kompilerades för simulator och enhet. Det här är delprov för läsläget. Fulla nätflöden i användargränssnittet och verkliga enheter återstår.

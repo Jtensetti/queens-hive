@@ -1,15 +1,20 @@
 package io.tensetti.hive;
 
-import org.jsoup.Jsoup;
 import org.jsoup.nodes.*;
+import org.jsoup.parser.Parser;
 import org.jsoup.select.NodeVisitor;
 import javax.net.ssl.HttpsURLConnection;
 import java.io.*;
 import java.net.*;
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
+import java.util.Arrays;
+import java.util.HashSet;
+import java.util.Iterator;
 import java.util.List;
 import java.util.Locale;
+import java.util.Objects;
+import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
 /** Read-only navigation. HTML is converted to inert text and explicit HTTPS links. */
@@ -18,7 +23,9 @@ public final class Reader {
     public static final class Row {
         public final String text, link;
         public final boolean heading;
-        Row(String t, String l, boolean h) { text=t; link=l; heading=h; }
+        public final boolean continuation;
+        Row(String t, String l, boolean h) { this(t,l,h,false); }
+        private Row(String t, String l, boolean h, boolean c) { text=t; link=l; heading=h; continuation=c; }
     }
     public static final class Page {
         public final String url, title;
@@ -35,13 +42,22 @@ public final class Reader {
         public void submit(String input,SearchEngine engine){
             visit(engine.destination(input),isQuery(input)?input.trim():"");
         }
+        public void follow(String url,boolean continuation){
+            if(!continuation || position<0) {visit(url);return;}
+            clearForward();
+            history.set(position,url);
+            queries.set(position,"");
+        }
+        private void clearForward(){
+            history.subList(position+1,history.size()).clear();
+            queries.subList(position+1,queries.size()).clear();
+        }
         private void visit(String url,String query){
             if (url.equals(current())) {
                 if(position>=0)queries.set(position,query);
                 return;
             }
-            history.subList(position+1,history.size()).clear();
-            queries.subList(position+1,queries.size()).clear();
+            clearForward();
             history.add(url);queries.add(query);
             if(history.size()>100) {history.remove(0);queries.remove(0);}
             position=history.size()-1;
@@ -158,10 +174,13 @@ public final class Reader {
         return parse(html,url,java.util.Collections.emptyList());
     }
 
-    private static boolean permitsBase(String url,String candidate,List<String> policies) {
-        URI from=URI.create(url),to=URI.create(candidate);
-        boolean same=from.getHost().equalsIgnoreCase(to.getHost())
+    private static boolean sameOrigin(URI from,URI to) {
+        return from.getHost().equalsIgnoreCase(to.getHost())
             && (from.getPort()==-1?443:from.getPort())==(to.getPort()==-1?443:to.getPort());
+    }
+
+    private static boolean permitsBase(String url,String candidate,List<String> policies) {
+        boolean same=sameOrigin(URI.create(url),URI.create(candidate));
         // Every enforced directive must permit the candidate. Unimplemented
         // source expressions cannot grant a base URL in the reader.
         for(String policy:policies) for(String part:policy.split("[;,]")){
@@ -171,8 +190,97 @@ public final class Reader {
         return true;
     }
 
+    // Keep in sync with host/csp.py allows_link_offer. A manual HTTPS link
+    // needs no subresource grant. Never guess what an unknown policy permits.
+    private static final List<String> LINK_DIRECTIVES=Arrays.asList((
+        "default-src script-src script-src-elem script-src-attr connect-src img-src "+
+        "style-src style-src-elem style-src-attr base-uri form-action font-src "+
+        "frame-src child-src object-src worker-src media-src manifest-src frame-ancestors "+
+        "upgrade-insecure-requests block-all-mixed-content report-to report-uri").split(" "));
+
+    private static boolean permitsContinuation(List<String> policies) {
+        for(String header:policies) for(String policy:header.split(",",-1)){
+            if(!policy.matches("[\\t -~]+")) return false;
+            HashSet<String> seen=new HashSet<>();
+            for(String part:policy.split(";")){
+                String directive=part.trim();
+                if(directive.isEmpty()) continue;
+                String name=directive.split("[ \\t]+",2)[0].toLowerCase(Locale.ROOT);
+                if(!LINK_DIRECTIVES.contains(name) || !seen.add(name)) return false;
+            }
+            if(seen.isEmpty()) return false;
+        }
+        return true;
+    }
+
+    private static final Pattern CHALLENGE=Pattern.compile(
+        "captcha|verif|challenge|robot|human|människa|just a moment|security check|säkerhetskontroll",
+        Pattern.CASE_INSENSITIVE|Pattern.UNICODE_CASE);
+    private static final Pattern REFRESH=Pattern.compile(
+        "0+(?:\\.0+)?\\s*;\\s*url\\s*=\\s*(\\S+)",Pattern.CASE_INSENSITIVE);
+
+    // Check the original document before removing forms, templates, media or
+    // hidden elements. Script text is never interpreted, even as a URL.
+    private static Element refreshMeta(Document doc) {
+        Element refresh=null;
+        boolean titled=false;
+        for(Iterator<Element> it=doc.stream().iterator();it.hasNext();){
+            Element element=it.next();
+            if(element==doc) continue;
+            if(element.hasAttr("hidden")) return null;
+            switch(element.normalName()){
+                case "html": case "head": case "body": case "noscript":
+                    if(!element.ownText().isEmpty()) return null;
+                    break;
+                case "title":
+                    if(titled || CHALLENGE.matcher(element.text()).find()) return null;
+                    titled=true;
+                    break;
+                case "meta":
+                    if(element.hasAttr("http-equiv")){
+                        String name=element.attr("http-equiv").trim();
+                        if("content-type".equalsIgnoreCase(name)) break;
+                        if(refresh!=null || !"refresh".equalsIgnoreCase(name)) return null;
+                        refresh=element;
+                    }
+                    break;
+                case "script":
+                    if(element.hasAttr("src")) return null;
+                    break;
+                default: return null;
+            }
+        }
+        return refresh;
+    }
+
+    private static String documentPath(URI uri) {
+        String path=uri.normalize().getPath();
+        return path.isEmpty()?"/":path;
+    }
+
+    private static void offerContinuation(Page page,Element refresh,List<String> policies) {
+        String content=refresh.attr("content").trim();
+        if(content.length()>8192 || !permitsContinuation(policies)) return;
+        Matcher match=REFRESH.matcher(content);
+        if(!match.matches()) return;
+        String ref=match.group(1);
+        if(ref.length()>1 && (ref.startsWith("'") || ref.startsWith("\"")) && ref.charAt(0)==ref.charAt(ref.length()-1))
+            ref=ref.substring(1,ref.length()-1);
+        if(!ref.regionMatches(true,0,"https://",0,8) || ref.contains("'") || ref.matches("(?i).*[;,]url=.*")) return;
+        try {
+            URI from=URI.create(page.url),to=URI.create(address(ref));
+            if(!to.toASCIIString().equals(ref) || !to.getRawAuthority().matches("[a-zA-Z0-9._:\\[\\]-]+")) return;
+            if(sameOrigin(from,to) && documentPath(from).equals(documentPath(to))
+                && Objects.equals(from.getQuery(),to.getQuery())) return;
+            page.rows.add(new Row("Fortsätt till "+to.getRawAuthority(),to.toASCIIString(),false,true));
+        } catch(IllegalArgumentException invalid) { /* No search or navigation fallback. */ }
+    }
+
     static Page parse(String html,String url,List<String> headers) {
-        Document doc=Jsoup.parse(html,url);
+        // jsoup drops duplicate attributes. Reject ambiguous refresh markup.
+        Parser parser=Parser.htmlParser().setTrackErrors(1);
+        Document doc=parser.parseInput(html,url);
+        Element refresh=parser.getErrors().isEmpty()?refreshMeta(doc):null;
         // A form can wrap the entire results page. Keep ordinary links and headings,
         // never render fields or submit controls, and never submit the form.
         doc.select("script,style,template,iframe,object,svg").remove();
@@ -222,6 +330,7 @@ public final class Reader {
                 if(e.normalName().matches("h[1-6]")) heading=false;
             }
         });
+        if(page.rows.isEmpty() && refresh!=null) offerContinuation(page,refresh,policies);
         return page;
     }
 }

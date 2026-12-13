@@ -217,8 +217,8 @@ public final class Hive {
             JOptionPane.showMessageDialog(window,"Skriv ett sökord eller en giltig HTTPS-adress, till exempel example.org.");
         }
     }
-    void open(String address){
-        try {tab.visit(Reader.address(address));show();}
+    void open(String address,boolean continuation){
+        try {tab.follow(Reader.address(address),continuation);show();}
         catch(IllegalArgumentException ex){input.requestFocusInWindow();input.selectAll();JOptionPane.showMessageDialog(window,"Skriv en webbadress, till exempel example.org. Bara HTTPS stöds.");}
     }
     void display(JComponent view){
@@ -299,6 +299,30 @@ public final class Hive {
     }
     void render(Reader.Page p) throws BadLocationException {
         if(p.rows.isEmpty()){message("Ingen läsbar text","Sidan kan kräva JavaScript.");return;}
+        if(p.rows.size()==1 && p.rows.get(0).continuation){
+            Reader.Row choice=p.rows.get(0);
+            long ticket=serial;
+            JPanel prompt=new JPanel(new GridBagLayout());prompt.setOpaque(false);
+            JButton confirm=button(choice.text,()->{if(ticket==serial)open(choice.link,true);});
+            confirm.setBackground(green);confirm.setForeground(Color.WHITE);
+            confirm.setFont(new Font("SansSerif",Font.PLAIN,16));
+            confirm.setBorder(new EmptyBorder(12,18,12,18));
+            confirm.setToolTipText(choice.link);
+            GridBagConstraints c=new GridBagConstraints();
+            if(confirm.getPreferredSize().width>420){
+                // Keep the entire destination visible even for a long hostname.
+                JTextArea target=new JTextArea(choice.text);
+                target.setLineWrap(true);target.setEditable(false);target.setOpaque(false);
+                target.setFont(confirm.getFont());target.setForeground(ink);
+                target.setSize(400,Short.MAX_VALUE);
+                target.setPreferredSize(new Dimension(400,target.getPreferredSize().height));
+                prompt.add(target,c);c.gridy=1;c.insets=new Insets(14,0,0,0);
+                confirm.setText("Fortsätt");
+                confirm.getAccessibleContext().setAccessibleName(choice.text);
+            }
+            prompt.add(confirm,c);display(prompt);
+            return;
+        }
         JTextPane text=new JTextPane(); text.setEditable(false);text.setBackground(paper);
         text.setMargin(new Insets(12,8,12,8));
         StyledDocument doc=text.getStyledDocument();
@@ -313,7 +337,7 @@ public final class Hive {
         MouseAdapter links=new MouseAdapter(){
             String url(MouseEvent e){int i=text.viewToModel2D(e.getPoint());return (String)doc.getCharacterElement(i).getAttributes().getAttribute("url");}
             public void mouseMoved(MouseEvent e){String target=url(e);text.setToolTipText(target);text.setCursor(Cursor.getPredefinedCursor(target==null?Cursor.TEXT_CURSOR:Cursor.HAND_CURSOR));}
-            public void mouseClicked(MouseEvent e){String target=url(e);if(target!=null&&SwingUtilities.isLeftMouseButton(e))open(target);}
+            public void mouseClicked(MouseEvent e){String target=url(e);if(target!=null&&SwingUtilities.isLeftMouseButton(e))open(target,false);}
         };
         text.addMouseListener(links);text.addMouseMotionListener(links);text.setCaretPosition(0);
         JScrollPane scroll=new JScrollPane(text);scroll.setBorder(null);display(scroll);

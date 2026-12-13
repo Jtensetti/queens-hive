@@ -75,6 +75,18 @@ public class NavigationTest {
                 app.input.postActionEvent();
                 if(!app.tab.current().equals("https://www.mojeek.com/search?q=25%25%20av%20360%20kronor")
                     || app.input.isShowing() || app.engines.isShowing())throw new AssertionError("Search with Enter");
+                String results=app.tab.current();
+                app.tab.visit("https://search.invalid/link");
+                Reader.Page intermediate=Reader.parse("<noscript><meta http-equiv=refresh content='0;URL=https://example.org/books'></noscript>",
+                        app.tab.current(),java.util.List.of("default-src 'none'"));
+                app.render(intermediate);
+                app.window.validate();
+                if(!app.tab.current().equals("https://search.invalid/link"))throw new AssertionError("Unconfirmed navigation");
+                click(app,"Fortsätt till example.org");
+                if(!app.tab.current().equals("https://example.org/books"))throw new AssertionError("Destination");
+                click(app,"Bakåt");
+                if(!app.tab.current().equals(results) || !app.tab.query().equals("25% av 360 kronor"))
+                    throw new AssertionError("Back should restore the original search");
                 click(app,"Bakåt");
                 if(!app.input.isShowing())throw new AssertionError("Home after search");
             }catch(Exception e){throw new RuntimeException(e);}
