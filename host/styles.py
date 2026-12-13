@@ -582,6 +582,7 @@ def prepare(css, nodes, width, palette=None, margins=None):
     tags = {node["tag"] for node in nodes}
     ids = {node["ident"] for node in nodes}
     variables, merged, backgrounds, padding = {}, {}, {}, {}
+    positions = {}
     spacing = SiblingSpacing() if margins is not None else None
     responsive = ("@media" in css or "auto-fit" in css or "auto-fill" in css or
                   re.search(r"[0-9][vV][wW]\b",css) is not None)
@@ -626,7 +627,13 @@ def prepare(css, nodes, width, palette=None, margins=None):
             # A background-only rule must not reorder a previous layout rule
             # with the same selector, or vice versa.
             if props:
-                _, old = merged.pop(sel,(None,{}))
+                previous, old = merged.pop(sel,(None,{}))
+                # Compact repeated selectors for admission, but preserve the
+                # last source position of each surviving declaration.
+                if old and previous != index:
+                    if sel not in positions:
+                        positions[sel] = dict.fromkeys(old,previous)
+                    positions[sel].update(dict.fromkeys(props,index))
                 old.update(props)
                 merged[sel] = index,old
             if background:
@@ -641,16 +648,19 @@ def prepare(css, nodes, width, palette=None, margins=None):
         props = merged[selector][1]
         return "display" not in props and "grid-template-columns" not in props, -len(props)
 
+    def encode(sel,props):
+        return sel+"{"+";".join(k+":"+v for k,v in props.items())+"}"
+
     chosen = set(sorted(merged,key=priority)[:cap])
     out = {}
     budget = 65536
     for sel,(index,props) in merged.items():
         if sel not in chosen:
             continue
-        rule = sel+"{"+";".join(k+":"+v for k,v in props.items())+"}"
-        if len(rule)<=budget:
-            out[index,sel] = rule
-            budget -= len(rule)
+        size = len(sel)+1+sum(len(k)+len(v)+2 for k,v in props.items())
+        if size<=budget:
+            out[index,sel] = props
+            budget -= size
     # Reserve both selector slots and bytes for every previously admitted rule.
     # Combine declarations only when they occurred in the same source block.
     for key,extra in (("background-color",backgrounds),("padding",padding)):
@@ -658,12 +668,30 @@ def prepare(css, nodes, width, palette=None, margins=None):
             original = out.get((index,sel))
             if not original and len(out)>=cap:
                 continue
-            decl = key+":"+value
-            rule = original[:-1]+";"+decl+"}" if original else sel+"{"+decl+"}"
-            size = len(rule)-len(original or "")
+            size = len(key)+1+len(value) + (1 if original else len(sel)+2)
             if size<=budget:
-                out[index,sel] = rule
+                out.setdefault((index,sel),{})[key] = value
                 budget -= size
+    # Split only after reserving layout, background and padding. Moving a
+    # declaration into an existing block costs nothing. Each new block
+    # replaces one separator with the selector and two braces.
+    for sel,where in positions.items():
+        end = merged[sel][0]
+        group = out.get((end,sel))
+        if group is not merged[sel][1]:
+            # Only a background or padding may have fit at this position.
+            continue
+        extra = sum((index,sel) not in out for index in set(where.values()))
+        cost = extra*(len(sel)+1)
+        if len(out)+extra>cap or cost>budget:
+            continue
+        earlier = {}
+        for key,index in where.items():
+            if index!=end:
+                earlier.setdefault(index,{})[key] = group.pop(key)
+        for index,props in earlier.items():
+            out[index,sel] = props | out.get((index,sel),{})
+        budget -= cost
     if spacing is not None:
         margins.update(spacing.resolve(nodes))
-    return "".join(out[key] for key in sorted(out,key=lambda item:item[0])),responsive
+    return "".join(encode(sel,out[i,sel]) for i,sel in sorted(out,key=lambda item:item[0])),responsive
