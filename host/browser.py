@@ -1,4 +1,6 @@
 """Navigate, render with Bee, and keep each interactive document's realm alive."""
+from collections import namedtuple
+from concurrent.futures import ThreadPoolExecutor
 from contextlib import closing
 import base64
 import re
@@ -64,6 +66,11 @@ def filter_target(tree, index, targets):
         if tag=="label":
             return targets.get(j)
     return None
+
+
+_FetchPlan = namedtuple("_FetchPlan", "ref url options observation")
+_FETCH_LIMIT = 256 * 1024
+_DOCUMENT_LIMIT = 1024 * 1024
 
 
 class Session:
@@ -219,43 +226,84 @@ class Session:
         self.fetch_upload_bytes += len(body)
         return body.encode("ascii")
 
+    def _plan_fetch(self, request, deadline, limit, initial):
+        """Check each untrusted request and charge uploads on the document thread."""
+        if not isinstance(request,dict) or type(request.get("id")) is not int or not isinstance(request.get("url"),str):
+            raise ValueError("Invalid script resource request.")
+        self.fetch_count += 1
+        observation = {"id":self.fetch_count}
+        try:
+            site = origin(self.address)
+            if self.blocked or origin(request["url"]) != site or limit <= 0 or monotonic() >= deadline:
+                raise ValueError("Resource outside document fetch policy.")
+            if self.nonce_policy and not self.nonce_policy.allows("connect-src"):
+                raise ValueError("Document disallows connections.")
+            body = self.fetch_body(request)
+            omit = request["credentials"]=="omit"
+            options = dict(within=site, deadline=deadline, media_types=("*/*",),
+                           max_bytes=limit, fetch_api=True, body=body,
+                           _initial=None if omit or body is not None else initial,
+                           jar=None if omit else self.jar)
+        except (ValueError,OSError,HTTPException) as exc:
+            observation.update(error=type(exc).__name__,network_phase=network_phase(exc))
+            options = None
+        return _FetchPlan(request["id"],request["url"],options,observation)
+
+    def _read_fetch(self, plan):
+        ref, url, options, observation = plan
+        reply = {"op":"response","id":ref,"error":True}
+        start = monotonic()
+        used = 0
+        if options is not None:
+            try:
+                result = fetch(url,self.mode,self.cafile,**options)
+                size = len(result.body.encode("utf-8"))
+                if size > options["max_bytes"]:
+                    raise ValueError("Decoded fetch response exceeds budget.")
+                used = size
+                reply.update(error=False, body=result.body, status=result.status,
+                             url=result.address, redirected=result.address!=url)
+                observation["status"] = result.status
+            except (ValueError,OSError,HTTPException) as exc:
+                observation.update(error=type(exc).__name__,network_phase=network_phase(exc))
+        observation["ms"] = round((monotonic()-start)*1000,1)
+        return reply,observation,used
+
     def settle_fetches(self,initial=None):
         deadline = monotonic() + 8
         while requests := self.realm.command({"op":"requests"}):
             if not isinstance(requests,list) or len(requests)>16 or self.fetch_count+len(requests)>16:
                 raise ValueError("Invalid document fetch queue.")
-            for request in requests:
-                self.fetch_count += 1
-                if not isinstance(request,dict) or type(request.get("id")) is not int or not isinstance(request.get("url"),str):
-                    raise ValueError("Invalid script resource request.")
-                reply = {"op":"response","id":request["id"],"error":True}
-                start = monotonic()
-                observation = {"id":self.fetch_count}
-                try:
-                    url = request["url"]
-                    site = origin(self.address)
-                    available = min(256*1024, 1024*1024-self.fetch_bytes)
-                    if self.blocked or origin(url) != site or available <= 0 or monotonic() >= deadline:
-                        raise ValueError("Resource outside document fetch policy.")
-                    if self.nonce_policy and not self.nonce_policy.allows("connect-src"):
-                        raise ValueError("Document disallows connections.")
-                    result = fetch(url,self.mode,self.cafile, within=site, deadline=deadline,
-                                   media_types=("*/*",), max_bytes=available, fetch_api=True,
-                                   body=self.fetch_body(request),
-                                   _initial=None if request["credentials"]=="omit" else initial,
-                                   jar=None if request["credentials"]=="omit" else self.jar)
-                    used = len(result.body.encode("utf-8"))
-                    if used > available:
-                        raise ValueError("Decoded fetch response exceeds budget.")
+            # Only overlap calls already issued by the page. A continuation
+            # after await is drained on a later turn, with the original deadline.
+            pos = 0
+            while pos < len(requests):
+                left = _DOCUMENT_LIMIT-self.fetch_bytes
+                limit = min(_FETCH_LIMIT,left)
+                first = self._plan_fetch(requests[pos],deadline,limit,initial)
+                pos += 1
+                # Reserve both full response limits or stay serial. Only the
+                # first task ever owns the navigation's idle GET connection.
+                if pos < len(requests) and left >= 2*_FETCH_LIMIT and first.options is not None:
+                    second = self._plan_fetch(requests[pos],deadline,limit,None)
+                    pos += 1
+                    if second.options is not None:
+                        with ThreadPoolExecutor(max_workers=1) as pool:
+                            pending = pool.submit(self._read_fetch,first)
+                            other = self._read_fetch(second)
+                            completed = (pending.result(),other)
+                        for _,observation,_ in completed:
+                            observation["pair"] = first.observation["id"]
+                    else:
+                        completed = (self._read_fetch(first),self._read_fetch(second))
+                else:
+                    completed = (self._read_fetch(first),)
+                # Deliver in issue order. Only this thread can update the
+                # resource counters, drive the JS process or enqueue more work.
+                for reply,observation,used in completed:
                     self.fetch_bytes += used
-                    reply.update(error=False, body=result.body, status=result.status,
-                                 url=result.address, redirected=result.address!=url)
-                    observation["status"] = result.status
-                except (ValueError,OSError,HTTPException) as exc:
-                    observation.update(error=type(exc).__name__,network_phase=network_phase(exc))
-                observation["ms"] = round((monotonic()-start)*1000,1)
-                self.fetch_observations.append(observation)
-                self.realm.command(reply)
+                    self.fetch_observations.append(observation)
+                    self.realm.command(reply)
 
     def update(self,initial=None):
         self.settle_fetches(initial)

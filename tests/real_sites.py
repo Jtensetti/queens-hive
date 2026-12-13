@@ -83,7 +83,7 @@ def check_document(page, test, session):
 
 def record_fetches(result, session, start=0):
     """Snapshot only diagnostic fields, never request URLs or response data."""
-    keys = ("id", "ms", "status", "error", "network_phase")
+    keys = ("id", "ms", "status", "error", "network_phase", "pair")
     result["fetch_observations"] = [
         {key: row[key] for key in keys if key in row}
         for row in session.fetch_observations[start:]

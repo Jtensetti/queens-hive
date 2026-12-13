@@ -231,6 +231,84 @@ class TLS(unittest.TestCase):
                 server.shutdown()
                 thread.join(3)
 
+    def test_concurrent_posts_reverse_replies_and_dependent_fetch(self):
+        from session_cookies import Cookies
+        first_here, second_sent = threading.Event(), threading.Event()
+        lock = threading.Lock()
+        posts, finished, followups = [], [], []
+
+        class Pair(BaseHTTPRequestHandler):
+            def reply(self, body, cookie=None, media="text/plain"):
+                self.send_response(200)
+                self.send_header("Content-Type",media)
+                self.send_header("Content-Length",str(len(body)))
+                if cookie:
+                    self.send_header("Set-Cookie",cookie+"; Secure; HttpOnly; Path=/")
+                self.end_headers()
+                self.wfile.write(body)
+
+            def do_GET(self):
+                if self.path=="/":
+                    self.reply(b"""<p>Waiting</p><script>
+                        const post=(q,credentials)=>fetch("/query",{method:"POST",
+                            body:new URLSearchParams({q}),credentials}).then(r=>r.text());
+                        Promise.all([post("first & one","same-origin"),post("second + two","omit")])
+                          .then(async pair=>{
+                            const joined=pair.join("-");
+                            const next=await fetch("/after/"+joined);
+                            document.querySelector("p").textContent=joined+":"+await next.text();
+                          });
+                    </script>""","sid=start","text/html")
+                    return
+                with lock:
+                    followups.append((self.path,self.headers.get("Cookie"),finished.copy()))
+                self.reply(b"ready")
+
+            def do_POST(self):
+                body=self.rfile.read(int(self.headers["Content-Length"]))
+                with lock:
+                    posts.append((self.path,body,self.headers.get("Cookie"),self.headers.get_content_type()))
+                # Each handler needs the other to progress. A serial client
+                # triggers the guard and never receives the expected pair.
+                first=body==b"q=first+%26+one"
+                if first:
+                    first_here.set()
+                if not (second_sent if first else first_here).wait(4):
+                    self.send_error(504)
+                    return
+                with lock:
+                    self.reply(b"A" if first else b"B","sid=done" if first else "ignored=1")
+                    finished.append(body)
+                if not first:
+                    second_sent.set()
+
+            def log_message(self,*args):
+                pass
+
+        with ThreadingHTTPServer(("127.0.0.1",0),Pair) as server:
+            server.socket = self.server_context("X25519").wrap_socket(server.socket,server_side=True)
+            thread = threading.Thread(target=server.serve_forever,daemon=True)
+            thread.start()
+            base = f"https://localhost:{server.server_port}/"
+            engine = Path(os.environ.get("HIVE_ENGINE",ROOT/".build/hive-page"))
+            try:
+                session=Session(base,"compatible",engine,cafile=self.cert,jar=Cookies())
+                try:
+                    page=session.render()
+                    form="application/x-www-form-urlencoded"
+                    self.assertCountEqual(posts,[("/query",b"q=first+%26+one","sid=start",form),
+                                                 ("/query",b"q=second+%2B+two",None,form)])
+                    self.assertEqual(finished,[b"q=second+%2B+two",b"q=first+%26+one"])
+                    self.assertEqual(followups,[("/after/A-B","sid=done",finished)])
+                    self.assertEqual(session.fetch_count,3)
+                    self.assertEqual(page["scriptErrors"],0)
+                    self.assertIn("A-B:ready",[r["data"] for r in page["runs"]])
+                finally:
+                    session.close()
+            finally:
+                server.shutdown()
+                thread.join(3)
+
     def test_persistent_asset_batch(self):
         with ThreadingHTTPServer(("127.0.0.1",0),StaticHandler) as server:
             server.socket = self.server_context("X25519").wrap_socket(server.socket,server_side=True)
