@@ -65,7 +65,14 @@ def origin(address):
     return p.hostname.lower(), p.port or 443
 
 
-def _exchange(key, pool, target, method, body, headers, deadline):
+def _fetch_timeout(deadline):
+    remaining = deadline - time.monotonic()
+    if remaining <= 0:
+        raise TimeoutError("Resource deadline reached.")
+    return remaining
+
+
+def _exchange(key, pool, target, method, body, headers, deadline, fetch_api):
     ctx, mode, host, port, _ = key
     while True:
         remaining = 10 if deadline is None else min(3, deadline - time.monotonic())
@@ -88,6 +95,10 @@ def _exchange(key, pool, target, method, body, headers, deadline):
             if not group or group.lower() not in allowed:
                 raise ValueError("TLS peer selected a group outside the active policy.")
             conn.request(method, target, body=body, headers=headers)
+            # Keep the short connection timeout, but let a connected Fetch
+            # wait for response headers within its existing shared deadline.
+            if fetch_api and deadline is not None:
+                sock.settimeout(_fetch_timeout(deadline))
             return conn, conn.getresponse(), group, tls, cipher
         except (RemoteDisconnected, ConnectionResetError, BrokenPipeError, ssl.SSLEOFError):
             conn.close()
@@ -120,7 +131,7 @@ def fetch(address, mode, cafile=None, *, media_types=("text/html", "text/plain")
             headers["Cookie"] = cookies
         key = (ctx, mode, host, port, jar)
         pool = _pool if method == "GET" and within is not None and not fetch_api else None
-        conn, response, group, tls, cipher = _exchange(key, pool, target, method, body, headers, deadline)
+        conn, response, group, tls, cipher = _exchange(key, pool, target, method, body, headers, deadline, fetch_api)
         reusable = False
         try:
             if jar is not None:
@@ -148,8 +159,10 @@ def fetch(address, mode, cafile=None, *, media_types=("text/html", "text/plain")
                 raise ValueError("Response exceeds the size limit.")
             chunks = bytearray()
             while len(chunks) <= max_bytes:
-                if deadline is not None and time.monotonic() > deadline:
-                    raise TimeoutError("Resource deadline reached.")
+                if deadline is not None:
+                    left = _fetch_timeout(deadline)
+                    if fetch_api and conn.sock is not None:
+                        conn.sock.settimeout(left)
                 part = response.read1(min(65536, max_bytes + 1 - len(chunks)))
                 if not part:
                     break
