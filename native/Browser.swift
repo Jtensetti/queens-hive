@@ -66,6 +66,7 @@ final class Browser: NSObject, NSApplicationDelegate, NSWindowDelegate, NSTextFi
         window.setFrameAutosaveName("QueensHive")
         NSWorkspace.shared.notificationCenter.addObserver(self,selector:#selector(lockOnSystemEvent(_:)),name:NSWorkspace.sessionDidResignActiveNotification,object:nil)
         DistributedNotificationCenter.default().addObserver(self,selector:#selector(lockOnSystemEvent(_:)),name:Notification.Name("com.apple.screenIsLocked"),object:nil)
+        tab.mode = defaultPolicy
         configureMenu()
         configureWindow()
         monitor = NSEvent.addLocalMonitorForEvents(matching: .keyDown) { [weak self] event in
@@ -380,7 +381,12 @@ final class Browser: NSObject, NSApplicationDelegate, NSWindowDelegate, NSTextFi
 
     private func failed(_ message: String, in t: Tab) {
         t.stop()
-        t.error = message + "\n\nAnslutningsläge: " + t.mode.name
+        if message.contains("SSLV3_ALERT_HANDSHAKE_FAILURE") {
+            t.error = "TLS-förhandlingen misslyckades.\n\n" + t.mode.name +
+                "\nDu kan välja ett annat läge för fliken i menyn Anslutning."
+        } else {
+            t.error = message + "\n\nAnslutningsläge: " + t.mode.name
+        }
         if t === tab { display() }
     }
 
@@ -462,16 +468,26 @@ final class Browser: NSObject, NSApplicationDelegate, NSWindowDelegate, NSTextFi
         selected = i; dismiss(); display()
     }
     @objc private func choose(_ b: NSButton) { select(b.tag) }
+    private var defaultPolicy: Policy {
+        Policy(rawValue: spaces.active.defaultPolicy ?? "") ?? .strict
+    }
+
+    private func freshTab() -> Tab {
+        let fresh = Tab()
+        fresh.mode = defaultPolicy
+        return fresh
+    }
+
     @objc private func newTab() {
         tab.y = scroll.contentView.bounds.origin.y
-        tabs.append(Tab()); selected = tabs.count - 1; load(tab); openPalette()
+        tabs.append(freshTab()); selected = tabs.count - 1; load(tab); openPalette()
     }
     @objc private func closeTab() {
         tab.y = scroll.contentView.bounds.origin.y
         tab.stop(); tab.edits.removeAll(); tab.page = nil; recentlyClosed.append(tab)
         if recentlyClosed.count > 16 { recentlyClosed.removeFirst() }
         tabs.remove(at:selected)
-        if tabs.isEmpty { tabs = [Tab()]; selected = 0; dismiss(); load(tab) }
+        if tabs.isEmpty { tabs = [freshTab()]; selected = 0; dismiss(); load(tab) }
         else { selected = min(selected,tabs.count-1); dismiss(); display() }
     }
     @objc private func reopenTab() {
@@ -645,7 +661,11 @@ extension Browser {
         scripts.state = spaces.active.blockJS == true ? .on : .off
         let note = NSTextField(labelWithString:"Skriptvalet gäller från nästa sidladdning.")
         note.font = .systemFont(ofSize:11)
-        let stack = NSStackView(views:[colors,compact,scripts,note])
+        let modeLabel = NSTextField(labelWithString:"Anslutning i nya flikar")
+        let modes = NSPopUpButton()
+        modes.addItems(withTitles: Policy.allCases.map { $0.name })
+        modes.selectItem(withTitle:defaultPolicy.name)
+        let stack = NSStackView(views:[colors,compact,modeLabel,modes,scripts,note])
         stack.orientation = .vertical; stack.alignment = .leading; stack.spacing = 9
         stack.frame.size = stack.fittingSize
         alert.messageText = "Arbetsyta · " + spaces.active.name
@@ -655,6 +675,7 @@ extension Browser {
         var p = spaces.active
         p.compactTabs = compact.state == .on
         p.blockJS = scripts.state == .on
+        p.defaultPolicy = Policy.allCases.first { $0.name == modes.titleOfSelectedItem }?.rawValue
         p.accent = colors.titleOfSelectedItem ?? "Bärnsten"
         spaces.update(p); display()
     }
@@ -707,10 +728,11 @@ extension Browser {
     private func reset(to profile: Workspace) {
         if let sheet = window.attachedSheet { window.endSheet(sheet, returnCode:.cancel) }
         for t in tabs + recentlyClosed { t.stop(); t.edits.removeAll(); t.page = nil }
-        recentlyClosed = []; tabs = [Tab()]; selected = 0; cookies = [:]
+        spaces.select(profile)
+        recentlyClosed = []; tabs = [freshTab()]; selected = 0; cookies = [:]
         revision += 1; pendingMatch?.cancel(); options = []; palette.stringValue = ""
         showChoices()
-        spaces.select(profile); dismiss(); shelfHot = false; refreshChrome(); load(tab)
+        dismiss(); shelfHot = false; refreshChrome(); load(tab)
     }
     @objc private func finishScriptSheet(_ button: NSButton) {
         guard let sheet = button.window, sheet.sheetParent === window else { return }

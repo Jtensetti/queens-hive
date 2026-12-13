@@ -60,7 +60,7 @@ För bredare vardagsbruk återstår bland annat federerad inloggning, beständig
 | Hybrid | Även X25519MLKEM768 |
 | Kompatibelt | Även X25519 och secp256r1 |
 
-En misslyckad förhandling visas i fliken. Menyn **Anslutning** låter användaren byta läge för den fliken. Varje omdirigering kräver HTTPS, certifikatkedja, rätt värdnamn och samma valda profil. PQ-egenskapen gäller nyckelutbytet. Certifikatens signaturer kan vara klassiska. [OpenSSL-grupper](https://docs.openssl.org/3.5/man3/SSL_CTX_set1_curves/) · [Python ssl](https://docs.python.org/3.15/library/ssl.html)
+En misslyckad förhandling visas i fliken. Menyn **Anslutning** byter läge för den aktuella fliken. Under **Arbetsyta → Utseende** kan varje profil välja läge för nya flikar. Ett misslyckat försök ändrar aldrig läget automatiskt. Varje omdirigering kräver HTTPS, certifikatkedja, rätt värdnamn och samma valda profil. PQ-egenskapen gäller nyckelutbytet. Certifikatens signaturer kan vara klassiska. [OpenSSL-grupper](https://docs.openssl.org/3.5/man3/SSL_CTX_set1_curves/) · [Python ssl](https://docs.python.org/3.15/library/ssl.html)
 
 ## Testa
 

@@ -20,6 +20,7 @@ struct Workspace: Codable {
     var pinned = false
     var compactTabs: Bool?
     var blockJS: Bool?
+    var defaultPolicy: String?
     var accent = "Bärnsten"
     var tools: [String:SiteTools] = [:]
     var savedSites: [String]? = []
