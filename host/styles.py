@@ -1,4 +1,5 @@
 """Bounded preprocessing for screen styles before Bee computes the cascade."""
+from itertools import islice
 import re
 
 PROPERTIES = set("""display grid-template-columns gap row-gap column-gap grid-gap grid-column-gap
@@ -9,7 +10,8 @@ NUM = r"(?:\d{1,5}(?:\.\d{1,4})?|\.\d{1,4})"
 LENGTH = re.compile(rf"({NUM})(px|rem|em)")
 FONT_LENGTH = re.compile(rf"({NUM})(px|rem|vw)",re.ASCII)
 LIST_TYPES = {"none","decimal","disc","circle","square","inherit","unset","initial"}
-VAR = re.compile(r"var\(\s*(--[\w-]+)\s*(?:,\s*([^()]*))?\)")
+CUSTOM_NAME = re.compile(r"--[\w-]+")
+VAR_TOKENS = re.compile(r"""\\.|['"()]|(?<![\w-])var\(""",re.S | re.I)
 AUTO = re.compile(r"repeat\(auto-(fit|fill),minmax\((?:min\(100%,)?([\d.]+(?:px|rem|em))\)?,1fr\)\)")
 TOKEN = re.compile(r"""(?:/\*.*?\*/|"(?:[^"\\]|\\.)*"|'(?:[^'\\]|\\.)*'|\\.|[{};])""", re.S)
 
@@ -230,7 +232,86 @@ def inline_font_sizes(style, width):
     return ";".join(pairs), responsive
 
 
-def properties(text, variables, width):
+def _var_calls(text):
+    """Yield outer var() calls only. A fallback can contain further functions."""
+    quote = None
+    depth = 0
+    for token in VAR_TOKENS.finditer(text):
+        mark = token[0]
+        if quote:
+            if mark==quote:
+                quote = None
+        elif mark in ("'", '"'):
+            quote = mark
+        elif mark=="(" or mark.lower()=="var(":
+            if depth:
+                depth += 1
+            elif mark!="(":
+                start = token.start()
+                depth = 1
+        elif mark==")" and depth:
+            depth -= 1
+            if depth==0:
+                name, comma, fallback = text[start+4:token.start()].partition(",")
+                name = name.strip()
+                if not CUSTOM_NAME.fullmatch(name):
+                    raise ValueError
+                yield start,token.end(),name,(fallback.strip() if comma else None)
+    if depth:
+        raise ValueError
+
+
+def _resolve(text, variables):
+    # Bound work per declaration, including repeated aliases and nested fallbacks.
+    cache, active, cycles = {}, [], set()
+    remaining = 64
+
+    def lookup(name, depth):
+        if name in active:
+            cycles.update(active[active.index(name):])
+            return None
+        if name not in cache:
+            raw = variables.get(name)
+            if raw is None or raw.lower() in ("initial","unset","inherit","revert"):
+                return None
+            active.append(name)
+            value = expand(raw,depth)
+            active.pop()
+            cache[name] = None if name in cycles else value
+        return cache[name]
+
+    def expand(source, depth):
+        nonlocal remaining
+        if depth>16:
+            raise ValueError
+        pos = 0
+        result = ""
+        valid = True
+        for start,end,name,fallback in _var_calls(source):
+            remaining -= 1
+            if remaining<0:
+                raise ValueError
+            value = lookup(name,depth+1)
+            # Only evaluate a fallback when needed. A reference in an unused
+            # branch must not make a valid value cyclic.
+            if value is None and fallback is not None:
+                value = expand(fallback,depth+1)
+            if value is None:
+                valid = False
+            result += source[pos:start] + (value or "")
+            if len(result)>1024:
+                raise ValueError
+            pos = end
+        result += source[pos:]
+        return result if valid and len(result)<=1024 else None
+
+    try:
+        return expand(text,0) or ""
+    except ValueError:
+        return ""
+
+
+def properties(text, variables, width, resolved=None):
     result = {}
     for pair in _declarations(text):
         key, _, val = pair.partition(":")
@@ -242,13 +323,16 @@ def properties(text, variables, width):
         background = key in ("background","background-color")
         if not background:
             val = val.replace("!important","").strip()
-        for _ in range(3):
-            if "var(" not in val:
-                break
-            val = VAR.sub(lambda m:variables.get(m[1],m[2] or ""),val)
-            if len(val)>1024:
-                val = ""
-                break
+        if "var(" in val.lower():
+            # A utility sheet often uses the same palette in many rules.
+            # Cache only within this document and active media selection.
+            if resolved is not None and val in resolved:
+                val = resolved[val]
+            else:
+                value = _resolve(val, variables)
+                if resolved is not None and len(resolved)<256:
+                    resolved[val] = value
+                val = value
         if background:
             val = _background(key,val)
             key = "background-color"
@@ -306,6 +390,32 @@ def selector_list(header):
     yield header[start:]
 
 
+ROOT_SELECTORS = {"html":1, ":root":10, "html:root":11}
+
+
+def _root_variables(rules):
+    """Resolve the supported document-root selectors before expanding any uses."""
+    values, priorities = {}, {}
+    for header,body in rules:
+        if "--" not in body:
+            continue
+        specificity = max((ROOT_SELECTORS.get(sel.strip().lower(),0)
+                           for sel in selector_list(header)),default=0)
+        if not specificity:
+            continue
+        for item in _declarations(body):
+            key, colon, raw = item.partition(":")
+            key = key.strip()
+            if not colon or len(raw)>128 or not CUSTOM_NAME.fullmatch(key):
+                continue
+            important = IMPORTANT.search(raw)
+            rank = (bool(important),specificity)
+            if key not in priorities or rank>=priorities[key]:
+                priorities[key] = rank
+                values[key] = (raw[:important.start()] if important else raw).strip()
+    return values
+
+
 def prepare(css, nodes, width):
     css = css[:2_000_000]
     css = re.sub(r"/\*.*?\*/","",css,flags=re.S)
@@ -315,15 +425,13 @@ def prepare(css, nodes, width):
     variables, merged, backgrounds = {}, {}, {}
     responsive = ("@media" in css or "auto-fit" in css or "auto-fill" in css or
                   re.search(r"[0-9][vV][wW]\b",css) is not None)
-    for index,(header,body) in enumerate(blocks(css,width)):
-        if index>24000:
-            break
-        if ":root" in header or header=="html":
-            for item in _declarations(body):
-                k,_,v = item.partition(":")
-                if k.strip().startswith("--") and len(v)<=128:
-                    variables[k.strip()] = v.strip()
-        props = properties(body,variables,width)
+    rules = islice(blocks(css,width),24001)
+    if "var(" in css.lower():
+        rules = list(rules)
+        variables = _root_variables(rules)
+    resolved = {}
+    for index,(header,body) in enumerate(rules):
+        props = properties(body,variables,width,resolved)
         if not props:
             continue
         background = props.pop("background-color","")
