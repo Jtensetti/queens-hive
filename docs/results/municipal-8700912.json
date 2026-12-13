@@ -1,0 +1,117 @@
+{
+  "date": "2026-12-13",
+  "code": "8700912",
+  "mode": "captured HTML with original response CSP, JavaScript disabled, no external assets, no native window",
+  "environment": "macOS arm64, Python 3.15.2, local Crownboard host and Bee layout",
+  "sample": "One replay per home page. Public HTTPS responses collected using curl with certificate validation. No timing comparison.",
+  "procedure": "Use first available search input with a same-origin GET button, submit bibliotek, choose matching link in a result list, check destination title and text, reload result URL, submit bygglov, open a different matching destination. Stop on first unmet condition.",
+  "limits": "matches counts distinct links whose rendered labels contain the term, not verified articles. Only the opened destination is checked. Requests and bytes refer to JS fetch only. Reload is not a native Back press. Zero matches does not prove a site lacks results.",
+  "forms": {
+    "malmo.se": {
+      "query": "bibliotek",
+      "opened": true,
+      "address_updated": true,
+      "script": "blocked-profile",
+      "errors": 0,
+      "listener_errors": 0,
+      "failed_sources": [],
+      "requests": 0,
+      "sent": 0,
+      "received": 0,
+      "components": 0,
+      "matches": 12,
+      "restored_errors": 0,
+      "restored": true,
+      "second": {
+        "query": "bygglov",
+        "address_updated": true,
+        "errors": 0,
+        "listener_errors": 0,
+        "failed_sources": [],
+        "navigated": true,
+        "matches": 8,
+        "opened": true,
+        "distinct": true
+      },
+      "visits": [
+        "https://malmo.se/",
+        "https://malmo.se/Sok-pa-malmo.se.html?query=bibliotek",
+        "https://malmo.se/Uppleva-och-gora/Biblioteken/Vara-bibliotek.html",
+        "https://malmo.se/Sok-pa-malmo.se.html?query=bibliotek",
+        "https://malmo.se/Sok-pa-malmo.se.html?query=bygglov",
+        "https://malmo.se/Bo-och-leva/Bygga-och-bo/Bygga-riva-eller-forandra/Sa-fungerar-bygglov-och-teknisk-anmalan/Avgifter-bygglov.html"
+      ]
+    },
+    "lund.se": {
+      "query": "bibliotek",
+      "opened": false,
+      "address_updated": true,
+      "script": "blocked-profile",
+      "errors": 0,
+      "listener_errors": 0,
+      "failed_sources": [],
+      "requests": 0,
+      "sent": 0,
+      "received": 0,
+      "components": 0,
+      "matches": 0,
+      "visits": [
+        "https://lund.se/",
+        "https://lund.se/?searchrequest=bibliotek"
+      ]
+    },
+    "helsingborg.se": {
+      "query": "bibliotek",
+      "opened": false,
+      "address_updated": true,
+      "script": "blocked-profile",
+      "errors": 0,
+      "listener_errors": 0,
+      "failed_sources": [],
+      "requests": 0,
+      "sent": 0,
+      "received": 0,
+      "components": 0,
+      "matches": 0,
+      "visits": [
+        "https://helsingborg.se/",
+        "https://helsingborg.se?s=bibliotek"
+      ]
+    },
+    "ystad.se": {
+      "query": "bibliotek",
+      "opened": true,
+      "address_updated": true,
+      "script": "blocked-profile",
+      "errors": 0,
+      "listener_errors": 0,
+      "failed_sources": [],
+      "requests": 0,
+      "sent": 0,
+      "received": 0,
+      "components": 0,
+      "matches": 5,
+      "restored_errors": 0,
+      "restored": true,
+      "second": {
+        "query": "bygglov",
+        "address_updated": true,
+        "errors": 0,
+        "listener_errors": 0,
+        "failed_sources": [],
+        "navigated": true,
+        "matches": 10,
+        "opened": true,
+        "distinct": true
+      },
+      "visits": [
+        "https://ystad.se/",
+        "https://ystad.se/om-webbplatsen/sok?query=bibliotek&submitButton=",
+        "https://ystad.se/uppleva-och-gora/biblioteket",
+        "https://ystad.se/om-webbplatsen/sok?query=bibliotek&submitButton=",
+        "https://ystad.se/om-webbplatsen/sok?query=bygglov&submitButton=",
+        "https://ystad.se/bygga-och-bo/bygglov"
+      ]
+    }
+  }
+}
