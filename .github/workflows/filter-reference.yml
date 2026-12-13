@@ -1,0 +1,37 @@
+name: Form filter references
+on:
+  workflow_dispatch:
+  push:
+    paths:
+      - tests/reference_filters.py
+      - tests/test_checked_state.py
+      - .github/workflows/filter-reference.yml
+permissions:
+  contents: read
+jobs:
+  compare:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.13'
+      - name: Install isolated reference engines
+        run: |
+          python -m pip install playwright==1.56.0
+          python -m playwright install --with-deps chromium webkit firefox
+      - name: Record reference differences on the same offline form fixtures
+        run: |
+          mkdir -p .build/filters
+          for engine in chromium webkit firefox; do
+            python tests/reference_filters.py --browser "$engine" --report ".build/filters/$engine.json" --measure
+          done
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: reference-form-filters
+          path: .build/filters/*.json
+          if-no-files-found: error

@@ -59,7 +59,10 @@ class CheckedState(unittest.TestCase):
         """ + source + """
             byId("out").textContent=entries();
         """
-        reply = Reply(html+"<script>"+script+"</script>", URL, "text/html", "TLS", "group", "cipher")
+        return self.run_page(html+"<script>"+script+"</script>")
+
+    def run_page(self, markup):
+        reply = Reply(markup, URL, "text/html", "TLS", "group", "cipher")
         with patch("browser.fetch", return_value=reply) as fetch:
             session = Session(URL, "compatible", ENGINE)
             self.addCleanup(session.close)
@@ -68,6 +71,35 @@ class CheckedState(unittest.TestCase):
         self.assertEqual(session.realm.errors, 0)
         self.assertEqual(session.listener_errors, 0)
         return session
+
+    def test_wrapped_label_and_nested_link(self):
+        self.run_script("""
+            const label=document.createElement("label");
+            const title=document.createElement("strong");
+            const link=document.createElement("a");
+            link.href="/help";
+            link.addEventListener("click",event=>event.preventDefault());
+            label.append(box,title,link);
+            filters.appendChild(label);
+            title.click();
+            check(!box.checked);
+            link.click();
+            check(!box.checked);
+            label.click();
+            check(box.checked);
+        """)
+
+    def test_external_label_cancellation_and_radio_group(self):
+        self.run_script("""
+            const label=document.createElement("label");
+            label.setAttribute("for","books");
+            document.body.appendChild(label);
+            label.addEventListener("click",event=>event.preventDefault(),{once:true});
+            label.click();
+            check(all.checked && !books.checked);
+            label.click();
+            check(!all.checked && books.checked && entries()==="open=on&area=books");
+        """)
 
     def test_default_and_live_checkedness_and_clone(self):
         self.run_script("""
