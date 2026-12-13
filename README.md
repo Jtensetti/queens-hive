@@ -2,6 +2,8 @@
 
 En experimentell webbläsare för macOS. Kommandopaletten är skriven i Bee. Skriv en adress, sök bland öppna flikar med `@namn` eller filtrera kommandon med `:kommando`. Vänsterkanten visar flikar med titlar eller enbart ikoner. Öppna en adress med **⌘K**, byt flik med **Ctrl-Tab** och justera storleken med **⌘+ / ⌘−**. Sök i sidan med **⌘F**, återöppna en stängd flik med **⌘⇧T** och kopiera sidans adress med **⌘⇧C**. Sidhuvudet visar webbplatsens värdnamn och den faktiska TLS-anslutningen. Flikarnas historik och anslutningsläge lever i minnet.
 
+![Ny flik i Queen’s Hive](docs/start.png)
+
 ## Kör på Mac
 
 Hämta [Queen’s Hive för Apple Silicon](https://github.com/Jtensetti/queens-hive/releases/latest/download/QueensHive-mac-arm64.zip) eller [Intel](https://github.com/Jtensetti/queens-hive/releases/latest/download/QueensHive-mac-x86_64.zip). Packa upp **en** zip-fil och öppna **QueensHive.app**. Python, OpenSSL, Bee och QuickJS medföljer. Bygget är ad hoc-signerat och saknar Apple-notarisering.
@@ -37,7 +39,7 @@ Bygget hämtar låsta revisioner av Bee och QuickJS. Ett befintligt kompatibelt 
 
 Bee 0.38 beräknar CSS-kaskaden, arv, synlighet, länkträffarnas mål och hur elementen fördelas över rader och kolumner. Swift och Core Text mäter och ritar texten och hanterar fönstrets inmatning. Pythons HTML-tokenisering matar en begränsad trädbyggare. En privat QuickJS-process per skriptande dokument kör sidans JavaScript. Crownboards DOM är skrivet i JavaScript och kopplar dokumentets ändringar och händelser till Bee och ritytan.
 
-| Fungerar i 0.4 | Omfattning |
+| Fungerar i 0.5 | Omfattning |
 | --- | --- |
 | JavaScript | Klassiska inline-skript, skript från samma ursprung, fristående moduler samt Promise-jobb. Efter HTML-inläsningen körs vanliga skript först och därefter uppskjutna skript före DOMContentLoaded. `fetch` med GET till sidans eget HTTPS-ursprung kan läsa text och JSON, följa omdirigeringar inom ursprunget och välja bort cookies. Gränsen är 16 anrop per dokument, 256 KiB per svar och 1 MiB sammanlagt. |
 | DOM och interaktion | Indexerade id-uppslag, `DocumentFragment`, infogning, flytt och ersättning av noder. `querySelector`, `matches` och `closest` förstår bland annat attribut, selektorlistor, barn, ättlingar och `:scope`. Skript kan ändra text, attribut, klasser och stil. Klick med händelsebubbling, fångstfas och avbruten länknavigering. Ändringar i text- och sökfält lämnas till sidan vid nästa aktivering av ett klickmål. |

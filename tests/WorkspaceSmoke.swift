@@ -10,10 +10,15 @@ struct WorkspaceSmoke {
         let one = Workspace(id:UUID().uuidString,name:"One")
         spaces.select(one)
         var distinct = one; distinct.tools["https://a.example"] = SiteTools(css:"p{color:red}",js:"")
+        distinct.compactTabs = true
+        distinct.blockJS = true
         spaces.update(distinct)
         let reopened = Workspaces(defaults:defaults)
         precondition(reopened.id == "guest" && reopened.active.tools.isEmpty)
         precondition(reopened.profiles.first(where:{$0.id == one.id})?.tools["https://a.example"]?.css == "p{color:red}")
+        precondition(reopened.active.blockJS == nil && reopened.active.compactTabs == nil)
+        let saved = reopened.profiles.first(where: { $0.id == one.id })!
+        precondition(saved.blockJS == true && saved.compactTabs == true)
         precondition(Workspaces.site("https://a.example:443/a") == "https://a.example")
         precondition(Workspaces.site("https://a.example:444/a") != Workspaces.site("https://a.example/a"))
         let vault = Vault(profile:one.id,site:"https://fixture.invalid")

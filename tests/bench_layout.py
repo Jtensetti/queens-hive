@@ -57,10 +57,10 @@ def run(binary, source, output):
             peak=int(usage_text.strip().splitlines()[-1])/1024
     output.seek(0)
     commands = json.load(output)
-    # A legacy fractional track has zero fixed pixel widths.
+    # Older tracks omit fixed widths and percentage contributions when absent.
     for command in commands:
         for track in command["tracks"]:
-            for key in ("beforePixels","pixels","totalPixels"):
+            for key in ("beforePixels","pixels","totalPixels","beforePercent","percent","totalPercent"):
                 track.setdefault(key,0)
     digest = hashlib.sha256(json.dumps(commands,sort_keys=True).encode()).hexdigest()
     return elapsed,(usage.ru_utime+usage.ru_stime)*1000,peak,digest

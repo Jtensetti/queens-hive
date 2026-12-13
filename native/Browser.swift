@@ -21,7 +21,7 @@ final class Browser: NSObject, NSApplicationDelegate, NSWindowDelegate, NSTextFi
     }()
     private var shelfWidth: NSLayoutConstraint!
     private var viewportLeft: NSLayoutConstraint!
-    private let handle = NSView()
+    private let handle = EdgeMark()
     private let rail = NSStackView()
     private let shelf = NSVisualEffectView()
     private let toolbar = NSVisualEffectView()

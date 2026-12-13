@@ -122,6 +122,10 @@ struct Vault {
     }
 }
 
+final class EdgeMark: NSView {
+    override func hitTest(_ point: NSPoint) -> NSView? { nil }
+}
+
 final class ChromeRoot: NSView {
     var move: (CGPoint?) -> Void = { _ in }
     private var area: NSTrackingArea?

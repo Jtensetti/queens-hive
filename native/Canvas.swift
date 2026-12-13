@@ -117,7 +117,7 @@ final class Canvas: NSView, NSTextFieldDelegate {
         let color = cssColor(r.color) ?? (action.isEmpty ? ink : amber)
         var a: [NSAttributedString.Key: Any] = [.font: font, .foregroundColor: color]
         if !action.isEmpty {
-            a[.underlineStyle] = NSUnderlineStyle.single.rawValue
+            if !home { a[.underlineStyle] = NSUnderlineStyle.single.rawValue }
             a[destinationKey] = action
         }
         return a
@@ -144,7 +144,9 @@ final class Canvas: NSView, NSTextFieldDelegate {
             guard paragraph.length > 0 else { return }
             let text = NSAttributedString(attributedString: paragraph)
             let typesetter = CTTypesetterCreateWithAttributedString(text)
-            let available = max(1, measure - indent)
+            let primary = home && (text.attribute(destinationKey, at:0, effectiveRange:nil) as? String) == "hive:open"
+            let padding: CGFloat = primary ? 16 : 0
+            let available = max(1, measure - indent - 2 * padding)
             var cursor = 0
             while cursor < text.length {
                 var count = CTTypesetterSuggestLineBreak(typesetter, cursor, Double(available))
@@ -154,21 +156,25 @@ final class Canvas: NSView, NSTextFieldDelegate {
                 let length = CTLineGetTypographicBounds(line, &ascent, &descent, &leading)
                 let height = ceil((ascent + descent + max(leading, 2)) * 1.18)
                 let slack = max(0, available - CGFloat(length))
-                let x = margin + indent + (align == "center" ? slack / 2 : (["end", "right"].contains(align) ? slack : 0))
+                let x = margin + indent + padding + (align == "center" ? slack / 2 : (["end", "right"].contains(align) ? slack : 0))
                 let box = CGRect(x: x, y: y, width: CGFloat(length), height: height)
                 lines.append(DrawLine(line: line, origin: CGPoint(x: x, y: y + ascent),
                                       bounds: box, source: text))
-                text.enumerateAttribute(destinationKey, in: NSRange(location: cursor, length: count)) { v, range, _ in
-                    guard let url = v as? String else { return }
-                    let a = CTLineGetOffsetForStringIndex(line, range.location, nil)
-                    let b = CTLineGetOffsetForStringIndex(line, NSMaxRange(range), nil)
-                    regions.append((url, CGRect(x: x + min(a,b), y: y, width: abs(b-a), height: height)))
+                if primary {
+                    regions.append(("hive:open", box.insetBy(dx:-padding,dy:-7)))
+                } else {
+                    text.enumerateAttribute(destinationKey, in: NSRange(location: cursor, length: count)) { v, range, _ in
+                        guard let url = v as? String else { return }
+                        let a = CTLineGetOffsetForStringIndex(line, range.location, nil)
+                        let b = CTLineGetOffsetForStringIndex(line, NSMaxRange(range), nil)
+                        regions.append((url, CGRect(x: x + min(a,b), y: y, width: abs(b-a), height: height)))
+                    }
                 }
                 y += height; cursor += count
             }
             plain += text.string + "\n"
             paragraph = NSMutableAttributedString(string: "")
-            y += 7 * scale
+            y += 7 * scale + (primary ? 14 : 0)
         }
 
         for r in source {
@@ -263,10 +269,14 @@ final class Canvas: NSView, NSTextFieldDelegate {
         bounds.fill()
         hiveMark?.draw(in: CGRect(x:x-4,y:homeTop,width:62,height:62), from:.zero,
                        operation:.sourceOver, fraction:1, respectFlipped:true, hints:nil)
+        homeTint.setFill()
+        for (action, rect) in regions where action == "hive:open" {
+            NSBezierPath(roundedRect:rect, xRadius:10, yRadius:10).fill()
+        }
         guard w >= 820 else { return }
         // Sixfold contour lines, drawn directly at the display's resolution.
-        let radius = min(w * 0.195, 295)
-        let center = CGPoint(x:w * 0.80, y:homeTop + 207)
+        let radius = min(w * 0.17, 295)
+        let center = CGPoint(x:w * 0.782, y:homeTop + 207)
         let tone = homeTint.blended(withFraction:0.55, of:ink) ?? ink
         for i in 0..<42 {
             let t = CGFloat(i) / 41

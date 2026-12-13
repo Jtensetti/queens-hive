@@ -59,7 +59,7 @@ final class Probe {
                 fail("Missing tab shelf")
             }
             guard canvas.find("Byt profil"), let first = canvas.matchBounds,
-                  canvas.find("Anpassa arbetsytan"), let second = canvas.matchBounds else { fail("Missing home links") }
+                  canvas.find("Anpassa"), let second = canvas.matchBounds else { fail("Missing home links") }
             let width = scroll.contentSize.width
             let content = width >= 820 ? width * 0.47 : width - 2 * min(max(30, width * 0.10), 140)
             guard abs(second.minX - first.minX - content * 0.46 - 20) < 2 else { fail("Percentage track geometry") }
@@ -79,6 +79,8 @@ final class Probe {
             guard shelf.isHidden == false else { fail("Shelf did not pin") }
             _ = app.sendAction(action,to:pin.target,from:pin)
             guard shelf.isHidden == true else { fail("Shelf did not hide") }
+            hit("Öppna en adress")
+            guard !palette.isHidden else { fail("Home action did not open palette") }
             click("Ny flik")
             guard !palette.isHidden, let submit = palette.action else { fail("Missing new-tab palette") }
             palette.stringValue = "hive:keys"
