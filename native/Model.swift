@@ -37,6 +37,7 @@ struct PageLink: Decodable {
 
 struct Run: Decodable {
     var node: Int? = nil
+    var canvasColor: String? = nil
     var background: String? = nil
     var backgroundEnd: Bool? = nil
     var controlLabel: String? = nil

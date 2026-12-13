@@ -48,4 +48,14 @@ with patch("browser.fetch",return_value=Reply(blocks,address,"text/html","","","
         closing(Session(address,"compatible",bundle/"hive-page")) as session:
     frames.append(session.render())
 
+# Only the HTML root or first direct body can color the viewport outside the
+# content box. The palette below is declared after the rule using it.
+for root in ("transparent","#00aaff"):
+    markup = (f'<html style="background:{root}"><head><style>'
+              'body{background:var(--paper)}:root{--paper:#ffeb23}'
+              '</style></head><body>Note</body></html>')
+    with patch("browser.fetch",return_value=Reply(markup,address,"text/html","","","")), \
+            closing(Session(address,"compatible",bundle/"hive-page")) as session:
+        frames.append(session.render())
+
 print(json.dumps(frames))

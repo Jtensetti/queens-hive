@@ -55,3 +55,41 @@ class BlockBackground(unittest.TestCase):
         self.assertEqual(markers(render('<p>Before <em style="background:#fff">inline</em></p>'
                          '<article hidden><div style="background:#000">Invisible</div></article>'
                          '<div style="display:none;background:red">Unpainted</div>')),[])
+
+
+class CanvasBackground(unittest.TestCase):
+    def page(self,markup):
+        from contextlib import closing
+        from unittest.mock import patch
+        from browser import Session
+        from transport import Reply
+        from test_page import ENGINE
+        url="https://library.test/"
+        with patch("browser.fetch",return_value=Reply(markup,url,"text/html","","","")), \
+                patch("browser.assets",return_value={}), \
+                closing(Session(url,"compatible",ENGINE)) as session:
+            return session.render()["runs"]
+
+    def test_root_overrides_body_without_removing_body_box(self):
+        for js in ("","<script>document.title='Test'</script>"):
+            with self.subTest(scripted=bool(js)):
+                runs=self.page('<html style="background:#446"><body style="background:white">'
+                               '<p>News</p>'+js+'</body></html>')
+                self.assertEqual([r["canvasColor"] for r in runs if "canvasColor" in r],["#444466"])
+                self.assertEqual([color for _,color in markers(runs)],["#ffffff","end"])
+
+    def test_transparent_or_implicit_root_uses_first_direct_body_only(self):
+        for start,end in (('<html style="background:transparent">','</html>'),('','')):
+            runs=self.page(start+'<body style="background-color:#ffe921">A'
+                           '<p style="background:#00aaff">B</p></body>'+end)
+            self.assertEqual([r["canvasColor"] for r in runs if "canvasColor" in r],["#ffe921"])
+            self.assertEqual([color for _,color in markers(runs)],["#00aaff","end"])
+
+    def test_ineligible_body_cannot_fill_viewport(self):
+        for markup in ('<html><body hidden style="background:red">Hidden</body></html>',
+                       '<div><body style="background:red">Nested</body></div>',
+                       '<html><body>First</body><body style="background:red">Second</body></html>',
+                       '<html style="background-image:url(/cover)"><body style="background:red">Text</body></html>',
+                       '<main style="background:red">Not the root</main>'):
+            with self.subTest(markup=markup):
+                self.assertFalse(any("canvasColor" in r for r in self.page(markup)))

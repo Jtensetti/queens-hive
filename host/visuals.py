@@ -79,9 +79,37 @@ def menu_label(row):
     return label.strip()
 
 
+def canvas_background(nodes,runs):
+    """Propagate a solid HTML root or first body fill to the whole viewport."""
+    def child(parent,tag):
+        return next((i for i in nodes[parent]["children"] if nodes[i]["tag"]==tag),None)
+
+    root = child(0,"html")
+    body = child(root or 0,"body")
+    if root is None and body is None:
+        return
+    # The parser also accepts HTML without an explicit <html> tag. Never
+    # promote a nested body, a hidden element or a second body to the canvas.
+    colors = {r["node"]:r for r in runs if r.get("background") and r["node"] in (root,body)}
+    source = root if root in colors else body
+    if source not in colors:
+        return
+    if source==body and root is not None:
+        style = nodes[root]["style"]
+        if any(m[1].lower()=="background-image" for m in URL.finditer(style)):
+            return
+    opening = colors[source]
+    opening["canvasColor"] = opening.pop("background")
+    for run in runs:
+        if run["node"]==source and run.get("backgroundEnd"):
+            del run["backgroundEnd"]
+            break
+
+
 def decorate(session,runs):
     tree = session.tree
     nodes = tree.nodes
+    canvas_background(nodes,runs)
     if not any(n["tag"]=="header" or "-image" in n["style"] for n in nodes):
         return {}
     colors = dict(COLOR.findall(" ".join(v for kind,v in tree.styles if kind=="text")[:400000]))

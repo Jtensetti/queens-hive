@@ -147,6 +147,7 @@ final class Canvas: NSView, NSTextFieldDelegate {
     private var source: [Run] = []
     private var scale: CGFloat = 1
 
+    private var pageColor: NSColor = .white
     private var backgrounds: [(box: CGRect, color: NSColor?)] = []
     private var paints: [() -> Void] = []
     private var menus: [[PageLink]] = []
@@ -367,6 +368,7 @@ final class Canvas: NSView, NSTextFieldDelegate {
         paints = []; menus = []
         // Reserve in opening order so an enclosing fill always precedes its
         // children. Unclosed and empty blocks keep a zero-height rectangle.
+        pageColor = .white
         backgrounds.removeAll(keepingCapacity:true)
         var openBlocks: [(node: Int?, tracks: [Track], slot: Int)] = []
         toggleActions.removeAll()
@@ -433,6 +435,7 @@ final class Canvas: NSView, NSTextFieldDelegate {
         var cover:CGRect?
         var suppressButton:Int?
         for (index,r) in source.enumerated() {
+            if let color = r.canvasColor { pageColor = cssColor(color) ?? .white }
             if let id=r.banner {
                 if drawn.contains(id) { continue }
                 if attempted.insert(id).inserted, let group=banners[id],
@@ -654,7 +657,7 @@ final class Canvas: NSView, NSTextFieldDelegate {
     }
 
     override func draw(_ dirty: NSRect) {
-        if home { drawHome() } else { NSColor.white.setFill(); dirty.fill() }
+        if home { drawHome() } else { pageColor.setFill(); dirty.fill() }
         for (box,color) in backgrounds where !box.isEmpty && dirty.intersects(box) {
             guard let color else { continue }
             color.setFill()

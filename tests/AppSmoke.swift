@@ -64,7 +64,7 @@ final class Probe {
         let path = URL(fileURLWithPath:".build/filter-frames.json")
         guard let data = try? Data(contentsOf:path),
               let frames = try? JSONDecoder().decode([Page].self,from:data),
-              frames.count == 8 else { fail("Missing packaged search controls") }
+              frames.count == 10 else { fail("Missing packaged search controls") }
         let scroll = NSScrollView(frame:NSRect(x:0,y:0,width:390,height:190))
         let preview = Canvas()
         scroll.documentView = preview
@@ -130,24 +130,39 @@ final class Probe {
         }
         print("PASS filter keyboard focus, navigation reset and same-form cover search")
 
+        func sampleColor(_ x: CGFloat, _ y: CGFloat, _ red: CGFloat, _ green: CGFloat,
+                         _ blue: CGFloat, _ label: String) {
+            // Cache a small area independent of backing scale and bitmap orientation.
+            let sample = NSRect(x:floor(x)-2,y:floor(y)-2,width:4,height:4)
+            guard preview.bounds.contains(sample),
+                  let bitmap = preview.bitmapImageRepForCachingDisplay(in:sample) else {
+                fail("Missing background sample for " + label)
+            }
+            preview.cacheDisplay(in:sample,to:bitmap)
+            guard let color = bitmap.colorAt(x:bitmap.pixelsWide/2,y:bitmap.pixelsHigh/2)?.usingColorSpace(.sRGB),
+                  abs(color.redComponent*255-red) < 16, abs(color.greenComponent*255-green) < 16,
+                  abs(color.blueComponent*255-blue) < 16 else { fail("Wrong background behind " + label) }
+        }
+        for i in [8,9] {
+            preview.show(frames[i].runs,images:[:],scale:1)
+            guard preview.find("Note"), let line = preview.matchBounds else { fail("Missing body content") }
+            let w = preview.bounds.width, h = preview.bounds.height
+            sampleColor(w/2,line.midY,255,235,35,"body text")
+            for (x,y) in [(CGFloat(3),line.midY),(w-3,line.midY),(w/2,h-4)] {
+                if i == 8 { sampleColor(x,y,255,235,35,"propagated body") }
+                else { sampleColor(x,y,0,170,255,"root") }
+            }
+        }
+        print("PASS canvas color at both edges and beneath a short page")
         preview.show(frames[7].runs,images:[:],scale:1)
         let swatches: [(String,CGFloat,CGFloat,CGFloat)] = [
             ("First",255,235,35), ("Second",0,170,255), ("Third",255,235,35), ("After",255,255,255)]
         var previousY: CGFloat = 0
         for (word,red,green,blue) in swatches {
-            guard preview.find(word), let line = preview.matchBounds, line.midY > previousY else {
-                fail("Missing or misplaced background row " + word)
-            }
+            guard preview.find(word), let line = preview.matchBounds, line.midY > previousY,
+                  line.maxX < preview.bounds.midX-2 else { fail("Missing or misplaced background row " + word) }
             previousY = line.midY
-            // Cache a small area beside the text, independent of backing scale and bitmap orientation.
-            let sample = NSRect(x:floor(preview.bounds.midX),y:floor(line.midY)-2,width:4,height:4)
-            guard line.maxX < sample.minX, let bitmap = preview.bitmapImageRepForCachingDisplay(in:sample) else {
-                fail("Missing background sample for " + word)
-            }
-            preview.cacheDisplay(in:sample,to:bitmap)
-            guard let color = bitmap.colorAt(x:bitmap.pixelsWide/2,y:bitmap.pixelsHigh/2)?.usingColorSpace(.sRGB),
-                  abs(color.redComponent*255-red) < 16, abs(color.greenComponent*255-green) < 16,
-                  abs(color.blueComponent*255-blue) < 16 else { fail("Wrong background behind " + word) }
+            sampleColor(preview.bounds.midX,line.midY,red,green,blue,word)
         }
         print("PASS nested CSS block backgrounds and following white paragraph")
     }
