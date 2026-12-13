@@ -12,6 +12,8 @@ private func symbolButton(_ symbol: String, _ label: String, _ target: AnyObject
 
 final class Browser: NSObject, NSApplicationDelegate, NSWindowDelegate, NSTextFieldDelegate {
     private var window: NSWindow!
+    private let movie = VideoPlayerController()
+    private let mediaDownload = MediaDownload()
     private lazy var startPage: Page? = {
         guard let url = Bundle.main.url(forResource:"Start", withExtension:"json"),
               let data = try? Data(contentsOf:url),
@@ -39,6 +41,9 @@ final class Browser: NSObject, NSApplicationDelegate, NSWindowDelegate, NSTextFi
     private let errorLabel = NSTextField(wrappingLabelWithString: "")
     private let pageNotice = NSTextField(labelWithString: "")
     private let palette = NSTextField()
+    private let providerPicker = NSPopUpButton(frame:.zero,pullsDown:false)
+    private let providerMenu = NSMenu(title:"Välj sökmotor")
+    private var paletteEnd: NSLayoutConstraint!
     private let addressBox = NSVisualEffectView()
     private lazy var go = symbolButton("arrow.right.circle.fill","Öppna",self,#selector(submit))
     private var outsideMonitor: Any?
@@ -114,6 +119,12 @@ final class Browser: NSObject, NSApplicationDelegate, NSWindowDelegate, NSTextFi
         let restore = nav.addItem(withTitle: "Öppna stängd flik", action: #selector(reopenTab), keyEquivalent: "t")
         restore.target = self; restore.keyEquivalentModifierMask = [.command, .shift]
         nav.addItem(withTitle: "Sök på sidan…", action: #selector(openFind), keyEquivalent: "f").target = self
+        let search = nav.addItem(withTitle:providerMenu.title, action:nil, keyEquivalent:"")
+        search.submenu = providerMenu
+        for provider in SearchProvider.allCases {
+            let item = providerMenu.addItem(withTitle:provider.rawValue, action:#selector(selectProvider(_:)), keyEquivalent:"")
+            item.target = self
+        }
         let edit = NSMenu(title: "Redigera")
         let editing = NSMenuItem(title: edit.title, action: nil, keyEquivalent: "")
         editing.submenu = edit; bar.addItem(editing)
@@ -216,6 +227,10 @@ final class Browser: NSObject, NSApplicationDelegate, NSWindowDelegate, NSTextFi
         spring.setContentHuggingPriority(.init(1), for: .horizontal)
         scroll.scrollerStyle = .overlay; scroll.autohidesScrollers = true; scroll.documentView = canvas
         scroll.hasVerticalScroller = NSScroller.preferredScrollerStyle == .overlay
+        canvas.playVideo = { [weak self] url in
+            guard let self, self.tab.page?.runs.contains(where: { $0.videoURL == url }) == true else { return }
+            self.startVideo(page:self.tab.address,url:url)
+        }
         canvas.follow = { [weak self] url in
             guard let self else { return }
             if self.tab.address == "hive:home" {
@@ -258,7 +273,14 @@ final class Browser: NSObject, NSApplicationDelegate, NSWindowDelegate, NSTextFi
         addressBox.layer?.cornerRadius = 18; addressBox.layer?.masksToBounds = true
         addressBox.layer?.borderWidth = 1; addressBox.layer?.borderColor = NSColor.separatorColor.cgColor
         addressBox.isHidden = true
-        for v in [palette,go] as [NSView] { v.translatesAutoresizingMaskIntoConstraints = false; addressBox.addSubview(v) }
+        for v in [palette,providerPicker,go] as [NSView] { v.translatesAutoresizingMaskIntoConstraints = false; addressBox.addSubview(v) }
+        providerPicker.addItems(withTitles:SearchProvider.allCases.map(\.rawValue))
+        providerPicker.controlSize = .small
+        providerPicker.toolTip = "Välj sökmotor för den här profilen"
+        providerPicker.setAccessibilityLabel("Välj sökmotor")
+        providerPicker.target = self
+        providerPicker.action = #selector(selectProvider(_:))
+        paletteEnd = palette.trailingAnchor.constraint(equalTo:go.leadingAnchor,constant:-120)
         go.contentTintColor = .controlAccentColor
         go.image = go.image?.withSymbolConfiguration(.init(pointSize:22,weight:.medium))
         palette.isBordered = false; palette.drawsBackground = false; palette.focusRingType = .none
@@ -310,7 +332,10 @@ final class Browser: NSObject, NSApplicationDelegate, NSWindowDelegate, NSTextFi
             addressBox.heightAnchor.constraint(equalToConstant:54),
             palette.leadingAnchor.constraint(equalTo:addressBox.leadingAnchor,constant:20),
             palette.centerYAnchor.constraint(equalTo:addressBox.centerYAnchor),
-            palette.trailingAnchor.constraint(equalTo:go.leadingAnchor,constant:-6),
+            paletteEnd,
+            providerPicker.trailingAnchor.constraint(equalTo:go.leadingAnchor,constant:-6),
+            providerPicker.centerYAnchor.constraint(equalTo:addressBox.centerYAnchor),
+            providerPicker.widthAnchor.constraint(equalToConstant:106),
             go.centerYAnchor.constraint(equalTo:addressBox.centerYAnchor),
             go.trailingAnchor.constraint(equalTo:addressBox.trailingAnchor,constant:-10),
             go.widthAnchor.constraint(equalToConstant:34),go.heightAnchor.constraint(equalToConstant:34),
@@ -385,6 +410,7 @@ final class Browser: NSObject, NSApplicationDelegate, NSWindowDelegate, NSTextFi
 
     private func display() {
         pageNotice.isHidden = true
+        refreshProvider()
         refreshRail()
         backButton.isEnabled = tab.index > 0
         forwardButton.isEnabled = tab.index + 1 < tab.history.count
@@ -422,6 +448,7 @@ final class Browser: NSObject, NSApplicationDelegate, NSWindowDelegate, NSTextFi
     }
 
     private func load(_ t: Tab, startScript: String? = nil) {
+        if t === tab { stopVideo() }
         t.stop()
         t.edits = [:]; t.page = nil; t.error = nil; t.loading = true
         if t.address == "hive:home", spaces.active.tools[t.address] == nil,
@@ -544,6 +571,7 @@ final class Browser: NSObject, NSApplicationDelegate, NSWindowDelegate, NSTextFi
         let login = t.pendingLogin
         t.pendingLogin = nil
         if page.navigated == true {
+            if t === tab { stopVideo() }
             t.visit(page.address); t.edits = [:]
         }
         t.waiting = false; t.loading = false
@@ -557,6 +585,10 @@ final class Browser: NSObject, NSApplicationDelegate, NSWindowDelegate, NSTextFi
             if let login, page.navigated == true, spaces.id != "guest", Workspaces.site(page.address) == login.site {
                 confirmSave(Vault(profile:spaces.id,site:login.site), name:login.username, password:login.password)
             } else if let notice = page.notice { showPageNotice(notice, in:t) }
+            if first, SearchProvider.originalQuery(t.address) != nil,
+               page.title.localizedCaseInsensitiveContains("captcha") {
+                showPageNotice("Sökmotorn kräver verifiering. Tryck ⌘L för att välja en annan.",in:t)
+            }
             if first, let fragment = URL(string: t.address)?.fragment?.removingPercentEncoding { canvas.reveal(fragment) }
         } else { refreshRail() }
     }
@@ -568,7 +600,7 @@ final class Browser: NSObject, NSApplicationDelegate, NSWindowDelegate, NSTextFi
         pageNotice.isHidden = false
         NSAccessibility.post(element:pageNotice, notification:.valueChanged)
         DispatchQueue.main.asyncAfter(deadline:.now()+5) { [weak self, weak t] in
-            guard let self, let t, self.tab === t, t.request == request else { return }
+            guard let self, let t, self.tab === t, t.request == request, !self.mediaDownload.pending else { return }
             self.pageNotice.isHidden = true
         }
     }
@@ -585,12 +617,44 @@ final class Browser: NSObject, NSApplicationDelegate, NSWindowDelegate, NSTextFi
         send(["op": "click", "node": node, "edits": edits, "cookies":cookieSeed(Workspaces.site(tab.address) ?? "")], to: tab)
     }
 
+    private func stopVideo() {
+        if mediaDownload.pending { pageNotice.isHidden = true }
+        mediaDownload.cancel()
+        movie.close()
+    }
+
+    private func startVideo(page: String, url: String) {
+        guard let dir = Bundle.main.resourceURL else { return }
+        stopVideo()
+        let current = tab, generation = current.sequence
+        pageNotice.stringValue = "Hämtar video…  Esc för att avbryta"
+        pageNotice.toolTip = pageNotice.stringValue
+        pageNotice.isHidden = false
+        mediaDownload.start(page:page,url:url,mode:current.mode,resources:dir) { [weak self,weak current] file in
+            guard let self, let current, self.tab === current, current.sequence == generation else {
+                if let file { try? FileManager.default.removeItem(at:file) }
+                return
+            }
+            self.pageNotice.isHidden = true
+            guard let file else {
+                self.showPageNotice("Videon kunde inte öppnas. Välj en tillgänglig MP4-fil på högst 32 MiB.", in:current)
+                return
+            }
+            self.movie.present(file:file,from:self.window)
+        }
+    }
+
     private func visit(_ address: String, fromPage: Bool = false) {
+        if !fromPage, let url = URL(string:address), url.scheme == "https", url.pathExtension.lowercased() == "mp4" {
+            startVideo(page:address,url:address)
+            return
+        }
         tab.initiator = fromPage ? Workspaces.site(tab.address) ?? "" : ""
         tab.visit(address); load(tab)
     }
     private func select(_ i: Int) {
         guard tabs.indices.contains(i), i != selected else { return }
+        stopVideo()
         tab.y = scroll.contentView.bounds.origin.y
         selected = i; dismiss(); display()
     }
@@ -606,10 +670,12 @@ final class Browser: NSObject, NSApplicationDelegate, NSWindowDelegate, NSTextFi
     }
 
     @objc private func newTab() {
+        stopVideo()
         tab.y = scroll.contentView.bounds.origin.y
         tabs.append(freshTab()); selected = tabs.count - 1; load(tab); openPalette()
     }
     @objc private func closeTab() {
+        stopVideo()
         tab.y = scroll.contentView.bounds.origin.y
         tab.stop(); tab.edits.removeAll(); tab.page = nil; recentlyClosed.append(tab)
         if recentlyClosed.count > 16 { recentlyClosed.removeFirst() }
@@ -619,6 +685,7 @@ final class Browser: NSObject, NSApplicationDelegate, NSWindowDelegate, NSTextFi
     }
     @objc private func reopenTab() {
         guard let restored = recentlyClosed.popLast() else { return }
+        stopVideo()
         tab.y = scroll.contentView.bounds.origin.y
         tabs.append(restored); selected = tabs.count - 1; dismiss()
         if restored.task == nil || restored.page == nil { load(restored) } else { display() }
@@ -663,7 +730,34 @@ final class Browser: NSObject, NSApplicationDelegate, NSWindowDelegate, NSTextFi
         }
         menu.popUp(positioning:nil, at:NSPoint(x:20,y:window.contentView!.bounds.height-54), in:window.contentView)
     }
+    private func refreshProvider() {
+        let name = spaces.active.searchProvider.rawValue
+        providerPicker.selectItem(withTitle:name)
+        for item in providerMenu.items { item.state = item.title == name ? .on : .off }
+    }
+
+    @objc private func selectProvider(_ sender: Any) {
+        let title = (sender as? NSMenuItem)?.title ?? providerPicker.titleOfSelectedItem
+        guard let title, let provider = SearchProvider(rawValue:title) else { return }
+        var profile = spaces.active
+        profile.searchProvider = provider
+        spaces.update(profile)
+        refreshProvider()
+        guard !palette.isHidden, !finding else { return }
+        // A provider change only prepares a new search. The user must confirm it.
+        if palette.stringValue == tab.address,
+           let query = SearchProvider.originalQuery(tab.address),
+           let target = provider.address(for:query),
+           navigationChoices(query,tabs:[],provider:provider).first?.target == target {
+            palette.stringValue = query
+            palette.selectText(nil)
+        }
+        window.makeFirstResponder(palette)
+        refreshChoices()
+    }
+
     @objc private func openPalette() {
+        providerPicker.isHidden = false; paletteEnd.constant = -120
         finding = false; palette.placeholderString = "Sök eller skriv en webbadress"
         go.setAccessibilityLabel("Öppna")
         palette.setAccessibilityLabel("Webbadress")
@@ -671,6 +765,7 @@ final class Browser: NSObject, NSApplicationDelegate, NSWindowDelegate, NSTextFi
         window.makeFirstResponder(palette); palette.selectText(nil); refreshChoices()
     }
     @objc private func openFind() {
+        providerPicker.isHidden = true; paletteEnd.constant = -6
         palette.setAccessibilityLabel("Sök på sidan"); go.setAccessibilityLabel("Sök på sidan")
         suggestions.isHidden = true; finding = true; palette.placeholderString = "Sök på sidan…"; palette.stringValue = ""
         addressBox.isHidden = false; palette.isHidden = false; refreshChrome(); window.makeFirstResponder(palette)
@@ -687,11 +782,11 @@ final class Browser: NSObject, NSApplicationDelegate, NSWindowDelegate, NSTextFi
 
     private func refreshChoices() {
         revision += 1
-        let ticket = revision, query = palette.stringValue, names = tabNames
+        let ticket = revision, query = palette.stringValue, names = tabNames, provider = spaces.active.searchProvider
         pendingMatch?.cancel()
         options = []; highlighted = 0; showChoices()
         let work = DispatchWorkItem { [weak self] in
-            let rows = navigationChoices(query, tabs:names)
+            let rows = navigationChoices(query, tabs:names, provider:provider)
             DispatchQueue.main.async {
                 guard let self, self.revision == ticket, !self.palette.isHidden, !self.finding else { return }
                 self.options = Array(rows.prefix(max(1,Int((self.scroll.bounds.height/2-42)/32)))); self.showChoices()
@@ -757,7 +852,7 @@ final class Browser: NSObject, NSApplicationDelegate, NSWindowDelegate, NSTextFi
             if !canvas.find(term) && !term.isEmpty { NSSound.beep() }
             return
         }
-        let current = navigationChoices(palette.stringValue, tabs:tabNames)
+        let current = navigationChoices(palette.stringValue, tabs:tabNames, provider:spaces.active.searchProvider)
         guard current.indices.contains(highlighted) else {
             if palette.stringValue.trimmingCharacters(in:.whitespacesAndNewlines).isEmpty { dismiss(); return }
             pageNotice.stringValue = "Kontrollera adressen eller sökordet."; pageNotice.isHidden = false
@@ -766,7 +861,7 @@ final class Browser: NSObject, NSApplicationDelegate, NSWindowDelegate, NSTextFi
         apply(current[highlighted])
     }
     private func key(_ e: NSEvent) -> Bool {
-        guard NSApp.modalWindow == nil, window.attachedSheet == nil else { return false }
+        guard e.window === window, NSApp.modalWindow == nil, window.attachedSheet == nil else { return false }
         let mods = e.modifierFlags.intersection(.deviceIndependentFlagsMask)
         let c = e.charactersIgnoringModifiers?.lowercased() ?? ""
         if !palette.isHidden && !finding && !options.isEmpty && [125,126].contains(e.keyCode) {
@@ -774,6 +869,7 @@ final class Browser: NSObject, NSApplicationDelegate, NSWindowDelegate, NSTextFi
             showChoices(); return true
         }
         if e.keyCode == 53 {
+            if mediaDownload.pending { stopVideo(); return true }
             if !palette.isHidden { dismiss(); return true }
             if tab.loading { tab.stop(); tab.error = "Laddningen avbröts."; display(); return true }
         }
@@ -807,7 +903,7 @@ final class Browser: NSObject, NSApplicationDelegate, NSWindowDelegate, NSTextFi
         return true
     }
     func applicationShouldTerminateAfterLastWindowClosed(_ sender: NSApplication) -> Bool { true }
-    func applicationWillTerminate(_ notification: Notification) { tabs.forEach { $0.stop() } }
+    func applicationWillTerminate(_ notification: Notification) { stopVideo(); tabs.forEach { $0.stop() } }
 }
 
 extension Browser {
@@ -888,6 +984,7 @@ extension Browser {
     }
     @objc private func lockOnSystemEvent(_ note: Notification) { lockProfile() }
     @objc private func lockProfile() {
+        stopVideo()
         authSerial += 1; switching = false
         guard spaces.id != "guest" else { return }
         reset(to:spaces.profiles.first(where:{$0.id=="guest"}) ?? .guest)
@@ -905,6 +1002,7 @@ extension Browser {
         }
     }
     private func reset(to profile: Workspace) {
+        stopVideo()
         if let sheet = window.attachedSheet { window.endSheet(sheet, returnCode:.cancel) }
         for t in tabs + recentlyClosed { t.stop(); t.edits.removeAll(); t.page = nil }
         spaces.select(profile)

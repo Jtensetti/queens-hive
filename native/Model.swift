@@ -12,6 +12,7 @@ struct PageLink: Decodable {
 }
 
 struct Run: Decodable {
+    let videoURL: String?
     let banner: Int?
     let visual, accent: String?
     let menu: [PageLink]?

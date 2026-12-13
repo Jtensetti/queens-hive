@@ -2,7 +2,7 @@ import AppKit
 
 // Drive the real application run loop. Rendering and navigation complete asynchronously.
 final class Probe {
-    private var step = ProcessInfo.processInfo.environment["QH_SMOKE_LIVE"] == "1" ? -1 : 0
+    private var step = ProcessInfo.processInfo.environment["QH_SMOKE_LIVE"] == "1" ? -3 : 0
     private var entered = false
     private var deadline = Date().addingTimeInterval(30)
 
@@ -40,6 +40,22 @@ final class Probe {
             canvas.mouseDown(with: event)
         }
         switch step {
+        case -3:
+            guard text.contains("Ny flik"), palette.isHidden else { return }
+            click("Öppna webbsida…")
+            palette.stringValue = "https://mdn.github.io/shared-assets/videos/flower.mp4"
+            guard let submit = palette.action else { fail("Missing video address action") }
+            _ = app.sendAction(submit, to:palette.target, from:palette)
+        case -2:
+            guard let panel = app.windows.first(where: { $0.title == "Video – Queen’s Hive" }),
+                  let root = panel.contentView, let screen = panel.screen,
+                  descendants(root).contains(where: { (($0 as? NSSlider)?.doubleValue ?? 0) > 0 }) else { return }
+            guard panel.frame == screen.frame else { fail("Video does not fill screen") }
+            panel.sendEvent(NSEvent.keyEvent(with:.keyDown, location:.zero, modifierFlags: [],
+                timestamp:0, windowNumber:panel.windowNumber, context:nil, characters:"",
+                charactersIgnoringModifiers:"", isARepeat:false, keyCode:53)!)
+            guard !panel.isVisible else { fail("Escape did not close video") }
+            print("PASS MDN MP4 through address field, packaged host and native player")
         case -1:
             guard text.contains("Ny flik"), palette.isHidden else { return }
             guard app.mainMenu?.item(withTitle:"Anslutning")?.submenu?.items.last?.state == .on else { fail("Fresh tabs need compatibility mode") }
@@ -96,7 +112,30 @@ final class Probe {
             guard navigationChoices("trelleborg.se",tabs:[]).first?.target == "https://trelleborg.se",
                 navigationChoices("http://example.org",tabs:[]).first?.target == "https://example.org",
                 navigationChoices("https://a@example.org",tabs:[]).isEmpty,
-                navigationChoices("röda hus",tabs:[]).first?.target.contains("duckduckgo.com") == true else { fail("Address and search dispatch") }
+                navigationChoices("röda hus",tabs:[]).first?.target == "https://www.mojeek.com/search?q=r%C3%B6da%20hus",
+                navigationChoices("token=secret",tabs:[]).isEmpty,
+                navigationChoices("a@example.org",tabs:[]).isEmpty else { fail("Address and search dispatch") }
+            guard let providers = menu.item(withTitle:"Välj sökmotor")?.submenu,
+                  let picker = box.subviews.compactMap({$0 as? NSPopUpButton}).first,
+                  let initial = picker.titleOfSelectedItem,
+                  providers.items.map(\.title) == ["Mojeek","Qwant","DuckDuckGo","Google"] else {
+                fail("Missing search settings")
+            }
+            palette.stringValue = "röda hus"
+            for provider in SearchProvider.allCases {
+                guard let entry = providers.item(withTitle:provider.rawValue), let action = entry.action,
+                      app.sendAction(action,to:entry.target,from:entry),
+                      picker.titleOfSelectedItem == provider.rawValue, entry.state == .on,
+                      providers.items.filter({$0.state == .on}).count == 1,
+                      !palette.isHidden, palette.stringValue == "röda hus",
+                      navigationChoices("röda hus",tabs:[],provider:provider).first?.target == provider.address(for:"röda hus")
+                      else { fail("Provider switch changed the query, opened a page or used the wrong provider") }
+            }
+            picker.selectItem(withTitle:initial)
+            guard let choose = picker.action, app.sendAction(choose,to:picker.target,from:picker),
+                  providers.item(withTitle:initial)?.state == .on else { fail("Provider picker failed") }
+            click("Sök på sidan…")
+            guard picker.isHidden else { fail("Page search must stay local") }
             click("Ny flik")
             guard !palette.isHidden, let submit = palette.action else { fail("Missing new-tab palette") }
             palette.stringValue = "hive:keys"

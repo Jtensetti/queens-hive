@@ -27,6 +27,7 @@ private func cssColor(_ value: String) -> NSColor? {
 final class Canvas: NSView, NSTextFieldDelegate {
     override var isFlipped: Bool { true }
     override var acceptsFirstResponder: Bool { true }
+    var playVideo: (String) -> Void = { _ in }
     var follow: (String) -> Void = { _ in }
     var clickNode: (Int) -> Void = { _ in }
     var edited: (Int, String) -> Void = { _, _ in }
@@ -54,11 +55,14 @@ final class Canvas: NSView, NSTextFieldDelegate {
     var matchBounds: CGRect? { matches.indices.contains(matchIndex) ? matches[matchIndex] : nil }
 
     private func destination(_ run: Run) -> String {
-        run.target >= 0 ? "node:" + String(run.target) : run.href
+        if let url = run.videoURL { return "video:" + url }
+        return run.target >= 0 ? "node:" + String(run.target) : run.href
     }
 
     private func activate(_ action: String) {
-        if action.hasPrefix("menu:"), let i=Int(action.dropFirst(5)), menus.indices.contains(i) {
+        if action.hasPrefix("video:") {
+            playVideo(String(action.dropFirst(6)))
+        } else if action.hasPrefix("menu:"), let i=Int(action.dropFirst(5)), menus.indices.contains(i) {
             let menu=NSMenu()
             for link in menus[i] {
                 let item=menu.addItem(withTitle:link.label,action:#selector(choosePageLink(_:)),keyEquivalent:"")
@@ -452,7 +456,14 @@ final class Canvas: NSView, NSTextFieldDelegate {
                 self.follow(run.href)
                 return true
             }
-        } : []
+        } : source.compactMap { run in
+            guard let video = run.videoURL else { return nil }
+            return NSAccessibilityCustomAction(name:run.data) { [weak self] in
+                guard let self, self.source.contains(where: { $0.videoURL == video }) else { return false }
+                self.playVideo(video)
+                return true
+            }
+        }
         setAccessibilityCustomActions(actions)
         if !query.isEmpty { indexMatches() }
         window?.invalidateCursorRects(for: self)

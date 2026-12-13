@@ -36,6 +36,10 @@ jobs:
         run: |
           swiftc native/Workspace.swift tests/WorkspaceSmoke.swift -o .build/profile-test
           .build/profile-test
+      - name: Exercise local fullscreen video and seek controls
+        run: |
+          MACOSX_DEPLOYMENT_TARGET=14.0 swiftc native/Video.swift tests/VideoSmoke.swift -o .build/video-test
+          .build/video-test
       - name: Exercise native UI
         run: sh scripts/smoke-mac
       - name: Exercise public MDN pages in the Mac window

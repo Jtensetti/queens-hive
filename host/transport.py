@@ -66,8 +66,8 @@ def origin(address):
 
 
 def fetch(address, mode, cafile=None, *, media_types=("text/html", "text/plain"),
-          max_bytes=MAX_BYTES, within=None, deadline=None, jar=None, body=None, fetch_api=False):
-    ctx = context(mode, cafile)
+          max_bytes=MAX_BYTES, within=None, deadline=None, jar=None, body=None, fetch_api=False, _batch=None):
+    ctx = context(mode, cafile) if _batch is None else _batch
     for hop in range(6):
         p = validate(address)
         if within is not None and origin(address) != within:
@@ -119,6 +119,8 @@ def fetch(address, mode, cafile=None, *, media_types=("text/html", "text/plain")
             encoding = response.getheader("Content-Encoding", "identity").lower().strip()
             if encoding not in ("identity","gzip","deflate"):
                 raise ValueError("Unsupported content encoding.")
+            if response.length is not None and response.length > max_bytes:
+                raise ValueError("Response exceeds the size limit.")
             chunks = bytearray()
             while len(chunks) <= max_bytes:
                 if deadline is not None and time.monotonic() > deadline:
@@ -127,6 +129,8 @@ def fetch(address, mode, cafile=None, *, media_types=("text/html", "text/plain")
                 if not part:
                     break
                 chunks.extend(part)
+            if response.length:
+                raise ValueError("Incomplete HTTP response.")
             if len(chunks) > max_bytes:
                 raise ValueError("Response exceeds the size limit.")
             data = bytes(chunks)
@@ -138,8 +142,8 @@ def fetch(address, mode, cafile=None, *, media_types=("text/html", "text/plain")
                     raise ValueError("Invalid compressed response.") from exc
                 if len(data)>max_bytes or not unpack.eof or unpack.unused_data:
                     raise ValueError("Compressed response exceeds the limit or is incomplete.")
-            if media.startswith("image/") and "*/*" not in media_types:
-                return Reply(data, address, media, tls, group, cipher)
+            if (media.startswith("image/") or media=="video/mp4") and "*/*" not in media_types:
+                return Reply(data, address, media, tls, group, cipher, status=response.status)
             charset = "utf-8-sig" if fetch_api else (response.headers.get_content_charset() or "utf-8")
             try:
                 body = data.decode(charset, errors="replace")

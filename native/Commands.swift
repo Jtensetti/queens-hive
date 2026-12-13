@@ -22,22 +22,27 @@ func choices(for query: String, tabs: [[String:String]]) -> [Choice] {
 }
 
 // No network suggestions. Only a submitted search is sent to the search provider.
-func navigationChoices(_ raw: String, tabs: [[String:String]]) -> [Choice] {
+func navigationChoices(_ raw: String, tabs: [[String:String]], provider: SearchProvider = .mojeek) -> [Choice] {
     let q = raw.trimmingCharacters(in:.whitespacesAndNewlines)
-    guard !q.isEmpty, q.utf8.count <= 8192 else { return [] }
+    guard !q.isEmpty, q.utf8.count <= 8192, q.rangeOfCharacter(from:.controlCharacters) == nil else { return [] }
     if q.hasPrefix("@") || q.hasPrefix(":") || q.hasPrefix("hive:") {
         return choices(for:q,tabs:tabs)
     }
-    let looksLikeAddress = q.contains("://") || q.contains("/") || q.contains("@") || q.contains(":") ||
-        (!q.contains(" ") && (q.contains(".") || q == "localhost"))
+    // Keep malformed URLs, paths and pasted credentials out of search requests.
+    guard !q.hasPrefix("#"), !q.hasPrefix("?"), !q.hasPrefix("~"), !q.contains("\\") else { return [] }
+    let first = q.prefix { !$0.isWhitespace }
+    let looksLikeAddress = q.contains("/") || q.contains("@") || q.contains(":") ||
+        first.contains(".") || first.contains("%") || first.lowercased() == "localhost"
     if looksLikeAddress {
         var value = q
         if value.lowercased().hasPrefix("http://") { value = "https://" + String(value.dropFirst(7)) }
         if !value.contains("://") { value = "https://" + value }
-        guard let url = URL(string:value), url.scheme?.lowercased() == "https", url.host != nil,
+        guard let url = URL(string:value), url.scheme?.lowercased() == "https",
+              let host = url.host, !host.isEmpty, url.absoluteString.utf8.count <= 8192,
               url.user == nil, url.password == nil else { return [] }
-        return [Choice(action:"open",label:url.host ?? q,detail:"Öppna",target:url.absoluteString,index:-1)]
+        return [Choice(action:"open",label:host,detail:"Öppna",target:url.absoluteString,index:-1)]
     }
-    guard let term = q.addingPercentEncoding(withAllowedCharacters:.alphanumerics) else { return [] }
-    return [Choice(action:"open",label:q,detail:"Sök med DuckDuckGo",target:"https://html.duckduckgo.com/html/?q=" + term,index:-1)]
+    guard !q.replacingOccurrences(of:" = ",with:" ").contains("="),
+          let address = provider.address(for:q) else { return [] }
+    return [Choice(action:"open",label:q,detail:"Sök med " + provider.rawValue,target:address,index:-1)]
 }

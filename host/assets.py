@@ -4,7 +4,7 @@ from http.client import HTTPException
 from time import monotonic
 from urllib.parse import urljoin
 
-from transport import fetch, origin
+from transport import context, fetch, origin
 from visuals import svg_paths
 
 IMAGES = ("image/png", "image/jpeg", "image/gif", "image/webp", "image/svg+xml")
@@ -24,12 +24,17 @@ def assets(refs, base, page, mode, cafile, *, media, count, size, jar=None):
                 urls.setdefault(url, []).append(key)
         except (ValueError, UnicodeError):
             continue
+    if not urls:
+        return {}
+    # Load trust roots once per batch. Never reuse connections, cookies or policies
+    # across batches. SSLContext is configured before the workers start.
+    tls = context(mode,cafile)
     deadline = monotonic() + 4
 
     def load(url):
         try:
             target = origin(url)
-            reply = fetch(url,mode,cafile,within=target,deadline=deadline,media_types=media,max_bytes=size,
+            reply = fetch(url,mode,cafile,within=target,deadline=deadline,media_types=media,max_bytes=size,_batch=tls,
                           **({"jar":jar} if jar and target==site else {}))
             if media==IMAGES and (reply.media=="image/svg+xml" or reply.body.lstrip().startswith(b"<")):
                 return svg_paths(reply.body)

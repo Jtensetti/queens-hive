@@ -13,6 +13,7 @@ from urllib.parse import urljoin, urlsplit
 from forms import form_index, submitter, action as form_action, request as form_request
 from session_cookies import Cookies, site_key
 from assets import IMAGES, assets
+import media
 from visuals import decorate, inactive_search
 from document import Document
 from script import Realm, scripts
@@ -54,7 +55,8 @@ class Session:
         self.custom = self.custom if self.custom.get("site")==site_key(address) else {}
         policies = [] if self.local else list(reply.policies)
         policies += [attrs.get("content","") for _,tag,attrs,_ in self.tree.dom
-                     if tag=="meta" and attrs.get("http-equiv","").lower()=="content-security-policy"]
+                     if tag=="meta" and attrs.get("http-equiv","").strip().lower()=="content-security-policy"]
+        self.media_policies = policies if policies or not (policy or self.tree.csp) else ["media-src 'none'"]
         self.allow_search_alias = not any(re.search(r"(?:^|;)\s*form-action\b",policy,re.I) for policy in policies)
         self.forms_allowed = all(self.permits_forms(p) for p in policies) and (not policy or bool(policies))
         self.blocked = policy or self.tree.csp or (block_js and not self.local)
@@ -186,6 +188,10 @@ class Session:
             if submitter(tag,attrs) and form_index(tree,i) is not None:
                 tree.nodes[i]["listener"] = True
         model = tree.finish(sheets,self.width)
+        meta = [attrs.get("content","") for _,tag,attrs,_ in tree.dom
+                if tag=="meta" and attrs.get("http-equiv","").strip().lower()=="content-security-policy"]
+        videos = {} if self.local else media.candidates(tree,self.address,self.media_policies+meta)
+        media.insert_controls(model,videos)
         if self.realm is None:
             inactive_search(tree,model)
         model["css"] += self.custom.get("css","")[:32768]
@@ -207,6 +213,9 @@ class Session:
         controls = {}
         indices = {n["ref"]:i for i,n in enumerate(tree.nodes)}
         for r in runs:
+            if r["node"] in videos and r["kind"]=="text" and r["data"]==media.LABEL:
+                r.update(videoURL=videos.pop(r["node"]),target=-1,href="")
+                continue
             if r["href"]:
                 r["href"] = self.resolve(r["href"])
             i = indices.get(r["target"])

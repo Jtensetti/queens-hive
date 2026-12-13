@@ -6,7 +6,7 @@ smoke="$PWD/.build/QHSmoke.app/Contents"
 mkdir -p "$smoke/MacOS"
 cp "$app/Contents/Info.plist" "$smoke/Info.plist"
 ln -sfn "$app/Contents/Resources" "$smoke/Resources"
-swiftc -module-cache-path .build/module-cache native/Browser.swift native/Canvas.swift native/Commands.swift native/Model.swift native/Workspace.swift native/Flow.swift tests/AppSmoke.swift -o "$smoke/MacOS/QueensHive"
+MACOSX_DEPLOYMENT_TARGET=14.0 swiftc -module-cache-path .build/module-cache native/Browser.swift native/Video.swift native/MediaDownload.swift native/Canvas.swift native/Commands.swift native/Model.swift native/Workspace.swift native/Flow.swift tests/AppSmoke.swift -o "$smoke/MacOS/QueensHive"
 # A blocked AppKit main thread cannot fire the in-process test timer.
 python3 - "$smoke/MacOS/QueensHive" <<'PYTHON'
 import subprocess

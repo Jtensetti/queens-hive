@@ -14,6 +14,39 @@ struct SiteTools: Codable {
     var css = ""
     var js = ""
 }
+
+enum SearchProvider: String, CaseIterable {
+    case mojeek = "Mojeek"
+    case qwant = "Qwant"
+    case duckDuckGo = "DuckDuckGo"
+    case google = "Google"
+
+    private var endpoint: String {
+        switch self {
+        case .mojeek: return "https://www.mojeek.com/search?q="
+        case .qwant: return "https://www.qwant.com/?q="
+        case .duckDuckGo: return "https://html.duckduckgo.com/html/?q="
+        case .google: return "https://www.google.com/search?q="
+        }
+    }
+
+    func address(for query: String) -> String? {
+        guard !query.isEmpty, query.utf8.count <= 8192,
+              let encoded = query.addingPercentEncoding(withAllowedCharacters:.alphanumerics) else { return nil }
+        let address = endpoint + encoded
+        return address.utf8.count <= 8192 ? address : nil
+    }
+
+    // Only recover a query from the exact URL format produced here. Never forward a
+    // redirected URL or any provider-specific tracking parameters to another service.
+    static func originalQuery(_ address: String) -> String? {
+        guard let provider = allCases.first(where: { address.hasPrefix($0.endpoint) }),
+              let query = String(address.dropFirst(provider.endpoint.count)).removingPercentEncoding,
+              provider.address(for:query) == address else { return nil }
+        return query
+    }
+}
+
 struct Workspace: Codable {
     let id: String
     var name: String
@@ -21,6 +54,11 @@ struct Workspace: Codable {
     var compactTabs: Bool?
     var blockJS: Bool?
     var defaultPolicy: String?
+    private(set) var searchProviderName: String?
+    var searchProvider: SearchProvider {
+        get { SearchProvider(rawValue:searchProviderName ?? "") ?? .mojeek }
+        set { searchProviderName = newValue.rawValue }
+    }
     var accent = "Bärnsten"
     var tools: [String:SiteTools] = [:]
     var savedSites: [String]? = []

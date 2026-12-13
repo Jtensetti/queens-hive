@@ -8,17 +8,26 @@ import sys
 import tempfile
 import threading
 import unittest
+from unittest.mock import patch
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "host"))
 from transport import context, fetch, validate
 from browser import navigate, Session
+from assets import assets, IMAGES
+from media import download
 
 
 class Handler(BaseHTTPRequestHandler):
     def do_GET(self):
-        if self.path == "/redirect":
+        if self.path == "/movie.mp4":
+            self.send_response(200)
+            self.send_header("Content-Type","video/mp4")
+        elif self.path == "/partial.mp4":
+            self.send_response(206)
+            self.send_header("Content-Type","video/mp4")
+        elif self.path == "/redirect":
             self.send_response(302)
             self.send_header("Location", "/page")
         elif self.path == "/downgrade":
@@ -41,7 +50,9 @@ class Handler(BaseHTTPRequestHandler):
             self.send_response(200)
             self.send_header("Content-Type", "text/html; charset=utf-8")
         self.end_headers()
-        if self.path == "/page":
+        if self.path in ("/movie.mp4","/partial.mp4"):
+            self.wfile.write(b"\x00\x00\x00\x10ftypmp42\x00\x00\x00\x00")
+        elif self.path == "/page":
             self.wfile.write(('<title>Räksmörgås</title><link rel="stylesheet" href="/site.css">'
                               '<p>Bee</p><img src="/image.png" alt="Bild">').encode())
         elif self.path == "/data":
@@ -128,6 +139,30 @@ class TLS(unittest.TestCase):
         for address in ("http://example.org", "file:///etc/hosts", "https://foo@example.org/", "javascript:1"):
             with self.assertRaises(ValueError):
                 validate(address)
+
+    def test_media_and_batch_over_tls(self):
+        with ThreadingHTTPServer(("127.0.0.1",0),Handler) as server:
+            server.socket = self.server_context("SecP384r1MLKEM1024").wrap_socket(server.socket,server_side=True)
+            thread = threading.Thread(target=server.serve_forever,daemon=True)
+            thread.start()
+            base = f"https://localhost:{server.server_port}"
+            try:
+                self.assertEqual(download(base,base+"/movie.mp4","strict",self.cert)[4:8],b"ftyp")
+                with self.assertRaises(ValueError):
+                    download(base,base+"/partial.mp4","strict",self.cert)
+                with self.assertRaises(ValueError):
+                    download(base,base+"/image.png","strict",self.cert)
+                with patch("assets.context",wraps=context) as make:
+                    for mode in ("strict","compatible"):
+                        refs = [(i,f"/image.png#{i}") for i in range(5)]
+                        photos = assets(refs,base,base,mode,self.cert,media=IMAGES,count=5,size=1024)
+                        self.assertEqual(len(photos),5)
+                        self.assertEqual(len(set(photos.values())),1)
+                        make.assert_called_with(mode,self.cert)
+                    self.assertEqual(make.call_count,2)
+            finally:
+                server.shutdown()
+                thread.join(3)
 
     def test_http_over_real_tls(self):
         with ThreadingHTTPServer(("127.0.0.1", 0), Handler) as server:

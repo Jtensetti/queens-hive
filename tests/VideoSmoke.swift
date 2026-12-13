@@ -1,0 +1,110 @@
+import AppKit
+import AVFoundation
+
+// Offline synthetic H.264 fixture. Regenerate with ffmpeg -f lavfi -i color=black:s=64x64:r=1
+// -t 25 -c:v libx264 -g 1 -bsf:v filter_units=remove_types=6 -map_metadata -1 sample.mp4
+private let movie = Data(base64Encoded: """
+AAAAIGZ0eXBpc29tAAACAGlzb21pc28yYXZjMW1wNDEAAAAIZnJlZQAAA6RtZGF0AAAAIGWIhAS//vet34FNwys1a7pXOLSV
+reQDky2wRNRWni73AAAAIWWIggF//vfUt8yy7gcitguo96KcjIHuDBlRonyBvXtGzAAAACFliIQF//731LfMsu4HIrYLqPei
+nIyB7gwZUaJ8gb17Rs0AAAAhZYiCAX/+99S3zLLuByK2C6j3opyMge4MGVGifIG9e0bMAAAAIWWIhAX//vfUt8yy7gcitguo
+96KcjIHuDBlRonyBvXtGzQAAACFliIIBf/731LfMsu4HIrYLqPeinIyB7gwZUaJ8gb17Rs0AAAAhZYiEBf/+99S3zLLuByK2
+C6j3opyMge4MGVGifIG9e0bNAAAAIWWIggF//vfUt8yy7gcitguo96KcjIHuDBlRonyBvXtGzQAAACFliIQF//731LfMsu4H
+IrYLqPeinIyB7gwZUaJ8gb17RswAAAAhZYiCAX/+99S3zLLuByK2C6j3opyMge4MGVGifIG9e0bMAAAAIWWIhAX//vfUt8yy
+7gcitguo96KcjIHuDBlRonyBvXtGzQAAACFliIIBf/731LfMsu4HIrYLqPeinIyB7gwZUaJ8gb17RswAAAAhZYiEBf/+99S3
+zLLuByK2C6j3opyMge4MGVGifIG9e0bMAAAAIWWIggF//vfUt8yy7gcitguo96KcjIHuDBlRonyBvXtGzQAAACFliIQF//73
+1LfMsu4HIrYLqPeinIyB7gwZUaJ8gb17Rs0AAAAhZYiCAX/+99S3zLLuByK2C6j3opyMge4MGVGifIG9e0bNAAAAIWWIhAX/
+/vfUt8yy7gcitguo96KcjIHuDBlRonyBvXtGzAAAACFliIIBf/731LfMsu4HIrYLqPeinIyB7gwZUaJ8gb17RswAAAAhZYiE
+Bf/+99S3zLLuByK2C6j3opyMge4MGVGifIG9e0bNAAAAIWWIggF//vfUt8yy7gcitguo96KcjIHuDBlRonyBvXtGzAAAACFl
+iIQF//731LfMsu4HIrYLqPeinIyB7gwZUaJ8gb17RswAAAAhZYiCAX/+99S3zLLuByK2C6j3opyMge4MGVGifIG9e0bNAAAA
+IWWIhAX//vfUt8yy7gcitguo96KcjIHuDBlRonyBvXtGzAAAACFliIIBf/731LfMsu4HIrYLqPeinIyB7gwZUaJ8gb17Rs0A
+AAAhZYiEBf/+99S3zLLuByK2C6j3opyMge4MGVGifIG9e0bNAAADdG1vb3YAAABsbXZoZAAAAAAAAAAAAAAAAAAAA+gAAGGo
+AAEAAAEAAAAAAAAAAAAAAAABAAAAAAAAAAAAAAAAAAAAAQAAAAAAAAAAAAAAAAAAQAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA
+AAAAAAAAAAIAAAKfdHJhawAAAFx0a2hkAAAAAwAAAAAAAAAAAAAAAQAAAAAAAGGoAAAAAAAAAAAAAAAAAAAAAAABAAAAAAAA
+AAAAAAAAAAAAAQAAAAAAAAAAAAAAAAAAQAAAAABAAAAAQAAAAAAAJGVkdHMAAAAcZWxzdAAAAAAAAAABAABhqAAAAAAAAQAA
+AAACF21kaWEAAAAgbWRoZAAAAAAAAAAAAAAAAAAAQAAABkAAVcQAAAAAAC1oZGxyAAAAAAAAAAB2aWRlAAAAAAAAAAAAAAAA
+VmlkZW9IYW5kbGVyAAAAAcJtaW5mAAAAFHZtaGQAAAABAAAAAAAAAAAAAAAkZGluZgAAABxkcmVmAAAAAAAAAAEAAAAMdXJs
+IAAAAAEAAAGCc3RibAAAALpzdHNkAAAAAAAAAAEAAACqYXZjMQAAAAAAAAABAAAAAAAAAAAAAAAAAAAAAABAAEAASAAAAEgA
+AAAAAAAAARVMYXZjNjEuMTkuMTAwIGxpYngyNjQAAAAAAAAAAAAAABj//wAAADBhdmNDAWQQCv/hABRnZBAKrLiE2AiAAAAD
+AIAAAAMBAgEABWjuDyyL/fj4AAAAABBwYXNwAAAAAQAAAAEAAAAUYnRydAAAAAAAAAEnAAABJwAAABhzdHRzAAAAAAAAAAEA
+AAAZAABAAAAAABxzdHNjAAAAAAAAAAEAAAABAAAAGQAAAAEAAAB4c3RzegAAAAAAAAAAAAAAGQAAACQAAAAlAAAAJQAAACUA
+AAAlAAAAJQAAACUAAAAlAAAAJQAAACUAAAAlAAAAJQAAACUAAAAlAAAAJQAAACUAAAAlAAAAJQAAACUAAAAlAAAAJQAAACUA
+AAAlAAAAJQAAACUAAAAUc3RjbwAAAAAAAAABAAAAMAAAAGF1ZHRhAAAAWW1ldGEAAAAAAAAAIWhkbHIAAAAAAAAAAG1kaXJh
+cHBsAAAAAAAAAAAAAAAALGlsc3QAAAAkqXRvbwAAABxkYXRhAAAAAQAAAABMYXZmNjEuNy4xMDA=
+
+""", options: .ignoreUnknownCharacters)!
+
+@main
+struct VideoSmoke {
+    @MainActor static func main() throws {
+        let fm = FileManager.default
+        let dir = fm.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        try fm.createDirectory(at: dir, withIntermediateDirectories: false)
+        defer { try? fm.removeItem(at: dir) }
+        let file = dir.appendingPathComponent("clip.mp4")
+        let alias = dir.appendingPathComponent("alias.mp4")
+        let invalid = dir.appendingPathComponent("bad.mp4")
+        try movie.write(to: file)
+        try fm.createSymbolicLink(at: alias, withDestinationURL: file)
+        try Data("#EXTM3U\nhttps://example.invalid/video.ts".utf8).write(to: invalid)
+        precondition(LocalMovie.asset(URL(string:"https://example.invalid/clip.mp4")!) == nil)
+        precondition(LocalMovie.asset(alias) == nil && LocalMovie.asset(invalid) == nil)
+        precondition(LocalMovie.asset(file)?.referenceRestrictions == .forbidAll)
+        precondition(LocalMovie.target(-5, duration: 25) == 0)
+        precondition(LocalMovie.target(29, duration: 25) == 25)
+        precondition(LocalMovie.target(.nan, duration: 10) == nil)
+        precondition(LocalMovie.target(1, duration: .infinity) == nil)
+        precondition(LocalMovie.clock(3661.9) == "1:01:01")
+        print("PASS local MP4 policy, reference restrictions and seek bounds")
+        if CommandLine.arguments.contains("--headless") { return }
+
+        let app = NSApplication.shared
+        app.setActivationPolicy(.regular)
+        app.finishLaunching()
+        let source = NSWindow(contentRect: NSRect(x:0,y:0,width:640,height:400),
+                              styleMask: [.titled,.closable], backing: .buffered, defer: false)
+        source.center()
+        source.makeKeyAndOrderFront(nil)
+        app.activate(ignoringOtherApps: true)
+        let controller = VideoPlayerController()
+        controller.present(file: file, from: source)
+        guard let panel = controller.window, let root = panel.contentView, let screen = panel.screen,
+              let controls = root.subviews.first(where: { $0 is NSStackView }) as? NSStackView,
+              let timeline = controls.arrangedSubviews.compactMap({$0 as? NSSlider}).first else {
+            fatalError("Missing video player controls (screen available: \(source.screen != nil))")
+        }
+        precondition(panel.frame == screen.frame, "Video frame \(panel.frame) does not match screen \(screen.frame)")
+        func wait(_ reason: String, _ condition: () -> Bool) {
+            let deadline = Date().addingTimeInterval(15)
+            while !condition() && Date() < deadline {
+                RunLoop.current.run(until: Date().addingTimeInterval(0.05))
+            }
+            precondition(condition(), "\(reason), timeline \(timeline.doubleValue)/\(timeline.maxValue), \(root.subviews.compactMap { ($0 as? NSTextField)?.stringValue })")
+        }
+        func key(_ code: UInt16) {
+            panel.sendEvent(NSEvent.keyEvent(with:.keyDown, location:.zero, modifierFlags: [],
+                timestamp:0, windowNumber:panel.windowNumber, context:nil, characters:"",
+                charactersIgnoringModifiers:"", isARepeat:false, keyCode:code)!)
+        }
+        wait("Video did not play") { timeline.maxValue == 25 && timeline.doubleValue > 0 }
+        key(49)
+        wait("Video did not pause") { controls.arrangedSubviews.contains { $0.toolTip == "Spela" } }
+        let paused = timeline.doubleValue
+        key(124)
+        wait("Forward failed") { abs(timeline.doubleValue - paused - 10) < 0.3 }
+        key(123)
+        wait("Back failed") { abs(timeline.doubleValue - paused) < 0.3 }
+        key(46)
+        precondition(controls.arrangedSubviews.contains { $0.toolTip == "Slå på ljud" })
+        key(53)
+        precondition(controller.window == nil && !fm.fileExists(atPath: file.path))
+        controller.present(file: invalid, from: source)
+        precondition(!fm.fileExists(atPath: invalid.path))
+        precondition(controller.window?.contentView?.subviews.contains {
+            ($0 as? NSTextField)?.stringValue.contains("kunde inte spelas") == true && !$0.isHidden
+        } == true)
+        controller.close()
+        controller.close()
+        precondition(controller.window == nil)
+        print("PASS fullscreen playback, pause, ±10s, mute, Escape, failure and file cleanup")
+    }
+}
