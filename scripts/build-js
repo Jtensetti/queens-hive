@@ -10,6 +10,25 @@ if [ ! -d "$qjs/.git" ]; then
     git -C "$qjs" checkout -q --detach FETCH_HEAD
 fi
 test "$(git -C "$qjs" rev-parse HEAD)" = "$revision"
+# Do not patch the upstream checkout shared with reference builds. Start
+# with the exact git tree, even when the checkout has local edits.
+checkout=$qjs
+qjs=".build/quickjs-$revision-$(git hash-object runtime/codegen.patch)"
+if [ ! -d "$qjs" ]; then
+    work=$(mktemp -d .build/quickjs.XXXXXX)
+    trap 'rm -rf "$work"' EXIT
+    git -C "$checkout" archive "$revision" > "$work/src.tar"
+    mkdir "$work/src"
+    tar -xf "$work/src.tar" -C "$work/src"
+    git apply --no-index --directory="$work/src" runtime/codegen.patch
+    mv "$work/src" "$qjs"
+fi
+python3 - "$qjs/quickjs.c" <<'PY_CHECK'
+import hashlib, sys
+from pathlib import Path
+if hashlib.sha256(Path(sys.argv[1]).read_bytes()).hexdigest() != "b81a66a7744fa1550942ea151953c8aba8c6b71b5fd2c601f3eada663ed286e8":
+    raise SystemExit("Unexpected QuickJS source for the code generation policy")
+PY_CHECK
 make -s -C "$qjs" -j3 libquickjs.a
 python3 - <<'PY'
 from pathlib import Path

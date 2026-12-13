@@ -16,6 +16,7 @@ from assets import IMAGES, assets
 import media
 from visuals import decorate, inactive_search
 from document import Document
+from csp import NoncePolicy, split_policies
 from script import Realm, scripts
 from transport import fetch, origin, validate
 
@@ -54,24 +55,31 @@ class Session:
         self.tree.feed(source)
         self.tree.close()
         self.custom = self.custom if self.custom.get("site")==site_key(address) else {}
-        policies = [] if self.local else list(reply.policies)
+        policies = [] if self.local else split_policies(reply.policies)
         policies += [attrs.get("content","") for _,tag,attrs,_ in self.tree.dom
                      if tag=="meta" and attrs.get("http-equiv","").strip().lower()=="content-security-policy"]
         self.media_policies = policies if policies or not (policy or self.tree.csp) else ["media-src 'none'"]
         self.allow_search_alias = not any(re.search(r"(?:^|;)\s*form-action\b",policy,re.I) for policy in policies)
         self.forms_allowed = all(self.permits_forms(p) for p in policies) and (not policy or bool(policies))
-        self.blocked = policy or self.tree.csp or (block_js and not self.local)
+        self.has_csp = bool(policy or policies or self.tree.csp)
+        self.nonce_policy = NoncePolicy.from_headers(policies,self.tree) if self.has_csp else None
+        self.blocked = (self.has_csp and self.nonce_policy is None) or (block_js and not self.local)
         self.links = {}
         self.fields = set()
         self.listener_errors = 0
+        self.scroll_ref = None
         if self.blocked:
-            self.status = "blocked-csp" if policy or self.tree.csp else "blocked-profile"
+            self.status = "blocked-profile" if block_js and not self.local else "blocked-csp"
             return
-        sources, handlers = scripts(self.tree, address, mode, cafile, jar=jar)
+        sources, handlers = scripts(self.tree, address, mode, cafile, jar=jar, policy=self.nonce_policy)
+        if self.has_csp and not sources:
+            self.blocked = True
+            self.status = "blocked-csp"
+            return
         if sources or handlers or self.custom.get("js"):
             try:
-                self.realm = Realm(engine, address, self.tree, sources,self.width)
-                if self.custom.get("js"):
+                self.realm = Realm(engine, address, self.tree, sources,self.width,restricted=self.has_csp)
+                if not self.has_csp and self.custom.get("js"):
                     self.evaluate(self.custom["js"])
                 self.update()
                 self.status = "active"
@@ -90,7 +98,7 @@ class Session:
         return True
 
     def evaluate(self, source):
-        if self.blocked:
+        if self.blocked or self.has_csp:
             raise ValueError("Profilen blockerar skript." if self.status == "blocked-profile" else "Sidans innehållspolicy begränsar skript.")
         if len(source.encode())>64*1024:
             raise ValueError("Skriptet är för stort.")
@@ -138,6 +146,8 @@ class Session:
                     available = min(256*1024, 1024*1024-self.fetch_bytes)
                     if self.blocked or origin(url) != site or available <= 0 or monotonic() >= deadline:
                         raise ValueError("Resource outside document fetch policy.")
+                    if self.nonce_policy and not self.nonce_policy.allows("connect-src"):
+                        raise ValueError("Document disallows connections.")
                     result = fetch(url,self.mode,self.cafile, within=site, deadline=deadline,
                                    media_types=("*/*",), max_bytes=available, fetch_api=True,
                                    body=self.fetch_body(request),
@@ -159,6 +169,9 @@ class Session:
             return
         self.layout_cache = None
         self.tree = Document.from_snapshot(self.address, snapshot)
+        target = snapshot.get("scrollToNode")
+        if type(target) is int and target > 0:
+            self.scroll_ref = target
         n = snapshot.get("listenerErrors", 0)
         self.listener_errors = n if type(n) is int and n >= 0 else 0
 
@@ -183,6 +196,14 @@ class Session:
         if self.local:
             return {}
         by_key = {key:urljoin(self.tree.base, ref) for key,ref in refs}
+        if self.nonce_policy:
+            directive = "img-src" if media == IMAGES else "style-src-elem"
+            def admitted(url):
+                try:
+                    return self.nonce_policy.allows(directive,same_origin=origin(url)==origin(self.address))
+                except ValueError:
+                    return False
+            by_key = {k:v for k,v in by_key.items() if admitted(v)}
         def keyed(available):
             return {key:available[url] for key,url in by_key.items() if url in available}
         needed = [(url,url) for url in dict.fromkeys(by_key.values()) if url not in cache]
@@ -283,6 +304,14 @@ class Session:
         for node, button in self.form_buttons.items():
             submit_targets.setdefault(str(form_index(tree,button)),node)
 
+        scroll_index = None
+        if self.scroll_ref is not None:
+            idx = indices.get(self.scroll_ref)
+            if idx is not None:
+                scroll_index = next((i for i,run in enumerate(runs)
+                                     if idx in tree.nodes[run["node"]]["path"]),None)
+            self.scroll_ref = None
+
         def frame(pictures, provisional=False):
             # Image keys are replaced during encoding. Preserve them for the final
             # render and drain the cookie jar only after all workers have finished.
@@ -297,7 +326,8 @@ class Session:
                         images[url] = base64.b64encode(pictures[k]).decode("ascii")
                         budget -= len(pictures[k])
                     r["image"] = url if url in images else ""
-            return dict(responsive=tree.responsive or self.realm is not None,submitTargets=submit_targets,address=self.address,title=title or urlsplit(self.address).hostname or self.address,
+            return dict(scrollIndex=None if provisional else scroll_index,
+                        responsive=tree.responsive or self.realm is not None,submitTargets=submit_targets,address=self.address,title=title or urlsplit(self.address).hostname or self.address,
                         security=self.security,runs=painted,images=images,interactive=self.realm is not None or bool(self.form_buttons), controls=controls,
                         cookies=self.jar.drain() if self.jar and not provisional else [],
                         javascript=self.status,scriptErrors=(self.realm.errors if self.realm else 0) + self.listener_errors)

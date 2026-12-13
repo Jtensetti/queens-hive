@@ -77,6 +77,8 @@ final class Canvas: NSView, NSTextFieldDelegate {
     private var lines: [DrawLine] = []
     private var dividers: [CGRect] = []
     private var anchors: [String: CGFloat] = [:]
+    var requestedRun: Int?
+    private(set) var requestedY: CGFloat?
     private var regions: [(String, CGRect)] = []
     private var focused = -1
     private var query = ""
@@ -291,6 +293,7 @@ final class Canvas: NSView, NSTextFieldDelegate {
         var plain = ""
         paints = []; menus = []
         lines = []; dividers = []; regions = []; anchors = [:]; pictureBoxes = []
+        requestedY = nil
 
         func flush() {
             pendingSpace = false
@@ -371,6 +374,7 @@ final class Canvas: NSView, NSTextFieldDelegate {
                     }
                 }
             }
+            if requestedRun == index { requestedY = max(0, y-16) }
             if !r.anchor.isEmpty && anchors[r.anchor] == nil { anchors[r.anchor] = y }
             switch r.kind {
             case "input":

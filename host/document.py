@@ -12,6 +12,92 @@ BREAKPOINTS = {"":0, "sm":640, "md":768, "lg":1024, "xl":1280, "2xl":1536}
 GRID_UTILITY = re.compile(r"(?:(sm|md|lg|xl|2xl):)?grid-cols-([1-9]|1[0-2])")
 
 
+# Only the display variants of these utility classes are interpreted. No
+# selector, declaration or class name is interpolated from script state.
+STATE_DISPLAY = re.compile(r"(group-\[|\[&)(:[^\[\]]+)\]:(block|inline|inline-block|grid|flex|hidden)")
+STATE_NAME = re.compile(r"[A-Za-z_-][A-Za-z0-9_-]{0,63}")
+STATE_FN = re.compile(r":(state|where|is|not)\(")
+
+
+def matches_state(source, states):
+    """Match a conjunction of :state() and bounded selector lists, or reject it whole."""
+    pos = 0
+
+    def chain(depth):
+        nonlocal pos
+        if depth > 5:
+            raise ValueError
+        start = pos
+        result = True
+        while fn := STATE_FN.match(source,pos):
+            pos = fn.end()
+            if fn[1] == "state":
+                name = STATE_NAME.match(source,pos)
+                if not name:
+                    raise ValueError
+                pos = name.end()
+                match = name[0] in states
+            else:
+                match = chain(depth+1)
+                while source.startswith(",",pos):
+                    pos += 1
+                    match = chain(depth+1) or match
+                if fn[1] == "not":
+                    match = not match
+            if not source.startswith(")",pos):
+                raise ValueError
+            pos += 1
+            result = result and match
+        if pos == start:
+            raise ValueError
+        return result
+
+    try:
+        matched = chain(0)
+        return matched if pos == len(source) else None
+    except ValueError:
+        return None
+
+
+def state_displays(nodes, by_ref, css):
+    # Synthetic classes exist only on copies in the layout model. A matched
+    # state variant outranks .hidden, but IDs and inline declarations still win.
+    markers = {}
+    occupied = {name for n in nodes for name in n["classes"]}
+    for i,node in enumerate(nodes):
+        if node["hidden"]:
+            continue
+        variant = None
+        scoped = False
+        for token in node["classes"]:
+            if len(token)>256 or ":state(" not in token:
+                continue
+            rule = STATE_DISPLAY.fullmatch(token)
+            if not rule:
+                continue
+            owner = node if rule[1]=="[&" else next(
+                (nodes[j] for j in reversed(node["path"][:-1]) if "group" in nodes[j]["classes"]),None)
+            if not owner or owner["ref"] not in by_ref:
+                continue
+            active = matches_state(rule[2], by_ref[owner["ref"]])
+            if active is not None:
+                scoped = True
+                if active:
+                    variant = "none" if rule[3]=="hidden" else rule[3]
+        if variant:
+            if variant not in markers:
+                name = "-qh-state-" + variant
+                while name in occupied:
+                    name += "-"
+                markers[variant] = name
+                css += f".{name}.{name}{{display:{variant}}}"
+            nodes[i] = dict(node,classes=[*node["classes"],markers[variant]])
+        elif scoped and "hidden" in node["classes"]:
+            # When the framework CSS isn't available, retain the default utility.
+            nodes[i] = dict(node, style="-qh-display:none;"+node["style"])
+    return css
+
+
 class PageTooLarge(ValueError):
     pass
 
@@ -24,12 +110,14 @@ class Document(HTMLParser):
         self.nodes = []
         self.dom = []
         self.csp = False
+        self.ineligible_nonces = set()
         self.atoms = []
         self.stack = []
         self.styles = []
         self.images = {}
         # Keep template descendants for the JS parser without activating resources or controls.
         self.template_content = set()
+        self.component_states = {}
         self.form_values = {}
         self.titles = []
         self.cost = 0
@@ -128,6 +216,12 @@ class Document(HTMLParser):
                 self.close_nearest({"optgroup"}, {"select"})
         if tag == "body":
             self.close_nearest({"head"}, {"html"})
+        if tag=="script" and "nonce" in attrs:
+            # Check the raw attribute list, before duplicate names disappear.
+            if len(attrs)!=len(pairs) or any(
+                    re.search(r"<(?:script|style|link)", part, re.I)
+                    for key,value in pairs for part in (key,value or "")):
+                self.ineligible_nonces.add(len(self.dom))
         self.note(tag, attrs)
         self.start(tag, attrs)
         if tag in VOID:
@@ -197,6 +291,16 @@ class Document(HTMLParser):
         doc.nodes[0]["listener"] = snapshot.get("rootClick") is True
         for row in snapshot["tree"]:
             add(row)
+        states = snapshot.get("states",{})
+        if not isinstance(states,dict) or len(states)>10000:
+            raise ValueError("Invalid element states.")
+        for ref in seen:
+            if str(ref) not in states:
+                continue
+            values = states[str(ref)]
+            if not isinstance(values,list) or len(values)>128 or not all(isinstance(v,str) for v in values):
+                raise ValueError("Invalid element state list.")
+            doc.component_states[ref] = {v for v in values if STATE_NAME.fullmatch(v)}
         return doc
 
     def finish(self, sheets=None, width=1280):
@@ -239,4 +343,6 @@ class Document(HTMLParser):
                     item = nodes[child]
                     if item["tag"]=="li" and "display" not in item["style"]:
                         nodes[child] = dict(item,style="-qh-display:inline;"+item["style"])
+        if self.component_states:
+            css = state_displays(nodes,self.component_states,css)
         return dict(nodes=nodes, atoms=self.atoms, css=css)

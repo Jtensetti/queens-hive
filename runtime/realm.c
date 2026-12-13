@@ -9,6 +9,10 @@
 #include <unistd.h>
 #include "quickjs.h"
 
+/* Supplied by runtime/codegen.patch. A stock library must not link. */
+void QH_LockCodegen(JSContext *ctx);
+int QH_CodegenLocked(JSContext *ctx);
+
 #if defined(__APPLE__)
 #include <sandbox.h>
 static int isolate(void) {
@@ -68,6 +72,16 @@ static double now(void) {
 }
 static int interrupted(JSRuntime *rt, void *unused) { (void)rt; (void)unused; return now() > deadline; }
 
+static int lock_probe(JSContext *ctx, JSValueConst command) {
+    JSValue op = JS_GetPropertyStr(ctx,command,"op");
+    size_t n = 0;
+    const char *name = JS_IsString(op) ? JS_ToCStringLen(ctx,&n,op) : NULL;
+    int match = name && n == sizeof("codegenLocked")-1 && !memcmp(name,"codegenLocked",n);
+    if (name) JS_FreeCString(ctx,name);
+    JS_FreeValue(ctx,op);
+    return match;
+}
+
 static int respond(JSContext *ctx, JSRuntime *rt, JSValue driver, char *line, size_t length) {
     JSValue arg = JS_ParseJSON(ctx, line+1, length-1, "<host>");
     JSValue answer = JS_UNDEFINED;
@@ -82,6 +96,8 @@ static int respond(JSContext *ctx, JSRuntime *rt, JSValue driver, char *line, si
         if (line[0] == 'm' && !JS_IsException(answer)) module = JS_DupValue(ctx,answer);
         /* Script return values are private to the realm and never serialized. */
         if (!JS_IsException(answer)) { JS_FreeValue(ctx,answer); answer = JS_TRUE; }
+    } else if (line[0]=='d' && QH_CodegenLocked(ctx) && lock_probe(ctx,arg)) {
+        answer = JS_TRUE;
     } else {
         answer = JS_Call(ctx,driver,JS_UNDEFINED,1,&arg);
     }
@@ -115,7 +131,9 @@ static int respond(JSContext *ctx, JSRuntime *rt, JSValue driver, char *line, si
     return fflush(stdout);
 }
 
-int main(void) {
+int main(int argc, char **argv) {
+    int restricted = argc==2 && !strcmp(argv[1],"--restrict-codegen");
+    if (argc!=1 && !restricted) return 64;
     struct rlimit zero = {0,0};
     setrlimit(RLIMIT_CORE,&zero);
     JSRuntime *rt = JS_NewRuntime();
@@ -123,6 +141,7 @@ int main(void) {
     JS_SetMemoryLimit(rt,48*1024*1024); JS_SetMaxStackSize(rt,512*1024);
     JSContext *ctx = JS_NewContext(rt);
     if (!ctx || isolate() != 0) return 2;
+    if (restricted) QH_LockCodegen(ctx);
     JS_SetInterruptHandler(rt,interrupted,NULL);
     deadline = now()+1;
     JSValue driver = JS_Eval(ctx,dom,sizeof(dom)-1,"<Crownboard DOM>",JS_EVAL_TYPE_GLOBAL);

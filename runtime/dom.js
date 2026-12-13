@@ -2,6 +2,7 @@
     "use strict";
     const nodes = new WeakMap(), byId = new Map(), listeners = new WeakMap();
     let nextId = 1, document, loadURL, listenerErrors = 0;
+    let restrictedScripts = false;
     const element = node => node instanceof Element;
     const state = node => nodes.get(node);
     const children = node => state(node).kids;
@@ -428,6 +429,74 @@
             preventExtensions() { return false; }
         });
     }
+    // A small formatting vocabulary for result titles and snippets. Never pass
+    // attributes to setAttribute or create an active element from fragment input.
+    const entities={amp:"&",lt:"<",gt:">",quot:'"',apos:"'",nbsp:"\u00a0",hellip:"…",
+        ndash:"–",mdash:"—",aring:"å",Aring:"Å",auml:"ä",Auml:"Ä",ouml:"ö",Ouml:"Ö"};
+    function decodeText(text) {
+        return text.replace(/&(#(?:[xX][\da-fA-F]+|\d+)|[a-zA-Z]+);/g,(raw,name)=>{
+            if (name[0]!=="#") return Object.hasOwn(entities,name) ? entities[name] : raw;
+            const n=Number(name.slice(1).replace(/^[xX]/,"0x"));
+            return n>0 && n<=0x10ffff && !(n>=0xd800 && n<=0xdfff) ? String.fromCodePoint(n) : "\ufffd";
+        });
+    }
+    function textFragment(source, markup) {
+        if (source.length>65536) throw new RangeError("Fragment too large");
+        const root=new DocumentFragment();
+        let parent=root, count=0, depth=0, pos=0;
+        function add(node) {
+            if (++count>512) throw new RangeError("Too many fragment nodes");
+            parent.appendChild(node);
+        }
+        // On unsupported markup keep the entire original as a single text node.
+        // No partial parse is visible to the document, even on a budget error.
+        const literal=()=>new TextNode(decodeText(source));
+        const tag=/<(\/?)(b|strong|em|i|mark|br)[\t\n\f\r ]*(\/?)>/iy;
+        while (pos<source.length) {
+            let at=source.indexOf(markup ? "<" : "\n",pos);
+            if (at<0) at=source.length;
+            if (at>pos) {
+                const text=source.slice(pos,at);
+                add(new TextNode(markup ? decodeText(text) : text));
+            }
+            if (at===source.length) break;
+            if (!markup) {
+                add(new Element("br"));
+                pos=at+1;
+                continue;
+            }
+            tag.lastIndex=at;
+            const match=tag.exec(source);
+            if (!match) return literal();
+            pos=tag.lastIndex;
+            const name=match[2].toLowerCase();
+            if (match[1]) {
+                if (match[3] || parent.localName!==name) return literal();
+                parent=parent.parentNode;
+                depth--;
+            } else if (name==="br") {
+                add(new Element("br"));
+            } else {
+                if (match[3]) return literal();
+                if (++depth>16) throw new RangeError("Fragment nested too deeply");
+                const child=new Element(name);
+                add(child);
+                parent=child;
+            }
+        }
+        return parent===root ? root : literal();
+    }
+    function fragmentText(node, markup) {
+        return children(node).map(child=>{
+            if (child.nodeType===3) return markup ? child.data.replace(/&/g,"&amp;")
+                .replace(/</g,"&lt;").replace(/>/g,"&gt;").replace(/\u00a0/g,"&nbsp;") : child.data;
+            const name=child.localName;
+            if (name==="br") return markup ? "<br>" : "\n";
+            const text=fragmentText(child,markup);
+            return markup && ["b","strong","em","i","mark"].includes(name) ? "<"+name+">"+text+"</"+name+">" : text;
+        }).join("");
+    }
+    let pendingScroll;
     class Element extends Node {
         constructor(tag,id) {
             const def=constructors.get(new.target);
@@ -449,6 +518,17 @@
                 Object.defineProperty(this,"content",{value:content});
             }
         }
+        get innerText() { return fragmentText(this,false); }
+        set innerText(value) { this.replaceChildren(textFragment(String(value).replace(/\r\n?/g,"\n"),false)); }
+        get innerHTML() { return fragmentText(state(this).content ?? this,true); }
+        set innerHTML(value) {
+            const target=state(this).content ?? this;
+            target.replaceChildren(textFragment(value===null ? "" : String(value),true));
+        }
+        scrollIntoView() {
+            const s=state(this);
+            if (s.connected && s.owner===document && byId.get(s.id)===this) pendingScroll=s.id;
+        }
         attachInternals() {
             const s=state(this);
             if ((!s.definition && !constructors.has(this.constructor)) || s.internals)
@@ -465,7 +545,7 @@
             if (k==="id" && s.connected) { indexId(this,s.attrs.id,false); indexId(this,v,true); }
             const old=s.attrs[k] ?? null;
             s.attrs[k]=v;
-            if (["onclick","onload"].includes(k)) {
+            if (!restrictedScripts && ["onclick","onload"].includes(k)) {
                 try { this[k]=Function("event",String(v)); } catch (_) { this[k]=null; }
             }
             changed(this,k,old,v);
@@ -551,6 +631,70 @@
         if(n.nodeType===3) return n.textContent;
         const s=state(n), clickable=!!listeners.get(n)?.get("click")?.length || typeof n.onclick==="function";
         return [s.id,n.localName,s.attrs,children(n).map(pack),clickable,n.localName === "input" ? n.value : null];
+    }
+    // One entry in this realm. Its URL is used only for script-visible values
+    // and relative references. The host still checks against the loaded address.
+    const PageURL=URL;
+    function cloneHistory(value) {
+        const seen=new Map();
+        let budget=65536, count=0;
+        function reject() { throw new DOMException("Unsupported or oversized history state","DataCloneError"); }
+        function copy(item, depth) {
+            if (++count>2048 || depth>32) reject();
+            if (typeof item==="string" && (budget-=item.length)<0) reject();
+            if (item===null || ["string","number","boolean","undefined"].includes(typeof item)) return item;
+            if (typeof item!=="object") reject();
+            if (seen.has(item)) return seen.get(item);
+            const array=Array.isArray(item);
+            if (array ? item.length>2048 : ![null,Object.prototype].includes(Object.getPrototypeOf(item))) reject();
+            const result=array ? new Array(item.length) : {};
+            seen.set(item,result);
+            for (const key of Object.keys(item)) {
+                if ((budget-=key.length)<0) reject();
+                Object.defineProperty(result,key,{value:copy(item[key],depth+1),enumerable:true,writable:true,configurable:true});
+            }
+            return result;
+        }
+        return copy(value,0);
+    }
+    function initHistory(initial, base) {
+        loadURL=initial;
+        // An explicit <base> remains fixed, even if it equals the original URL.
+        baseURL=base && (base!==initial.href || document.querySelector("base[href]")) ? base : null;
+        const location={toString:()=>loadURL.href};
+        for (const key of Object.keys(initial))
+            Object.defineProperty(location,key,{get:()=>loadURL[key],enumerable:true});
+        Object.freeze(location);
+        Object.defineProperty(globalThis,"location",{value:location,enumerable:true});
+        Object.defineProperties(document,{
+            location:{value:location},URL:{get:()=>loadURL.href},documentURI:{get:()=>loadURL.href},
+            baseURI:{get:()=>baseURL || loadURL.href}
+        });
+        let saved=null;
+        const history={
+            get state() { return saved; },
+            get length() { return 1; },
+            replaceState(data,unused,url=null) {
+                if (arguments.length<2) throw new TypeError("Missing history arguments");
+                const ref=url==null ? "" : String(url);
+                const next=cloneHistory(data);
+                if (ref) {
+                    let target;
+                    try {
+                        if (ref.length>8192) throw new TypeError();
+                        target=new PageURL(ref,baseURL || loadURL.href);
+                    } catch (_) {
+                        throw new DOMException("Invalid history URL","SecurityError");
+                    }
+                    if (initial.protocol!=="https:" || target.protocol!=="https:" ||
+                        target.hostname!==initial.hostname || target.port!==initial.port || target.href.length>8192)
+                        throw new DOMException("History must stay on the loaded origin","SecurityError");
+                    loadURL={...initial,href:target.href,pathname:target.pathname,search:target.search,hash:target.hash};
+                }
+                saved=next;
+            }
+        };
+        Object.defineProperty(globalThis,"history",{value:history,enumerable:true});
     }
     let baseURL, nextRequest=0;
     const outgoing=[], pending=new Map(), requestState=new WeakMap(), responseState=new WeakMap();
@@ -683,10 +827,11 @@
     return message => {
         switch(message.op) {
         case "init": {
+            restrictedScripts=message.restricted===true;
             viewport = message.width || 1280;
             document = new Document(); globalThis.document=document;
-            baseURL=message.base; loadURL=Object.freeze(message.location); globalThis.location=loadURL; document.location=loadURL;
             for (const k of message.tree) document.appendChild(unpack(k));
+            initHistory(message.location,message.base);
             let html=document.documentElement;
             if (!html) { html=new Element("html"); const old=document.childNodes; document.appendChild(html); html.append(...old); }
             Object.defineProperty(html,"clientWidth",{get:()=>viewport});
@@ -739,9 +884,17 @@
             e.submitter = byId.get(message.button);
             return form.dispatchEvent(e);
         }
-        case "snapshot":
-            return {tree:children(document).map(pack), listenerErrors, rootClick:!!listeners.get(document)?.get("click")?.length ||
+        case "snapshot": {
+            const scrollToNode=byId.has(pendingScroll) ? pendingScroll : undefined;
+            pendingScroll=undefined;
+            const states=Object.create(null);
+            if (definitions.size) for (const [id,node] of byId) {
+                const s=state(node);
+                if (s.definition && s.internals) states[id]=[...s.internals.states].slice(0,128);
+            }
+            return {states,tree:children(document).map(pack), scrollToNode, listenerErrors, rootClick:!!listeners.get(document)?.get("click")?.length ||
                 !!listeners.get(globalThis)?.get("click")?.length || typeof document.onclick==="function" || typeof globalThis.onclick==="function"};
+        }
         default: throw new Error("Unknown document command");
         }
     };

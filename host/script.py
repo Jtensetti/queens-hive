@@ -12,14 +12,18 @@ JS_MEDIA = ("text/javascript", "application/javascript", "text/ecmascript", "app
             "application/x-javascript")
 
 
-def scripts(tree, address, mode, cafile, jar=None):
+def scripts(tree, address, mode, cafile, jar=None, *, policy=None):
     planned = []
     handlers = False
     for i, (ref, tag, attrs, kids) in enumerate(tree.dom):
         if any(tree.nodes[p]["tag"] in ("iframe", "template", "noscript", "svg", "math", "object")
                for p in tree.nodes[i]["path"][:-1]):
             continue
-        handlers |= "onclick" in attrs or "onload" in attrs
+        if policy is not None:
+            if tag!="script" or ref in tree.ineligible_nonces or not policy.grants(attrs.get("nonce")):
+                continue
+        else:
+            handlers |= "onclick" in attrs or "onload" in attrs
         if tag != "script" or "nomodule" in attrs or "integrity" in attrs:
             continue
         kind = attrs.get("type", "").lower().strip()
@@ -46,14 +50,22 @@ def scripts(tree, address, mode, cafile, jar=None):
 
 
 class Realm:
-    def __init__(self, engine, address, tree, sources, width=1280):
-        self.process = subprocess.Popen([Path(engine).with_name("crownboard-js")], stdin=subprocess.PIPE,
+    def __init__(self, engine, address, tree, sources, width=1280, *, restricted=False):
+        command = [Path(engine).with_name("crownboard-js")]
+        if restricted:
+            command.append("--restrict-codegen")
+        self.process = subprocess.Popen(command, stdin=subprocess.PIPE,
                                         stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, env={})
         self.errors = 0
         self.last_snapshot = None
         parts = urlsplit(address)
         try:
-            self.command({"op":"init","width":width, "tree":tree.dom[0][3], "base":tree.base,
+            if restricted:
+                if self.command({"op":"codegenLocked"}) is not True:
+                    raise ValueError("Script process cannot enforce the document policy.")
+                for _,_,attrs,_ in tree.dom:
+                    attrs.pop("nonce",None)
+            self.command({"op":"init","width":width,"restricted":restricted, "tree":tree.dom[0][3], "base":tree.base,
                           "location":{"href":address, "protocol":parts.scheme + ":", "host":parts.netloc,
                                       "hostname":parts.hostname or "", "pathname":parts.path or "/",
                                       "search":"?"+parts.query if parts.query else "",

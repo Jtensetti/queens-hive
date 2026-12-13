@@ -60,6 +60,7 @@ struct SiteCookie: Codable {
 }
 
 struct Page: Decodable {
+    let scrollIndex: Int?
     let provisional: Bool?
     let pendingSearchTargets: [Int]?
     let responsive: Bool?

@@ -1,0 +1,142 @@
+"""Admission at the host boundary and through the packaged script process."""
+import os
+from pathlib import Path
+import sys
+import unittest
+from unittest.mock import patch
+
+ROOT=Path(__file__).resolve().parents[1]
+sys.path.insert(0,str(ROOT/"host"))
+from browser import Session
+from csp import NoncePolicy, split_policies
+from document import Document
+from script import scripts
+from transport import Reply
+
+ENGINE=Path(os.environ.get("HIVE_ENGINE",ROOT/".build/hive-page"))
+SITE="https://library.test/"
+POLICY="script-src-elem 'strict-dynamic' 'nonce-Y29kZQ=='; connect-src 'self'; img-src 'self'; style-src 'self' 'unsafe-inline'; default-src 'self'"
+TOKEN="Y29kZQ=="
+
+
+def reply(html,*policies):
+    return Reply(html,SITE,"text/html","","","",True,policies or (POLICY,))
+
+
+class Nonces(unittest.TestCase):
+    def test_select_before_fetch(self):
+        tree=Document(SITE)
+        tree.feed("""<script src="/other.js"></script>
+            <script nonce="Y29kZQ==" src="/allowed.js"></script>
+            <script nonce="Y29kZQ==" src="/duplicate.js" nonce="wrong"></script>
+            <script nonce="Y29kZQ==" data-label="&lt;Script" src="/dangling.js"></script>
+            <template><script nonce="Y29kZQ==" src="/inert.js"></script></template>
+            <script nonce="Y29kZQ==" type="module">allowed()</script>""")
+        tree.close()
+        policy=NoncePolicy.from_headers([POLICY],tree)
+        with patch("script.assets",return_value={}) as get:
+            plan,handlers=scripts(tree,SITE,"strict",None,policy=policy)
+            self.assertEqual([url for _,url in get.call_args.args[0]],["/allowed.js"])
+            self.assertEqual(plan,[("m","allowed()")])
+            self.assertFalse(handlers)
+
+    def test_policy_intersection_and_precedence(self):
+        def permits(*headers):
+            policy=NoncePolicy.from_headers(split_policies(headers),Document(SITE))
+            return policy is not None and policy.grants(TOKEN)
+        self.assertTrue(permits(POLICY,"script-src 'nonce-Y29kZQ=='"))
+        for denied in ("script-src 'nonce-y29kZQ=='","script-src 'self'","sandbox allow-scripts",
+                       "require-trusted-types-for 'script'", "script-src-elem 'none'; script-src 'nonce-Y29kZQ=='",
+                       "script-src 'nonce-Y29kZQ=='; script-src 'none'", "script-src 'nonce-Y29kZQ=='\nfoo"):
+            with self.subTest(denied=denied):
+                self.assertFalse(permits(POLICY,denied))
+                self.assertFalse(permits(POLICY+", "+denied))
+        self.assertFalse(permits(POLICY+"; style-src-attr 'none'"))
+
+    def test_no_matching_script_or_disabled_profile(self):
+        markup='<script nonce="Y29kZQ==" src="/bundle.js"></script>'
+        for doc,disabled in ((reply(markup),True),
+                (reply(markup,"script-src 'none'"),False),
+                (reply('<meta http-equiv="Content-Security-Policy" content="script-src *">'+markup),False),
+                (reply(markup,POLICY+"; sandbox allow-scripts"),False)):
+            with patch("browser.fetch",return_value=doc), patch("script.assets") as load:
+                session=Session(SITE,"strict",ENGINE,block_js=disabled)
+                self.addCleanup(session.close)
+                load.assert_not_called()
+                self.assertIsNone(session.realm)
+                with self.assertRaises(ValueError):
+                    session.evaluate("1")
+
+    def test_inline_module_handlers_and_user_script(self):
+        html="""<p id="output" onclick="this.textContent='wrong'">ready</p>
+            <script>document.getElementById("output").textContent="bad"</script>
+            <script nonce="Y29kZQ==">
+              const out=document.getElementById("output");
+              out.click();
+              out.setAttribute("onclick","this.textContent='wrong'");
+              out.click();
+              out.addEventListener("click",()=>out.textContent+="!");
+              out.click();
+            </script>
+            <script type="module" nonce="Y29kZQ==">
+              const p=document.getElementById("output");
+              if(!document.querySelector("script[nonce]")) p.textContent+="ok";
+            </script>"""
+        with patch("browser.fetch",return_value=reply(html)):
+            session=Session(SITE,"strict",ENGINE,custom={"site":SITE[:-1],"js":"throw Error()"})
+        self.addCleanup(session.close)
+        self.assertEqual(session.status,"active")
+        with self.assertRaises(ValueError):
+            session.evaluate("1")
+        self.assertEqual(session.realm.errors,0)
+        self.assertIn("ready!ok",[r["data"] for r in session.render()["runs"]])
+
+    def test_connect_and_image_limits(self):
+        html="""<p></p><script nonce="Y29kZQ==">
+            Promise.all(["/data","https://other.invalid/private"].map(url=>fetch(url,
+                {method:"POST",body:new URLSearchParams("q=one")}).then(()=>false,()=>true)))
+                .then(r=>document.querySelector("p").textContent=r.join("/"));
+            </script><img src="https://www.library.test/image.png">"""
+        with patch("browser.fetch",return_value=reply(html,POLICY.replace("connect-src 'self'","connect-src 'none'"))) as network, \
+                patch("browser.assets",return_value={}) as assets:
+            s=Session(SITE,"strict",ENGINE)
+            self.addCleanup(s.close)
+            self.assertIn("true/true",[r["data"] for r in s.render()["runs"]])
+            self.assertEqual(network.call_count,1)
+            assets.assert_not_called()
+
+    def test_component_to_result_with_policy(self):
+        html="""<catalog-search class="group" data-url="/find">
+           <form><input type="search" name="s" value="bibliotek"></form>
+           <section class="hidden group-[:state(loaded)]:block"><template><a><span></span></a></template></section>
+           </catalog-search><script nonce="Y29kZQ==" src="/widget.js"></script>"""
+        code="""customElements.define("catalog-search",class extends HTMLElement {
+            constructor(){ super(); this.ui=this.attachInternals(); }
+            async connectedCallback(){
+                const query=new FormData(this.querySelector("form")).get("s");
+                history.replaceState({},"","?"+new URLSearchParams({s:query}));
+                const results=this.querySelector("section");
+                results.scrollIntoView();
+                const data=await fetch(this.dataset.url,{method:"POST",
+                    body:new URLSearchParams({data:JSON.stringify({s:query})})});
+                const item=await data.json();
+                const f=this.querySelector("template").content.cloneNode(true);
+                f.querySelector("a").href=item.href;
+                f.querySelector("span").innerHTML=item.title;
+                results.append(f);
+                this.ui.states.add("loaded");
+            }
+        })"""
+        def external(refs,*args,**kwargs):
+            return {k:code for k,url in refs if url=="/widget.js"}
+        hit=Reply('{"href":"/library","title":"<mark>Bibliotek</mark>"}',SITE+"find","application/json","","","")
+        with patch("browser.fetch",side_effect=[reply(html),hit]) as network, patch("script.assets",side_effect=external):
+            s=Session(SITE,"strict",ENGINE)
+            self.addCleanup(s.close)
+            page=s.render()
+            self.assertEqual(page["javascript"],"active")
+            self.assertEqual(page["scriptErrors"],0)
+            self.assertEqual(network.call_args.kwargs["body"],b"data=%7B%22s%22%3A%22bibliotek%22%7D")
+            self.assertIn(("Bibliotek",SITE+"library"),[(r["data"],r["href"]) for r in page["runs"]])
+            self.assertIsInstance(page["scrollIndex"],int)
+            self.assertIsNone(s.render()["scrollIndex"])

@@ -608,7 +608,13 @@ final class Browser: NSObject, NSApplicationDelegate, NSWindowDelegate, NSTextFi
         if !first && t === tab { t.y = scroll.contentView.bounds.origin.y }
         t.page = page; t.history[t.index] = page.address
         if t === tab {
+            canvas.requestedRun = page.scrollIndex
             display(completing:completing)
+            if let y = canvas.requestedY, page.scrollIndex != nil {
+                canvas.scroll(NSPoint(x:0,y:y))
+                t.y = scroll.contentView.bounds.origin.y
+            }
+            canvas.requestedRun = nil
             if completing, let queuedClick, page.runs.contains(where: { $0.target == queuedClick }) {
                 click(queuedClick)
             }

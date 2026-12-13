@@ -86,13 +86,54 @@ def probe(job):
     return result
 
 
+def search_probe():
+    """Observe the previously missing result separately from the eight homepage gates."""
+    from urllib.parse import urlsplit
+    from transport import origin
+    url = "https://www.trelleborg.se/?s=bibliotek"
+    result = dict(query="bibliotek",opened=False)
+    s = dest = None
+    try:
+        engine = Path(os.environ.get("HIVE_ENGINE",ROOT / ".build/hive-page"))
+        s = Session(url,"compatible",engine)
+        page = s.render()
+        result.update(script=page["javascript"],errors=page["scriptErrors"],requests=s.fetch_count,
+                      sent=s.fetch_upload_bytes,received=s.fetch_bytes,components=len(s.tree.component_states))
+        # Count only visible links inside the results region, not menus or footer links.
+        regions = {i for i,(_,_,attrs,_) in enumerate(s.tree.dom)
+                   if "results" in attrs.get("part","").split()}
+        items = [r for r in page["runs"] if r["kind"]=="text" and r["href"]
+                 and "bibliotek" in r["data"].lower()
+                 and regions.intersection(s.tree.nodes[r["node"]]["path"])]
+        result["matches"] = len({r["href"] for r in items})
+        for row in items:
+            href = row["href"]
+            if origin(href)!=origin(s.address) or urlsplit(href).query or "bibliotek" not in urlsplit(href).path.lower():
+                continue
+            if row["target"]>=0 and s.click(row["target"]).get("follow")!=href:
+                continue
+            dest = Session(href,"compatible",engine)
+            opened = dest.render()
+            result["opened"] = (origin(dest.address)==origin(s.address) and
+                "bibliotek" in opened["title"].lower() and
+                any("bibliotek" in r["data"].lower() for r in opened["runs"] if r["kind"]=="text"))
+            break
+    except Exception as exc:
+        result["error"] = type(exc).__name__
+    finally:
+        if s: s.close()
+        if dest: dest.close()
+    return result
+
+
 if __name__=="__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--report",type=Path)
     args = parser.parse_args()
     with ThreadPoolExecutor(max_workers=3) as pool:
         results = list(pool.map(probe,[(s,m) for m in ("compatible","hybrid","strict") for s in SITES]))
-    report = dict(utc=datetime.now(timezone.utc).isoformat(),results=results)
+    report = dict(utc=datetime.now(timezone.utc).isoformat(),results=results,municipal_search=search_probe())
+    print("Municipal search",report["municipal_search"],flush=True)
     if args.report:
         args.report.write_text(json.dumps(report,indent=2,ensure_ascii=False)+"\n")
     for row in results:
