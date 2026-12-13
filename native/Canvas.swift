@@ -126,12 +126,12 @@ final class Canvas: NSView, NSTextFieldDelegate {
     func reflow() {
         guard let clip = enclosingScrollView?.contentView else { return }
         let width = max(1, clip.bounds.width)
-        let outer = home ? min(max(30, width * 0.10), 140) : min(20, width * 0.035)
-        let contentWidth = home && width >= 820 ? width * 0.47 : max(1, width - 2 * outer)
+        let outer = home ? max(20, (width - 528) / 2) : min(12, width * 0.02)
+        let contentWidth = max(1, width - 2 * outer)
         var margin = outer, measure = contentWidth
         var flow = Flow()
         var path: [Track] = []
-        var y: CGFloat = home ? homeTop + 88 : 22
+        var y: CGFloat = home ? homeTop + 56 : 12
         var paragraph = NSMutableAttributedString(string: "")
         var pendingSpace = false
         var indent: CGFloat = 0
@@ -145,7 +145,8 @@ final class Canvas: NSView, NSTextFieldDelegate {
             let text = NSAttributedString(attributedString: paragraph)
             let typesetter = CTTypesetterCreateWithAttributedString(text)
             let primary = home && (text.attribute(destinationKey, at:0, effectiveRange:nil) as? String) == "hive:open"
-            let padding: CGFloat = primary ? 16 : 0
+            let padding: CGFloat = primary ? 22 : 0
+            if primary { y += 24 }
             let available = max(1, measure - indent - 2 * padding)
             var cursor = 0
             while cursor < text.length {
@@ -161,20 +162,25 @@ final class Canvas: NSView, NSTextFieldDelegate {
                 lines.append(DrawLine(line: line, origin: CGPoint(x: x, y: y + ascent),
                                       bounds: box, source: text))
                 if primary {
-                    regions.append(("hive:open", box.insetBy(dx:-padding,dy:-max(7,(44-height)/2))))
+                    if cursor == 0 {
+                        regions.append(("hive:open", CGRect(x:margin,y:y-14,width:measure,height:height+28)))
+                    } else if let last = regions.indices.last {
+                        regions[last].1.size.height += height
+                    }
                 } else {
                     text.enumerateAttribute(destinationKey, in: NSRange(location: cursor, length: count)) { v, range, _ in
                         guard let url = v as? String else { return }
                         let a = CTLineGetOffsetForStringIndex(line, range.location, nil)
                         let b = CTLineGetOffsetForStringIndex(line, NSMaxRange(range), nil)
-                        regions.append((url, CGRect(x: x + min(a,b), y: y, width: abs(b-a), height: height)))
+                        let area = CGRect(x: x + min(a,b), y: y, width: abs(b-a), height: height)
+                        regions.append((url, home ? area.insetBy(dx:-8,dy:-6) : area))
                     }
                 }
                 y += height; cursor += count
             }
             plain += text.string + "\n"
             paragraph = NSMutableAttributedString(string: "")
-            y += 7 * scale + (primary ? 14 : 0)
+            y += 7 * scale + (primary ? 33 : (home ? 5 : 0))
         }
 
         for r in source {
@@ -267,40 +273,34 @@ final class Canvas: NSView, NSTextFieldDelegate {
     }
 
     private var homeTop: CGFloat {
-        min(150, max(64, ((enclosingScrollView?.contentSize.height ?? 600) - 480) / 2))
+        max(18, ((enclosingScrollView?.contentSize.height ?? 600) - 282) / 2)
     }
 
     private func drawHome() {
-        let w = bounds.width
-        let x = min(max(30, w * 0.10), 140)
-        let linen = NSColor(srgbRed:0.961, green:0.949, blue:0.922, alpha:1)
-        linen.setFill()
+        NSColor(srgbRed:0.978,green:0.976,blue:0.966,alpha:1).setFill()
         bounds.fill()
-        hiveMark?.draw(in: CGRect(x:x-4,y:homeTop,width:62,height:62), from:.zero,
-                       operation:.sourceOver, fraction:1, respectFlipped:true, hints:nil)
-        homeTint.setFill()
-        for (action, rect) in regions where action == "hive:open" {
-            NSBezierPath(roundedRect:rect, xRadius:10, yRadius:10).fill()
-        }
-        guard w >= 820 else { return }
-        // Sixfold contour lines, drawn directly at the display's resolution.
-        let radius = min(w * 0.17, 295)
-        let center = CGPoint(x:w * 0.782, y:homeTop + 207)
-        let tone = homeTint.blended(withFraction:0.55, of:ink) ?? ink
-        for i in 0..<42 {
-            let t = CGFloat(i) / 41
-            let path = NSBezierPath()
-            for j in 0..<6 {
-                let a = CGFloat(j) * .pi / 3 + t * 1.15
-                let r = radius * (0.18 + t * 0.82)
-                let point = CGPoint(x:center.x + cos(a)*r, y:center.y + sin(a)*r)
-                if j == 0 { path.move(to:point) } else { path.line(to:point) }
+        hiveMark?.draw(in:CGRect(x:bounds.midX-21,y:homeTop,width:42,height:42),from:.zero,
+                       operation:.sourceOver,fraction:1,respectFlipped:true,hints:nil)
+        for (action,rect) in regions where action == "hive:open" {
+            let shape = NSBezierPath(roundedRect:rect,xRadius:rect.height/2,yRadius:rect.height/2)
+            NSGraphicsContext.saveGraphicsState()
+            let shadow = NSShadow()
+            shadow.shadowColor = NSColor.black.withAlphaComponent(0.09)
+            shadow.shadowBlurRadius = 12; shadow.shadowOffset = NSSize(width:0,height:-3); shadow.set()
+            NSColor.white.setFill(); shape.fill()
+            NSGraphicsContext.restoreGraphicsState()
+            NSColor.black.withAlphaComponent(0.10).setStroke(); shape.lineWidth=0.8; shape.stroke()
+            if scale <= 1.15 && rect.width > 390 {
+                let badge = NSRect(x:rect.maxX-62,y:rect.midY-12,width:45,height:23)
+                homeTint.withAlphaComponent(0.22).setFill()
+                NSBezierPath(roundedRect:badge,xRadius:9,yRadius:9).fill()
+                NSGraphicsContext.saveGraphicsState()
+                NSGraphicsContext.current?.cgContext.translateBy(x:badge.minX+10,y:badge.minY+19)
+                NSGraphicsContext.current?.cgContext.scaleBy(x:1,y:-1)
+                ("⌘ L" as NSString).draw(at:.zero,
+                    withAttributes:[.font:NSFont.systemFont(ofSize:12,weight:.medium),.foregroundColor:ink])
+                NSGraphicsContext.restoreGraphicsState()
             }
-            path.close()
-            if i == 0 { homeTint.setFill(); path.fill() }
-            tone.withAlphaComponent(0.94 - t * 0.58).setStroke()
-            path.lineWidth = 1.1
-            path.stroke()
         }
     }
 

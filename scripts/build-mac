@@ -22,6 +22,7 @@ echo '{"address":"hive:home","mode":"strict"}' | "$python_bin" -EBs host/browser
 if [ -n "${QH_PYTHON_HOME:-}" ]; then
     # A portable python-build-standalone install tree, including its OpenSSL.
     test -x "$QH_PYTHON_HOME/bin/python3.15"
+    test -s "$QH_PYTHON_HOME/lib/python3.15/site-packages/pip/_vendor/certifi/cacert.pem"
     ditto --norsrc --noextattr "$QH_PYTHON_HOME" "$contents/Resources/python"
 fi
 # Finder metadata on freshly generated bundle directories can invalidate signing.

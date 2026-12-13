@@ -41,9 +41,7 @@ final class Probe {
         switch step {
         case -1:
             guard text.contains("Ny flik"), palette.isHidden else { return }
-            guard let item = app.mainMenu?.item(withTitle: "Anslutning")?.submenu?.items.last,
-                  let action = item.action else { fail("Missing TLS menu") }
-            _ = app.sendAction(action, to: item.target, from: item)
+            guard app.mainMenu?.item(withTitle:"Anslutning")?.submenu?.items.last?.state == .on else { fail("Fresh tabs need compatibility mode") }
             click("Öppna webbsida…")
             palette.stringValue = "https://mdn.github.io/learning-area/javascript/apis/document-manipulation/shopping-list-finished.html"
             guard let submit = palette.action else { fail("Missing navigation action") }
@@ -65,14 +63,14 @@ final class Probe {
             guard let shelf = root.subviews.first(where: { $0.identifier?.rawValue == "QueenHiveTabShelf" }) else {
                 fail("Missing tab shelf")
             }
-            guard canvas.accessibilityCustomActions()?.map({ $0.name }).contains("Öppna en webbsida") == true else {
+            guard canvas.accessibilityCustomActions()?.map({ $0.name }).contains("Sök eller skriv en webbadress") == true else {
                 fail("Missing accessibility action on the start page")
             }
             guard canvas.find("Visa öppna flikar"), let first = canvas.matchBounds,
-                  canvas.find("Öppna ny flik"), let second = canvas.matchBounds else { fail("Missing home links") }
+                  canvas.find("Ny flik"), let second = canvas.matchBounds else { fail("Missing home links") }
             let width = scroll.contentSize.width
-            let content = width >= 820 ? width * 0.47 : width - 2 * min(max(30, width * 0.10), 140)
-            guard abs(second.minX - first.minX - content * 0.46 - 20) < 2 else { fail("Percentage track geometry") }
+            let content = min(528,width-40)
+            guard abs(second.midX - first.midX - (content+12)/2) < 2 else { fail("Centered action geometry") }
             root.move(nil)
             root.layoutSubtreeIfNeeded()
             guard shelf.isHidden else { fail("Tab shelf remains visible away from the edge") }
@@ -89,8 +87,15 @@ final class Probe {
             guard shelf.isHidden == false else { fail("Shelf did not pin") }
             _ = app.sendAction(action,to:pin.target,from:pin)
             guard shelf.isHidden == true else { fail("Shelf did not hide") }
-            hit("Öppna en webbsida")
+            hit("Sök eller skriv en webbadress")
             guard !palette.isHidden else { fail("Home action did not open palette") }
+            root.layoutSubtreeIfNeeded()
+            guard let box = palette.superview, abs(box.frame.midY-scroll.frame.midY) < 1,
+                  abs(box.frame.midX-scroll.frame.midX) < 1 else { fail("Address field is off-center") }
+            guard navigationChoices("trelleborg.se",tabs:[]).first?.target == "https://trelleborg.se",
+                navigationChoices("http://example.org",tabs:[]).first?.target == "https://example.org",
+                navigationChoices("https://a@example.org",tabs:[]).isEmpty,
+                navigationChoices("röda hus",tabs:[]).first?.target.contains("duckduckgo.com") == true else { fail("Address and search dispatch") }
             click("Ny flik")
             guard !palette.isHidden, let submit = palette.action else { fail("Missing new-tab palette") }
             palette.stringValue = "hive:keys"

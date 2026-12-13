@@ -8,7 +8,7 @@ import ssl
 import time
 import zlib
 
-MAX_BYTES = 1024 * 1024
+MAX_BYTES = 4 * 1024 * 1024
 GROUPS = {
     "strict": "SecP384r1MLKEM1024",
     "hybrid": "SecP384r1MLKEM1024:X25519MLKEM768",
@@ -32,10 +32,18 @@ class Reply:
 def context(mode, cafile=None):
     if mode not in GROUPS:
         raise ValueError("Unknown TLS mode.")
-    if cafile is None and sys.platform == "darwin" and Path("/etc/ssl/cert.pem").is_file():
-        cafile = "/etc/ssl/cert.pem"
     ctx = ssl.create_default_context(cafile=cafile)
-    ctx.minimum_version = ctx.maximum_version = ssl.TLSVersion.TLSv1_3
+    if cafile is None and sys.platform == "darwin":
+        # The static macOS PEM file can lag the system trust store. Include
+        # Mozilla roots from the packaged Python distribution, never for a custom CA.
+        roots = Path(sys.base_prefix) / "lib/python3.15/site-packages/pip/_vendor/certifi/cacert.pem"
+        for path in (Path("/etc/ssl/cert.pem"), roots):
+            if path.is_file():
+                ctx.load_verify_locations(cafile=str(path))
+    ctx.maximum_version = ssl.TLSVersion.TLSv1_3
+    ctx.minimum_version = ssl.TLSVersion.TLSv1_2 if mode == "compatible" else ssl.TLSVersion.TLSv1_3
+    if mode == "compatible":
+        ctx.set_ciphers("ECDHE+AESGCM:ECDHE+CHACHA20")
     ctx.set_groups(GROUPS[mode])
     if mode == "strict":
         ctx.set_ciphersuites("TLS_AES_256_GCM_SHA384")
@@ -76,7 +84,10 @@ def fetch(address, mode, cafile=None, *, media_types=("text/html", "text/plain")
             conn.connect()
             sock = conn.sock
             group, tls, cipher = sock.group(), sock.version(), sock.cipher()[0]
-            if not group or group.lower() not in {g.lower() for g in GROUPS[mode].split(":")}:
+            allowed = {g.lower() for g in GROUPS[mode].split(":")}
+            if mode == "compatible":
+                allowed.update(("prime256v1", "p-256"))
+            if not group or group.lower() not in allowed:
                 raise ValueError("TLS peer selected a group outside the active policy.")
             method = "POST" if body is not None else "GET"
             headers = {"Accept": ",".join(media_types), "Accept-Encoding": "gzip, deflate", "User-Agent":"QueensHive/0.4"}

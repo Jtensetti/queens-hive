@@ -17,6 +17,7 @@ SITES = [
     ("MDN shopping list","https://mdn.github.io/learning-area/javascript/apis/document-manipulation/shopping-list-finished.html","shopping"),
     ("MDN CSS Grid","https://mdn.github.io/css-examples/css-cookbook/columns-grid--download.html","columns"),
     ("Hacker News","https://news.ycombinator.com/news","stories"),
+    ("Trelleborg utan www","https://trelleborg.se/","municipality"),
     ("Trelleborgs kommun","https://www.trelleborg.se/","municipality"),
     ("Svenska Wikipedia","https://sv.wikipedia.org/wiki/Trelleborg","article"),
     ("IANA","https://www.iana.org/help/example-domains","reference"),

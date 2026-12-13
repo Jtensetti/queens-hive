@@ -39,6 +39,9 @@ final class Browser: NSObject, NSApplicationDelegate, NSWindowDelegate, NSTextFi
     private let errorLabel = NSTextField(wrappingLabelWithString: "")
     private let pageNotice = NSTextField(labelWithString: "")
     private let palette = NSTextField()
+    private let addressBox = NSVisualEffectView()
+    private lazy var go = symbolButton("arrow.right.circle.fill","Öppna",self,#selector(submit))
+    private var outsideMonitor: Any?
     private let suggestions = NSStackView()
     private var options: [Choice] = []
     private var highlighted = 0
@@ -72,6 +75,14 @@ final class Browser: NSObject, NSApplicationDelegate, NSWindowDelegate, NSTextFi
         configureWindow()
         monitor = NSEvent.addLocalMonitorForEvents(matching: .keyDown) { [weak self] event in
             self?.key(event) == true ? nil : event
+        }
+        outsideMonitor = NSEvent.addLocalMonitorForEvents(matching:[.leftMouseDown,.rightMouseDown]) { [weak self] event in
+            guard let self, event.window === self.window, !self.palette.isHidden else { return event }
+            for view in [self.addressBox,self.suggestions] as [NSView] where !view.isHidden {
+                if view.bounds.contains(view.convert(event.locationInWindow,from:nil)) { return event }
+            }
+            self.dismiss()
+            return event
         }
         window.center()
         window.makeKeyAndOrderFront(nil)
@@ -129,13 +140,14 @@ final class Browser: NSObject, NSApplicationDelegate, NSWindowDelegate, NSTextFi
         let root = ChromeRoot()
         window.contentView = root
         window.titlebarAppearsTransparent = true
+        window.titleVisibility = .visible
         window.acceptsMouseMovedEvents = true
         let strip = shelf
         shelf.identifier = NSUserInterfaceItemIdentifier("QueenHiveTabShelf")
         for glass in [shelf,toolbar] {
-            glass.material = .hudWindow; glass.state = .active; glass.blendingMode = .withinWindow
-            glass.appearance = NSAppearance(named:.darkAqua)
-            glass.wantsLayer = true; glass.layer?.cornerRadius = 16
+            glass.material = .popover; glass.state = .active; glass.blendingMode = .withinWindow
+            glass.appearance = NSAppearance(named:.aqua)
+            glass.wantsLayer = true; glass.layer?.cornerRadius = 12
             glass.layer?.masksToBounds = true
         }
         root.move = { [weak self,weak root] point in
@@ -147,11 +159,11 @@ final class Browser: NSObject, NSApplicationDelegate, NSWindowDelegate, NSTextFi
         let railScroll = NSScrollView()
         railScroll.drawsBackground = false; railScroll.hasVerticalScroller = true
         railScroll.scrollerStyle = .overlay; railScroll.autohidesScrollers = true
-        rail.orientation = .vertical; rail.spacing = 7; rail.alignment = .centerX
+        rail.orientation = .vertical; rail.spacing = 4; rail.alignment = .centerX
         railScroll.documentView = rail
         rail.translatesAutoresizingMaskIntoConstraints = false
         let plus = symbolButton("plus", "Ny flik (⌘T)", self, #selector(newTab))
-        plus.contentTintColor = .white
+        plus.contentTintColor = .labelColor
         let profile = symbolButton("person.crop.circle", "Profiler", self, #selector(profilesPanel))
         let settings = symbolButton("slider.horizontal.3", "Ändra utseende", self, #selector(appearancePanel))
         handle.wantsLayer = true
@@ -162,18 +174,18 @@ final class Browser: NSObject, NSApplicationDelegate, NSWindowDelegate, NSTextFi
         header.spacing = 9; header.orientation = .horizontal
         backButton = symbolButton("chevron.backward", "Bakåt (⌘[)", self, #selector(back))
         forwardButton = symbolButton("chevron.forward", "Framåt (⌘])", self, #selector(forward))
-        let open = NSButton(title:"Öppna webbsida", target:self, action:#selector(openPalette))
+        let open = symbolButton("magnifyingglass","Sök eller skriv en webbadress",self,#selector(openPalette))
         open.toolTip = "Skriv en webbadress (⌘L)"
-        let list = NSButton(title:"Flikar", target:self, action:#selector(showTabs))
+        let list = symbolButton("square.on.square","Visa flikar",self,#selector(showTabs))
         let reload = symbolButton("arrow.clockwise","Ladda om sidan (⌘R)",self,#selector(reloadPage))
         origin.setContentCompressionResistancePriority(.init(240),for:.horizontal)
         status.setContentCompressionResistancePriority(.init(200),for:.horizontal)
         origin.font = .systemFont(ofSize: 13, weight: .semibold); origin.lineBreakMode = .byTruncatingMiddle
         origin.maximumNumberOfLines = 1
-        status.font = .monospacedSystemFont(ofSize: 10, weight: .regular); status.textColor = .secondaryLabelColor
+        status.font = .systemFont(ofSize: 11, weight: .regular); status.textColor = .secondaryLabelColor
         status.lineBreakMode = .byTruncatingTail
         let spring = NSView()
-        for v in [backButton!,forwardButton!,reload,origin,spring,status,list,open] { header.addArrangedSubview(v) }
+        for v in [backButton!,forwardButton!,reload,origin,spring,list,open] { header.addArrangedSubview(v) }
         spring.setContentHuggingPriority(.init(1), for: .horizontal)
         scroll.hasVerticalScroller = true; scroll.scrollerStyle = .overlay; scroll.autohidesScrollers = true; scroll.documentView = canvas
         canvas.follow = { [weak self] url in
@@ -198,7 +210,7 @@ final class Browser: NSObject, NSApplicationDelegate, NSWindowDelegate, NSTextFi
             self.click(id)
         }
         toolbar.addSubview(header); header.translatesAutoresizingMaskIntoConstraints = false
-        for v in [scroll,handle,errorLabel,connectionChoice,pageNotice,strip,toolbar,palette,suggestions] as [NSView] {
+        for v in [scroll,handle,errorLabel,connectionChoice,pageNotice,strip,toolbar,addressBox,suggestions] as [NSView] {
             v.translatesAutoresizingMaskIntoConstraints = false; root.addSubview(v)
         }
         for v in [railScroll,plus,profile,settings] as [NSView] { v.translatesAutoresizingMaskIntoConstraints = false; strip.addSubview(v) }
@@ -212,7 +224,18 @@ final class Browser: NSObject, NSApplicationDelegate, NSWindowDelegate, NSTextFi
         pageNotice.isHidden = true
         palette.identifier = NSUserInterfaceItemIdentifier("QueenHiveCommandPalette")
         palette.placeholderString = "Öppna webbadress…"
-        palette.font = .systemFont(ofSize: 20); palette.bezelStyle = .roundedBezel
+        addressBox.material = .popover; addressBox.state = .active
+        addressBox.blendingMode = .withinWindow; addressBox.wantsLayer = true
+        addressBox.layer?.cornerRadius = 18; addressBox.layer?.masksToBounds = true
+        addressBox.layer?.borderWidth = 1; addressBox.layer?.borderColor = NSColor.separatorColor.cgColor
+        addressBox.isHidden = true
+        for v in [palette,go] as [NSView] { v.translatesAutoresizingMaskIntoConstraints = false; addressBox.addSubview(v) }
+        go.contentTintColor = .controlAccentColor
+        go.image = go.image?.withSymbolConfiguration(.init(pointSize:22,weight:.medium))
+        palette.isBordered = false; palette.drawsBackground = false; palette.focusRingType = .none
+        palette.font = .systemFont(ofSize: 17); palette.lineBreakMode = .byTruncatingMiddle
+        palette.cell?.usesSingleLineMode = true
+        palette.cell?.isScrollable = true
         palette.target = self; palette.action = #selector(submit); palette.delegate = self
         palette.isHidden = true
         suggestions.orientation = .vertical; suggestions.spacing = 2; suggestions.alignment = .leading
@@ -235,9 +258,10 @@ final class Browser: NSObject, NSApplicationDelegate, NSWindowDelegate, NSTextFi
             railScroll.trailingAnchor.constraint(equalTo:strip.trailingAnchor), railScroll.bottomAnchor.constraint(equalTo:profile.topAnchor,constant:-8),
             rail.widthAnchor.constraint(equalTo:railScroll.contentView.widthAnchor),
             rail.topAnchor.constraint(equalTo:railScroll.contentView.topAnchor), rail.leadingAnchor.constraint(equalTo:railScroll.contentView.leadingAnchor),
-            toolbar.leadingAnchor.constraint(equalTo:scroll.leadingAnchor,constant:8),
-            toolbar.trailingAnchor.constraint(equalTo:root.trailingAnchor,constant:-8),
-            toolbar.topAnchor.constraint(equalTo:root.topAnchor,constant:8), toolbar.heightAnchor.constraint(equalToConstant:42),
+            toolbar.centerXAnchor.constraint(equalTo:scroll.centerXAnchor),
+            toolbar.widthAnchor.constraint(lessThanOrEqualTo:scroll.widthAnchor,constant:-16),
+            toolbar.widthAnchor.constraint(lessThanOrEqualToConstant:440),
+            toolbar.topAnchor.constraint(equalTo:root.topAnchor,constant:8), toolbar.heightAnchor.constraint(equalToConstant:35),
             header.leadingAnchor.constraint(equalTo:toolbar.leadingAnchor,constant:12),
             header.trailingAnchor.constraint(equalTo:toolbar.trailingAnchor,constant:-12),
             header.centerYAnchor.constraint(equalTo:toolbar.centerYAnchor),
@@ -250,14 +274,22 @@ final class Browser: NSObject, NSApplicationDelegate, NSWindowDelegate, NSTextFi
             pageNotice.centerXAnchor.constraint(equalTo:root.centerXAnchor),
             pageNotice.widthAnchor.constraint(lessThanOrEqualTo:root.widthAnchor,constant:-40),
             pageNotice.bottomAnchor.constraint(equalTo:root.bottomAnchor,constant:-16),
-            palette.centerXAnchor.constraint(equalTo:scroll.centerXAnchor), palette.topAnchor.constraint(equalTo:scroll.topAnchor,constant:18),
-            palette.widthAnchor.constraint(lessThanOrEqualToConstant:570), palette.widthAnchor.constraint(lessThanOrEqualTo:scroll.widthAnchor,constant:-36),
-            palette.heightAnchor.constraint(equalToConstant:44),
-            suggestions.topAnchor.constraint(equalTo:palette.bottomAnchor,constant:3),
-            suggestions.leadingAnchor.constraint(equalTo:palette.leadingAnchor),
-            suggestions.trailingAnchor.constraint(equalTo:palette.trailingAnchor)
+            addressBox.centerXAnchor.constraint(equalTo:scroll.centerXAnchor),
+            addressBox.centerYAnchor.constraint(equalTo:scroll.centerYAnchor),
+            addressBox.widthAnchor.constraint(lessThanOrEqualToConstant:528),
+            addressBox.widthAnchor.constraint(lessThanOrEqualTo:scroll.widthAnchor,constant:-40),
+            addressBox.heightAnchor.constraint(equalToConstant:54),
+            palette.leadingAnchor.constraint(equalTo:addressBox.leadingAnchor,constant:20),
+            palette.centerYAnchor.constraint(equalTo:addressBox.centerYAnchor),
+            palette.trailingAnchor.constraint(equalTo:go.leadingAnchor,constant:-6),
+            go.centerYAnchor.constraint(equalTo:addressBox.centerYAnchor),
+            go.trailingAnchor.constraint(equalTo:addressBox.trailingAnchor,constant:-10),
+            go.widthAnchor.constraint(equalToConstant:34),go.heightAnchor.constraint(equalToConstant:34),
+            suggestions.topAnchor.constraint(equalTo:addressBox.bottomAnchor,constant:5),
+            suggestions.leadingAnchor.constraint(equalTo:addressBox.leadingAnchor),
+            suggestions.trailingAnchor.constraint(equalTo:addressBox.trailingAnchor)
         ])
-        let stretch = palette.widthAnchor.constraint(equalTo:scroll.widthAnchor,constant:-36)
+        let stretch = addressBox.widthAnchor.constraint(equalTo:scroll.widthAnchor,constant:-40)
         stretch.priority = .defaultHigh; stretch.isActive = true
         refreshChrome()
         scroll.contentView.postsFrameChangedNotifications = true
@@ -271,8 +303,8 @@ final class Browser: NSObject, NSApplicationDelegate, NSWindowDelegate, NSTextFi
     }
 
     private func refreshRail() {
-        let compact = spaces.active.compactTabs == true
-        shelfWidth.constant = compact ? 54 : 214
+        let compact = spaces.active.compactTabs != false
+        shelfWidth.constant = compact ? 46 : 186
         refreshChrome()
         for v in rail.arrangedSubviews { rail.removeArrangedSubview(v); v.removeFromSuperview() }
         for (i,t) in tabs.enumerated() {
@@ -289,11 +321,11 @@ final class Browser: NSObject, NSApplicationDelegate, NSWindowDelegate, NSTextFi
             b.setAccessibilityLabel("Flik \(i+1), \(t.title)")
             b.isBordered = false; b.wantsLayer = true
             b.layer?.cornerRadius = 11
-            b.layer?.backgroundColor = (i == selected ? spaces.active.tint : NSColor(white:0.25,alpha:1)).cgColor
-            b.attributedTitle = NSAttributedString(string:b.title,attributes:[.foregroundColor:i == selected ? ink : NSColor.white,
-                                                                      .font:NSFont.systemFont(ofSize:compact ? 19 : 13,weight:.semibold)])
+            b.layer?.backgroundColor = (i == selected ? spaces.active.tint : NSColor.clear).cgColor
+            b.attributedTitle = NSAttributedString(string:b.title,attributes:[.foregroundColor:i == selected ? ink : NSColor.secondaryLabelColor,
+                                                                      .font:NSFont.systemFont(ofSize:compact ? 14 : 13,weight:.semibold)])
             rail.addArrangedSubview(b)
-            b.widthAnchor.constraint(equalToConstant:shelfWidth.constant - 14).isActive = true; b.heightAnchor.constraint(equalToConstant:40).isActive = true
+            b.widthAnchor.constraint(equalToConstant:shelfWidth.constant - 10).isActive = true; b.heightAnchor.constraint(equalToConstant:34).isActive = true
         }
         if rail.arrangedSubviews.indices.contains(selected) {
             let button = rail.arrangedSubviews[selected]
@@ -308,7 +340,7 @@ final class Browser: NSObject, NSApplicationDelegate, NSWindowDelegate, NSTextFi
         forwardButton.isEnabled = tab.index + 1 < tab.history.count
         let u = URL(string:tab.address)
         origin.stringValue = tab.address.hasPrefix("hive:") ? "Queen’s Hive" : ((u?.host ?? tab.address) + (u?.port.map { ":\($0)" } ?? ""))
-        origin.toolTip = tab.address
+        origin.toolTip = tab.address + "\n" + (tab.page?.security ?? tab.mode.name)
         status.stringValue = tab.loading ? "Laddar…" : (tab.page?.security ?? tab.mode.name)
         status.toolTip = status.stringValue
         if let page = tab.page {
@@ -398,7 +430,7 @@ final class Browser: NSObject, NSApplicationDelegate, NSWindowDelegate, NSTextFi
     private func failed(_ message: String, in t: Tab) {
         t.stop()
         let detail: String
-        if message.contains("SSLV3_ALERT_HANDSHAKE_FAILURE") || message.contains("outside the active policy") {
+        if message.contains("ALERT_HANDSHAKE_FAILURE") || message.contains("outside the active policy") {
             detail = "Webbplatsen och Queen’s Hive kunde inte enas om en säker anslutning. Du kan se dina krav i menyn Anslutning."
         } else if message.contains("CERTIFICATE_VERIFY_FAILED") {
             detail = "Det gick inte att bekräfta webbplatsens identitet. Kontrollera webbadressen."
@@ -494,7 +526,7 @@ final class Browser: NSObject, NSApplicationDelegate, NSWindowDelegate, NSTextFi
     }
     @objc private func choose(_ b: NSButton) { select(b.tag) }
     private var defaultPolicy: Policy {
-        Policy(rawValue: spaces.active.defaultPolicy ?? "") ?? .strict
+        Policy(rawValue: spaces.active.defaultPolicy ?? "") ?? .compatible
     }
 
     private func freshTab() -> Tab {
@@ -562,19 +594,25 @@ final class Browser: NSObject, NSApplicationDelegate, NSWindowDelegate, NSTextFi
         menu.popUp(positioning:nil, at:NSPoint(x:20,y:window.contentView!.bounds.height-54), in:window.contentView)
     }
     @objc private func openPalette() {
-        finding = false; palette.placeholderString = "Skriv en webbadress, till exempel example.org"
+        finding = false; palette.placeholderString = "Sök eller skriv en webbadress"
+        go.setAccessibilityLabel("Öppna")
         palette.setAccessibilityLabel("Webbadress")
-        palette.isHidden = false; palette.stringValue = tab.address == "hive:home" ? "" : tab.address
+        addressBox.isHidden = false; palette.isHidden = false; refreshChrome(); palette.stringValue = tab.address == "hive:home" ? "" : tab.address
         window.makeFirstResponder(palette); palette.selectText(nil); refreshChoices()
     }
     @objc private func openFind() {
-        palette.setAccessibilityLabel("Sök på sidan")
+        palette.setAccessibilityLabel("Sök på sidan"); go.setAccessibilityLabel("Sök på sidan")
         suggestions.isHidden = true; finding = true; palette.placeholderString = "Sök på sidan…"; palette.stringValue = ""
-        palette.isHidden = false; window.makeFirstResponder(palette)
+        addressBox.isHidden = false; palette.isHidden = false; refreshChrome(); window.makeFirstResponder(palette)
     }
-    private func dismiss() { palette.isHidden = true; suggestions.isHidden = true; window.makeFirstResponder(canvas) }
+    private func dismiss() {
+        revision += 1; pendingMatch?.cancel()
+        addressBox.isHidden = true; palette.isHidden = true; suggestions.isHidden = true; pageNotice.isHidden = true
+        toolbarHot = false; shelfHot = false
+        refreshChrome(); window.makeFirstResponder(canvas)
+    }
     func controlTextDidChange(_ notification: Notification) {
-        if !finding && !palette.isHidden { refreshChoices() }
+        if !finding && !palette.isHidden { pageNotice.isHidden = true; refreshChoices() }
     }
 
     private func refreshChoices() {
@@ -583,10 +621,10 @@ final class Browser: NSObject, NSApplicationDelegate, NSWindowDelegate, NSTextFi
         pendingMatch?.cancel()
         options = []; highlighted = 0; showChoices()
         let work = DispatchWorkItem { [weak self] in
-            let rows = choices(for:query, tabs:names)
+            let rows = navigationChoices(query, tabs:names)
             DispatchQueue.main.async {
                 guard let self, self.revision == ticket, !self.palette.isHidden, !self.finding else { return }
-                self.options = rows; self.showChoices()
+                self.options = Array(rows.prefix(max(1,Int((self.scroll.bounds.height/2-42)/32)))); self.showChoices()
             }
         }
         pendingMatch = work
@@ -649,8 +687,12 @@ final class Browser: NSObject, NSApplicationDelegate, NSWindowDelegate, NSTextFi
             if !canvas.find(term) && !term.isEmpty { NSSound.beep() }
             return
         }
-        let current = choices(for:palette.stringValue, tabs:tabNames)
-        guard current.indices.contains(highlighted) else { NSSound.beep(); return }
+        let current = navigationChoices(palette.stringValue, tabs:tabNames)
+        guard current.indices.contains(highlighted) else {
+            if palette.stringValue.trimmingCharacters(in:.whitespacesAndNewlines).isEmpty { dismiss(); return }
+            pageNotice.stringValue = "Kontrollera adressen eller sökordet."; pageNotice.isHidden = false
+            palette.selectText(nil); return
+        }
         apply(current[highlighted])
     }
     private func key(_ e: NSEvent) -> Bool {
@@ -667,6 +709,12 @@ final class Browser: NSObject, NSApplicationDelegate, NSWindowDelegate, NSTextFi
         }
         if mods.contains(.control) && e.keyCode == 48 {
             select((selected + (mods.contains(.shift) ? tabs.count-1 : 1)) % tabs.count); return true
+        }
+        if tab.address == "hive:home" && palette.isHidden && window.firstResponder === canvas &&
+            mods.intersection([.command,.control,.option]).isEmpty, let text = e.characters, !text.isEmpty,
+            text.unicodeScalars.allSatisfy({ !$0.properties.isWhitespace && $0.value >= 32 && $0.value < 0xF700 }) {
+            openPalette(); palette.stringValue = text; palette.currentEditor()?.selectedRange = NSRange(location:text.utf16.count,length:0)
+            refreshChoices(); return true
         }
         guard mods.contains(.command) else { return false }
         if let n = Int(c), n > 0 && n <= 9 { select(n-1); return true }
@@ -695,10 +743,10 @@ final class Browser: NSObject, NSApplicationDelegate, NSWindowDelegate, NSTextFi
 extension Browser {
     private func refreshChrome() {
         shelf.isHidden = !(spaces.active.pinned || shelfHot)
-        handle.isHidden = !shelf.isHidden
+        handle.isHidden = true
         handle.layer?.backgroundColor = spaces.active.tint.blended(withFraction:0.36,of:ink)?.cgColor
         viewportLeft.constant = spaces.active.pinned ? shelfWidth.constant + 16 : 0
-        toolbar.isHidden = (!toolbarHot && tab.address != "hive:home" && tab.error == nil) || (!shelf.isHidden && !spaces.active.pinned)
+        toolbar.isHidden = (!toolbarHot && tab.error == nil) || !palette.isHidden || (!shelf.isHidden && !spaces.active.pinned)
     }
     @objc private func toggleShelf() {
         var p = spaces.active; p.pinned.toggle(); spaces.update(p)
@@ -716,7 +764,7 @@ extension Browser {
         colors.addItems(withTitles:["Bärnsten","Salvia","Iris","Korall","Lagun"]); colors.selectItem(withTitle:spaces.active.accent)
         let editing = spaces.id
         let compact = NSButton(checkboxWithTitle:"Visa bara flikikoner",target:nil,action:nil)
-        compact.state = spaces.active.compactTabs == true ? .on : .off
+        compact.state = spaces.active.compactTabs != false ? .on : .off
         let scripts = NSButton(checkboxWithTitle:"Blockera JavaScript på webben",target:nil,action:nil)
         scripts.state = spaces.active.blockJS == true ? .on : .off
         let note = NSTextField(labelWithString:"Skriptvalet gäller från nästa sidladdning.")

@@ -65,7 +65,7 @@ final class Tab {
         error = description
         errorDetail = String(message.prefix(300))
         canChooseConnection = mode != .compatible && !message.contains("CERTIFICATE_VERIFY_FAILED") &&
-            (message.contains("SSLV3_ALERT_HANDSHAKE_FAILURE") || message.contains("outside the active policy"))
+            (message.contains("ALERT_HANDSHAKE_FAILURE") || message.contains("outside the active policy"))
     }
     var mode: Policy = .strict
     var zoom: CGFloat = 1

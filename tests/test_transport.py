@@ -113,6 +113,17 @@ class TLS(unittest.TestCase):
             with self.assertRaises(ssl.SSLCertVerificationError):
                 self.handshake("SecP384r1MLKEM1024", "strict", host, trusted)
 
+    def test_compatible_policy(self):
+        ctx = context("compatible")
+        self.assertTrue(ctx.check_hostname)
+        self.assertEqual(ctx.verify_mode, ssl.CERT_REQUIRED)
+        self.assertEqual(ctx.minimum_version, ssl.TLSVersion.TLSv1_2)
+        for mode in ("strict", "hybrid"):
+            self.assertEqual(context(mode).minimum_version, ssl.TLSVersion.TLSv1_3)
+        for host, trusted in [("wrong.invalid", True), ("localhost", False)]:
+            with self.assertRaises(ssl.SSLCertVerificationError):
+                self.handshake("X25519", "compatible", host, trusted)
+
     def test_schemes(self):
         for address in ("http://example.org", "file:///etc/hosts", "https://foo@example.org/", "javascript:1"):
             with self.assertRaises(ValueError):
