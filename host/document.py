@@ -101,7 +101,10 @@ class Document(HTMLParser):
                 return
 
     def handle_starttag(self, tag, pairs):
-        attrs = {k: v or "" for k, v in reversed(pairs)}
+        # Keep the first occurrence of a duplicate without reversing DOM order.
+        attrs = {}
+        for key, value in pairs:
+            attrs.setdefault(key, value or "")
         if tag in P_END:
             self.close_nearest({"p"}, {"table", "body"})
         if tag == "li":

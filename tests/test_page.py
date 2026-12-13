@@ -23,6 +23,12 @@ def render(markup, width=1280):
 
 
 class EngineTests(unittest.TestCase):
+    def test_html_attribute_order_and_duplicates(self):
+        doc = Document("https://example.test/")
+        doc.feed('<b data-item-id="42" data-note--text="ok" DATA-ITEM-ID="lost" hidden>')
+        self.assertEqual(list(doc.dom[1][2].items()),
+                         [("data-item-id","42"),("data-note--text","ok"),("hidden","")])
+
     def test_first_actions(self):
         page = navigate("hive:home", "strict", ENGINE)
         links = [r["href"] for r in page["runs"] if r["href"]]

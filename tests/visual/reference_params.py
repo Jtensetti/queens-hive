@@ -16,8 +16,12 @@ async def run(browser, files, harness):
         try:
             # One fresh Window for each file, with upstream testharness and no
             # external scripts. Mark end of the synchronous test definitions.
-            await page.add_script_tag(content=harness+"\nsetup({explicit_done:true,output:false});\n"+CALLBACK+
-                                      "\n"+body+"\n;done();")
+            # testharness must subscribe to the window load event during parsing.
+            scripts = (harness,"setup({explicit_done:true,output:false});"+CALLBACK,body,"done();")
+            if any("</script" in code.lower() for code in scripts):
+                raise ValueError("Script cannot be embedded as-is")
+            await page.set_content("<!doctype html><meta charset=utf-8><title>URLSearchParams</title>"
+                                   + "".join("<script>"+code+"</script>" for code in scripts))
             await page.wait_for_function("() => !!window.__wpt",timeout=6000)
             result = await page.evaluate("window.__wpt")
             if result["status"]!=0 or not result["cases"]:
