@@ -7,7 +7,7 @@ import AppKit
     let scroll = NSScrollView(frame:NSRect(x:0,y:0,width:CGFloat(w),height:800))
     let canvas = Canvas()
     scroll.documentView = canvas
-    canvas.show(page.runs,images:page.images,scale:1,controls:page.controls)
+    canvas.show(page.runs,images:page.images,scale:1,controls:page.controls,submitTargets:page.submitTargets ?? [:])
     let image = NSBitmapImageRep(bitmapDataPlanes:nil,pixelsWide:w,pixelsHigh:800,bitsPerSample:8,samplesPerPixel:4,hasAlpha:true,isPlanar:false,colorSpaceName:.deviceRGB,bytesPerRow:0,bitsPerPixel:0)!
     let ctx = NSGraphicsContext(bitmapImageRep:image)!
     NSGraphicsContext.current = ctx

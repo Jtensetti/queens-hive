@@ -35,6 +35,9 @@ final class Canvas: NSView, NSTextFieldDelegate {
     private var fields: [Int:NSTextField] = [:]
     private var toggles: [Int:NSButton] = [:]
     private var toggleActions = Set<String>()
+    private var submitTargets: [String:Int] = [:]
+    // Only set while dispatching a keyboard activation to the browser.
+    private(set) var keyboardFilter: Int?
 
     private func stateOfToggle(_ run: Run) -> NSControl.StateValue {
         switch run.data {
@@ -106,6 +109,8 @@ final class Canvas: NSView, NSTextFieldDelegate {
     }
 
     #if QH_SMOKE
+    var hasKeyboardFocusRegion: Bool { regions.indices.contains(focused) }
+
     // Use the same target and hit order as mouseDown, including scripted anchors.
     func linkBounds(for run: Run, below y: CGFloat) -> CGRect? {
         let action = destination(run)
@@ -258,8 +263,12 @@ final class Canvas: NSView, NSTextFieldDelegate {
         return CGImageSourceCreateThumbnailAtIndex(src, 0, options as CFDictionary)
     }
 
-    func show(_ runs: [Run], images: [String:String], scale: CGFloat, edits: [Int:String] = [:], controls: [String:Control] = [:], home: Bool = false, tint: NSColor = .systemOrange, provisional: Bool = false, completing: Bool = false) {
+    func show(_ runs: [Run], images: [String:String], scale: CGFloat, edits: [Int:String] = [:], controls: [String:Control] = [:], home: Bool = false, tint: NSColor = .systemOrange, provisional: Bool = false, completing: Bool = false,
+              submitTargets: [String:Int] = [:], restoringFilter: Int? = nil) {
         self.controls = controls; self.home = home; homeTint = tint
+        self.submitTargets = submitTargets
+        let previous = regions.indices.contains(focused) ? regions[focused].0 : nil
+        let restore = restoringFilter.map { "node:" + String($0) }
         // The second frame adds image data to the same document. Keep the field
         // editor, selection and any partially composed text attached to their views.
         for button in toggles.values { button.removeFromSuperview() }
@@ -269,7 +278,6 @@ final class Canvas: NSView, NSTextFieldDelegate {
             fields = [:]; drafts = edits
             focused = -1; query = ""; matches = []; matchIndex = -1
         }
-        let focusAction = regions.indices.contains(focused) ? regions[focused].0 : nil
         waitingForImages = provisional
         if images != encoded {
             var next = [String:CGImage]()
@@ -282,8 +290,8 @@ final class Canvas: NSView, NSTextFieldDelegate {
         source = runs
         self.scale = scale
         reflow()
-        if let focusAction {
-            focused = regions.firstIndex { $0.0 == focusAction } ?? -1
+        if let previous, completing || (previous == restore && toggleActions.contains(previous)) {
+            focused = regions.firstIndex { $0.0 == previous } ?? -1
         }
     }
 
@@ -479,7 +487,8 @@ final class Canvas: NSView, NSTextFieldDelegate {
                 }
                 if r.visual=="search", let area=cover, abs(y-area.maxY)<5,
                    let next=source.indices.dropFirst(index+1).prefix(32).first(where:{source[$0].kind=="text" && !source[$0].data.trimmingCharacters(in:.whitespacesAndNewlines).isEmpty}),
-                   source[next].target>=0 {
+                   let form=control?.form, form>=0, source[next].visual != "filter-label",
+                   source[next].target>=0, source[next].target == submitTargets[String(form)] {
                     let span=min(552*scale,area.width-40), h=min(area.height,64*scale)
                     let button=min(span/3,110*scale)
                     let rect=CGRect(x:area.midX-span/2,y:area.midY-h/2,width:span,height:h)
@@ -710,7 +719,10 @@ final class Canvas: NSView, NSTextFieldDelegate {
             scrollToVisible(regions[focused].1); needsDisplay = true
         } else if regions.indices.contains(focused) &&
                     (event.keyCode == 36 || (event.keyCode == 49 && toggleActions.contains(regions[focused].0))) {
-            activate(regions[focused].0)
+            let action = regions[focused].0
+            if toggleActions.contains(action) { keyboardFilter = Int(action.dropFirst(5)) }
+            defer { keyboardFilter = nil }
+            activate(action)
         }
         else { super.keyDown(with: event) }
     }

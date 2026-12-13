@@ -35,6 +35,7 @@ final class Browser: NSObject, NSApplicationDelegate, NSWindowDelegate, NSTextFi
     private var toolbarHot = false
     private let scroll = NSScrollView()
     private let canvas = Canvas()
+    private var filterFocus: (request: Int, node: Int)?
     private let origin = NSTextField(labelWithString: "")
     private let status = NSTextField(labelWithString: "")
     private lazy var connectionChoice = NSButton(title:"Välj anslutning för fliken…",target:self,action:#selector(chooseConnection))
@@ -454,7 +455,9 @@ final class Browser: NSObject, NSApplicationDelegate, NSWindowDelegate, NSTextFi
         }
     }
 
-    private func display(completing: Bool = false) {
+    private func display(completing: Bool = false, restoringFilter: Int? = nil) {
+        // Any tab change, fresh load or unrelated redraw invalidates the request.
+        filterFocus = nil
         if !mediaDownload.pending { pageNotice.isHidden = true }
         refreshProvider()
         refreshRail()
@@ -492,7 +495,8 @@ final class Browser: NSObject, NSApplicationDelegate, NSWindowDelegate, NSTextFi
             pageNotice.toolTip = pageNotice.stringValue
             pageNotice.isHidden = false
         }
-        canvas.show(tab.page?.runs ?? [], images:tab.page?.images ?? [:], scale:tab.zoom, edits:tab.edits, controls:tab.page?.controls ?? [:], home:tab.address == "hive:home", tint:spaces.active.tint, provisional:tab.page?.provisional == true, completing:completing)
+        canvas.show(tab.page?.runs ?? [], images:tab.page?.images ?? [:], scale:tab.zoom, edits:tab.edits, controls:tab.page?.controls ?? [:], home:tab.address == "hive:home", tint:spaces.active.tint, provisional:tab.page?.provisional == true, completing:completing,
+                    submitTargets:tab.page?.submitTargets ?? [:], restoringFilter:restoringFilter)
         canvas.scroll(NSPoint(x:0,y:tab.y))
         scheduleLayout()
     }
@@ -664,7 +668,8 @@ final class Browser: NSObject, NSApplicationDelegate, NSWindowDelegate, NSTextFi
         t.page = page
         if t === tab {
             canvas.requestedRun = page.scrollIndex
-            display(completing:completing)
+            let preserve = !first && !completing && page.navigated != true && filterFocus?.request == t.request
+            display(completing:completing, restoringFilter:preserve ? filterFocus?.node : nil)
             if let y = canvas.requestedY, page.scrollIndex != nil {
                 canvas.scroll(NSPoint(x:0,y:y))
                 t.y = scroll.contentView.bounds.origin.y
@@ -725,6 +730,9 @@ final class Browser: NSObject, NSApplicationDelegate, NSWindowDelegate, NSTextFi
             tab.edits = [:]
         }
         send(["op": "click", "node": node, "edits": edits, "cookies":cookieSeed(Workspaces.site(tab.address) ?? "")], to: tab)
+        if tab.waiting, canvas.keyboardFilter == node {
+            filterFocus = (tab.request,node)
+        }
     }
 
     private func stopVideo() {

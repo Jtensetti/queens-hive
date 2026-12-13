@@ -58,7 +58,7 @@ final class Probe {
         let path = URL(fileURLWithPath:".build/filter-frames.json")
         guard let data = try? Data(contentsOf:path),
               let frames = try? JSONDecoder().decode([Page].self,from:data),
-              frames.count == 3 else { fail("Missing packaged search controls") }
+              frames.count == 6 else { fail("Missing packaged search controls") }
         let scroll = NSScrollView(frame:NSRect(x:0,y:0,width:390,height:190))
         let preview = Canvas()
         scroll.documentView = preview
@@ -67,7 +67,7 @@ final class Probe {
         var clicks: [Int] = []
         preview.clickNode = { clicks.append($0) }
         let states: [[NSControl.StateValue]] = [[.off,.on,.on,.off],[.on,.on,.on,.off],[.on,.on,.off,.on]]
-        for (i,page) in frames.enumerated() {
+        for (i,page) in frames.prefix(3).enumerated() {
             preview.show(page.runs,images:[:],scale:1,controls:page.controls)
             let buttons = preview.subviews.compactMap { $0 as? NSButton }
             guard buttons.count == 4, buttons.map({ $0.state }) == states[i],
@@ -88,6 +88,41 @@ final class Probe {
         preview.cacheDisplay(in:rect,to:rep)
         try? rep.representation(using:.png,properties:[:])?.write(to:URL(fileURLWithPath:".build/filters.png"))
         print("PASS native checkbox, disabled field and radio selection at 390 points")
+
+        // Replay Space on the same filter after the next frame, then reuse
+        // the identical node IDs on a fresh page without transferring focus.
+        func key(_ code: UInt16) {
+            let text = code == 48 ? "\t" : " "
+            guard let event = NSEvent.keyEvent(with:.keyDown, location:.zero, modifierFlags:[],
+                timestamp:0, windowNumber:window.windowNumber, context:nil, characters:text,
+                charactersIgnoringModifiers:text, isARepeat:false, keyCode:code) else { fail("Missing key event") }
+            preview.keyDown(with:event)
+        }
+        var dispatched: Int?
+        preview.clickNode = { [weak preview] id in
+            dispatched = preview?.keyboardFilter
+            clicks.append(id)
+        }
+        preview.show(frames[0].runs,images:[:],scale:1)
+        guard window.makeFirstResponder(preview),
+              let first = frames[0].runs.first(where: { $0.kind=="toggle" }) else { fail("Missing focus target") }
+        clicks.removeAll()
+        key(48); key(49)
+        guard dispatched == first.target, clicks == [first.target] else { fail("Keyboard filter activation") }
+        preview.show(frames[1].runs,images:[:],scale:1,restoringFilter:dispatched)
+        key(49)
+        guard clicks == [first.target,first.target] else { fail("Lost focus after toggling") }
+        preview.show(frames[0].runs,images:[:],scale:1)
+        guard !preview.hasKeyboardFocusRegion else { fail("Focus leaked into another document") }
+
+        for (i,page) in frames.dropFirst(3).enumerated() {
+            preview.show(page.runs,images:[:],scale:1,controls:page.controls,provisional:true,
+                         submitTargets:page.submitTargets ?? [:])
+            guard let field = preview.subviews.compactMap({$0 as? NSTextField}).first,
+                  field.isBordered == (i != 2), i != 0 || preview.find("Öppet nu"),
+                  i != 1 || preview.find("Annan sökning") else { fail("Cover search used the wrong control") }
+        }
+        print("PASS filter keyboard focus, navigation reset and same-form cover search")
     }
 
     private func testProgressiveInput(in window: NSWindow) {
