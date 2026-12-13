@@ -1,6 +1,7 @@
 """Navigate public sites through the shipping host and Bee engine. Record each observable check."""
 import argparse
 from concurrent.futures import ThreadPoolExecutor
+from contextlib import contextmanager
 from datetime import datetime, timezone
 import json
 import os
@@ -8,6 +9,7 @@ from pathlib import Path
 from urllib.parse import parse_qs, urlsplit
 import sys
 import time
+import traceback
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0,str(ROOT / "host"))
@@ -27,6 +29,19 @@ SITES = [
 ]
 
 
+class HTTPFailure(Exception):
+    def __init__(self, status):
+        self.status = status
+        super().__init__(f"HTTP {status}")
+
+
+def checked(page):
+    """An error document can contain valid navigation or even search hits."""
+    if page.get("httpStatus", 200) >= 400:
+        raise HTTPFailure(page["httpStatus"])
+    return page
+
+
 def check_document(page, test, session):
     text = [r for r in page["runs"] if r["kind"]=="text" and r["data"].strip()]
     if test == "heroes":
@@ -38,10 +53,10 @@ def check_document(page, test, session):
         add = next(r["target"] for r in text if r["data"].strip()=="Add item")
         field = next(r for r in page["runs"] if r["kind"]=="input")
         item = "Crownboard test item"
-        added = session.click(add,{str(field["target"]):item})
+        added = checked(session.click(add,{str(field["target"]):item}))
         assert any(r["data"]==item for r in added["runs"]), "New list item missing"
         delete = next(r["target"] for r in added["runs"] if r["data"]=="Delete")
-        removed = session.click(delete)
+        removed = checked(session.click(delete))
         assert not any(r["data"] in (item, "Delete") for r in removed["runs"]), "List item survived delete"
         assert removed["scriptErrors"] == 0, "Script exception during interaction"
         return "Text input, Add item, rendered DOM mutation, Delete and removal"
@@ -74,7 +89,7 @@ def probe(job):
         engine = Path(os.environ.get("HIVE_ENGINE",ROOT / ".build/hive-page"))
         session = Session(url,mode,engine)
         result["security"] = session.security
-        page = session.render()
+        page = checked(session.render())
         result.update(finalAddress=page["address"],title=page["title"],javascript=page["javascript"],
                       scriptErrors=page["scriptErrors"],runs=len(page["runs"]),
                       links=len({r["href"] for r in page["runs"] if r["href"]}))
@@ -112,11 +127,11 @@ def open_hit(session, page, result, engine):
         href = row["href"]
         if origin(href)!=origin(session.address) or urlsplit(href).query or query not in urlsplit(href).path.casefold():
             continue
-        if row["target"]>=0 and session.click(row["target"]).get("follow")!=href:
+        if row["target"]>=0 and checked(session.click(row["target"])).get("follow")!=href:
             continue
         dest = Session(href,"compatible",engine,block_js=session.block_js)
         try:
-            opened = dest.render()
+            opened = checked(dest.render())
             result["opened"] = (origin(dest.address)==origin(session.address) and
                 query in opened["title"].casefold() and
                 any(query in r["data"].casefold() for r in opened["runs"] if r["kind"]=="text"))
@@ -144,55 +159,94 @@ def submit_query(session, page, result, *, name=None):
             return parse_qs(urlsplit(url).query).get(control["name"])==[result["query"]]
         if body is not None or not submitted(address):
             continue
-        new = session.click(target,edits)
+        new = checked(session.click(target,edits))
         result["address_updated"] = submitted(new["address"]) and origin(new["address"])==origin(address)
         return new
     result["error"]="MissingSearchControl"
     return None
 
 
+# Report only fixed operation names. A socket read can be part of the TLS
+# handshake, the response headers or the body. Never record request arguments,
+# headers, form data, server responses or exception messages for this flow.
+NETWORK_PHASES = {
+    ("socket", "getaddrinfo"): "dns",
+    ("socket", "create_connection"): "connect",
+    ("ssl", "do_handshake"): "tls",
+    ("http.client", "request"): "send",
+    ("http.client", "getresponse"): "headers",
+    ("http.client", "read1"): "body",
+}
+
+
+def record_error(result, exc):
+    if isinstance(exc, HTTPFailure):
+        result["httpStatus"] = exc.status
+    for frame, line in traceback.walk_tb(exc.__traceback__):
+        phase = NETWORK_PHASES.get((frame.f_globals.get("__name__"), frame.f_code.co_name))
+        if phase:
+            result["network_phase"] = phase
+    result.update(error=type(exc).__name__,source=Path(frame.f_code.co_filename).name,line=line)
+
+
+@contextmanager
+def stage(result, name):
+    """Time the observable action, including failed attempts and rendering."""
+    start = time.monotonic()
+    try:
+        yield
+    except Exception:
+        result["failed_stage"] = name
+        raise
+    finally:
+        result["stages_ms"][name] = round((time.monotonic() - start) * 1000, 1)
+
+
 def search_probe(home=None, *, block_js=False):
     """Reload the saved search URL as Back does, then submit a different search."""
     url = home or "https://www.trelleborg.se/?s=bibliotek"
-    result = dict(query="bibliotek",opened=False)
+    result = dict(query="bibliotek",opened=False,stages_ms={})
     s = None
     try:
         engine = Path(os.environ.get("HIVE_ENGINE",ROOT / ".build/hive-page"))
-        s = Session(url,"compatible",engine,block_js=block_js)
+        with stage(result, "home" if home else "first_results"):
+            s = Session(url,"compatible",engine,block_js=block_js)
+            page = checked(s.render())
         if home:
-            page = submit_query(s,s.render(),result)
+            with stage(result, "first_results"):
+                page = submit_query(s,page,result)
             if page is None or not result["address_updated"]:
                 return result
-        else:
-            page = s.render()
         result.update(script=s.status,errors=page["scriptErrors"],listener_errors=s.listener_errors,
                       failed_sources=s.realm.failed_sources if s.realm else [],
                       requests=s.fetch_count,sent=s.fetch_upload_bytes,received=s.fetch_bytes,
                       components=len(s.tree.component_states))
-        first = open_hit(s,page,result,engine)
+        with stage(result, "first_article"):
+            first = open_hit(s,page,result,engine)
         if not result["opened"]:
             return result
         saved = page["address"]
-        s.close()
-        s = Session(saved,"compatible",engine,block_js=block_js)
-        back = s.render()
+        with stage(result, "back"):
+            s.close()
+            s = Session(saved,"compatible",engine,block_js=block_js)
+            back = checked(s.render())
         result["restored_errors"] = back["scriptErrors"]
         result["restored"] = any(row["href"]==first for row in search_hits(s,back,result["query"]))
         if not result["restored"]:
             return result
         second = result["second"] = dict(query="bygglov")
-        new = submit_query(s,back,second,name=None if home else "s")
+        with stage(result, "second_results"):
+            new = submit_query(s,back,second,name=None if home else "s")
         if new is None:
             result["error"]=second["error"]
             return result
         second.update(errors=new["scriptErrors"],listener_errors=s.listener_errors,
                       failed_sources=s.realm.failed_sources if s.realm else [],navigated=new.get("navigated",False))
-        other = open_hit(s,new,second,engine)
+        with stage(result, "second_article"):
+            other = open_hit(s,new,second,engine)
         second["distinct"] = bool(other and other!=first)
     except Exception as exc:
-        import traceback
-        frame=traceback.extract_tb(exc.__traceback__)[-1]
-        result.update(error=type(exc).__name__,source=Path(frame.filename).name,line=frame.lineno)
+        record_error(result, exc)
     finally:
         if s: s.close()
     return result

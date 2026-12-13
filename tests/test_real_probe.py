@@ -1,21 +1,25 @@
 """The live search observer must exercise links and never count unrelated menus."""
+from http.client import HTTPConnection, HTTPResponse
+from io import BytesIO
 from pathlib import Path
 import sys
 import unittest
-from unittest.mock import patch
+from unittest.mock import Mock, patch
 from urllib.parse import urlsplit, parse_qs
 
 sys.path.insert(0,str(Path(__file__).parent))
-from real_sites import search_probe
+from real_sites import probe, search_probe
 from transport import Reply
 
 
 class SearchObserver(unittest.TestCase):
-    def simulate(self, results):
+    def simulate(self, results, timeout=None, deny_at=None):
         def reply(url,*args,**kwargs):
             parts=urlsplit(url)
             if parts.path=="/":
                 query=parse_qs(parts.query)["s"][0]
+                if query == timeout:
+                    raise TimeoutError("private query string")
                 hit=f'<a href="/{query}/">{query.title()}</a>'
                 html=f"""<header>{hit}</header><form><input type="search" name="s" value="{query}">
                     <button>Search</button></form>
@@ -23,10 +27,12 @@ class SearchObserver(unittest.TestCase):
             else:
                 title=parts.path.strip("/").title()
                 html=f"<title>{title}</title><h1>{title}</h1>"
-            return Reply(html,url,"text/html","","","")
+            status = 429 if network.call_count == deny_at else 200
+            return Reply(html,url,"text/html","","","",status=status)
         with patch("browser.fetch",side_effect=reply) as network:
             result=search_probe()
-            self.assertNotIn("error",result)
+            if timeout is None and deny_at is None:
+                self.assertNotIn("error",result)
             return result,[urlsplit(c.args[0]).path for c in network.call_args_list]
 
     def test_follow_restore_change_follow(self):
@@ -36,6 +42,25 @@ class SearchObserver(unittest.TestCase):
         self.assertTrue(result["opened"] and result["restored"])
         second=result["second"]
         self.assertTrue(second["opened"] and second["distinct"] and second["address_updated"])
+
+    def test_timeout_keeps_completed_steps_and_drops_server_text(self):
+        result,visits=self.simulate(True,timeout="bygglov")
+        self.assertEqual(visits,["/","/bibliotek/","/","/"])
+        self.assertTrue(result["restored"])
+        self.assertEqual(result["error"],"TimeoutError")
+        self.assertEqual(result["failed_stage"],"second_results")
+        self.assertEqual(list(result["stages_ms"]),["first_results","first_article","back","second_results"])
+        self.assertNotIn("private",repr(result))
+        self.assertNotIn("network_phase",result)
+
+    def test_stop_on_http_error_even_with_matching_results_or_article(self):
+        for index,step in enumerate(("first_results","first_article","back","second_results","second_article"),1):
+            with self.subTest(step=step):
+                result,visits=self.simulate(True,deny_at=index)
+                self.assertEqual(len(visits),index)
+                self.assertEqual(result["httpStatus"],429)
+                self.assertEqual(result["failed_stage"],step)
+                self.assertFalse(result.get("second",{}).get("opened"))
 
     def test_navigation_links_are_not_results(self):
         result,visits=self.simulate(False)
@@ -62,6 +87,10 @@ class SearchObserver(unittest.TestCase):
             result=search_probe("https://example.org/")
         self.assertTrue(result["address_updated"] and result["opened"] and result["restored"])
         self.assertTrue(result["second"]["opened"] and result["second"]["distinct"])
+        self.assertEqual(list(result["stages_ms"]),
+                         ["home","first_results","first_article","back","second_results","second_article"])
+        self.assertTrue(all(ms >= 0 for ms in result["stages_ms"].values()))
+        self.assertNotIn("failed_stage",result)
         self.assertEqual([urlsplit(c.args[0]).path for c in network.call_args_list],
                          ["/","/search","/bibliotek","/search","/search","/bygglov"])
 
@@ -74,6 +103,64 @@ class SearchObserver(unittest.TestCase):
 
 
 class FailureReport(unittest.TestCase):
+    def test_denial_is_not_a_passing_site(self):
+        url="https://example.org/"
+        html='<a href="/rfc2606">Example domain</a>'
+        for status in (200,403,429):
+            with self.subTest(status=status), patch("browser.fetch",return_value=Reply(
+                    html,url,"text/html","","","",status=status)):
+                result=probe((("Example",url,"reference"),"compatible"))
+                self.assertEqual(result["passed"],status==200)
+                if status>=400:
+                    self.assertIn(f"HTTP {status}",result["error"])
+
+    def test_connect_timeout_before_tls(self):
+        import socket
+        target=("127.0.0.1",443)
+        address=(socket.AF_INET,socket.SOCK_STREAM,0,"",target)
+        with patch("socket.getaddrinfo",return_value=[address]), patch("socket.socket") as sock:
+            sock.return_value.connect.side_effect=TimeoutError("secret target")
+            with patch("browser.fetch",side_effect=lambda *a,**kw: socket.create_connection(target)):
+                result=search_probe("https://example.org/")
+        self.assertEqual(result["network_phase"],"connect")
+        self.assertNotIn("secret",repr(result))
+
+    def test_handshake_is_not_a_response_read(self):
+        from ssl import MemoryBIO, SSLContext, PROTOCOL_TLS_CLIENT
+        client=SSLContext(PROTOCOL_TLS_CLIENT).wrap_bio(MemoryBIO(), MemoryBIO(),server_hostname="localhost")
+        with patch("browser.fetch",side_effect=lambda *a,**kw: client.do_handshake()):
+            result=search_probe("https://example.org/")
+        self.assertEqual(result["error"],"SSLWantReadError")
+        self.assertEqual(result["network_phase"],"tls")
+
+    def test_socket_read_identifies_headers_or_body(self):
+        # Both failures end in the same simulated socket. Distinguish the
+        # operations using the stdlib call stack without opening a connection.
+        for phase in ("headers","body"):
+            with self.subTest(phase=phase):
+                sock=Mock()
+                stream=sock.makefile.return_value=Mock(wraps=BytesIO(
+                    b"HTTP/1.1 200 OK\r\nContent-Length: 42\r\n\r\n"))
+                if phase=="headers":
+                    stream.readline.side_effect=TimeoutError("secret header")
+                    conn=HTTPConnection("example.org")
+                    self.addCleanup(conn.close)
+                    conn.sock=sock
+                    conn.request("GET","/")
+                    read=conn.getresponse
+                else:
+                    stream.read1.side_effect=TimeoutError("secret body")
+                    response=HTTPResponse(sock)
+                    self.addCleanup(response.close)
+                    response.begin()
+                    read=response.read1
+                with patch("browser.fetch",side_effect=lambda *a,**kw: read()):
+                    result=search_probe("https://example.org/")
+                self.assertEqual(result["error"],"TimeoutError")
+                self.assertEqual(result["failed_stage"],"home")
+                self.assertEqual(result["network_phase"],phase)
+                self.assertNotIn("secret",repr(result))
+
     def test_script_failures_counted_by_execution_order(self):
         from document import Document
         from script import Realm
