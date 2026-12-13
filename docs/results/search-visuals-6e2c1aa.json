@@ -1,0 +1,271 @@
+[
+  {
+    "commit": "16de7b8",
+    "run": 49160564161,
+    "artifact": 16697263407,
+    "summary": {
+      "versions": {
+        "chrome": "158.0.8127.108",
+        "chromium": "141.0.7390.37",
+        "webkit": "26.0",
+        "firefox": "142.0.1"
+      },
+      "addresses": 100,
+      "captured": {
+        "crownboard": 88,
+        "chrome": 89,
+        "chromium": 85,
+        "webkit": 94,
+        "firefox": 91
+      },
+      "pairs": {
+        "chromium_vs_chrome": {
+          "count": 81,
+          "median": 99.69,
+          "at_least_98": 69
+        },
+        "crownboard_vs_chrome": {
+          "count": 82,
+          "median": 1.94,
+          "at_least_98": 0
+        },
+        "crownboard_vs_chromium": {
+          "count": 80,
+          "median": 1.84,
+          "at_least_98": 0
+        },
+        "crownboard_vs_firefox": {
+          "count": 83,
+          "median": 1.74,
+          "at_least_98": 0
+        },
+        "crownboard_vs_webkit": {
+          "count": 86,
+          "median": 1.7349999999999999,
+          "at_least_98": 0
+        },
+        "firefox_vs_chrome": {
+          "count": 85,
+          "median": 93.32,
+          "at_least_98": 11
+        },
+        "webkit_vs_chrome": {
+          "count": 88,
+          "median": 88.925,
+          "at_least_98": 4
+        }
+      }
+    },
+    "first": {
+      "url": "https://trelleborg.se",
+      "status": {
+        "crownboard": "ok",
+        "chrome": "ok",
+        "chromium": "ok",
+        "webkit": "ok",
+        "firefox": "ok"
+      },
+      "crownboard_vs_chrome": 17.87,
+      "crownboard_vs_chromium": 17.91,
+      "chromium_vs_chrome": 90.48,
+      "crownboard_vs_webkit": 19.41,
+      "webkit_vs_chrome": 74.23,
+      "crownboard_vs_firefox": 18.59,
+      "firefox_vs_chrome": 83.2
+    },
+    "missed": [
+      "https://malmo.se",
+      "https://www.skane.se",
+      "https://sverigesradio.se",
+      "https://www.uu.se",
+      "https://www.w3.org/TR/css-flexbox-1/",
+      "https://www.w3.org/TR/css-color-4/",
+      "https://html.spec.whatwg.org",
+      "https://dom.spec.whatwg.org",
+      "https://www.youtube.com",
+      "https://stackoverflow.com",
+      "https://www.fsf.org",
+      "https://www.oecd.org"
+    ]
+  },
+  {
+    "commit": "6bd4c8e",
+    "run": 49161643384,
+    "artifact": 16697418662,
+    "summary": {
+      "versions": {
+        "chrome": "158.0.8127.108",
+        "chromium": "141.0.7390.37",
+        "webkit": "26.0",
+        "firefox": "142.0.1"
+      },
+      "addresses": 100,
+      "captured": {
+        "crownboard": 87,
+        "chrome": 92,
+        "chromium": 87,
+        "webkit": 93,
+        "firefox": 89
+      },
+      "pairs": {
+        "chromium_vs_chrome": {
+          "count": 85,
+          "median": 99.69,
+          "at_least_98": 64
+        },
+        "crownboard_vs_chrome": {
+          "count": 85,
+          "median": 2.02,
+          "at_least_98": 0
+        },
+        "crownboard_vs_chromium": {
+          "count": 81,
+          "median": 1.81,
+          "at_least_98": 0
+        },
+        "crownboard_vs_firefox": {
+          "count": 82,
+          "median": 1.7149999999999999,
+          "at_least_98": 0
+        },
+        "crownboard_vs_webkit": {
+          "count": 85,
+          "median": 1.92,
+          "at_least_98": 0
+        },
+        "firefox_vs_chrome": {
+          "count": 87,
+          "median": 92.02,
+          "at_least_98": 8
+        },
+        "webkit_vs_chrome": {
+          "count": 90,
+          "median": 87.9,
+          "at_least_98": 5
+        }
+      }
+    },
+    "first": {
+      "url": "https://trelleborg.se",
+      "status": {
+        "crownboard": "ok",
+        "chrome": "ok",
+        "chromium": "ok",
+        "webkit": "ok",
+        "firefox": "ok"
+      },
+      "crownboard_vs_chrome": 17.87,
+      "crownboard_vs_chromium": 17.91,
+      "chromium_vs_chrome": 90.48,
+      "crownboard_vs_webkit": 19.41,
+      "webkit_vs_chrome": 74.23,
+      "crownboard_vs_firefox": 18.59,
+      "firefox_vs_chrome": 83.2
+    },
+    "missed": [
+      "https://malmo.se",
+      "https://www.skane.se",
+      "https://sverigesradio.se",
+      "https://www.uu.se",
+      "https://www.w3.org/TR/css-flexbox-1/",
+      "https://www.w3.org/TR/css-color-4/",
+      "https://html.spec.whatwg.org",
+      "https://dom.spec.whatwg.org",
+      "https://www.youtube.com",
+      "https://stackoverflow.com",
+      "https://www.gnu.org",
+      "https://www.fsf.org",
+      "https://www.oecd.org"
+    ]
+  },
+  {
+    "commit": "6e2c1aa",
+    "run": 49162294915,
+    "artifact": 16698155004,
+    "summary": {
+      "versions": {
+        "chrome": "158.0.8127.108",
+        "chromium": "141.0.7390.37",
+        "webkit": "26.0",
+        "firefox": "142.0.1"
+      },
+      "addresses": 100,
+      "captured": {
+        "crownboard": 87,
+        "chrome": 91,
+        "chromium": 81,
+        "webkit": 93,
+        "firefox": 89
+      },
+      "pairs": {
+        "chromium_vs_chrome": {
+          "count": 81,
+          "median": 99.7,
+          "at_least_98": 62
+        },
+        "crownboard_vs_chrome": {
+          "count": 85,
+          "median": 1.84,
+          "at_least_98": 0
+        },
+        "crownboard_vs_chromium": {
+          "count": 77,
+          "median": 1.83,
+          "at_least_98": 0
+        },
+        "crownboard_vs_firefox": {
+          "count": 81,
+          "median": 1.7,
+          "at_least_98": 0
+        },
+        "crownboard_vs_webkit": {
+          "count": 85,
+          "median": 1.92,
+          "at_least_98": 0
+        },
+        "firefox_vs_chrome": {
+          "count": 85,
+          "median": 92.39,
+          "at_least_98": 8
+        },
+        "webkit_vs_chrome": {
+          "count": 89,
+          "median": 88.1,
+          "at_least_98": 3
+        }
+      }
+    },
+    "first": {
+      "url": "https://trelleborg.se",
+      "status": {
+        "crownboard": "ok",
+        "chrome": "ok",
+        "chromium": "ok",
+        "webkit": "ok",
+        "firefox": "ok"
+      },
+      "crownboard_vs_chrome": 16.51,
+      "crownboard_vs_chromium": 16.56,
+      "chromium_vs_chrome": 90.48,
+      "crownboard_vs_webkit": 17.75,
+      "webkit_vs_chrome": 74.23,
+      "crownboard_vs_firefox": 17.12,
+      "firefox_vs_chrome": 83.2
+    },
+    "missed": [
+      "https://malmo.se",
+      "https://www.skane.se",
+      "https://sverigesradio.se",
+      "https://www.uu.se",
+      "https://www.w3.org/TR/css-flexbox-1/",
+      "https://www.w3.org/TR/css-color-4/",
+      "https://html.spec.whatwg.org",
+      "https://dom.spec.whatwg.org",
+      "https://www.youtube.com",
+      "https://stackoverflow.com",
+      "https://www.gnu.org",
+      "https://www.fsf.org",
+      "https://www.oecd.org"
+    ]
+  }
+]
