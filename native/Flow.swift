@@ -14,7 +14,7 @@ struct Flow {
     }
 
     mutating func move(to path: [Track], y: inout CGFloat, left: CGFloat, width: CGFloat,
-                       scale: CGFloat) -> (CGFloat, CGFloat) {
+                       scale: CGFloat, positionedDepth: Int = 0) -> (CGFloat, CGFloat) {
         var same = 0
         while same < min(path.count, stack.count) && path[same] == stack[same].track { same += 1 }
         let sibling = same < path.count && same < stack.count && path[same].owner == stack[same].track.owner
@@ -36,7 +36,9 @@ struct Flow {
         }
         for track in path.dropFirst(same) { stack.append(Frame(track: track, top: y, bottom: y)) }
         var x = left, w = width
-        for t in path {
+        // The caller can supply the inner rectangle of an already positioned
+        // block link. Track heights still include the complete ancestor path.
+        for t in path.dropFirst(positionedDepth) {
             let gaps = CGFloat(max(0, t.cols - 1))
             let g = gap(t.gap, scale: scale)
             let percent = w / 100
@@ -45,5 +47,37 @@ struct Flow {
             w = percent * CGFloat(t.percent) + CGFloat(t.pixels) * scale + unit * CGFloat(t.weight)
         }
         return (x, w)
+    }
+}
+
+// CSS padding shorthand at the current page scale. Keep a positive line
+// width on narrow displays even when author padding exceeds the whole cell.
+struct LinkInsets {
+    var top: CGFloat = 0
+    var right: CGFloat = 0
+    var bottom: CGFloat = 0
+    var left: CGFloat = 0
+
+    init(_ raw: Substring, scale: CGFloat, width: CGFloat) {
+        guard raw.utf8.count <= 80 else { return }
+        let tokens = raw.lowercased().split(whereSeparator: { $0.isWhitespace })
+        guard (1...4).contains(tokens.count) else { return }
+        var values: [CGFloat] = []
+        for token in tokens {
+            let rem = token.hasSuffix("rem")
+            guard rem || token.hasSuffix("px") || token == "0" else { return }
+            let number = token.dropLast(rem ? 3 : (token == "0" ? 0 : 2))
+            guard let n = Double(number), n.isFinite, n >= 0, n <= (rem ? 128 : 2048) else { return }
+            values.append(CGFloat(n) * scale * (rem ? 16 : 1))
+        }
+        top = values[0]
+        right = values.count > 1 ? values[1] : top
+        bottom = values.count > 2 ? values[2] : top
+        left = values.count > 3 ? values[3] : right
+        if left + right > max(0,width-1) {
+            let factor = max(0,width-1) / (left + right)
+            left *= factor
+            right *= factor
+        }
     }
 }

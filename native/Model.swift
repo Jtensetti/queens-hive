@@ -40,6 +40,8 @@ struct Run: Decodable {
     var canvasColor: String? = nil
     var background: String? = nil
     var backgroundEnd: Bool? = nil
+    var linkBox: String? = nil
+    var marginTop: CGFloat? = nil
     var controlLabel: String? = nil
     var submitTarget: Int? = nil
     let videoURL: String?

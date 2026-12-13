@@ -1,11 +1,12 @@
 """Bounded preprocessing for screen styles before Bee computes the cascade."""
 from itertools import islice
 import re
+from sibling_spacing import SiblingSpacing
 
 PROPERTIES = set("""display grid-template-columns gap row-gap column-gap grid-gap grid-column-gap
 grid-row-gap flex-direction flex-wrap flex flex-grow font-family font-weight font-style font-size
 white-space text-align text-decoration text-decoration-line list-style list-style-type color
-background background-color""".split())
+background background-color padding""".split())
 NUM = r"(?:\d{1,5}(?:\.\d{1,4})?|\.\d{1,4})"
 LENGTH = re.compile(rf"({NUM})(px|rem|em)")
 FONT_LENGTH = re.compile(rf"({NUM})(px|rem|vw)",re.ASCII)
@@ -344,6 +345,12 @@ def properties(text, variables, width, resolved=None, paint=None):
             if val not in LIST_TYPES:
                 continue
             key = "list-style-type"
+        if key=="padding":
+            values = val.lower().split()
+            if not 1<=len(values)<=4 or not all(
+                    v=="0" or re.fullmatch(rf"{NUM}(?:px|rem)",v,re.ASCII) for v in values):
+                continue
+            val = " ".join(values)
         if key=="font-size":
             val = font_size(val,width)
         if key in ("gap","column-gap","row-gap","grid-template-columns"):
@@ -568,13 +575,14 @@ def _local_colors(rules, nodes, root, palette, selectors):
     return token
 
 
-def prepare(css, nodes, width, palette=None):
+def prepare(css, nodes, width, palette=None, margins=None):
     css = css[:2_000_000]
     css = re.sub(r"/\*.*?\*/","",css,flags=re.S)
     classes = {name for node in nodes for name in node["classes"]}
     tags = {node["tag"] for node in nodes}
     ids = {node["ident"] for node in nodes}
-    variables, merged, backgrounds = {}, {}, {}
+    variables, merged, backgrounds, padding = {}, {}, {}, {}
+    spacing = SiblingSpacing() if margins is not None else None
     responsive = ("@media" in css or "auto-fit" in css or "auto-fill" in css or
                   re.search(r"[0-9][vV][wW]\b",css) is not None)
     def selectors(header):
@@ -602,6 +610,8 @@ def prepare(css, nodes, width, palette=None):
             paint = _local_colors(rules,nodes,variables,palette,selectors)
     resolved = {}
     for index,(header,body) in enumerate(rules):
+        if spacing is not None and ">" in header:
+            spacing.add(header,body)
         admitted = None
         if paint and "var(" in body.lower():
             admitted = list(selectors(header))
@@ -611,6 +621,7 @@ def prepare(css, nodes, width, palette=None):
         if not props:
             continue
         background = props.pop("background-color","")
+        inset = props.pop("padding","")
         for sel in admitted if admitted is not None else selectors(header):
             # A background-only rule must not reorder a previous layout rule
             # with the same selector, or vice versa.
@@ -621,6 +632,9 @@ def prepare(css, nodes, width, palette=None):
             if background:
                 backgrounds.pop(sel,None)
                 backgrounds[sel] = index,background
+            if inset:
+                padding.pop(sel,None)
+                padding[sel] = index,inset
     # Retain layout declarations when a large framework has many color rules.
     cap = min(512,max(24,120_000//max(1,len(nodes))))
     def priority(selector):
@@ -639,14 +653,17 @@ def prepare(css, nodes, width, palette=None):
             budget -= len(rule)
     # Reserve both selector slots and bytes for every previously admitted rule.
     # Combine declarations only when they occurred in the same source block.
-    for sel,(index,color) in backgrounds.items():
-        original = out.get((index,sel))
-        if not original and len(out)>=cap:
-            continue
-        decl = "background-color:"+color
-        rule = original[:-1]+";"+decl+"}" if original else sel+"{"+decl+"}"
-        size = len(rule)-len(original or "")
-        if size<=budget:
-            out[index,sel] = rule
-            budget -= size
+    for key,extra in (("background-color",backgrounds),("padding",padding)):
+        for sel,(index,value) in extra.items():
+            original = out.get((index,sel))
+            if not original and len(out)>=cap:
+                continue
+            decl = key+":"+value
+            rule = original[:-1]+";"+decl+"}" if original else sel+"{"+decl+"}"
+            size = len(rule)-len(original or "")
+            if size<=budget:
+                out[index,sel] = rule
+                budget -= size
+    if spacing is not None:
+        margins.update(spacing.resolve(nodes))
     return "".join(out[key] for key in sorted(out,key=lambda item:item[0])),responsive

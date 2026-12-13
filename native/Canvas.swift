@@ -140,6 +140,20 @@ final class Canvas: NSView, NSTextFieldDelegate {
     var requestedRun: Int?
     private(set) var requestedY: CGFloat?
     private var regions: [(String, CGRect)] = []
+    // Inner handlers win over the containing anchor. These mouse-only
+    // fallbacks never add an extra Tab stop to scripted content.
+    private var linkSurfaces: [(String, CGRect)] = []
+    private struct OpenLink {
+        let node: Int
+        let tracks: [Track]
+        let depth: Int
+        let action: String
+        let start: Int
+        let x, y, width: CGFloat
+        let padding: LinkInsets
+        var left: CGFloat { x + padding.left }
+        var available: CGFloat { max(1,width - padding.left - padding.right) }
+    }
     private var focused = -1
     private var query = ""
     private var matches: [CGRect] = []
@@ -371,6 +385,8 @@ final class Canvas: NSView, NSTextFieldDelegate {
         pageColor = .white
         backgrounds.removeAll(keepingCapacity:true)
         var openBlocks: [(node: Int?, tracks: [Track], slot: Int)] = []
+        var link: OpenLink?
+        linkSurfaces.removeAll(keepingCapacity:true)
         toggleActions.removeAll()
         var hasToggle = false
         lines = []; dividers = []; regions = []; anchors = [:]; pictureBoxes = []
@@ -427,7 +443,9 @@ final class Canvas: NSView, NSTextFieldDelegate {
             plain += text.string + "\n"
             paragraph = NSMutableAttributedString(string: "")
             hasToggle = false
-            y += 7 * scale + (primary ? 33 : (home ? 5 : 0))
+            // Author-spaced cards supply their own vertical rhythm.
+            if link == nil || link?.padding.top == 0 { y += 7 * scale }
+            y += primary ? 33 : (home ? 5 : 0)
         }
 
         let banners=Dictionary(grouping:source.filter{$0.banner != nil},by:{$0.banner!})
@@ -452,7 +470,10 @@ final class Canvas: NSView, NSTextFieldDelegate {
             let tracks = usableTracks(r.tracks)
             if path != tracks {
                 flush()
-                (margin, measure) = flow.move(to: tracks, y: &y, left: outer, width: contentWidth, scale: scale)
+                if let current = link, !r.tracks.starts(with:current.tracks) { link = nil }
+                (margin, measure) = flow.move(to: tracks, y: &y, left:link?.left ?? outer,
+                                             width:link?.available ?? contentWidth, scale:scale,
+                                             positionedDepth:link?.depth ?? 0)
                 path = tracks
             }
             if r.visual=="tile" || r.visual=="description", tracks.count==1, let t=tracks.last {
@@ -470,6 +491,10 @@ final class Canvas: NSView, NSTextFieldDelegate {
                         regions.append((destination(r),icon))
                     }
                 }
+            }
+            if let gap = r.marginTop, gap.isFinite && gap > 0 {
+                flush()
+                y += min(2048,gap) * scale
             }
             if requestedRun == index { requestedY = max(0, y-16) }
             if !r.anchor.isEmpty && anchors[r.anchor] == nil { anchors[r.anchor] = y }
@@ -552,6 +577,23 @@ final class Canvas: NSView, NSTextFieldDelegate {
                 y += 22
             case "block", "item":
                 flush()
+                if r.linkBox == "end", let current = link, current.node == r.node, current.tracks == r.tracks {
+                    y += current.padding.bottom
+                    margin = current.x
+                    measure = current.width
+                    link = nil
+                    let box = CGRect(x:margin,y:current.y,width:measure,height:y-current.y)
+                    if !box.isEmpty && regions.count > current.start {
+                        // Only a painted link gets a larger target. Coalesce
+                        // wrapped lines when they have one identical action.
+                        if regions[current.start...].allSatisfy({ $0.0 == current.action }) {
+                            regions.removeSubrange(current.start...)
+                            regions.append((current.action,box))
+                        } else {
+                            linkSurfaces.append((current.action,box))
+                        }
+                    }
+                }
                 if r.backgroundEnd == true {
                     if let block = openBlocks.last, block.node == r.node, block.tracks == r.tracks {
                         openBlocks.removeLast()
@@ -570,6 +612,16 @@ final class Canvas: NSView, NSTextFieldDelegate {
                     let valid = value.utf8.count == 7 && value.first == "#" && value.dropFirst().allSatisfy { $0.isHexDigit }
                     openBlocks.append((r.node,r.tracks,backgrounds.count))
                     backgrounds.append((box,valid ? cssColor(value) : nil))
+                }
+                if let spec = r.linkBox, spec.hasPrefix("start:"), let node = r.node,
+                   link == nil, !home, !r.href.isEmpty, measure > 0 {
+                    let inset = LinkInsets(spec.dropFirst(6),scale:scale,width:measure)
+                    let current = OpenLink(node:node,tracks:r.tracks,depth:tracks.count,action:destination(r),
+                                           start:regions.count,x:margin,y:y,width:measure,padding:inset)
+                    link = current
+                    margin = current.left
+                    measure = current.available
+                    y += inset.top
                 }
                 if r.kind == "item" {
                     indent = min(measure / 2, CGFloat(r.indent) * 20 * scale); align = r.align
@@ -744,11 +796,14 @@ final class Canvas: NSView, NSTextFieldDelegate {
 
     override func resetCursorRects() {
         for (_, rect) in regions where rect.intersects(visibleRect) { addCursorRect(rect, cursor: .pointingHand) }
+        for (_, rect) in linkSurfaces where rect.intersects(visibleRect) { addCursorRect(rect, cursor: .pointingHand) }
     }
     override func mouseDown(with event: NSEvent) {
         window?.makeFirstResponder(self)
         let p = convert(event.locationInWindow, from: nil)
-        if let link = regions.first(where: { $0.1.contains(p) }) { activate(link.0) }
+        if let link = regions.first(where: { $0.1.contains(p) }) ?? linkSurfaces.first(where: { $0.1.contains(p) }) {
+            activate(link.0)
+        }
     }
     override func keyDown(with event: NSEvent) {
         if event.keyCode == 48 && !regions.isEmpty {

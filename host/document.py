@@ -337,7 +337,8 @@ class Document(HTMLParser):
         sheets = sheets or {}
         parts = [v if kind == "text" else sheets.get(v, "") for kind, v in self.styles]
         palette = {}
-        css, self.responsive = prepare("\n".join(parts),self.nodes,width,palette)
+        self.top_margins = {}
+        css, self.responsive = prepare("\n".join(parts),self.nodes,width,palette,self.top_margins)
         nodes = self.nodes.copy()
         for i,node in enumerate(self.nodes):
             attrs = self.dom[i][2]

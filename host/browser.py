@@ -430,7 +430,16 @@ class Session:
         filters = []
         controls = {}
         indices = {n["ref"]:i for i,n in enumerate(tree.nodes)}
+        # Keep the original text/image targets when extending a link would
+        # swallow an inactive descendant, nested link or separate control.
+        partial_links = set()
+        for i,node in enumerate(tree.nodes):
+            if i in tree.inactive or node["tag"] in ("a","input","button","select","textarea","video","audio"):
+                partial_links.update(j for j in node["path"][:-1] if tree.nodes[j]["tag"]=="a")
+        margins = tree.top_margins.copy()
         for r in runs:
+            if margins and r["kind"] in ("item","block") and r["node"] in margins:
+                r["marginTop"] = margins.pop(r["node"])
             # Only send active boundaries to the UI. The common text and
             # transparent runs keep their original, compact frame format.
             if not r.get("background"):
@@ -438,6 +447,8 @@ class Session:
             if not r.get("backgroundEnd"):
                 r.pop("backgroundEnd",None)
             inactive = r["node"] in tree.inactive
+            if not r.get("linkBox") or inactive or r["node"] in partial_links or self.local:
+                r.pop("linkBox",None)
             if r["node"] in tree.toggles:
                 i = r["node"]
                 r.update(href="",target=-1)
@@ -463,6 +474,8 @@ class Session:
                 continue
             if r["href"]:
                 r["href"] = self.resolve(r["href"])
+                if not r["href"]:
+                    r.pop("linkBox",None)
             i = indices.get(r["target"])
             if r["kind"] == "input" and i is not None:
                 attrs = tree.dom[i][2]

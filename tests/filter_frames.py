@@ -75,4 +75,21 @@ with patch("browser.fetch",return_value=Reply(cards,address,"text/html","","",""
         closing(Session(address,"compatible",bundle/"hive-page")) as session:
     frames.append(session.render())
 
+# Separate blocks, a deliberately wrapped heading, and an inline link.
+# The padding is clickable while the white sibling margin is not.
+stack = """<style>
+    .links > * + * {margin-top:16px}
+    .links a {display:block;padding:1.5rem;background-color:#e5edf0}
+    </style><section class="links"><a href="/news"><b>News</b>
+    <p>A paragraph that wraps across multiple lines on small screens</p></a>
+    <a href="/events" style="padding:8px 12px 10px 20px">Events</a></section>
+    <a href="/outside">Outside</a>"""
+scripted = """<a style="display:grid;padding:20px;grid-template-columns:1fr 1fr" href="/row">
+    <div>One</div><div>Two</div></a>
+    <script>document.querySelector("a").addEventListener("click", e=>e.preventDefault())</script>"""
+for markup in (stack,scripted):
+    with patch("browser.fetch",return_value=Reply(markup,address,"text/html","","","")), \
+            closing(Session(address,"compatible",bundle/"hive-page")) as session:
+        frames.append(session.render())
+
 print(json.dumps(frames))

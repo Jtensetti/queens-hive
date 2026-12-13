@@ -95,7 +95,7 @@ final class Probe {
         let path = URL(fileURLWithPath:".build/filter-frames.json")
         guard let data = try? Data(contentsOf:path),
               let frames = try? JSONDecoder().decode([Page].self,from:data),
-              frames.count == 11 else { fail("Missing packaged search controls") }
+              frames.count == 13 else { fail("Missing packaged search controls") }
         let scroll = NSScrollView(frame:NSRect(x:0,y:0,width:390,height:190))
         let preview = Canvas()
         scroll.documentView = preview
@@ -204,6 +204,50 @@ final class Probe {
               }) else { fail("Missing dynamic result, color or link") }
         sampleColor(preview.bounds.midX,hitLine.midY,229,237,240,"scoped result")
         print("PASS scoped background and text on dynamic result link")
+        func tap(_ x: CGFloat, _ y: CGFloat) {
+            let pt = preview.convert(CGPoint(x:x,y:y),to:nil)
+            guard let event = NSEvent.mouseEvent(with:.leftMouseDown,location:pt,modifierFlags:[],
+                timestamp:0,windowNumber:window.windowNumber,context:nil,eventNumber:1,clickCount:1,pressure:1)
+                else { fail("Missing block click event") }
+            preview.mouseDown(with:event)
+        }
+        let firstURL = "https://library.test/news", secondURL = "https://library.test/events"
+        var followed: [String] = []
+        preview.follow = { followed.append($0) }
+        let results = frames[11].runs
+        preview.show(results,images:[:],scale:1)
+        guard let one = results.first(where: { $0.data == "News" }),
+              let two = results.first(where: { $0.data == "Events" }),
+              let box = preview.linkBounds(for:one,below:0),
+              let next = preview.linkBounds(for:two,below:0),
+              preview.find("News"), let heading = preview.matchBounds,
+              preview.find("Events"), let event = preview.matchBounds,
+              abs(heading.minX-box.minX-24)<1, abs(heading.minY-box.minY-24)<1,
+              abs(event.minX-next.minX-20)<1, abs(event.minY-next.minY-8)<1,
+              abs(next.minY-box.maxY-16)<1, box.width > 350 else { fail("Wrong CSS link insets or gap") }
+        sampleColor(box.maxX-6,box.minY+6,229,237,240,"link padding")
+        sampleColor(box.midX,box.maxY+8,255,255,255,"outside links")
+        tap(box.maxX-6,box.minY+6)
+        tap(box.midX,box.maxY+8)
+        tap(next.maxX-5,next.maxY-5)
+        guard followed == [firstURL,secondURL] else { fail("Padding or gap activated wrong link") }
+        key(48); key(36); key(48); key(36)
+        guard followed == [firstURL,secondURL,firstURL,secondURL] else { fail("Multiple focus stops on one link") }
+        let grid = frames[12].runs
+        clicks.removeAll()
+        preview.show(grid,images:[:],scale:1)
+        guard let link = grid.first(where: { $0.linkBox != nil }), link.target >= 0,
+              let child = grid.first(where: { $0.data == "Two" }), child.target != link.target,
+              preview.find("One"), let firstCell = preview.matchBounds,
+              preview.find("Two"), let secondCell = preview.matchBounds,
+              abs(firstCell.minY-secondCell.minY)<1,
+              abs(secondCell.minX-preview.bounds.midX)<1 else { fail("Padded grid lost its track bounds") }
+        tap(firstCell.minX-10,firstCell.minY-10)
+        tap(secondCell.midX,secondCell.midY)
+        guard clicks == [link.target,child.target], followed.count == 4 else {
+            fail("Padding did not dispatch to the anchor or masked its child")
+        }
+        print("PASS link padding, sibling margin, one Tab stop, grid and nested click targets at 390 points")
     }
 
     private func testProgressiveInput(in window: NSWindow) {
