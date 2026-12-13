@@ -72,6 +72,42 @@ class CheckedState(unittest.TestCase):
         self.assertEqual(session.listener_errors, 0)
         return session
 
+    def test_form_controls_are_live_and_in_tree_order(self):
+        self.run_script("""
+            const fields=filters.elements;
+            check(fields===filters.elements && fields.length===5 && fields[0]===box);
+            check(fields.item(4)===books && fields.namedItem("open")===box && fields.open===box);
+            const group=fields.area;
+            check(group.length===3 && group[2]===books && group.value==="all");
+            group.value="kids";
+            check(kids.checked && entries()==="open=on&area=kids");
+            books.setAttribute("form","other");
+            check(group.length===2 && fields.length===4 && fields.item(4)===null);
+            const term=document.createElement("input");
+            term.type="image"; term.name="q"; term.value="library";
+            filters.append(term);
+            check(fields.length===4 && !fields.namedItem("q"));
+            term.type="search";
+            check(fields.q===term && Array.from(fields).at(-1)===term && fields.length===5);
+            term.remove();
+            check(!fields.q && fields.length===4);
+            filters.id="moved";
+            check(document.getElementById("other").elements.length===2);
+            filters.id="filters";
+        """)
+
+    def test_enabled_and_disabled_selectors_for_form_filters(self):
+        self.run_script("""
+            const fields=filters.elements;
+            check(!filters.matches(":enabled") && !filters.matches(":disabled"));
+            check(fields.active.matches(":enabled") && !fields.active.matches(":disabled"));
+            check(fields.nested.matches(":disabled") && fields.second.matches(":disabled"));
+            check(fields.hidden.matches(":disabled") && !fields.hidden.disabled);
+            check(fields.outside.matches(":disabled") && fields.submit.matches(":enabled"));
+            fields.hidden.closest("fieldset").removeAttribute("disabled");
+            check(!fields.hidden.matches(":disabled") && fields.nested.matches(":disabled"));
+        """,FIELDSETS)
+
     def test_wrapped_label_and_nested_link(self):
         self.run_script("""
             const label=document.createElement("label");

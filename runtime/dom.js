@@ -47,7 +47,9 @@
             try { callback.call(node,...args); } catch (_) { listenerErrors++; }
         }
     }
+    let controlsRevision=0;
     function changed(node, name, oldValue, value) {
+        if (name==="id" || name==="form" || name==="type" || name==="name") controlsRevision++;
         if (node instanceof HTMLInputElement) {
             const s=state(node);
             if (name==="checked" && !s.dirtyChecked && (oldValue===null || value===null))
@@ -150,7 +152,7 @@
             while (rest && !/^[\s>,]/.test(rest)) {
                 let m=/^([.#])([\w-]+)/.exec(rest);
                 if (m) tests.push([m[1],m[2]]);
-                else if ((m=/^:(scope|first-child|last-child|checked)(?![\w-])/.exec(rest))) tests.push([":",m[1]]);
+                else if ((m=/^:(scope|first-child|last-child|checked|enabled|disabled)(?![\w-])/.exec(rest))) tests.push([":",m[1]]);
                 else if ((m=/^\[\s*([\w:-]+)\s*(?:(~=|\|=|\^=|\$=|\*=|=)\s*(?:"([^"]*)"|'([^']*)'|([\w-]+))\s*(?:\s+([is]))?)?\s*\]/i.exec(rest))) {
                     tests.push(["attr",m[1].toLowerCase(),m[2]||"",m[3]??m[4]??m[5]??"",m[6]?.toLowerCase()==="i"]);
                 } else throw new SyntaxError("Unsupported selector");
@@ -197,6 +199,8 @@
                 if (key==="checked") {
                     if (n.localName==="option" ? !(n.selected ?? n.hasAttribute("selected")) :
                             !(isCheckable(n) && n.checked)) return false;
+                } else if (key==="enabled" || key==="disabled") {
+                    if (disabledState(n)!==(key==="disabled")) return false;
                 } else if (key!=="scope") {
                     const kids=n.parentNode?.children || [n];
                     if (n!==(key==="first-child" ? kids[0] : kids.at(-1))) return false;
@@ -400,6 +404,7 @@
             const kids = children(this);
             if (ref == null) kids.push(node); else kids.splice(kids.indexOf(ref),0,node);
             state(node).parent = this;
+            controlsRevision++;
             const parent=state(this);
             if (parent.connected || parent.owner!==state(node).owner) connect(node,parent.connected,parent.owner);
             if (!initializing && hasRadios && element(node)) {
@@ -418,6 +423,7 @@
             const i = children(this).indexOf(node);
             if (i < 0) throw new Error("NotFoundError");
             children(this).splice(i,1); state(node).parent = null;
+            controlsRevision++;
             if (state(node).connected) connect(node,false,state(node).owner);
             return node;
         }
@@ -688,7 +694,92 @@
             group.set(n.name,n);
         }
     }
+    // A non-control matches neither :enabled nor :disabled.
+    function disabledState(n) {
+        if (n.localName==="option") return n.hasAttribute("disabled") ||
+            (n.parentElement?.localName==="optgroup" && n.parentElement.hasAttribute("disabled"));
+        if (n.localName==="optgroup") return n.hasAttribute("disabled");
+        if (!["input","button","textarea","select","fieldset"].includes(n.localName)) return null;
+        if (n.hasAttribute("disabled")) return true;
+        for (let p=n.parentElement;p;p=p.parentElement)
+            if (p.localName==="fieldset" && p.hasAttribute("disabled") &&
+                !p.children.find(child=>child.localName==="legend")?.contains(n)) return true;
+        return false;
+    }
+    function formOwner(n) {
+        if (!n.hasAttribute("form")) return n.closest("form");
+        const id=n.getAttribute("form");
+        if (!id) return null;
+        let owner;
+        if (n.isConnected) owner=n.ownerDocument.getElementById(id);
+        else {
+            const root=treeRoot(n);
+            if (root.id===id) owner=root;
+            else for (const candidate of walk(root)) if (candidate.id===id) { owner=candidate; break; }
+        }
+        return owner?.localName==="form" ? owner : null;
+    }
+    // A held collection stays live across subtree moves and reassociation by
+    // form ID. Only rescan the tree after a mutation, not per numeric lookup.
+    function controlsOf(form) {
+        let version=-1, controls;
+        function current() {
+            if (version!==controlsRevision) {
+                controls=[];
+                for (const n of walk(treeRoot(form))) {
+                    if (!["button","fieldset","input","object","output","select","textarea"].includes(n.localName)) continue;
+                    if (n.localName==="input" && n.type==="image") continue;
+                    if (formOwner(n)===form) controls.push(n);
+                }
+                version=controlsRevision;
+            }
+            return controls;
+        }
+        function namedItem(key) {
+            key=String(key);
+            if (!key) return null;
+            const matches=()=>current().filter(n=>n.id===key || n.getAttribute("name")===key);
+            const items=matches();
+            if (items.length<2) return items[0] ?? null;
+            return collection(matches,{
+                get value() { return matches().find(n=>n.type==="radio" && n.checked)?.value ?? ""; },
+                set value(v) {
+                    const value=String(v);
+                    const radio=matches().find(n=>n.type==="radio" && n.value===value);
+                    if (radio) radio.checked=true;
+                }
+            });
+        }
+        return collection(current,{namedItem},namedItem);
+    }
+    function collection(read, methods, named) {
+        Object.defineProperties(methods,{
+            item:{value:index=>read()[Number(index)>>>0] ?? null},
+            length:{get:()=>read().length},
+            [Symbol.iterator]:{value:()=>read()[Symbol.iterator]()}
+        });
+        const index=k=>typeof k==="string" && /^(0|[1-9]\d*)$/.test(k);
+        return new Proxy(methods,{
+            get(target,key) {
+                if (index(key)) return read()[key];
+                if (key in target || !named || typeof key!=="string") return target[key];
+                return named(key) ?? undefined;
+            },
+            has(target,key) {
+                if (index(key)) return Number(key)<read().length;
+                return key in target || !!(named && typeof key==="string" && named(key));
+            }
+        });
+    }
     const inputToken=Symbol();
+    class HTMLFormElement extends Element {
+        constructor(token,id) {
+            if (token!==inputToken) throw new TypeError("Illegal constructor");
+            super("form",id);
+        }
+        get elements() { return state(this).controls ??= controlsOf(this); }
+        get length() { return this.elements.length; }
+    }
     class HTMLInputElement extends Element {
         constructor(token,id) {
             if (token!==inputToken) throw new TypeError("Illegal constructor");
@@ -716,15 +807,13 @@
         set name(v) { this.setAttribute("name",v); }
         get value() { return isCheckable(this) ? this.getAttribute("value") ?? "on" : super.value; }
         set value(v) { if (isCheckable(this)) this.setAttribute("value",v); else super.value=v; }
-        get form() {
-            if (!this.isConnected || !this.hasAttribute("form")) return this.closest("form");
-            const owner=this.ownerDocument.getElementById(this.getAttribute("form"));
-            return owner?.localName==="form" ? owner : null;
-        }
+        get form() { return formOwner(this); }
     }
     function makeElement(tag,id) {
         tag=String(tag).toLowerCase();
-        return tag==="input" ? new HTMLInputElement(inputToken,id) : new Element(tag,id);
+        if (tag==="input") return new HTMLInputElement(inputToken,id);
+        if (tag==="form") return new HTMLFormElement(inputToken,id);
+        return new Element(tag,id);
     }
     function activate(n) {
         const event=new Event("click",{bubbles:true,cancelable:true});
@@ -745,10 +834,7 @@
             return true;
         }
         const s=state(n);
-        if (n.disabled || s.activating) return false;
-        for (let p=n.parentElement;p;p=p.parentElement)
-            if (p.localName==="fieldset" && p.hasAttribute("disabled") &&
-                !p.children.find(child=>child.localName==="legend")?.contains(n)) return false;
+        if (disabledState(n) || s.activating) return false;
         const radio=n.type==="radio", before=n.checked, mixed=n.indeterminate;
         s.activating=true;
         try {
@@ -1067,7 +1153,7 @@
     }
     for (const k of ["addEventListener","removeEventListener","dispatchEvent"])
         globalThis[k]=EventTarget.prototype[k].bind(globalThis);
-    Object.assign(globalThis,{window:globalThis,self:globalThis,parent:globalThis,customElements,Node,Element,HTMLElement:Element,HTMLInputElement,Document,DocumentType,DOMImplementation,DocumentFragment,Event,EventTarget,Request,Response,fetch,
+    Object.assign(globalThis,{window:globalThis,self:globalThis,parent:globalThis,customElements,Node,Element,HTMLElement:Element,HTMLInputElement,HTMLFormElement,Document,DocumentType,DOMImplementation,DocumentFragment,Event,EventTarget,Request,Response,fetch,
         console:{log(){},warn(){},error(){},info(){},debug(){}},navigator:{userAgent:"QueensHive/0.4",language:"sv-SE"}});
     let viewport = 1280;
     const queries = new Set();

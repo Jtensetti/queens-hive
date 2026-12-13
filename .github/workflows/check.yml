@@ -21,6 +21,11 @@ jobs:
       - run: uv run --no-project --managed-python --python 3.15 python -m unittest discover -s tests -v
       - name: Run locked WPT URLSearchParams cases in the isolated JS process
         run: python3 tests/wpt_params.py
+      - name: Exercise real jQuery in the isolated script process
+        run: |
+          npm pack jquery@3.7.1 --ignore-scripts --silent --pack-destination .build
+          tar -xOzf .build/jquery-3.7.1.tgz package/dist/jquery.min.js > .build/jquery.min.js
+          uv run --no-project --managed-python --python 3.15 python tests/jquery_probe.py .build/jquery.min.js
       - name: Probe the first public query without scripts or retries
         if: github.event_name == 'push' && contains(github.event.head_commit.message, '[search-probe]')
         timeout-minutes: 4
