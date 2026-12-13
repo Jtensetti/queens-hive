@@ -41,6 +41,7 @@ jobs:
       - name: Exercise public MDN pages in the Mac window
         run: QH_SMOKE_LIVE=1 sh scripts/smoke-mac
       - uses: actions/upload-artifact@v4
+        if: always()
         with:
           name: Fullscreen-${{ inputs.cpu }}
           path: .build/fullscreen.png

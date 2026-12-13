@@ -145,6 +145,7 @@ final class Browser: NSObject, NSApplicationDelegate, NSWindowDelegate, NSTextFi
         return NSSize(width:screen.frame.width,height:proposedSize.height)
     }
 
+    func windowWillEnterFullScreen(_ notification: Notification) { scroll.hasVerticalScroller = false }
     func windowDidEnterFullScreen(_ notification: Notification) { updateViewport() }
     func windowDidExitFullScreen(_ notification: Notification) { updateViewport() }
     func windowDidChangeScreen(_ notification: Notification) { updateViewport() }
@@ -152,7 +153,7 @@ final class Browser: NSObject, NSApplicationDelegate, NSWindowDelegate, NSTextFi
     private func updateViewport() {
         guard viewportLeft != nil else { return }
         refreshChrome()
-        scroll.hasVerticalScroller = scroll.scrollerStyle == .overlay
+        scroll.hasVerticalScroller = !window.styleMask.contains(.fullScreen) && NSScroller.preferredScrollerStyle == .overlay
         window.contentView?.layoutSubtreeIfNeeded()
         canvas.reflow()
         scheduleLayout()

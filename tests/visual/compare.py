@@ -29,6 +29,13 @@ def paint(index,url):
         subprocess.run([".build/snapshot",str(WIDTH),name],check=True,capture_output=True,timeout=12)
         return "ok"
     except subprocess.CalledProcessError as e:
+        if e.stdout:
+            try:
+                error = json.loads(e.stdout).get("error")
+                if error:
+                    return str(error)[:160]
+            except (ValueError, AttributeError):
+                pass
         return e.stderr.decode(errors="replace").strip().splitlines()[-1][:160] if e.stderr else "process failed"
     except Exception as e:
         return type(e).__name__

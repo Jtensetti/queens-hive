@@ -8,10 +8,22 @@ from assets import assets, IMAGES
 from document import Document
 from forms import request
 from transport import Reply
-from visuals import svg_paths
+from visuals import svg_paths, inactive_search
 
 
 class Visuals(unittest.TestCase):
+    def test_unavailable_script_does_not_claim_zero_results(self):
+        tree=Document("https://example.test/")
+        tree.feed('<demo-search><input type=search><div part="results">'
+                  '<div class="hidden group-[:state(pending)]:block">waiting</div>'
+                  '<div class="hidden group-[:state(found)]:block"><template></template></div>'
+                  '</div></demo-search>')
+        model=tree.finish()
+        inactive_search(tree,model)
+        self.assertTrue(model["nodes"][4]["hidden"])
+        self.assertFalse(tree.nodes[4]["hidden"])
+        self.assertTrue(any("JavaScript" in a["data"] for a in model["atoms"]))
+
     def test_svg_uses_only_geometry(self):
         image = svg_paths(b'<svg viewBox="0 0 4 5"><script>bad()</script><image href="a"/>'
                           b'<rect width="2" height="3" onload="bad()"/><path d="M1 2L2 2Z"/></svg>')

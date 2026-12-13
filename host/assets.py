@@ -1,4 +1,4 @@
-"""Fetch bounded same-origin subresources under the tab's active TLS policy."""
+"""Fetch bounded assets under the active TLS policy, with anonymous www image support."""
 from concurrent.futures import ThreadPoolExecutor
 from http.client import HTTPException
 from time import monotonic
@@ -31,7 +31,7 @@ def assets(refs, base, page, mode, cafile, *, media, count, size, jar=None):
             target = origin(url)
             reply = fetch(url,mode,cafile,within=target,deadline=deadline,media_types=media,max_bytes=size,
                           **({"jar":jar} if jar and target==site else {}))
-            if reply.media=="image/svg+xml":
+            if media==IMAGES and (reply.media=="image/svg+xml" or reply.body.lstrip().startswith(b"<")):
                 return svg_paths(reply.body)
             return reply.body
         except (OSError, ValueError, HTTPException):

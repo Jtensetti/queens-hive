@@ -13,7 +13,7 @@ from urllib.parse import urljoin, urlsplit
 from forms import form_index, submitter, action as form_action, request as form_request
 from session_cookies import Cookies, site_key
 from assets import IMAGES, assets
-from visuals import decorate
+from visuals import decorate, inactive_search
 from document import Document
 from script import Realm, scripts
 from transport import fetch, origin, validate
@@ -186,6 +186,8 @@ class Session:
             if submitter(tag,attrs) and form_index(tree,i) is not None:
                 tree.nodes[i]["listener"] = True
         model = tree.finish(sheets,self.width)
+        if self.realm is None:
+            inactive_search(tree,model)
         model["css"] += self.custom.get("css","")[:32768]
         css = model["css"]
         if self.realm is not None and self.layout_cache is not None and self.layout_cache[0] == css:

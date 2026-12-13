@@ -136,3 +136,27 @@ def decorate(session,runs):
         else:
             r.update(visual="description",color="#161616",indent=0)
     return refs
+
+def inactive_search(tree,model):
+    """Replace mutually exclusive script-only placeholder states with one factual notice."""
+    candidates = set()
+    for i,n in enumerate(tree.nodes):
+        if n["tag"]=="input" and tree.dom[i][2].get("type")=="search":
+            candidates.update(j for j in n["path"] if "-" in tree.nodes[j]["tag"])
+    if not candidates:
+        return
+    results = {j for n in tree.nodes if n["tag"]=="template" for j in n["path"]
+               if "results" in tree.dom[j][2].get("part","").split() and candidates.intersection(n["path"])}
+    states = [i for i,n in enumerate(tree.nodes) if n["parent"] in results and "hidden" in n["classes"]
+              and any(":state(" in cls for cls in n["classes"])]
+    if not states:
+        return
+    for i in states:
+        model["nodes"][i] = dict(model["nodes"][i],hidden=True)
+    parents = {tree.nodes[i]["parent"] for i in states}
+    atoms = []
+    for atom in model["atoms"]:
+        atoms.append(atom)
+        if atom["kind"]=="open" and atom["node"] in parents:
+            atoms.append(dict(kind="text",node=atom["node"],data="Sökresultaten kräver JavaScript som Queen’s Hive inte kan köra på den här sidan."))
+    model["atoms"] = atoms
