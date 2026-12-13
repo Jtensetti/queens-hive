@@ -4,7 +4,8 @@
     const Params = URLSearchParams;
     const typeOf = el => (el.getAttribute("type") || (el.localName==="button" ? "submit" : "text")).toLowerCase();
     const isSubmit = el => ["button","input"].includes(el.localName) && typeOf(el)==="submit";
-    const owner = el => el.hasAttribute("form") ? el.ownerDocument?.getElementById(el.getAttribute("form")) : el.closest("form");
+    const owner = el => el.localName==="input" ? el.form :
+        el.hasAttribute("form") ? el.ownerDocument?.getElementById(el.getAttribute("form")) : el.closest("form");
     function disabled(el) {
         if (el.hasAttribute("disabled")) return true;
         for (let p = el.parentElement; p; p = p.parentElement) {
@@ -38,7 +39,7 @@
             } else if (el.localName==="textarea") {
                 entries.append(name,el.value);
             } else if (type==="radio" || type==="checkbox") {
-                if (el.checked ?? el.hasAttribute("checked")) entries.append(name,el.hasAttribute("value") ? el.value : "on");
+                if (el.checked) entries.append(name,el.value);
             } else if (type==="file") {
                 throw new DOMException("File entries are unavailable", "NotSupportedError");
             } else {

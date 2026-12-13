@@ -3,13 +3,37 @@ from urllib.parse import urlencode, urljoin, urlsplit, urlunsplit
 from transport import origin
 
 
-def form_index(tree, i):
-    if i in tree.template_content:
-        return None
+def _form_owner(tree, i):
     attrs = tree.dom[i][2]
     if "form" in attrs:
-        return next((j for j, row in enumerate(tree.dom) if row[1]=="form" and j not in tree.template_content and row[2].get("id")==attrs["form"]),None)
+        if not attrs["form"]:
+            return None
+        for j, (_, tag, other, _) in enumerate(tree.dom):
+            if j not in tree.template_content and other.get("id")==attrs["form"]:
+                return j if tag=="form" else None
+        return None
     return next((j for j in reversed(tree.nodes[i]["path"][:-1]) if tree.nodes[j]["tag"]=="form"),None)
+
+
+def form_index(tree, i):
+    """Resolve the target for a control that can participate in submission."""
+    attrs = tree.dom[i][2]
+    if i in tree.template_content or "disabled" in attrs:
+        return None
+    path = tree.nodes[i]["path"]
+    for parent, child in zip(path, path[1:]):
+        tag = tree.dom[parent][1]
+        if tag=="datalist":
+            return None
+        # A disabled fieldset exempts only descendants of its first legend.
+        # Apply this for each ancestor, even to controls with an explicit form.
+        if tag=="fieldset" and "disabled" in tree.dom[parent][2]:
+            if tree.dom[child][1]!="legend":
+                return None
+            first = next(j for j in tree.nodes[parent]["children"] if tree.dom[j][1]=="legend")
+            if child!=first:
+                return None
+    return _form_owner(tree,i)
 
 
 def submitter(tag, attrs):
@@ -33,16 +57,26 @@ def action(tree, form, address, button=None, *, allow_search_alias=False):
 
 
 def request(tree, form, clicked, address, values, *, allow_search_alias=False):
-    method,url = action(tree,form,address,tree.dom[clicked][2],allow_search_alias=allow_search_alias)
+    _, tag, attrs, _ = tree.dom[clicked]
+    if not submitter(tag,attrs) or form_index(tree,clicked)!=form:
+        raise ValueError("Knappen kan inte skicka formuläret.")
+    method,url = action(tree,form,address,attrs,allow_search_alias=allow_search_alias)
+    # Without a script realm, multiple markup defaults may still be present.
+    # Resolve each group before omitting disabled controls from submission.
+    selected = {}
+    for i,(_,tag,attrs,_) in enumerate(tree.dom):
+        if (tag=="input" and "checked" in attrs and attrs.get("type","").lower()=="radio"
+                and attrs.get("name") and i not in tree.template_content and _form_owner(tree,i)==form):
+            selected[attrs["name"]] = i
     pairs = []
     for i,(ref,tag,attrs,_) in enumerate(tree.dom):
         name = attrs.get("name")
-        if not name or "disabled" in attrs or tag not in ("input","button") or form_index(tree,i)!=form:
+        if not name or tag not in ("input","button") or form_index(tree,i)!=form:
             continue
         kind = attrs.get("type","text" if tag=="input" else "submit").lower()
         if kind in ("file","reset","image","button") or (kind=="submit" and i!=clicked):
             continue
-        if kind in ("radio","checkbox") and "checked" not in attrs:
+        if (kind=="radio" and selected.get(name)!=i) or (kind=="checkbox" and "checked" not in attrs):
             continue
         if origin(url)!=origin(address) and (tag!="input" or kind!="search" or pairs or str(ref) not in values):
             raise ValueError("Endast ett manuellt sökord kan skickas till www-adressen.")

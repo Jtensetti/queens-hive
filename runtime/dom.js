@@ -48,6 +48,13 @@
         }
     }
     function changed(node, name, oldValue, value) {
+        if (node instanceof HTMLInputElement) {
+            const s=state(node);
+            if (name==="checked" && !s.dirtyChecked && (oldValue===null || value===null))
+                s.checked=value!==null;
+            if (s.checked && (name==="checked" || name==="form" || name==="name" || name==="type"))
+                selectRadio(node);
+        }
         if (state(node).definition?.observed.has(name))
             react(node,"attributeChangedCallback",name,oldValue,value,null);
     }
@@ -143,7 +150,7 @@
             while (rest && !/^[\s>,]/.test(rest)) {
                 let m=/^([.#])([\w-]+)/.exec(rest);
                 if (m) tests.push([m[1],m[2]]);
-                else if ((m=/^:(scope|first-child|last-child)(?![\w-])/.exec(rest))) tests.push([":",m[1]]);
+                else if ((m=/^:(scope|first-child|last-child|checked)(?![\w-])/.exec(rest))) tests.push([":",m[1]]);
                 else if ((m=/^\[\s*([\w:-]+)\s*(?:(~=|\|=|\^=|\$=|\*=|=)\s*(?:"([^"]*)"|'([^']*)'|([\w-]+))\s*(?:\s+([is]))?)?\s*\]/i.exec(rest))) {
                     tests.push(["attr",m[1].toLowerCase(),m[2]||"",m[3]??m[4]??m[5]??"",m[6]?.toLowerCase()==="i"]);
                 } else throw new SyntaxError("Unsupported selector");
@@ -187,7 +194,10 @@
             if (kind==="attr" && !attributeMatches(attrs[key],op,value,flag)) return false;
             if (kind===":") {
                 if (key==="scope" && n!==scope) return false;
-                if (key!=="scope") {
+                if (key==="checked") {
+                    if (n.localName==="option" ? !(n.selected ?? n.hasAttribute("selected")) :
+                            !(isCheckable(n) && n.checked)) return false;
+                } else if (key!=="scope") {
                     const kids=n.parentNode?.children || [n];
                     if (n!==(key==="first-child" ? kids[0] : kids.at(-1))) return false;
                 }
@@ -344,11 +354,13 @@
             const s=state(this);
             if (s.type===9) throw new Error("NotSupportedError");
             const copy=s.type===3 ? new TextNode(this.data) :
-                s.type===11 ? new DocumentFragment() : new Element(this.localName);
+                s.type===11 ? new DocumentFragment() : makeElement(this.localName);
             state(copy).owner=s.owner;
             if (s.type===1) {
                 for (const [k,v] of Object.entries(s.attrs)) copy.setAttribute(k,v);
                 if (s.value!==undefined) state(copy).value=s.value;
+                if (this instanceof HTMLInputElement)
+                    Object.assign(state(copy),{checked:s.checked,dirtyChecked:s.dirtyChecked,indeterminate:s.indeterminate});
                 if (deep && s.content) for (const child of children(s.content))
                     copy.content.appendChild(child.cloneNode(true));
             }
@@ -387,6 +399,10 @@
             state(node).parent = this;
             const parent=state(this);
             if (parent.connected || parent.owner!==state(node).owner) connect(node,parent.connected,parent.owner);
+            if (!initializing && hasRadios && element(node)) {
+                if (state(node).checked) selectRadio(node);
+                for (const child of walk(node)) if (state(child).checked) selectRadio(child);
+            }
             return node;
         }
         replaceChild(node, old) {
@@ -624,7 +640,114 @@
         }
         matches(s) { return tester(compileSelector(s),this)(this); }
         closest(s) { const match=tester(compileSelector(s),this); for (let n=this;n;n=n.parentElement) if(match(n)) return n; return null; }
-        click() { this.dispatchEvent(new Event("click",{bubbles:true,cancelable:true})); }
+        click() { activate(this); }
+    }
+
+    // Content attributes carry the defaults. Script and user edits live in the
+    // input's private state, including when a filter is cloned or moved.
+    let initializing=true, hasRadios=false;
+    const isCheckable=n=>n instanceof HTMLInputElement && (n.type==="checkbox" || n.type==="radio");
+    function treeRoot(node) {
+        while (state(node).parent) node=state(node).parent;
+        return node;
+    }
+    function sameGroup(a,b) {
+        return b instanceof HTMLInputElement && b.type==="radio" && a.type==="radio" &&
+            !!a.name && a.name===b.name && a.form===b.form && treeRoot(a)===treeRoot(b);
+    }
+    function selectRadio(input) {
+        if (input.type!=="radio" || !input.name) return;
+        hasRadios=true;
+        if (initializing) return;
+        let previous;
+        for (const n of walk(treeRoot(input))) {
+            if (n!==input && state(n).checked && sameGroup(input,n)) {
+                state(n).checked=false;
+                previous=n;
+            }
+        }
+        return previous;
+    }
+    // Resolve the initial document once in tree order after all form IDs are
+    // indexed. A later checked radio supersedes an earlier one in the same group.
+    function initialRadios() {
+        const owners=new Map();
+        for (const n of walk(document)) {
+            if (!state(n).checked || n.type!=="radio" || !n.name) continue;
+            const form=n.form;
+            if (!owners.has(form)) owners.set(form,new Map());
+            const group=owners.get(form), prior=group.get(n.name);
+            if (prior) state(prior).checked=false;
+            group.set(n.name,n);
+        }
+    }
+    const inputToken=Symbol();
+    class HTMLInputElement extends Element {
+        constructor(token,id) {
+            if (token!==inputToken) throw new TypeError("Illegal constructor");
+            super("input",id);
+        }
+        get checked() { return !!state(this).checked; }
+        set checked(v) {
+            const s=state(this);
+            s.dirtyChecked=true;
+            s.checked=!!v;
+            if (s.checked) selectRadio(this);
+        }
+        get defaultChecked() { return this.hasAttribute("checked"); }
+        set defaultChecked(v) { if (v) this.setAttribute("checked",""); else this.removeAttribute("checked"); }
+        get indeterminate() { return !!state(this).indeterminate; }
+        set indeterminate(v) { state(this).indeterminate=!!v; }
+        get disabled() { return this.hasAttribute("disabled"); }
+        set disabled(v) { if (v) this.setAttribute("disabled",""); else this.removeAttribute("disabled"); }
+        get type() { return (this.getAttribute("type") || "text").toLowerCase(); }
+        set type(v) { this.setAttribute("type",v); }
+        get name() { return this.getAttribute("name") ?? ""; }
+        set name(v) { this.setAttribute("name",v); }
+        get value() { return isCheckable(this) ? this.getAttribute("value") ?? "on" : super.value; }
+        set value(v) { if (isCheckable(this)) this.setAttribute("value",v); else super.value=v; }
+        get form() {
+            if (!this.isConnected || !this.hasAttribute("form")) return this.closest("form");
+            const owner=this.ownerDocument.getElementById(this.getAttribute("form"));
+            return owner?.localName==="form" ? owner : null;
+        }
+    }
+    function makeElement(tag,id) {
+        tag=String(tag).toLowerCase();
+        return tag==="input" ? new HTMLInputElement(inputToken,id) : new Element(tag,id);
+    }
+    function activate(n) {
+        const event=new Event("click",{bubbles:true,cancelable:true});
+        if (!isCheckable(n)) return n.dispatchEvent(event);
+        const s=state(n);
+        if (n.disabled || s.activating) return false;
+        for (let p=n.parentElement;p;p=p.parentElement)
+            if (p.localName==="fieldset" && p.hasAttribute("disabled") &&
+                !p.children.find(child=>child.localName==="legend")?.contains(n)) return false;
+        const radio=n.type==="radio", before=n.checked, mixed=n.indeterminate;
+        s.activating=true;
+        try {
+            s.checked=radio || !before;
+            const former=radio && !before ? selectRadio(n) : null;
+            if (!radio) s.indeterminate=false;
+            if (!n.dispatchEvent(event)) {
+                s.checked=before;
+                if (!radio) s.indeterminate=mixed;
+                else if (former && sameGroup(n,former)) {
+                    state(former).checked=true;
+                    selectRadio(former);
+                }
+                return false;
+            }
+            if (!radio || !before) {
+                s.dirtyChecked=true;
+                if (s.connected) {
+                    n.dispatchEvent(new Event("input",{bubbles:true}));
+                    n.dispatchEvent(new Event("change",{bubbles:true}));
+                }
+            }
+            return true;
+        } finally { s.activating=false; }
     }
     class DocumentFragment extends Node {
         constructor() { super(11); }
@@ -656,7 +779,7 @@
         }
         createDocumentFragment() { const n=new DocumentFragment(); state(n).owner=this; return n; }
         createElement(tag) {
-            const n=new Element(tag);
+            const n=makeElement(tag);
             state(n).owner=this;
             if (this===document) upgradeElement(n,definitions.get(n.localName));
             return n;
@@ -684,7 +807,7 @@
         Object.defineProperties(ctor.prototype,siblingTraversal);
     function unpack(row) {
         if(typeof row==="string") return new TextNode(row);
-        const [id,tag,attrs,kids]=row, n=new Element(tag,id);
+        const [id,tag,attrs,kids]=row, n=makeElement(tag,id);
         nextId=Math.max(nextId,id+1);
         for(const [k,v] of Object.entries(attrs)) n.setAttribute(k,v);
         for(const k of kids) (state(n).content ?? n).appendChild(unpack(k));
@@ -693,7 +816,14 @@
     function pack(n) {
         if(n.nodeType===3) return n.textContent;
         const s=state(n), clickable=!!listeners.get(n)?.get("click")?.length || typeof n.onclick==="function";
-        return [s.id,n.localName,s.attrs,children(n).map(pack),clickable,n.localName === "input" ? n.value : null];
+        // The host serializes form requests from the snapshot. Reflect live
+        // checkedness there without modifying the page's [checked] selector.
+        let attrs=s.attrs;
+        if (isCheckable(n) && n.checked!==n.defaultChecked) {
+            attrs={...attrs};
+            if (n.checked) attrs.checked=""; else delete attrs.checked;
+        }
+        return [s.id,n.localName,attrs,children(n).map(pack),clickable,n.localName === "input" ? n.value : null];
     }
     // One entry in this realm. Its URL is used only for script-visible values
     // and relative references. The host still checks against the loaded address.
@@ -870,7 +1000,7 @@
     }
     for (const k of ["addEventListener","removeEventListener","dispatchEvent"])
         globalThis[k]=EventTarget.prototype[k].bind(globalThis);
-    Object.assign(globalThis,{window:globalThis,self:globalThis,parent:globalThis,customElements,Node,Element,HTMLElement:Element,Document,DocumentFragment,Event,EventTarget,Request,Response,fetch,
+    Object.assign(globalThis,{window:globalThis,self:globalThis,parent:globalThis,customElements,Node,Element,HTMLElement:Element,HTMLInputElement,Document,DocumentFragment,Event,EventTarget,Request,Response,fetch,
         console:{log(){},warn(){},error(){},info(){},debug(){}},navigator:{userAgent:"QueensHive/0.4",language:"sv-SE"}});
     let viewport = 1280;
     const queries = new Set();
@@ -909,6 +1039,8 @@
             Object.defineProperty(html,"clientWidth",{get:()=>viewport});
             if (!document.head) { const head=new Element("head"); const old=html.childNodes; html.replaceChildren(head,...old); }
             if (!document.body) { const body=new Element("body"); const old=html.childNodes.filter(n=>n!==document.head); html.appendChild(body); body.append(...old); }
+            initializing=false;
+            if (hasRadios) initialRadios();
             return true;
         }
         case "resize":
@@ -947,7 +1079,7 @@
                 input.dispatchEvent(new Event("input",{bubbles:true}));
                 input.dispatchEvent(new Event("change",{bubbles:true}));
             }
-            return n.dispatchEvent(new Event("click",{bubbles:true,cancelable:true}));
+            return activate(n);
         }
         case "submit": {
             const form = byId.get(message.node);
