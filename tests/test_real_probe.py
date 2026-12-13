@@ -42,3 +42,49 @@ class SearchObserver(unittest.TestCase):
         self.assertEqual(visits,["/"])
         self.assertEqual(result["matches"],0)
         self.assertFalse(result["opened"])
+
+    def test_submit_from_home_and_ignore_matching_news(self):
+        def reply(url,*args,**kwargs):
+            parts=urlsplit(url)
+            self.assertEqual(parts.hostname,"example.org")
+            if parts.path=="/" or parts.path=="/search":
+                phrase=parse_qs(parts.query).get("query",[""])[0]
+                html="""<form action="/search"><input type="search" name="query">
+                     <button>Search</button></form>
+                     <ul class="news"><li><a href="/bibliotek-news">Bibliotek</a></li></ul>"""
+                if phrase:
+                    html+=f'<ol class="site-search-results"><li><a href="/{phrase}">{phrase}</a></li></ol>'
+            else:
+                heading=parts.path.strip("/")
+                html=f"<title>{heading}</title><h1>{heading}</h1>"
+            return Reply(html,url,"text/html","","","")
+        with patch("browser.fetch",side_effect=reply) as network:
+            result=search_probe("https://example.org/")
+        self.assertTrue(result["address_updated"] and result["opened"] and result["restored"])
+        self.assertTrue(result["second"]["opened"] and result["second"]["distinct"])
+        self.assertEqual([urlsplit(c.args[0]).path for c in network.call_args_list],
+                         ["/","/search","/bibliotek","/search","/search","/bygglov"])
+
+    def test_no_post_to_search_like_forms(self):
+        url="https://example.org/"
+        html='<form method="post"><input type="search" name="q"><button>Submit</button></form>'
+        with patch("browser.fetch",return_value=Reply(html,url,"text/html","","","")) as network:
+            self.assertEqual(search_probe(url)["error"],"MissingSearchControl")
+            self.assertEqual(network.call_count,1)
+
+
+class FailureReport(unittest.TestCase):
+    def test_script_failures_counted_by_execution_order(self):
+        from document import Document
+        from script import Realm
+        from real_sites import ROOT
+        import os
+        engine=Path(os.environ.get("HIVE_ENGINE",ROOT/".build/hive-page"))
+        url="https://library.test/"
+        tree=Document(url)
+        tree.feed("<p>Test</p>")
+        tree.close()
+        realm=Realm(engine,url,tree,[("s","throw Error('private data')"),("s","1+1"),("s","throw 42")])
+        self.addCleanup(realm.close)
+        self.assertEqual(realm.errors,2)
+        self.assertEqual(realm.failed_sources,[1,3])

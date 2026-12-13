@@ -57,6 +57,7 @@ class Realm:
         self.process = subprocess.Popen(command, stdin=subprocess.PIPE,
                                         stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, env={})
         self.errors = 0
+        self.failed_sources = []
         self.last_snapshot = None
         parts = urlsplit(address)
         try:
@@ -72,9 +73,13 @@ class Realm:
                                       "hash":"#"+parts.fragment if parts.fragment else "",
                                       "port":str(parts.port) if parts.port and parts.port != 443 else "",
                                       "origin":parts.scheme + "://" + parts.netloc if parts.netloc else "null"}})
-            for kind, source in sources:
+            # Numeric positions in execution order only. Exception strings, source
+            # text and request URLs may contain private document data.
+            for index, (kind, source) in enumerate(sources, start=1):
                 reply = self.command(source, kind)
-                self.errors += isinstance(reply, dict) and "error" in reply
+                if isinstance(reply, dict) and "error" in reply:
+                    self.errors += 1
+                    self.failed_sources.append(index)
             self.command({"op":"ready"})
         except BaseException:
             self.close()

@@ -5,12 +5,15 @@ from datetime import datetime, timezone
 import json
 import os
 from pathlib import Path
+from urllib.parse import parse_qs, urlsplit
 import sys
 import time
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0,str(ROOT / "host"))
 from browser import Session
+from forms import request as form_request
+from transport import origin
 
 SITES = [
     ("MDN superheroes", "https://mdn.github.io/learning-area/javascript/oojs/json/heroes-finished.html", "heroes"),
@@ -88,16 +91,19 @@ def probe(job):
 
 def search_hits(session, page, query):
     """Match only visible links in a results region, not menus or footer links."""
-    regions = {i for i,(_,_,attrs,_) in enumerate(session.tree.dom)
-               if "results" in attrs.get("part","").split()}
+    def region(tag, attrs):
+        if "results" in attrs.get("part","").split():
+            return True
+        return tag in ("ol","ul") and any(
+            token.removesuffix("s") == "search-result" or token.removesuffix("s").endswith("-search-result")
+            for token in attrs.get("class","").casefold().split())
+    regions = {i for i,(_,tag,attrs,_) in enumerate(session.tree.dom) if region(tag,attrs)}
     return [r for r in page["runs"] if r["kind"]=="text" and r["href"]
             and query in r["data"].casefold()
             and regions.intersection(session.tree.nodes[r["node"]]["path"])]
 
 
 def open_hit(session, page, result, engine):
-    from urllib.parse import urlsplit
-    from transport import origin
     query = result["query"]
     items = search_hits(session,page,query)
     result["matches"] = len({r["href"] for r in items})
@@ -108,7 +114,7 @@ def open_hit(session, page, result, engine):
             continue
         if row["target"]>=0 and session.click(row["target"]).get("follow")!=href:
             continue
-        dest = Session(href,"compatible",engine)
+        dest = Session(href,"compatible",engine,block_js=session.block_js)
         try:
             opened = dest.render()
             result["opened"] = (origin(dest.address)==origin(session.address) and
@@ -119,39 +125,68 @@ def open_hit(session, page, result, engine):
             dest.close()
 
 
-def search_probe():
+def submit_query(session, page, result, *, name=None):
+    """Use a visible search input with a GET submit button. Never guess an endpoint."""
+    for key,control in page["controls"].items():
+        if control["kind"]!="search" or not control["name"] or (name and name!=control["name"]):
+            continue
+        form = control["form"]
+        target = page["submitTargets"].get(str(form))
+        if target is None:
+            continue
+        edits = {key:result["query"]}
+        try:
+            address,body = form_request(session.tree,form,session.form_buttons[target],
+                                        session.document_url,edits)
+        except ValueError:
+            continue
+        def submitted(url):
+            return parse_qs(urlsplit(url).query).get(control["name"])==[result["query"]]
+        if body is not None or not submitted(address):
+            continue
+        new = session.click(target,edits)
+        result["address_updated"] = submitted(new["address"]) and origin(new["address"])==origin(address)
+        return new
+    result["error"]="MissingSearchControl"
+    return None
+
+
+def search_probe(home=None, *, block_js=False):
     """Reload the saved search URL as Back does, then submit a different search."""
-    from urllib.parse import parse_qs, urlsplit
-    url = "https://www.trelleborg.se/?s=bibliotek"
+    url = home or "https://www.trelleborg.se/?s=bibliotek"
     result = dict(query="bibliotek",opened=False)
     s = None
     try:
         engine = Path(os.environ.get("HIVE_ENGINE",ROOT / ".build/hive-page"))
-        s = Session(url,"compatible",engine)
-        result.update(script=s.status,errors=(s.realm.errors if s.realm else 0)+s.listener_errors,
+        s = Session(url,"compatible",engine,block_js=block_js)
+        if home:
+            page = submit_query(s,s.render(),result)
+            if page is None or not result["address_updated"]:
+                return result
+        else:
+            page = s.render()
+        result.update(script=s.status,errors=page["scriptErrors"],listener_errors=s.listener_errors,
+                      failed_sources=s.realm.failed_sources if s.realm else [],
                       requests=s.fetch_count,sent=s.fetch_upload_bytes,received=s.fetch_bytes,
                       components=len(s.tree.component_states))
-        page = s.render()
         first = open_hit(s,page,result,engine)
         if not result["opened"]:
             return result
         saved = page["address"]
         s.close()
-        s = Session(saved,"compatible",engine)
+        s = Session(saved,"compatible",engine,block_js=block_js)
         back = s.render()
+        result["restored_errors"] = back["scriptErrors"]
         result["restored"] = any(row["href"]==first for row in search_hits(s,back,result["query"]))
         if not result["restored"]:
             return result
-        field = next((k for k,c in back["controls"].items() if c["kind"]=="search" and
-                      c["name"]=="s" and str(c["form"]) in back["submitTargets"]),None)
-        if not field:
-            result["error"]="MissingSearchControl"
-            return result
-        submit = back["submitTargets"][str(back["controls"][field]["form"])]
         second = result["second"] = dict(query="bygglov")
-        new = s.click(submit,{field:second["query"]})
-        second["address_updated"] = parse_qs(urlsplit(new["address"]).query).get("s")==[second["query"]]
-        second["errors"] = new["scriptErrors"]
+        new = submit_query(s,back,second,name=None if home else "s")
+        if new is None:
+            result["error"]=second["error"]
+            return result
+        second.update(errors=new["scriptErrors"],listener_errors=s.listener_errors,
+                      failed_sources=s.realm.failed_sources if s.realm else [],navigated=new.get("navigated",False))
         other = open_hit(s,new,second,engine)
         second["distinct"] = bool(other and other!=first)
     except Exception as exc:
@@ -171,6 +206,12 @@ if __name__=="__main__":
         results = list(pool.map(probe,[(s,m) for m in ("compatible","hybrid","strict") for s in SITES]))
     report = dict(utc=datetime.now(timezone.utc).isoformat(),results=results,municipal_search=search_probe())
     print("Municipal search",report["municipal_search"],flush=True)
+    # Keep the original eight sites and direct result URL as separate measurements.
+    towns = ["https://malmo.se/", "https://lund.se/", "https://helsingborg.se/", "https://ystad.se/"]
+    with ThreadPoolExecutor(max_workers=2) as pool:
+        report["municipal_forms"] = dict(zip(towns,pool.map(search_probe,towns)))
+    for home, flow in report["municipal_forms"].items():
+        print("Municipal form",home,flow,flush=True)
     if args.report:
         args.report.write_text(json.dumps(report,indent=2,ensure_ascii=False)+"\n")
     for row in results:
@@ -180,5 +221,6 @@ if __name__=="__main__":
     if not (search["opened"] and search.get("restored") and
             all(search.get("second",{}).get(k) for k in ("address_updated","opened","distinct"))):
         print("::warning::Municipal search flow incomplete. Inspect the separate search result.")
-    internal_error = search.get("error") in ("AttributeError","KeyError","IndexError","TypeError","UnboundLocalError","NameError")
+    internal_error = any(flow.get("error") in ("AttributeError","KeyError","IndexError","TypeError","UnboundLocalError","NameError")
+                         for flow in [search, *report["municipal_forms"].values()])
     sys.exit(0 if not internal_error and all(r["passed"] for r in results if r["mode"]=="compatible") else 1)
