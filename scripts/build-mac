@@ -16,6 +16,9 @@ cp .cache/quickjs/LICENSE "$contents/Resources/QuickJS-LICENSE"
 cp resources/Info.plist "$contents/Info.plist"
 cp host/*.py "$contents/Resources/host/"
 cp resources/*.html "$contents/Resources/resources/"
+python_bin=${QH_PYTHON:-python3.15}
+if [ -n "${QH_PYTHON_HOME:-}" ]; then python_bin="$QH_PYTHON_HOME/bin/python3.15"; fi
+echo '{"address":"hive:home","mode":"strict"}' | "$python_bin" -EBs host/browser.py "$root/.build/hive-page" > "$contents/Resources/Start.json"
 if [ -n "${QH_PYTHON_HOME:-}" ]; then
     # A portable python-build-standalone install tree, including its OpenSSL.
     test -x "$QH_PYTHON_HOME/bin/python3.15"

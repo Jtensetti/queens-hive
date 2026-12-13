@@ -127,11 +127,11 @@ final class Canvas: NSView, NSTextFieldDelegate {
         guard let clip = enclosingScrollView?.contentView else { return }
         let width = max(1, clip.bounds.width)
         let outer = home ? min(max(30, width * 0.10), 140) : min(20, width * 0.035)
-        let contentWidth = max(1, width - 2 * outer)
+        let contentWidth = home && width >= 820 ? width * 0.47 : max(1, width - 2 * outer)
         var margin = outer, measure = contentWidth
         var flow = Flow()
         var path: [Track] = []
-        var y: CGFloat = home ? 132 : 22
+        var y: CGFloat = home ? homeTop + 88 : 22
         var paragraph = NSMutableAttributedString(string: "")
         var pendingSpace = false
         var indent: CGFloat = 0
@@ -251,14 +251,42 @@ final class Canvas: NSView, NSTextFieldDelegate {
         needsDisplay = true
     }
 
-    override func draw(_ dirty: NSRect) {
-        paper.setFill(); dirty.fill()
-        if home {
-            NSGradient(starting: homeTint.withAlphaComponent(0.20), ending: paper)?.draw(in: bounds, angle: -70)
-            let x = min(max(30, bounds.width * 0.10), 140)
-            hiveMark?.draw(in: CGRect(x:x-4,y:42,width:62,height:62), from:.zero,
-                                            operation:.sourceOver, fraction:1, respectFlipped:true, hints:nil)
+    private var homeTop: CGFloat {
+        min(150, max(30, ((enclosingScrollView?.contentSize.height ?? 600) - 480) / 2))
+    }
+
+    private func drawHome() {
+        let w = bounds.width
+        let x = min(max(30, w * 0.10), 140)
+        let linen = NSColor(srgbRed:0.961, green:0.949, blue:0.922, alpha:1)
+        linen.setFill()
+        bounds.fill()
+        hiveMark?.draw(in: CGRect(x:x-4,y:homeTop,width:62,height:62), from:.zero,
+                       operation:.sourceOver, fraction:1, respectFlipped:true, hints:nil)
+        guard w >= 820 else { return }
+        // Sixfold contour lines, drawn directly at the display's resolution.
+        let radius = min(w * 0.195, 295)
+        let center = CGPoint(x:w * 0.80, y:homeTop + 207)
+        let tone = homeTint.blended(withFraction:0.55, of:ink) ?? ink
+        for i in 0..<42 {
+            let t = CGFloat(i) / 41
+            let path = NSBezierPath()
+            for j in 0..<6 {
+                let a = CGFloat(j) * .pi / 3 + t * 1.15
+                let r = radius * (0.18 + t * 0.82)
+                let point = CGPoint(x:center.x + cos(a)*r, y:center.y + sin(a)*r)
+                if j == 0 { path.move(to:point) } else { path.line(to:point) }
+            }
+            path.close()
+            if i == 0 { homeTint.setFill(); path.fill() }
+            tone.withAlphaComponent(0.94 - t * 0.58).setStroke()
+            path.lineWidth = 1.1
+            path.stroke()
         }
+    }
+
+    override func draw(_ dirty: NSRect) {
+        if home { drawHome() } else { paper.setFill(); dirty.fill() }
         guard let ctx = NSGraphicsContext.current?.cgContext else { return }
         NSColor(white: 0.83, alpha: 1).setFill()
         for rect in dividers where dirty.intersects(rect) { rect.fill() }

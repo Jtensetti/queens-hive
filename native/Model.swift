@@ -3,6 +3,7 @@ import Foundation
 struct Track: Decodable, Equatable {
     let owner, child, row, column, cols, offset, weight, units: Int
     let beforePixels, pixels, totalPixels: Int
+    let beforePercent, percent, totalPercent: Int
     let gap, rowgap: String
 }
 

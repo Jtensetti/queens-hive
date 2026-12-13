@@ -18,12 +18,16 @@ struct Workspace: Codable {
     let id: String
     var name: String
     var pinned = false
+    var compactTabs: Bool?
+    var blockJS: Bool?
     var accent = "Bärnsten"
     var tools: [String:SiteTools] = [:]
     var savedSites: [String]? = []
     static let guest = Workspace(id: "guest", name: "Gäst")
     var tint: NSColor {
         switch accent {
+        case "Korall": return NSColor(srgbRed: 1, green: 0.60, blue: 0.53, alpha: 1)
+        case "Lagun": return NSColor(srgbRed: 0.48, green: 0.84, blue: 0.84, alpha: 1)
         case "Salvia": return NSColor(srgbRed: 0.63, green: 0.84, blue: 0.69, alpha: 1)
         case "Iris": return NSColor(srgbRed: 0.78, green: 0.72, blue: 0.99, alpha: 1)
         default: return NSColor(srgbRed: 1, green: 0.77, blue: 0.40, alpha: 1)

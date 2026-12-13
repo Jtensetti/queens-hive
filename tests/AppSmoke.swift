@@ -58,6 +58,11 @@ final class Probe {
             guard let shelf = root.subviews.first(where: { $0.identifier?.rawValue == "QueenHiveTabShelf" }) else {
                 fail("Missing tab shelf")
             }
+            guard canvas.find("Byt profil"), let first = canvas.matchBounds,
+                  canvas.find("Anpassa arbetsytan"), let second = canvas.matchBounds else { fail("Missing home links") }
+            let width = scroll.contentSize.width
+            let content = width >= 820 ? width * 0.47 : width - 2 * min(max(30, width * 0.10), 140)
+            guard abs(second.minX - first.minX - content * 0.46 - 20) < 2 else { fail("Percentage track geometry") }
             root.move(nil)
             root.layoutSubtreeIfNeeded()
             guard shelf.isHidden else { fail("Tab shelf remains visible away from the edge") }

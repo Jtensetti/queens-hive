@@ -21,7 +21,8 @@ LOCAL = {"hive:home":"home.html", "hive:keys":"keys.html", "hive:engine":"engine
 
 
 class Session:
-    def __init__(self, address, mode, engine, resources=RESOURCES, *, cafile=None, jar=None, body=None, custom=None):
+    def __init__(self, address, mode, engine, resources=RESOURCES, *, cafile=None, jar=None, body=None, custom=None, block_js=False):
+        self.block_js = block_js
         self.jar = jar
         self.layout_cache = None
         self.fetch_count = 0
@@ -52,12 +53,12 @@ class Session:
         policies += [attrs.get("content","") for _,tag,attrs,_ in self.tree.dom
                      if tag=="meta" and attrs.get("http-equiv","").lower()=="content-security-policy"]
         self.forms_allowed = all(self.permits_forms(p) for p in policies) and (not policy or bool(policies))
-        self.blocked = policy or self.tree.csp
+        self.blocked = policy or self.tree.csp or (block_js and not self.local)
         self.links = {}
         self.fields = set()
         self.listener_errors = 0
         if self.blocked:
-            self.status = "blocked-csp"
+            self.status = "blocked-csp" if policy or self.tree.csp else "blocked-profile"
             return
         sources, handlers = scripts(self.tree, address, mode, cafile, jar=jar)
         if sources or handlers or self.custom.get("js"):
@@ -83,7 +84,7 @@ class Session:
 
     def evaluate(self, source):
         if self.blocked:
-            raise ValueError("Sidans innehållspolicy begränsar skript.")
+            raise ValueError("Profilen blockerar skript." if self.status == "blocked-profile" else "Sidans innehållspolicy begränsar skript.")
         if len(source.encode())>64*1024:
             raise ValueError("Skriptet är för stort.")
         if self.realm is None:
@@ -144,6 +145,8 @@ class Session:
             self.realm = None
 
     def resolve(self, href):
+        if self.address == "hive:home" and href in {"hive:open", "hive:profiles", "hive:style"}:
+            return href
         if self.local and href in LOCAL:
             return href
         try:
@@ -269,7 +272,7 @@ class Session:
                         return self.render()
                     values = {str(ref):v for ref,v in self.tree.form_values.items()}
                 url, body = form_request(self.tree,form,i,self.address,values)
-                other = Session(url,*self.options,cafile=self.cafile,jar=self.jar,body=body,custom=self.custom)
+                other = Session(url,*self.options,cafile=self.cafile,jar=self.jar,body=body,custom=self.custom,block_js=self.block_js)
                 self.close()
                 self.__dict__.update(other.__dict__)
                 page = self.render()
@@ -294,7 +297,7 @@ def navigate(address, mode, engine, resources=RESOURCES, *, cafile=None):
 def main():
     job = json.loads(sys.stdin.buffer.readline(1024*1024))
     jar = Cookies(job.get("cookies",[]), job.get("initiator",""))
-    session = Session(job["address"],job["mode"],Path(sys.argv[1]).resolve(),jar=jar,custom=job.get("custom"))
+    session = Session(job["address"],job["mode"],Path(sys.argv[1]).resolve(),jar=jar,custom=job.get("custom"),block_js=job.get("blockJS") is True)
     try:
         print(json.dumps(session.render()),flush=True)
         if job.get("live"):

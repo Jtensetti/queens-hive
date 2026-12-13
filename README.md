@@ -1,6 +1,6 @@
 # Queen’s Hive
 
-En experimentell webbläsare för macOS. Kommandopaletten är skriven i Bee. Skriv en adress, sök bland öppna flikar med `@namn` eller filtrera kommandon med `:kommando`. Flikarna ligger som ikoner i vänsterkanten. Öppna en adress med **⌘K**, byt flik med **Ctrl-Tab** och justera storleken med **⌘+ / ⌘−**. Sök i sidan med **⌘F**, återöppna en stängd flik med **⌘⇧T** och kopiera sidans adress med **⌘⇧C**. Sidhuvudet visar webbplatsens värdnamn och den faktiska TLS-anslutningen. Flikarnas historik och anslutningsläge lever i minnet.
+En experimentell webbläsare för macOS. Kommandopaletten är skriven i Bee. Skriv en adress, sök bland öppna flikar med `@namn` eller filtrera kommandon med `:kommando`. Vänsterkanten visar flikar med titlar eller enbart ikoner. Öppna en adress med **⌘K**, byt flik med **Ctrl-Tab** och justera storleken med **⌘+ / ⌘−**. Sök i sidan med **⌘F**, återöppna en stängd flik med **⌘⇧T** och kopiera sidans adress med **⌘⇧C**. Sidhuvudet visar webbplatsens värdnamn och den faktiska TLS-anslutningen. Flikarnas historik och anslutningsläge lever i minnet.
 
 ## Kör på Mac
 
@@ -8,14 +8,14 @@ Hämta [Queen’s Hive för Apple Silicon](https://github.com/Jtensetti/queens-h
 
 ## Arbetsytan
 
-Sidan fyller fönstret. För pekaren till vänsterkanten för flikarna eller till överkanten för navigeringen. **⌘⌥S** fäster flikfältet. Menyn **Arbetsyta** och kommandon som **:profil** och **:skript** ger åtkomst från tangentbordet.
+Sidan fyller fönstret. För pekaren till vänsterkanten för flikarna eller till överkanten för navigeringen. **⌘⌥S** fäster flikfältet bredvid sidan. Standardstartsidan genereras av Crownboard när appen byggs. Nya flikar delar den lokala sidmodellen utan egna dokumentprocesser tills du navigerar eller kör skript. Egna sparade startstilar och skript använder den vanliga dokumentprocessen. Menyn **Arbetsyta** och kommandon som **:profil** och **:skript** ger åtkomst från tangentbordet.
 
 | Funktion | Användning |
 | --- | --- |
 | **⌘⌥P** Profiler | Skapa en lokal profil eller öppna den med Touch ID eller Mac-lösenordet. Vid omstart börjar appen i Gäst. Profilbyte och låsning avslutar den tidigare sessionen. |
 | **⌘⌥V** Lösenordsvalv | Spara, välj, fyll i och ta bort konton. Lösenorden finns i macOS-nyckelringen per profil och HTTPS-ursprung. Sparande kräver bekräftelse. |
 | **⌘⌥J** Skript och sidstil | Kör JavaScript en gång eller spara JavaScript och CSS till den aktuella webbplatsen i profilen. Sidskripten körs i Crownboards begränsade dokumentprocess. Dokument med CSP behåller skriptspärren. |
-| **Utseende** | Välj profilens accentfärg. Zoom styrs per flik med ⌘+ och ⌘−. |
+| **Utseende** | Välj mellan fem accentfärger, kompakt flikfält och blockering av JavaScript på webben. Blockeringen gäller även egna skript på webbsidor från nästa laddning. Redan öppna dokument behåller sitt läge. Zoom styrs per flik med ⌘+ och ⌘−. |
 
 Vanliga HTML-formulär kan skicka GET eller URL-kodad POST till samma HTTPS-ursprung. Lösenordsfält är maskerade. Cookies hanteras per ursprung och sökväg i den aktiva profilen och töms vid låsning, profilbyte och avslut. Profiler och valv är lokala. Enhetssynk och inloggning med Google eller Bitwarden ingår ännu inte.
 
@@ -42,7 +42,7 @@ Bee 0.38 beräknar CSS-kaskaden, arv, synlighet, länkträffarnas mål och hur e
 | JavaScript | Klassiska inline-skript, skript från samma ursprung, fristående moduler samt Promise-jobb. Efter HTML-inläsningen körs vanliga skript först och därefter uppskjutna skript före DOMContentLoaded. `fetch` med GET till sidans eget HTTPS-ursprung kan läsa text och JSON, följa omdirigeringar inom ursprunget och välja bort cookies. Gränsen är 16 anrop per dokument, 256 KiB per svar och 1 MiB sammanlagt. |
 | DOM och interaktion | Indexerade id-uppslag, `DocumentFragment`, infogning, flytt och ersättning av noder. `querySelector`, `matches` och `closest` förstår bland annat attribut, selektorlistor, barn, ättlingar och `:scope`. Skript kan ändra text, attribut, klasser och stil. Klick med händelsebubbling, fångstfas och avbruten länknavigering. Ändringar i text- och sökfält lämnas till sidan vid nästa aktivering av ett klickmål. |
 | CSS | Tagg-, klass-, id- och universalselektorer, sammansatta selektorer och kedjor med upp till åtta led med mellanslag eller barnkombinator. Begränsat stöd för textstil, synlighet och blockflöde. |
-| Grid och flex | Fasta spår i `px` kan blandas med `fr`, `minmax(0, Nfr)` och fast repetition av ett spårmönster med `repeat`. Spårbredderna använder heltal. Flexrad med positiva heltalsvikter eller lika breda kolumner, samt flexkolumn. Nästlade layouter och mellanrum i px. |
+| Grid och flex | Spår i hela procent och fasta spår i `px` kan blandas med `fr`, `minmax(0, Nfr)` och fast repetition av ett spårmönster med `repeat`. Spårbredderna använder heltal. Flexrad med positiva heltalsvikter eller lika breda kolumner, samt flexkolumn. Nästlade layouter och mellanrum i px. |
 | Dokument och resurser | HTTPS, omdirigeringar, text, länkar, rubriker, listor och PNG/JPEG/GIF/WebP. Upp till 1 MiB per dokument. Externa stilmallar, bilder och skript hämtas från sidans eget HTTPS-ursprung under flikens TLS-profil. |
 | Flikar | Separat historik, zoom och TLS-läge i minnet. Varje navigation skapar ett nytt dokument. |
 

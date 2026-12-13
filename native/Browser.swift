@@ -12,6 +12,16 @@ private func symbolButton(_ symbol: String, _ label: String, _ target: AnyObject
 
 final class Browser: NSObject, NSApplicationDelegate, NSWindowDelegate, NSTextFieldDelegate {
     private var window: NSWindow!
+    private lazy var startPage: Page? = {
+        guard let url = Bundle.main.url(forResource:"Start", withExtension:"json"),
+              let data = try? Data(contentsOf:url),
+              let page = try? JSONDecoder().decode(Page.self, from:data),
+              page.address == "hive:home", !page.interactive, page.cookies.isEmpty else { return nil }
+        return page
+    }()
+    private var shelfWidth: NSLayoutConstraint!
+    private var viewportLeft: NSLayoutConstraint!
+    private let handle = NSView()
     private let rail = NSStackView()
     private let shelf = NSVisualEffectView()
     private let toolbar = NSVisualEffectView()
@@ -125,7 +135,7 @@ final class Browser: NSObject, NSApplicationDelegate, NSWindowDelegate, NSTextFi
         }
         root.move = { [weak self,weak root] point in
             guard let self, let root else { return }
-            self.shelfHot = point.map { $0.x <= (self.shelf.isHidden ? 9 : 76) } ?? false
+            self.shelfHot = point.map { $0.x <= (self.shelf.isHidden ? 12 : self.shelfWidth.constant + 20) } ?? false
             self.toolbarHot = point.map { root.bounds.height - $0.y <= (self.toolbar.isHidden ? 8 : 62) } ?? false
             self.refreshChrome()
         }
@@ -137,6 +147,12 @@ final class Browser: NSObject, NSApplicationDelegate, NSWindowDelegate, NSTextFi
         rail.translatesAutoresizingMaskIntoConstraints = false
         let plus = symbolButton("plus", "Ny flik (⌘T)", self, #selector(newTab))
         plus.contentTintColor = .white
+        let profile = symbolButton("person.crop.circle", "Profiler", self, #selector(profilesPanel))
+        let settings = symbolButton("slider.horizontal.3", "Anpassa", self, #selector(appearancePanel))
+        handle.wantsLayer = true
+        handle.layer?.cornerRadius = 2
+        shelfWidth = strip.widthAnchor.constraint(equalToConstant: 54)
+        viewportLeft = scroll.leadingAnchor.constraint(equalTo:root.leadingAnchor)
         let header = NSStackView()
         header.spacing = 9; header.orientation = .horizontal
         backButton = symbolButton("chevron.backward", "Bakåt (⌘[)", self, #selector(back))
@@ -151,7 +167,18 @@ final class Browser: NSObject, NSApplicationDelegate, NSWindowDelegate, NSTextFi
         for v in [backButton!,forwardButton!,origin,spring,status,open] { header.addArrangedSubview(v) }
         spring.setContentHuggingPriority(.init(1), for: .horizontal)
         scroll.hasVerticalScroller = true; scroll.scrollerStyle = .overlay; scroll.autohidesScrollers = true; scroll.documentView = canvas
-        canvas.follow = { [weak self] url in self?.visit(url, fromPage:true) }
+        canvas.follow = { [weak self] url in
+            guard let self else { return }
+            if self.tab.address == "hive:home" {
+                switch url {
+                case "hive:open": self.openPalette(); return
+                case "hive:profiles": self.profilesPanel(); return
+                case "hive:style": self.appearancePanel(); return
+                default: break
+                }
+            }
+            self.visit(url, fromPage:true)
+        }
         canvas.edited = { [weak self] node, value in self?.tab.edits[node] = value }
         canvas.clickNode = { [weak self] node in self?.click(node) }
         canvas.submitField = { [weak self] field in
@@ -160,10 +187,10 @@ final class Browser: NSObject, NSApplicationDelegate, NSWindowDelegate, NSTextFi
             self.click(id)
         }
         toolbar.addSubview(header); header.translatesAutoresizingMaskIntoConstraints = false
-        for v in [scroll,errorLabel,pageNotice,strip,toolbar,palette,suggestions] as [NSView] {
+        for v in [scroll,handle,errorLabel,pageNotice,strip,toolbar,palette,suggestions] as [NSView] {
             v.translatesAutoresizingMaskIntoConstraints = false; root.addSubview(v)
         }
-        for v in [railScroll,plus] as [NSView] { v.translatesAutoresizingMaskIntoConstraints = false; strip.addSubview(v) }
+        for v in [railScroll,plus,profile,settings] as [NSView] { v.translatesAutoresizingMaskIntoConstraints = false; strip.addSubview(v) }
         errorLabel.textColor = ink; errorLabel.font = .systemFont(ofSize: 16)
         errorLabel.isSelectable = true; errorLabel.isHidden = true
         pageNotice.isBezeled = true; pageNotice.bezelStyle = .roundedBezel
@@ -180,11 +207,19 @@ final class Browser: NSObject, NSApplicationDelegate, NSWindowDelegate, NSTextFi
         suggestions.layer?.cornerRadius = 8; suggestions.isHidden = true
         NSLayoutConstraint.activate([
             strip.leadingAnchor.constraint(equalTo:root.leadingAnchor,constant:8), strip.topAnchor.constraint(equalTo:root.topAnchor,constant:8),
-            strip.bottomAnchor.constraint(equalTo:root.bottomAnchor,constant:-8), strip.widthAnchor.constraint(equalToConstant:54),
+            strip.bottomAnchor.constraint(equalTo:root.bottomAnchor,constant:-8), shelfWidth,
+            handle.leadingAnchor.constraint(equalTo:root.leadingAnchor,constant:3),
+            handle.centerYAnchor.constraint(equalTo:root.centerYAnchor),
+            handle.widthAnchor.constraint(equalToConstant:4), handle.heightAnchor.constraint(equalToConstant:46),
+            profile.centerXAnchor.constraint(equalTo:strip.centerXAnchor),
+            profile.bottomAnchor.constraint(equalTo:settings.topAnchor,constant:-4),
+            settings.centerXAnchor.constraint(equalTo:strip.centerXAnchor),
+            settings.bottomAnchor.constraint(equalTo:strip.bottomAnchor,constant:-10),
+            profile.heightAnchor.constraint(equalToConstant:32), settings.heightAnchor.constraint(equalToConstant:32),
             plus.centerXAnchor.constraint(equalTo:strip.centerXAnchor), plus.topAnchor.constraint(equalTo:strip.topAnchor,constant:12),
             plus.widthAnchor.constraint(equalToConstant:40), plus.heightAnchor.constraint(equalToConstant:32),
             railScroll.topAnchor.constraint(equalTo:plus.bottomAnchor,constant:14), railScroll.leadingAnchor.constraint(equalTo:strip.leadingAnchor),
-            railScroll.trailingAnchor.constraint(equalTo:strip.trailingAnchor), railScroll.bottomAnchor.constraint(equalTo:strip.bottomAnchor),
+            railScroll.trailingAnchor.constraint(equalTo:strip.trailingAnchor), railScroll.bottomAnchor.constraint(equalTo:profile.topAnchor,constant:-8),
             rail.widthAnchor.constraint(equalTo:railScroll.contentView.widthAnchor),
             rail.topAnchor.constraint(equalTo:railScroll.contentView.topAnchor), rail.leadingAnchor.constraint(equalTo:railScroll.contentView.leadingAnchor),
             toolbar.leadingAnchor.constraint(equalTo:strip.trailingAnchor,constant:8),
@@ -193,7 +228,7 @@ final class Browser: NSObject, NSApplicationDelegate, NSWindowDelegate, NSTextFi
             header.leadingAnchor.constraint(equalTo:toolbar.leadingAnchor,constant:12),
             header.trailingAnchor.constraint(equalTo:toolbar.trailingAnchor,constant:-12),
             header.centerYAnchor.constraint(equalTo:toolbar.centerYAnchor),
-            scroll.topAnchor.constraint(equalTo:root.topAnchor), scroll.leadingAnchor.constraint(equalTo:root.leadingAnchor),
+            scroll.topAnchor.constraint(equalTo:root.topAnchor), viewportLeft,
             scroll.trailingAnchor.constraint(equalTo:root.trailingAnchor), scroll.bottomAnchor.constraint(equalTo:root.bottomAnchor),
             errorLabel.leadingAnchor.constraint(equalTo:scroll.leadingAnchor,constant:32), errorLabel.trailingAnchor.constraint(equalTo:scroll.trailingAnchor,constant:-32),
             errorLabel.topAnchor.constraint(equalTo:scroll.topAnchor,constant:42),
@@ -215,27 +250,35 @@ final class Browser: NSObject, NSApplicationDelegate, NSWindowDelegate, NSTextFi
     }
 
     @objc private func resized() {
-        guard lastWidth != scroll.contentSize.width else { return }
+        guard lastWidth != scroll.contentSize.width || tab.address == "hive:home" else { return }
         lastWidth = scroll.contentSize.width
         canvas.reflow()
     }
 
     private func refreshRail() {
+        let compact = spaces.active.compactTabs == true
+        shelfWidth.constant = compact ? 54 : 214
+        refreshChrome()
         for v in rail.arrangedSubviews { rail.removeArrangedSubview(v); v.removeFromSuperview() }
         for (i,t) in tabs.enumerated() {
             let local = t.address.hasPrefix("hive:")
             let base = URL(string:t.address)?.host ?? ""
             let letter = String(base.replacingOccurrences(of:"www.",with:"",options:.anchored).prefix(1)).uppercased()
             let b = NSButton(title: local ? "⬢" : (letter.isEmpty ? "◇" : letter), target: self, action: #selector(choose(_:)))
+            if !compact {
+                b.title = "  " + b.title + "    " + String(t.title.prefix(80))
+                b.alignment = .left
+                b.cell?.lineBreakMode = .byTruncatingTail
+            }
             b.tag = i; b.toolTip = t.title + "\n" + t.address
             b.setAccessibilityLabel("Flik \(i+1), \(t.title)")
             b.isBordered = false; b.wantsLayer = true
             b.layer?.cornerRadius = 11
             b.layer?.backgroundColor = (i == selected ? spaces.active.tint : NSColor(white:0.25,alpha:1)).cgColor
             b.attributedTitle = NSAttributedString(string:b.title,attributes:[.foregroundColor:i == selected ? ink : NSColor.white,
-                                                                      .font:NSFont.systemFont(ofSize:19,weight:.semibold)])
+                                                                      .font:NSFont.systemFont(ofSize:compact ? 19 : 13,weight:.semibold)])
             rail.addArrangedSubview(b)
-            b.widthAnchor.constraint(equalToConstant:40).isActive = true; b.heightAnchor.constraint(equalToConstant:40).isActive = true
+            b.widthAnchor.constraint(equalToConstant:shelfWidth.constant - 14).isActive = true; b.heightAnchor.constraint(equalToConstant:40).isActive = true
         }
         if rail.arrangedSubviews.indices.contains(selected) {
             let button = rail.arrangedSubviews[selected]
@@ -254,6 +297,7 @@ final class Browser: NSObject, NSApplicationDelegate, NSWindowDelegate, NSTextFi
         status.stringValue = tab.loading ? "Laddar…" : (tab.page?.security ?? tab.mode.name)
         status.toolTip = status.stringValue
         if let page = tab.page {
+            if page.javascript == "blocked-profile" { status.stringValue = "JS av · " + page.security; status.toolTip = status.stringValue }
             if page.javascript == "blocked-csp" { status.toolTip = status.stringValue + " · Sidans CSP begränsar skript" }
             if page.javascript == "stopped" { status.toolTip = status.stringValue + " · Sidskript stoppades" }
             if page.scriptErrors > 0 { status.toolTip = status.stringValue + " · Skriptfel: " + String(page.scriptErrors) }
@@ -265,9 +309,16 @@ final class Browser: NSObject, NSApplicationDelegate, NSWindowDelegate, NSTextFi
         canvas.scroll(NSPoint(x:0,y:tab.y))
     }
 
-    private func load(_ t: Tab) {
+    private func load(_ t: Tab, startScript: String? = nil) {
         t.stop()
         t.edits = [:]; t.page = nil; t.error = nil; t.loading = true
+        if t.address == "hive:home", spaces.active.tools[t.address] == nil,
+           startScript == nil, let page = startPage {
+            t.loading = false
+            t.page = page
+            if t === tab { display() }
+            return
+        }
         let generation = t.sequence
         if t === tab { display() }
         guard let dir = Bundle.main.resourceURL else { return }
@@ -318,7 +369,7 @@ final class Browser: NSObject, NSApplicationDelegate, NSWindowDelegate, NSTextFi
         let config = spaces.active.tools[site] ?? SiteTools()
         let seed = cookieSeed(site)
         send(["address":t.address, "mode":t.mode.rawValue, "live":true, "initiator":t.initiator,
-              "cookies":seed, "custom":["site":site, "css":config.css, "js":config.js]], to:t)
+              "blockJS":spaces.active.blockJS == true, "cookies":seed, "custom":["site":site, "css":config.css, "js":startScript ?? config.js]], to:t)
     }
 
     private func cookieSeed(_ site: String) -> Any {
@@ -417,7 +468,7 @@ final class Browser: NSObject, NSApplicationDelegate, NSWindowDelegate, NSTextFi
     }
     @objc private func closeTab() {
         tab.y = scroll.contentView.bounds.origin.y
-        tab.stop(); recentlyClosed.append(tab)
+        tab.stop(); tab.edits.removeAll(); tab.page = nil; recentlyClosed.append(tab)
         if recentlyClosed.count > 16 { recentlyClosed.removeFirst() }
         tabs.remove(at:selected)
         if tabs.isEmpty { tabs = [Tab()]; selected = 0; dismiss(); load(tab) }
@@ -568,6 +619,9 @@ final class Browser: NSObject, NSApplicationDelegate, NSWindowDelegate, NSTextFi
 extension Browser {
     private func refreshChrome() {
         shelf.isHidden = !(spaces.active.pinned || shelfHot)
+        handle.isHidden = !shelf.isHidden
+        handle.layer?.backgroundColor = spaces.active.tint.blended(withFraction:0.36,of:ink)?.cgColor
+        viewportLeft.constant = spaces.active.pinned ? shelfWidth.constant + 16 : 0
         toolbar.isHidden = !toolbarHot
     }
     @objc private func toggleShelf() {
@@ -582,12 +636,26 @@ extension Browser {
     }
     @objc private func appearancePanel() {
         let alert = workspaceAlert()
-        alert.messageText = "Utseende för " + spaces.active.name
         let colors = NSPopUpButton(frame:NSRect(x:0,y:0,width:230,height:28))
-        colors.addItems(withTitles:["Bärnsten","Salvia","Iris"]); colors.selectItem(withTitle:spaces.active.accent)
-        alert.accessoryView = colors; alert.addButton(withTitle:"Spara"); alert.addButton(withTitle:"Avbryt")
+        colors.addItems(withTitles:["Bärnsten","Salvia","Iris","Korall","Lagun"]); colors.selectItem(withTitle:spaces.active.accent)
+        let editing = spaces.id
+        let compact = NSButton(checkboxWithTitle:"Visa bara flikikoner",target:nil,action:nil)
+        compact.state = spaces.active.compactTabs == true ? .on : .off
+        let scripts = NSButton(checkboxWithTitle:"Blockera JavaScript på webben",target:nil,action:nil)
+        scripts.state = spaces.active.blockJS == true ? .on : .off
+        let note = NSTextField(labelWithString:"Skriptvalet gäller från nästa sidladdning.")
+        note.font = .systemFont(ofSize:11)
+        let stack = NSStackView(views:[colors,compact,scripts,note])
+        stack.orientation = .vertical; stack.alignment = .leading; stack.spacing = 9
+        stack.frame.size = stack.fittingSize
+        alert.messageText = "Arbetsyta · " + spaces.active.name
+        alert.accessoryView = stack; alert.addButton(withTitle:"Spara"); alert.addButton(withTitle:"Avbryt")
         guard alert.runModal() == .alertFirstButtonReturn else { return }
-        var p = spaces.active; p.accent = colors.titleOfSelectedItem ?? "Bärnsten"
+        guard spaces.id == editing else { return }
+        var p = spaces.active
+        p.compactTabs = compact.state == .on
+        p.blockJS = scripts.state == .on
+        p.accent = colors.titleOfSelectedItem ?? "Bärnsten"
         spaces.update(p); display()
     }
     @objc private func profilesPanel() {
@@ -640,6 +708,8 @@ extension Browser {
         if let sheet = window.attachedSheet { window.endSheet(sheet, returnCode:.cancel) }
         for t in tabs + recentlyClosed { t.stop(); t.edits.removeAll(); t.page = nil }
         recentlyClosed = []; tabs = [Tab()]; selected = 0; cookies = [:]
+        revision += 1; pendingMatch?.cancel(); options = []; palette.stringValue = ""
+        showChoices()
         spaces.select(profile); dismiss(); shelfHot = false; refreshChrome(); load(tab)
     }
     @objc private func finishScriptSheet(_ button: NSButton) {
@@ -704,6 +774,10 @@ extension Browser {
                 p.tools[site] = js.string.isEmpty && css.string.isEmpty ? nil : SiteTools(css:css.string,js:js.string)
                 self.spaces.update(p); self.load(self.tab)
             } else {
+                if self.tab.task == nil && page.address == "hive:home" {
+                    self.load(self.tab, startScript: js.string)
+                    return
+                }
                 self.send(["op":"script","source":js.string], to:self.tab)
             }
         }

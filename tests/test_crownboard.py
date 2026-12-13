@@ -73,6 +73,26 @@ class Crownboard(unittest.TestCase):
             run_with(s.render(),"Hive/true/true/true/404/false/true")
         self.assertEqual(seen,[origin+"/data",origin+"/missing"])
 
+    def test_profile_disables_scripts_before_fetch(self):
+        reply = Reply('<script src="/app.js"></script><p>A</p>', "https://example.test/",
+                      "text/html", "TLS", "group", "cipher", False)
+        with patch("browser.fetch", return_value=reply), patch("browser.scripts") as scripts:
+            session = Session(reply.address, "strict", ENGINE, block_js=True,
+                              custom={"site":"https://example.test", "js":"throw 1"})
+            self.addCleanup(session.close)
+            self.assertEqual(session.render()["javascript"], "blocked-profile")
+            scripts.assert_not_called()
+            self.assertIsNone(session.realm)
+            with self.assertRaises(ValueError):
+                session.evaluate("1")
+
+    def test_percent_tracks(self):
+        page = self.open('<main style="display:grid;grid-template-columns:repeat(2, 25% 1fr)">'
+                         '<p>A</p><p>B</p><p>C</p><p>D</p></main>').render()
+        tracks = [run_with(page, k)["tracks"][-1] for k in "ABCD"]
+        self.assertEqual([(t["beforePercent"], t["percent"], t["totalPercent"]) for t in tracks],
+                         [(0,25,50), (25,0,50), (25,25,50), (50,0,50)])
+
     def test_mixed_grid_track_offsets(self):
         s=self.open("""<style>main{display:grid;grid-template-columns:120px minmax(0, 2fr) 1fr;grid-gap:10px}</style>
             <main><p>A</p><p>B</p><p>C</p><p>D</p></main>""")
