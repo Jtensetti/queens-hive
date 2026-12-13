@@ -55,7 +55,7 @@ def validate(address):
     if len(address) > 8192 or any(ord(c) < 32 or ord(c) == 127 for c in address) or "\\" in address:
         raise ValueError("Invalid address.")
     p = urlsplit(address)
-    if p.scheme != "https" or not p.hostname or p.username is not None or p.password is not None:
+    if p.scheme != "https" or not p.hostname or p.port == 0 or p.username is not None or p.password is not None:
         raise ValueError("Enter an HTTPS address without embedded credentials.")
     return p
 
@@ -114,7 +114,7 @@ def fetch(address, mode, cafile=None, *, media_types=("text/html", "text/plain")
         method = "POST" if body is not None else "GET"
         headers = {"Accept": ",".join(media_types), "Accept-Encoding": "gzip, deflate", "User-Agent":"QueensHive/0.4"}
         if body is not None:
-            headers["Content-Type"] = "application/x-www-form-urlencoded"
+            headers["Content-Type"] = "application/x-www-form-urlencoded" + (";charset=UTF-8" if fetch_api else "")
             headers["Origin"] = "https://" + p.netloc
         if jar is not None and (cookies := jar.header(address, method)):
             headers["Cookie"] = cookies

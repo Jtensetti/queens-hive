@@ -51,7 +51,7 @@ Säkerhetsfel som kan röra privata uppgifter blockerar release oavsett priorite
 
 **Sökfält.** Den första låsta gruppen består av 98 fall i 11 oförändrade filer för URLSearchParams i [WPT](https://github.com/web-platform-tests/wpt/tree/58cc52bbd79d7894a8783f5d7a11aab962d5c208/url). `python3 tests/wpt_params.py` kontrollerar hashvärden och kör varje fil med uppströms testharness i en ny isolerad Crownboard-process. CI sparar resultat per fall. `--unit` kör ett separat komponentprov i fristående QuickJS. Det gav 98 av 98. Referenserna kör samma filer i egna fönster med Playwright. Denna lilla grupp tillkommer utöver HTML-, DOM-, CSS- och Fetch-grupperna i delmål 4.
 
-JavaScript kan nu läsa query och fragment, arbeta med data-attribut, URLSearchParams, enkla URL-objekt, textfält i FormData och UTF-8. URL-objekten saknar bland annat full IDNA- och IPv6-hantering. Uppladdning av filer saknas. Öppning av webbadresser och nätåtkomst prövas fortfarande av värdprocessen. För att få fram kommunens verkliga sökresultat återstår bland annat stöd för webbkomponenter, ursprungsbundna POST-anrop via Fetch och en tillräckligt fullständig hantering av dokumentets CSP för tillåtna skript. Verifieringskrav hos söktjänster får inte kringgås.
+JavaScript kan nu läsa query och fragment, arbeta med data-attribut, URLSearchParams, enkla URL-objekt, textfält i FormData och UTF-8. URL-objekten saknar bland annat full IDNA- och IPv6-hantering. Uppladdning av filer saknas. Öppning av webbadresser och nätåtkomst prövas fortfarande av värdprocessen. För att få fram kommunens verkliga sökresultat återstår bland annat stöd för webbkomponenter och en tillräckligt fullständig hantering av dokumentets CSP för tillåtna skript. Verifieringskrav hos söktjänster får inte kringgås.
 
 ### Kontroll med isolerad motor och fyra referenser
 
@@ -64,3 +64,11 @@ JavaScript kan nu läsa query och fragment, arbeta med data-attribut, URLSearchP
 ### Dubbletter och responsiv CSS
 
 Ett sparat dokument med dess stilmallar gav samma nyhetsrubrik två gånger vid 520, 1024, 1280 och 2048 punkter. Den avsedda regeln använde en klass inuti `:is()` och en överordnad klass som avgränsar området. Efter ändringen visas rubriken en gång vid varje bredd. Bildkort som döljs av sidans CSS ska inte hämtas i onödan. Återstår bland annat sammansatta funktionsselektorer, behållarfrågor och placering av kolumner över flera spår.
+
+### Delmål 2 och 7 · Dynamisk formulärsökning
+
+På ad66a18 avvisade den isolerade processen ett URL-kodat POST-anrop med `TypeError: Unsupported fetch option` innan någon begäran nådde nätet. I det nya [HTTPS-provet](../tests/test_transport.py) skickas två frågor, ”bibliotek” och ”öppet & lån”, med formulärdata från en submit-händelse. Båda ger en enda ny träff som går att öppna via Crownboard. Provet omfattar både en vanlig länk och en med klickhanterare. Servern kontrolleras lokalt med strikt TLS. En 307 behåller metoden och innehållet, en 303 övergår till GET och en 307 till ett annat ursprung stoppas.
+
+Linux x86_64, Python 3.15.2, Bee 0181396 och isolerad QuickJS. 78 av 78 projekttest godkända, inklusive samtliga 73 tidigare. [Gränsproven](../tests/test_fetch_forms.py) avvisar bland annat 13 otillåtna anrop före nätet. De låsta WPT-fallen för URLSearchParams gav 98 av 98. Det lokala nätprovet mot åtta publika adresser i tre TLS-lägen stoppades av namnuppslagning i körmiljön i alla 24 försök.
+
+Söksidans hämtade HTML och svarshuvud visar fortfarande en egen webbkomponent och en CSP med nonce för skriptelement. Dokument med CSP kör fortsatt inga skript här. Ingen POST skickades till kommunen. Nästa kontroll kräver att rätt skript körs under dokumentets faktiska säkerhetsregler, en verklig träff öppnas och användaren kan gå tillbaka och byta fråga. Det lokala provet verifierar endast den del av flödet som gäller formulär, nät och länkar.

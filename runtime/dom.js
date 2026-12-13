@@ -442,18 +442,50 @@
         if (joined.endsWith("/.") || joined.endsWith("/..")) segments.push("");
         return match[1]+"/"+segments.join("/")+suffix;
     }
+    // Only form bodies cross the realm boundary. The host builds the wire headers.
+    const serializeParams = URLSearchParams.prototype.toString;
+    function formBody(value, headers, previous) {
+        let explicit = false;
+        if (headers !== undefined) {
+            if (!headers || typeof headers !== "object") throw new TypeError("Invalid headers");
+            const entries = Array.isArray(headers) ? headers : Object.entries(headers);
+            if (entries.length !== 1 || !Array.isArray(entries[0]) || entries[0].length !== 2)
+                throw new TypeError("Expected one form content type");
+            const [name, type] = entries[0];
+            if (String(name).toLowerCase() !== "content-type" ||
+                !/^application\/x-www-form-urlencoded(?:[ \t]*;[ \t]*charset=utf-8)?$/i.test(String(type)))
+                throw new TypeError("Unsupported form header");
+            explicit = true;
+        }
+        let body;
+        if (value == null && previous != null) body = previous;
+        else if (explicit && typeof value === "string") body = value;
+        else body = serializeParams.call(value);
+        if (body.length > 65536 || /[^a-zA-Z0-9*_.%+&=-]|%(?![\da-fA-F]{2})/.test(body))
+            throw new TypeError("Invalid or oversized form body");
+        return body;
+    }
     class Request {
         constructor(input, options={}) {
-            if (Object.keys(options).some(k=>!["method","credentials","mode"].includes(k)))
+            if (Object.keys(options).some(k=>!["method","credentials","mode","body","headers"].includes(k)))
                 throw new TypeError("Unsupported fetch option");
             const old=requestState.get(input);
             const method=String(options.method ?? old?.method ?? "GET").toUpperCase();
             const credentials=options.credentials ?? old?.credentials ?? "same-origin";
             const mode=options.mode ?? old?.mode ?? "cors";
-            if (method!=="GET" || !["omit","same-origin","include"].includes(credentials) ||
+            if (!["GET","POST"].includes(method) || !["omit","same-origin","include"].includes(credentials) ||
                 !["cors","same-origin"].includes(mode)) throw new TypeError("Unsupported request");
-            requestState.set(this,{url:old?.url ?? absoluteURL(String(input)),method,credentials,mode});
+            const value=options.body, headers=options.headers;
+            const transfer=old?.body != null && value == null;
+            if (transfer && old.used) throw new TypeError("Request body already used");
+            if (method==="GET" && (transfer || value != null || headers !== undefined))
+                throw new TypeError("Unsupported GET options");
+            const url=old?.url ?? absoluteURL(String(input));
+            const body=method==="POST" ? formBody(value,headers,old?.body) : null;
+            if (transfer) old.used=true;
+            requestState.set(this,{url,method,credentials,mode,body,used:false});
         }
+        get bodyUsed() { return requestState.get(this).used; }
         get url() { return requestState.get(this).url; }
         get method() { return requestState.get(this).method; }
         get credentials() { return requestState.get(this).credentials; }
@@ -485,7 +517,7 @@
             if (nextRequest>=16) throw new TypeError("Document fetch limit reached");
             const id=++nextRequest;
             pending.set(id,{resolve,reject});
-            outgoing.push({id,url:r.url,credentials:r.credentials});
+            outgoing.push({id,url:r.url,credentials:r.credentials,method:r.method,body:r.body});
         });
     }
     for (const k of ["addEventListener","removeEventListener","dispatchEvent"])

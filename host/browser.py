@@ -31,6 +31,7 @@ class Session:
         self.layout_cache = None
         self.fetch_count = 0
         self.fetch_bytes = 0
+        self.fetch_upload_bytes = 0
         self.custom = custom or {}
         self.options = (mode,engine,resources)
         self.engine, self.mode, self.cafile = Path(engine), mode, cafile
@@ -106,6 +107,21 @@ class Session:
         self.status = "active"
         return not failed
 
+    def fetch_body(self, request):
+        # The realm is untrusted. Never forward its headers or infer POST from a body alone.
+        if set(request) != {"id", "url", "method", "credentials", "body"} or request["credentials"] not in (
+                "omit", "same-origin", "include"):
+            raise ValueError("Invalid document request.")
+        body = request["body"]
+        if request["method"] == "GET" and body is None:
+            return None
+        if (request["method"] != "POST" or not isinstance(body, str) or len(body) > 65536
+                or self.fetch_upload_bytes + len(body) > 256 * 1024
+                or re.search(r"[^a-zA-Z0-9*_.%+&=-]|%(?![0-9a-fA-F]{2})", body)):
+            raise ValueError("Invalid or oversized form body.")
+        self.fetch_upload_bytes += len(body)
+        return body.encode("ascii")
+
     def settle_fetches(self):
         deadline = monotonic() + 8
         while requests := self.realm.command({"op":"requests"}):
@@ -120,11 +136,12 @@ class Session:
                     url = request["url"]
                     site = origin(self.address)
                     available = min(256*1024, 1024*1024-self.fetch_bytes)
-                    if origin(url) != site or available <= 0 or monotonic() >= deadline:
+                    if self.blocked or origin(url) != site or available <= 0 or monotonic() >= deadline:
                         raise ValueError("Resource outside document fetch policy.")
                     result = fetch(url,self.mode,self.cafile, within=site, deadline=deadline,
                                    media_types=("*/*",), max_bytes=available, fetch_api=True,
-                                   jar=None if request.get("credentials")=="omit" else self.jar)
+                                   body=self.fetch_body(request),
+                                   jar=None if request["credentials"]=="omit" else self.jar)
                     used = len(result.body.encode("utf-8"))
                     if used > available:
                         raise ValueError("Decoded fetch response exceeds budget.")

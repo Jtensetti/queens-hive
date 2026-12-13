@@ -231,6 +231,92 @@ class TLS(unittest.TestCase):
                 server.shutdown()
                 thread.join(3)
 
+    def test_dynamic_search_over_tls(self):
+        class Search(BaseHTTPRequestHandler):
+            def log_message(self, *args):
+                pass
+
+            def do_GET(self):
+                self.send_response(200)
+                self.send_header("Content-Type","text/html; charset=utf-8")
+                self.end_headers()
+                if self.path != "/":
+                    self.wfile.write(b"<p>Opened</p>")
+                    return
+                self.wfile.write("""<form data-endpoint="/submit" data-token="a+b">
+                    <input type="search" name="q"><button>Sök</button></form><main></main>
+                    <script>
+                    const form=document.querySelector("form");
+                    form.addEventListener("submit",async e=>{
+                        e.preventDefault();
+                        const query={q:new FormData(form).get("q")};
+                        const data=new URLSearchParams({token:form.dataset.token,data:JSON.stringify(query)});
+                        const response=await fetch(form.dataset.endpoint,{method:"POST",credentials:"omit",
+                            headers:{"Content-Type":"application/x-www-form-urlencoded; charset=UTF-8"},body:data});
+                        const hit=await response.json();
+                        const a=document.createElement("a");
+                        a.href=hit.path; a.textContent=hit.label;
+                        if (hit.path==="/hours") a.addEventListener("click",()=>a.className="visited");
+                        document.querySelector("main").replaceChildren(a);
+                    });
+                    </script>""".encode())
+
+            def do_POST(self):
+                body = self.rfile.read(int(self.headers["Content-Length"]))
+                sent.append((self.path, body, self.headers["Origin"], self.headers["Content-Type"], self.headers["Cookie"]))
+                if self.path in ("/submit","/other","/change"):
+                    self.send_response(303 if self.path=="/change" else 307)
+                    self.send_header("Location", {"/submit":"/results","/other":"https://other.invalid/",
+                                                  "/change":"/landing"}[self.path])
+                    self.end_headers()
+                    return
+                self.send_response(200)
+                self.send_header("Content-Type","application/json")
+                self.end_headers()
+                self.wfile.write(b'{"path":"/library","label":"Bibliotek"}' if b"bibliotek" in body
+                                 else b'{"path":"/hours","label":"Tider"}')
+
+        sent = []
+        engine = Path(os.environ.get("HIVE_ENGINE", ROOT / ".build/hive-page"))
+        with ThreadingHTTPServer(("127.0.0.1", 0), Search) as server:
+            server.socket = self.server_context("SecP384r1MLKEM1024").wrap_socket(server.socket,server_side=True)
+            thread = threading.Thread(target=server.serve_forever,daemon=True)
+            thread.start()
+            base = f"https://localhost:{server.server_port}"
+            try:
+                s = Session(base+"/","strict",engine,cafile=self.cert)
+                self.addCleanup(s.close)
+                page = s.render()
+                self.assertEqual(sent, [])
+                for query, encoded, label, path in (
+                        ("bibliotek", "bibliotek", "Bibliotek", "/library"),
+                        ("öppet & lån", "%C3%B6ppet+%26+l%C3%A5n", "Tider", "/hours")):
+                    field = next(iter(page["controls"]))
+                    button = next(r["target"] for r in page["runs"] if r["data"]=="Sök")
+                    page = s.click(button,{field:query})
+                    self.assertEqual(page["scriptErrors"],0)
+                    expected = f"token=a%2Bb&data=%7B%22q%22%3A%22{encoded}%22%7D".encode()
+                    self.assertEqual(sent,[(route,expected,base,"application/x-www-form-urlencoded;charset=UTF-8",None)
+                                           for route in ("/submit","/results")])
+                    sent.clear()
+                    links = [r for r in page["runs"] if r["href"]]
+                    self.assertEqual([(r["data"],r["href"]) for r in links],[(label,base+path)])
+                    # Canvas follows plain links directly and dispatches scripted clicks first.
+                    target = links[0]["target"]
+                    self.assertEqual(target >= 0, path=="/hours")
+                    dest = s.click(target)["follow"] if target >= 0 else links[0]["href"]
+                    self.assertEqual(dest,base+path)
+                    self.assertIn("Opened",[r["data"] for r in navigate(dest,"strict",engine,cafile=self.cert)["runs"]])
+                options = dict(within=("localhost", server.server_port),body=b"q=x",fetch_api=True)
+                reply = fetch(base+"/change","strict",self.cert,**options)
+                self.assertEqual((reply.address,reply.body),(base+"/landing","<p>Opened</p>"))
+                with self.assertRaisesRegex(ValueError,"same origin"):
+                    fetch(base+"/other","strict",self.cert,**options)
+                self.assertEqual([row[0] for row in sent],["/change","/other"])
+            finally:
+                server.shutdown()
+                thread.join(3)
+
     def test_http_over_real_tls(self):
         with ThreadingHTTPServer(("127.0.0.1", 0), Handler) as server:
             server.socket = self.server_context("SecP384r1MLKEM1024").wrap_socket(server.socket, server_side=True)
