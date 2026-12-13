@@ -150,3 +150,22 @@ Sparad HTML och CSP från trelleborg.se, malmo.se, lund.se, helsingborg.se och y
 [31 växelvisa mätningar per version](results/list-type-d190f43.json) på Apple Silicon med tests/bench_layout.py och 453 element, efter ett uppvärmningsvarv. Den första prototypen ökade medianen från 23,406 till 25,217 ms i en separat mätserie. Efter optimering ökade medianen från 23,890 till 24,757 ms (+3,6 procent) mot eca3b32. Toppminnets median gick från 13,406 till 13,250 MiB. Identiska byte och ritkommandon för den frysta sidan. Detta mäter bara Bee-steget.
 
 **Delmål 8, flikar i helskärm.** På bilden av resultatlistan från Apple Silicon i eca3b32 låg flikfältet över texten, trots rätt sidbredd. Ett separat AppKit-prov visade att ett inträde i bevakningsytan utan musrörelse öppnade reglagen. Före ändringen gav inträde och rörelse varsin aktivering. Efteråt gav enbart rörelse en aktivering. Provet ingår i [WorkspaceSmoke](../tests/WorkspaceSmoke.swift). [Fönsterprovet](../tests/AppSmoke.swift) öppnar nu avsiktligt flikfältet före sökningen och kontrollerar att det försvinner vid inlämning och förblir dolt på båda resultatsidorna. Fästa flikar utanför helskärm behåller användarens val.
+
+### Jämförelse av sökning och ritkostnad, 13 december 2026
+
+**Delmål 1, 2 och 9.** [6103f5c](https://github.com/Jtensetti/queens-hive/actions/runs/49153820207/job/151206582445) klarade 145 projekttest och 98 WPT-fall. Trelleborg och Ystad klarade båda artiklarna i motorprovet. Samma sex skriptfel per fråga i Trelleborg. Malmö fick timeout, Lund och Helsingborg saknade verifierade träffar. I en separat mätning med curl som HTTPS-transport och Crownboard med skript och externa resurser avstängda klarade Malmö båda artiklarna på 35,255 s totalt. Den andra söksidan tog 10,788 s, varav 10,424 s fram till färdig TLS-anslutning. Den mätningen isolerar ett möjligt problem med nätvägen. Den visar inte var GitHub-körningen avbröts.
+
+[1c4e3ec](https://github.com/Jtensetti/queens-hive/commit/1c4e3ec) gav rätt resultat vid lokal återspelning i Java och Swift av sparade sökresultat, en tom mellansida och måldokumentet för den första DuckDuckGo-frågan. Kontrollerna jämförde exakt HTTPS-adress, artikelrubriken Bibliotek, ursprungsfrågan och samma resultatlänk efter Bakåt. Inga nya nätanrop. Kontrollera återstående frågor och verkliga enheter.
+
+**Delmål 6.** [Mätvärden och hashvärden](results/paint-search-6103f5c.json) för försöksgrenen perf/skip-hidden-paint. Bee hoppar över arbete för dolda grenar och söker endast efter ärvda stilvärden som faktiskt förekommer i dokumentet. Först kördes åtta frysta modeller genom tests/bench_layout.py med 31 växelvisa körningar per modell och version efter uppvärmning. Samtliga åtta gav identiska byte jämfört med 6103f5c. Layoutmedianen minskade för båda söksidorna i Malmö och Ystad, medan skillnaden för Trelleborgs sökmall med fyra CSS-filer var liten (40,303 → 40,152 ms). Inga externa referensmotorer ingår i denna jämförelse.
+
+En separat mätning växlade version och kommunordning i 30 par efter ett uppvärmningspar. Ny Python-process per version och varv. Sex sparade HTML-svar per kommun genom search_probe med ursprungliga CSP-huvuden. Skript och externa resurser avstängda. Varje varv krävde två öppnade artiklar, Bakåt, återställd träff och ändrad fråga. Inga bortfall. Tiderna omfattar HTML-tolkning och körning av Bee. Nät, målning i AppKit och uppstart av Python ingår inte i väggtiden. CPU-tid och max-RSS för värdprocessen omfattar även start och läsning av indata för båda kommunerna tillsammans.
+
+| Jämförelse | Kommun | Median i ms | p95 i ms |
+| --- | --- | ---: | ---: |
+| eca3b32 → 6103f5c | Malmö | 249,427 → 262,698 | 287,871 → 318,038 |
+| eca3b32 → 6103f5c | Ystad | 267,562 → 284,086 | 283,102 → 330,985 |
+| 6103f5c → försöksgren | Malmö | 266,592 → 254,889 | 299,456 → 301,549 |
+| 6103f5c → försöksgren | Ystad | 289,606 → 268,169 | 336,288 → 317,759 |
+
+Försöksgrenen sänkte medianen med 4,4 respektive 7,4 procent i andra serien. Malmös p95 ökade 0,7 procent. Medianen för högsta minnesanvändning blev 56,320 → 56,469 MiB för värden och 17,039 → 16,938 MiB för barnprocesserna. Värdens p95 för CPU-tid ökade från 603,368 till 656,670 ms. Granska variationen och kör med målning och nät före beslut om att ta in ändringen. Körningarna gjordes på samma Apple Silicon-dator och de två serierna har egna baslinjer.

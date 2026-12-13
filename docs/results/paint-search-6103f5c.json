@@ -1,0 +1,1221 @@
+{
+  "system": "macOS arm64",
+  "candidate_sha256": "17ac96b8ca92f07738fbc018526bf2ed32e146bb3a8d7c79b687ca73280400fe",
+  "reference": "6103f5c",
+  "host": "CPython 3.15 from the packaged Mac build",
+  "width": 1280,
+  "model_only": [
+    {
+      "name": "helsingborg.se.search.result",
+      "nodes": 636,
+      "samples": 31,
+      "input_sha256": "3789be496485275d897d743c0ef53196aeba0710fc072dbdea6f6f3e1e7b922a",
+      "same_render": true,
+      "same_wire": true,
+      "results": [
+        {
+          "binary": ".build/hive-page",
+          "wall_ms": 21.416,
+          "cpu_ms": 26.705,
+          "peak_MiB": 15.359,
+          "render_sha256": "3863cb8ec2421b56c895132f68bf1bb146e229bafdae390f0edfb6a70d624ba0",
+          "wire_sha256": "1be32fed767636953f2cc1a689b1fcdcbdd75f1fa2a378105991c2fdab357085"
+        },
+        {
+          "binary": ".build/early/hive-page",
+          "wall_ms": 20.415,
+          "cpu_ms": 25.147,
+          "peak_MiB": 15.125,
+          "render_sha256": "3863cb8ec2421b56c895132f68bf1bb146e229bafdae390f0edfb6a70d624ba0",
+          "wire_sha256": "1be32fed767636953f2cc1a689b1fcdcbdd75f1fa2a378105991c2fdab357085"
+        }
+      ]
+    },
+    {
+      "name": "lund.se.search.result",
+      "nodes": 784,
+      "samples": 31,
+      "input_sha256": "0f91632d8ecbd178cecfee194d2b5904d8c35d0ae7b96a8f2a4b7d1b5730208f",
+      "same_render": true,
+      "same_wire": true,
+      "results": [
+        {
+          "binary": ".build/hive-page",
+          "wall_ms": 23.912,
+          "cpu_ms": 30.078,
+          "peak_MiB": 16.156,
+          "render_sha256": "ea9cda860127f8dce8278cb6200d19ff40baff64b6593d2d67a54533216ed898",
+          "wire_sha256": "f3453e85968872c282211f1a5002fefc4e2bac7e4112ed6ce0f09ccfdc47d430"
+        },
+        {
+          "binary": ".build/early/hive-page",
+          "wall_ms": 23.88,
+          "cpu_ms": 29.261,
+          "peak_MiB": 15.844,
+          "render_sha256": "ea9cda860127f8dce8278cb6200d19ff40baff64b6593d2d67a54533216ed898",
+          "wire_sha256": "f3453e85968872c282211f1a5002fefc4e2bac7e4112ed6ce0f09ccfdc47d430"
+        }
+      ]
+    },
+    {
+      "name": "malmo.se.search.result",
+      "nodes": 604,
+      "samples": 31,
+      "input_sha256": "369c0d90721ebdd3d4a5c8cbb34d1e56642d6a03f59a21c9acef4f8c30ffa9cb",
+      "same_render": true,
+      "same_wire": true,
+      "results": [
+        {
+          "binary": ".build/hive-page",
+          "wall_ms": 21.13,
+          "cpu_ms": 26.452,
+          "peak_MiB": 15.172,
+          "render_sha256": "c8ecdc993e67483a2b1b56a0885fa1c609333a8e4d76932f9e498c7aa3382f35",
+          "wire_sha256": "67d8e6ea192ded0d45bd9c1d060f9ee39a11888242e8c51bf7d95f3cff35c720"
+        },
+        {
+          "binary": ".build/early/hive-page",
+          "wall_ms": 19.431,
+          "cpu_ms": 24.534,
+          "peak_MiB": 15.125,
+          "render_sha256": "c8ecdc993e67483a2b1b56a0885fa1c609333a8e4d76932f9e498c7aa3382f35",
+          "wire_sha256": "67d8e6ea192ded0d45bd9c1d060f9ee39a11888242e8c51bf7d95f3cff35c720"
+        }
+      ]
+    },
+    {
+      "name": "malmo.se.second.result",
+      "nodes": 603,
+      "samples": 31,
+      "input_sha256": "cae511aa9edbbb86c4786b27b9353d90a1522c4f70e1896e159a717faab93838",
+      "same_render": true,
+      "same_wire": true,
+      "results": [
+        {
+          "binary": ".build/hive-page",
+          "wall_ms": 21.636,
+          "cpu_ms": 27.081,
+          "peak_MiB": 15.203,
+          "render_sha256": "bd1a17268c05881854ca049ae2de789b54a03668552c48c5d113af074ec1f311",
+          "wire_sha256": "a6a1865d1fe265a553068e9ebf204a5d4cc3e530662817c093123fbfbf6e582c"
+        },
+        {
+          "binary": ".build/early/hive-page",
+          "wall_ms": 19.613,
+          "cpu_ms": 24.797,
+          "peak_MiB": 15.188,
+          "render_sha256": "bd1a17268c05881854ca049ae2de789b54a03668552c48c5d113af074ec1f311",
+          "wire_sha256": "a6a1865d1fe265a553068e9ebf204a5d4cc3e530662817c093123fbfbf6e582c"
+        }
+      ]
+    },
+    {
+      "name": "ystad.se.search.result",
+      "nodes": 797,
+      "samples": 31,
+      "input_sha256": "511b122b8233f652e3b6bb74f81c0f3e1333c961e6de8cfa8a26a5acc3064c36",
+      "same_render": true,
+      "same_wire": true,
+      "results": [
+        {
+          "binary": ".build/hive-page",
+          "wall_ms": 28.25,
+          "cpu_ms": 36.002,
+          "peak_MiB": 16.891,
+          "render_sha256": "43cc1c36dbb39a035500d0c57770b6042e3723017341b3e252b9a06f554cfd3b",
+          "wire_sha256": "d13e1e396579ce030ac4c45092254ef211a29cdaef8a0ff4144b0fa82f28ab76"
+        },
+        {
+          "binary": ".build/early/hive-page",
+          "wall_ms": 25.119,
+          "cpu_ms": 32.635,
+          "peak_MiB": 16.766,
+          "render_sha256": "43cc1c36dbb39a035500d0c57770b6042e3723017341b3e252b9a06f554cfd3b",
+          "wire_sha256": "d13e1e396579ce030ac4c45092254ef211a29cdaef8a0ff4144b0fa82f28ab76"
+        }
+      ]
+    },
+    {
+      "name": "ystad.se.second.result",
+      "nodes": 798,
+      "samples": 31,
+      "input_sha256": "cc15d2a380a81806421961b56ff834fc3c7f353488c270bfcad9554f641adb22",
+      "same_render": true,
+      "same_wire": true,
+      "results": [
+        {
+          "binary": ".build/hive-page",
+          "wall_ms": 28.807,
+          "cpu_ms": 37.052,
+          "peak_MiB": 16.844,
+          "render_sha256": "88a64d3103f3b4f808f21cef7b93188e84b15b004879dcc850e01778fd202689",
+          "wire_sha256": "bb6df7835162ffee77faa047d0aab1c82ce0dd903bac3f11ac8219252a8ed137"
+        },
+        {
+          "binary": ".build/early/hive-page",
+          "wall_ms": 25.712,
+          "cpu_ms": 33.043,
+          "peak_MiB": 16.594,
+          "render_sha256": "88a64d3103f3b4f808f21cef7b93188e84b15b004879dcc850e01778fd202689",
+          "wire_sha256": "bb6df7835162ffee77faa047d0aab1c82ce0dd903bac3f11ac8219252a8ed137"
+        }
+      ]
+    },
+    {
+      "name": "search.html",
+      "nodes": 366,
+      "samples": 31,
+      "input_sha256": "ce5cb585dc1c0d4e39b12d831b9fb349273b77a581fc94661624404fc9ba3b12",
+      "same_render": true,
+      "same_wire": true,
+      "results": [
+        {
+          "binary": ".build/hive-page",
+          "wall_ms": 40.303,
+          "cpu_ms": 48.994,
+          "peak_MiB": 16.484,
+          "render_sha256": "8b125c0fc274464a2a81dfe7e460fa0d7faa721b3650c730287cb6b6f9341e1d",
+          "wire_sha256": "b9b17ccc974166916873d73a805cf47b913e982ec5f13d9bbb22e62a05eedd64"
+        },
+        {
+          "binary": ".build/early/hive-page",
+          "wall_ms": 40.152,
+          "cpu_ms": 49.308,
+          "peak_MiB": 16.469,
+          "render_sha256": "8b125c0fc274464a2a81dfe7e460fa0d7faa721b3650c730287cb6b6f9341e1d",
+          "wire_sha256": "b9b17ccc974166916873d73a805cf47b913e982ec5f13d9bbb22e62a05eedd64"
+        }
+      ]
+    },
+    {
+      "name": "feed",
+      "nodes": 453,
+      "samples": 31,
+      "input_sha256": "fc6f0fccda1acc25353aac2c37f600e11b4f11467f7c33df094443f3fa2bf29e",
+      "same_render": true,
+      "same_wire": true,
+      "results": [
+        {
+          "binary": ".build/hive-page",
+          "wall_ms": 17.1,
+          "cpu_ms": 18.67,
+          "peak_MiB": 13.297,
+          "render_sha256": "2987224ca5e7f34b28a15bc085c653586dee241e01ddb1896b6b8c72b2344847",
+          "wire_sha256": "f58fdbb2018d6db8dbe28bd19cda5b0e00c730b6bbf450e82153794ee92a7271"
+        },
+        {
+          "binary": ".build/early/hive-page",
+          "wall_ms": 17.077,
+          "cpu_ms": 18.558,
+          "peak_MiB": 13.156,
+          "render_sha256": "2987224ca5e7f34b28a15bc085c653586dee241e01ddb1896b6b8c72b2344847",
+          "wire_sha256": "f58fdbb2018d6db8dbe28bd19cda5b0e00c730b6bbf450e82153794ee92a7271"
+        }
+      ]
+    }
+  ],
+  "paired_search_ms_and_mib": {
+    "initial": {
+      "eca3b32": [
+        {
+          "ystad.se": 239.682,
+          "malmo.se": 220.796,
+          "child_rss": 17.062,
+          "child_cpu": 346.367,
+          "host_rss": 56.281,
+          "host_cpu": 493.051
+        },
+        {
+          "malmo.se": 230.288,
+          "ystad.se": 245.25,
+          "child_rss": 17.219,
+          "child_cpu": 356.742,
+          "host_rss": 56.734,
+          "host_cpu": 500.22
+        },
+        {
+          "ystad.se": 246.625,
+          "malmo.se": 231.026,
+          "child_rss": 17.516,
+          "child_cpu": 361.569,
+          "host_rss": 56.391,
+          "host_cpu": 508.31
+        },
+        {
+          "malmo.se": 228.354,
+          "ystad.se": 246.94,
+          "child_rss": 17.203,
+          "child_cpu": 355.969,
+          "host_rss": 56.422,
+          "host_cpu": 511.174
+        },
+        {
+          "ystad.se": 253.987,
+          "malmo.se": 234.836,
+          "child_rss": 16.922,
+          "child_cpu": 366.397,
+          "host_rss": 55.891,
+          "host_cpu": 515.991
+        },
+        {
+          "malmo.se": 246.014,
+          "ystad.se": 263.083,
+          "child_rss": 17.234,
+          "child_cpu": 377.335,
+          "host_rss": 56.047,
+          "host_cpu": 538.796
+        },
+        {
+          "ystad.se": 265.931,
+          "malmo.se": 245.23,
+          "child_rss": 17.297,
+          "child_cpu": 381.856,
+          "host_rss": 56.062,
+          "host_cpu": 550.366
+        },
+        {
+          "malmo.se": 263.928,
+          "ystad.se": 263.822,
+          "child_rss": 17.031,
+          "child_cpu": 392.874,
+          "host_rss": 56.578,
+          "host_cpu": 591.952
+        },
+        {
+          "ystad.se": 260.718,
+          "malmo.se": 240.847,
+          "child_rss": 17.078,
+          "child_cpu": 371.26,
+          "host_rss": 56.109,
+          "host_cpu": 535.594
+        },
+        {
+          "malmo.se": 241.879,
+          "ystad.se": 263.005,
+          "child_rss": 17.391,
+          "child_cpu": 373.333,
+          "host_rss": 56.656,
+          "host_cpu": 540.787
+        },
+        {
+          "ystad.se": 263.979,
+          "malmo.se": 247.317,
+          "child_rss": 16.969,
+          "child_cpu": 379.523,
+          "host_rss": 56.609,
+          "host_cpu": 544.599
+        },
+        {
+          "malmo.se": 252.611,
+          "ystad.se": 269.981,
+          "child_rss": 16.797,
+          "child_cpu": 391.631,
+          "host_rss": 56.016,
+          "host_cpu": 564.07
+        },
+        {
+          "ystad.se": 273.914,
+          "malmo.se": 249.592,
+          "child_rss": 17.438,
+          "child_cpu": 388.31,
+          "host_rss": 56.188,
+          "host_cpu": 555.654
+        },
+        {
+          "malmo.se": 246.52,
+          "ystad.se": 265.163,
+          "child_rss": 17.25,
+          "child_cpu": 384.288,
+          "host_rss": 56.328,
+          "host_cpu": 549.152
+        },
+        {
+          "ystad.se": 264.039,
+          "malmo.se": 245.936,
+          "child_rss": 16.906,
+          "child_cpu": 376.652,
+          "host_rss": 56.531,
+          "host_cpu": 543.565
+        },
+        {
+          "malmo.se": 249.279,
+          "ystad.se": 268.779,
+          "child_rss": 16.891,
+          "child_cpu": 381.697,
+          "host_rss": 56.062,
+          "host_cpu": 555.536
+        },
+        {
+          "ystad.se": 278.179,
+          "malmo.se": 256.728,
+          "child_rss": 17.172,
+          "child_cpu": 394.811,
+          "host_rss": 56.688,
+          "host_cpu": 566.897
+        },
+        {
+          "malmo.se": 287.871,
+          "ystad.se": 280.345,
+          "child_rss": 17.141,
+          "child_cpu": 411.476,
+          "host_rss": 56.531,
+          "host_cpu": 631.81
+        },
+        {
+          "ystad.se": 269.982,
+          "malmo.se": 250.104,
+          "child_rss": 17.312,
+          "child_cpu": 396.003,
+          "host_rss": 56.938,
+          "host_cpu": 557.837
+        },
+        {
+          "malmo.se": 246.476,
+          "ystad.se": 267.262,
+          "child_rss": 16.859,
+          "child_cpu": 391.425,
+          "host_rss": 56.562,
+          "host_cpu": 548.081
+        },
+        {
+          "ystad.se": 262.723,
+          "malmo.se": 246.407,
+          "child_rss": 17.0,
+          "child_cpu": 382.705,
+          "host_rss": 56.219,
+          "host_cpu": 545.885
+        },
+        {
+          "malmo.se": 335.062,
+          "ystad.se": 270.934,
+          "child_rss": 17.562,
+          "child_cpu": 394.706,
+          "host_rss": 56.031,
+          "host_cpu": 557.34
+        },
+        {
+          "ystad.se": 277.562,
+          "malmo.se": 259.115,
+          "child_rss": 17.062,
+          "child_cpu": 396.553,
+          "host_rss": 57.062,
+          "host_cpu": 571.452
+        },
+        {
+          "malmo.se": 254.264,
+          "ystad.se": 270.816,
+          "child_rss": 17.141,
+          "child_cpu": 392.443,
+          "host_rss": 56.328,
+          "host_cpu": 565.524
+        },
+        {
+          "ystad.se": 267.862,
+          "malmo.se": 249.707,
+          "child_rss": 17.109,
+          "child_cpu": 391.049,
+          "host_rss": 56.172,
+          "host_cpu": 553.614
+        },
+        {
+          "malmo.se": 249.574,
+          "ystad.se": 273.844,
+          "child_rss": 17.297,
+          "child_cpu": 396.093,
+          "host_rss": 56.5,
+          "host_cpu": 549.314
+        },
+        {
+          "ystad.se": 310.277,
+          "malmo.se": 274.647,
+          "child_rss": 17.156,
+          "child_cpu": 418.313,
+          "host_rss": 56.141,
+          "host_cpu": 631.631
+        },
+        {
+          "malmo.se": 258.015,
+          "ystad.se": 279.459,
+          "child_rss": 16.844,
+          "child_cpu": 393.467,
+          "host_rss": 56.406,
+          "host_cpu": 571.971
+        },
+        {
+          "ystad.se": 283.102,
+          "malmo.se": 266.673,
+          "child_rss": 16.844,
+          "child_cpu": 405.795,
+          "host_rss": 56.109,
+          "host_cpu": 579.32
+        },
+        {
+          "malmo.se": 257.459,
+          "ystad.se": 277.433,
+          "child_rss": 17.141,
+          "child_cpu": 402.243,
+          "host_rss": 55.984,
+          "host_cpu": 570.784
+        }
+      ],
+      "6103f5c": [
+        {
+          "ystad.se": 254.114,
+          "malmo.se": 236.561,
+          "child_rss": 17.078,
+          "child_cpu": 376.806,
+          "host_rss": 55.906,
+          "host_cpu": 496.22
+        },
+        {
+          "malmo.se": 237.73,
+          "ystad.se": 252.723,
+          "child_rss": 17.234,
+          "child_cpu": 383.057,
+          "host_rss": 56.516,
+          "host_cpu": 487.76
+        },
+        {
+          "ystad.se": 293.068,
+          "malmo.se": 285.247,
+          "child_rss": 17.172,
+          "child_cpu": 439.887,
+          "host_rss": 56.844,
+          "host_cpu": 575.761
+        },
+        {
+          "malmo.se": 245.068,
+          "ystad.se": 264.477,
+          "child_rss": 17.328,
+          "child_cpu": 392.357,
+          "host_rss": 56.312,
+          "host_cpu": 524.334
+        },
+        {
+          "ystad.se": 268.225,
+          "malmo.se": 251.216,
+          "child_rss": 16.938,
+          "child_cpu": 393.833,
+          "host_rss": 56.062,
+          "host_cpu": 519.293
+        },
+        {
+          "malmo.se": 255.153,
+          "ystad.se": 278.49,
+          "child_rss": 17.344,
+          "child_cpu": 392.335,
+          "host_rss": 56.531,
+          "host_cpu": 536.712
+        },
+        {
+          "ystad.se": 280.928,
+          "malmo.se": 261.132,
+          "child_rss": 17.344,
+          "child_cpu": 415.874,
+          "host_rss": 56.359,
+          "host_cpu": 544.325
+        },
+        {
+          "malmo.se": 280.301,
+          "ystad.se": 307.263,
+          "child_rss": 17.047,
+          "child_cpu": 447.735,
+          "host_rss": 56.672,
+          "host_cpu": 566.226
+        },
+        {
+          "ystad.se": 275.831,
+          "malmo.se": 255.218,
+          "child_rss": 17.078,
+          "child_cpu": 401.668,
+          "host_rss": 56.172,
+          "host_cpu": 535.647
+        },
+        {
+          "malmo.se": 251.565,
+          "ystad.se": 272.828,
+          "child_rss": 16.938,
+          "child_cpu": 392.979,
+          "host_rss": 55.891,
+          "host_cpu": 539.993
+        },
+        {
+          "ystad.se": 292.932,
+          "malmo.se": 269.061,
+          "child_rss": 16.969,
+          "child_cpu": 423.988,
+          "host_rss": 56.438,
+          "host_cpu": 559.698
+        },
+        {
+          "malmo.se": 267.72,
+          "ystad.se": 289.349,
+          "child_rss": 17.328,
+          "child_cpu": 422.863,
+          "host_rss": 56.188,
+          "host_cpu": 570.807
+        },
+        {
+          "ystad.se": 284.111,
+          "malmo.se": 264.555,
+          "child_rss": 17.0,
+          "child_cpu": 420.996,
+          "host_rss": 56.891,
+          "host_cpu": 561.142
+        },
+        {
+          "malmo.se": 260.176,
+          "ystad.se": 283.067,
+          "child_rss": 17.047,
+          "child_cpu": 418.252,
+          "host_rss": 56.469,
+          "host_cpu": 555.651
+        },
+        {
+          "ystad.se": 275.376,
+          "malmo.se": 258.332,
+          "child_rss": 17.031,
+          "child_cpu": 409.815,
+          "host_rss": 55.859,
+          "host_cpu": 544.602
+        },
+        {
+          "malmo.se": 259.635,
+          "ystad.se": 283.451,
+          "child_rss": 17.266,
+          "child_cpu": 414.558,
+          "host_rss": 55.938,
+          "host_cpu": 551.946
+        },
+        {
+          "ystad.se": 299.445,
+          "malmo.se": 271.878,
+          "child_rss": 17.188,
+          "child_cpu": 433.566,
+          "host_rss": 57.047,
+          "host_cpu": 574.942
+        },
+        {
+          "malmo.se": 267.006,
+          "ystad.se": 305.467,
+          "child_rss": 17.156,
+          "child_cpu": 434.964,
+          "host_rss": 57.766,
+          "host_cpu": 613.042
+        },
+        {
+          "ystad.se": 286.058,
+          "malmo.se": 259.697,
+          "child_rss": 17.25,
+          "child_cpu": 421.912,
+          "host_rss": 56.156,
+          "host_cpu": 548.716
+        },
+        {
+          "malmo.se": 259.938,
+          "ystad.se": 285.747,
+          "child_rss": 17.047,
+          "child_cpu": 411.281,
+          "host_rss": 56.156,
+          "host_cpu": 553.862
+        },
+        {
+          "ystad.se": 280.166,
+          "malmo.se": 263.162,
+          "child_rss": 17.062,
+          "child_cpu": 422.974,
+          "host_rss": 56.625,
+          "host_cpu": 543.512
+        },
+        {
+          "malmo.se": 255.809,
+          "ystad.se": 278.727,
+          "child_rss": 16.938,
+          "child_cpu": 401.551,
+          "host_rss": 56.188,
+          "host_cpu": 551.78
+        },
+        {
+          "ystad.se": 330.985,
+          "malmo.se": 318.038,
+          "child_rss": 17.391,
+          "child_cpu": 475.598,
+          "host_rss": 57.047,
+          "host_cpu": 656.047
+        },
+        {
+          "malmo.se": 276.193,
+          "ystad.se": 293.855,
+          "child_rss": 17.016,
+          "child_cpu": 425.709,
+          "host_rss": 56.094,
+          "host_cpu": 578.145
+        },
+        {
+          "ystad.se": 283.128,
+          "malmo.se": 264.732,
+          "child_rss": 17.172,
+          "child_cpu": 425.923,
+          "host_rss": 56.375,
+          "host_cpu": 554.234
+        },
+        {
+          "malmo.se": 265.75,
+          "ystad.se": 284.061,
+          "child_rss": 17.25,
+          "child_cpu": 413.451,
+          "host_rss": 56.719,
+          "host_cpu": 556.674
+        },
+        {
+          "ystad.se": 284.781,
+          "malmo.se": 262.234,
+          "child_rss": 16.906,
+          "child_cpu": 408.589,
+          "host_rss": 56.125,
+          "host_cpu": 564.389
+        },
+        {
+          "malmo.se": 264.594,
+          "ystad.se": 289.091,
+          "child_rss": 16.922,
+          "child_cpu": 413.394,
+          "host_rss": 55.906,
+          "host_cpu": 556.42
+        },
+        {
+          "ystad.se": 302.15,
+          "malmo.se": 271.621,
+          "child_rss": 17.094,
+          "child_cpu": 424.859,
+          "host_rss": 56.062,
+          "host_cpu": 586.807
+        },
+        {
+          "malmo.se": 324.978,
+          "ystad.se": 340.109,
+          "child_rss": 17.156,
+          "child_cpu": 495.347,
+          "host_rss": 57.984,
+          "host_cpu": 658.401
+        }
+      ]
+    },
+    "candidate": {
+      "6103f5c": [
+        {
+          "ystad.se": 287.63,
+          "malmo.se": 243.65,
+          "child_rss": 16.984,
+          "child_cpu": 397.579,
+          "host_rss": 56.578,
+          "host_cpu": 507.416
+        },
+        {
+          "malmo.se": 243.525,
+          "ystad.se": 280.004,
+          "child_rss": 17.516,
+          "child_cpu": 401.039,
+          "host_rss": 56.188,
+          "host_cpu": 509.442
+        },
+        {
+          "ystad.se": 292.414,
+          "malmo.se": 242.883,
+          "child_rss": 16.953,
+          "child_cpu": 412.206,
+          "host_rss": 56.656,
+          "host_cpu": 556.001
+        },
+        {
+          "malmo.se": 249.047,
+          "ystad.se": 267.473,
+          "child_rss": 16.891,
+          "child_cpu": 398.246,
+          "host_rss": 56.156,
+          "host_cpu": 518.957
+        },
+        {
+          "ystad.se": 278.41,
+          "malmo.se": 259.501,
+          "child_rss": 17.359,
+          "child_cpu": 415.983,
+          "host_rss": 57.234,
+          "host_cpu": 525.183
+        },
+        {
+          "malmo.se": 252.775,
+          "ystad.se": 272.608,
+          "child_rss": 17.125,
+          "child_cpu": 396.34,
+          "host_rss": 56.078,
+          "host_cpu": 532.872
+        },
+        {
+          "ystad.se": 273.795,
+          "malmo.se": 253.668,
+          "child_rss": 17.375,
+          "child_cpu": 396.744,
+          "host_rss": 56.406,
+          "host_cpu": 530.961
+        },
+        {
+          "malmo.se": 263.43,
+          "ystad.se": 288.134,
+          "child_rss": 16.625,
+          "child_cpu": 420.476,
+          "host_rss": 56.359,
+          "host_cpu": 555.695
+        },
+        {
+          "ystad.se": 290.283,
+          "malmo.se": 291.225,
+          "child_rss": 17.031,
+          "child_cpu": 438.321,
+          "host_rss": 56.281,
+          "host_cpu": 564.34
+        },
+        {
+          "malmo.se": 260.763,
+          "ystad.se": 281.601,
+          "child_rss": 17.188,
+          "child_cpu": 414.832,
+          "host_rss": 56.125,
+          "host_cpu": 550.886
+        },
+        {
+          "ystad.se": 277.366,
+          "malmo.se": 257.769,
+          "child_rss": 17.109,
+          "child_cpu": 414.885,
+          "host_rss": 56.141,
+          "host_cpu": 544.652
+        },
+        {
+          "malmo.se": 263.361,
+          "ystad.se": 285.174,
+          "child_rss": 16.703,
+          "child_cpu": 418.69,
+          "host_rss": 57.344,
+          "host_cpu": 552.02
+        },
+        {
+          "ystad.se": 282.328,
+          "malmo.se": 256.143,
+          "child_rss": 17.031,
+          "child_cpu": 419.49,
+          "host_rss": 56.062,
+          "host_cpu": 545.425
+        },
+        {
+          "malmo.se": 266.858,
+          "ystad.se": 294.656,
+          "child_rss": 16.875,
+          "child_cpu": 419.494,
+          "host_rss": 56.328,
+          "host_cpu": 564.387
+        },
+        {
+          "ystad.se": 288.93,
+          "malmo.se": 268.021,
+          "child_rss": 16.984,
+          "child_cpu": 421.44,
+          "host_rss": 56.219,
+          "host_cpu": 567.986
+        },
+        {
+          "malmo.se": 266.327,
+          "ystad.se": 372.462,
+          "child_rss": 17.172,
+          "child_cpu": 432.23,
+          "host_rss": 56.562,
+          "host_cpu": 587.719
+        },
+        {
+          "ystad.se": 327.463,
+          "malmo.se": 299.456,
+          "child_rss": 16.906,
+          "child_cpu": 453.844,
+          "host_rss": 56.391,
+          "host_cpu": 590.78
+        },
+        {
+          "malmo.se": 259.732,
+          "ystad.se": 283.534,
+          "child_rss": 16.75,
+          "child_cpu": 412.14,
+          "host_rss": 56.281,
+          "host_cpu": 559.386
+        },
+        {
+          "ystad.se": 284.596,
+          "malmo.se": 260.534,
+          "child_rss": 17.656,
+          "child_cpu": 411.131,
+          "host_rss": 56.141,
+          "host_cpu": 554.023
+        },
+        {
+          "malmo.se": 300.836,
+          "ystad.se": 336.288,
+          "child_rss": 17.172,
+          "child_cpu": 465.338,
+          "host_rss": 56.422,
+          "host_cpu": 603.368
+        },
+        {
+          "ystad.se": 308.636,
+          "malmo.se": 274.813,
+          "child_rss": 16.844,
+          "child_cpu": 423.545,
+          "host_rss": 56.688,
+          "host_cpu": 637.569
+        },
+        {
+          "malmo.se": 275.361,
+          "ystad.se": 292.674,
+          "child_rss": 17.312,
+          "child_cpu": 420.417,
+          "host_rss": 56.344,
+          "host_cpu": 582.119
+        },
+        {
+          "ystad.se": 287.572,
+          "malmo.se": 267.548,
+          "child_rss": 17.234,
+          "child_cpu": 417.762,
+          "host_rss": 56.219,
+          "host_cpu": 564.968
+        },
+        {
+          "malmo.se": 269.828,
+          "ystad.se": 293.144,
+          "child_rss": 16.984,
+          "child_cpu": 425.192,
+          "host_rss": 56.094,
+          "host_cpu": 600.148
+        },
+        {
+          "ystad.se": 295.35,
+          "malmo.se": 270.39,
+          "child_rss": 17.406,
+          "child_cpu": 427.114,
+          "host_rss": 56.328,
+          "host_cpu": 567.04
+        },
+        {
+          "malmo.se": 272.761,
+          "ystad.se": 297.634,
+          "child_rss": 16.859,
+          "child_cpu": 429.19,
+          "host_rss": 56.312,
+          "host_cpu": 574.087
+        },
+        {
+          "ystad.se": 303.788,
+          "malmo.se": 281.208,
+          "child_rss": 17.047,
+          "child_cpu": 434.563,
+          "host_rss": 56.016,
+          "host_cpu": 589.018
+        },
+        {
+          "malmo.se": 273.578,
+          "ystad.se": 293.358,
+          "child_rss": 17.203,
+          "child_cpu": 425.479,
+          "host_rss": 56.375,
+          "host_cpu": 573.902
+        },
+        {
+          "ystad.se": 293.253,
+          "malmo.se": 268.015,
+          "child_rss": 17.156,
+          "child_cpu": 423.701,
+          "host_rss": 56.453,
+          "host_cpu": 571.833
+        },
+        {
+          "malmo.se": 271.494,
+          "ystad.se": 292.342,
+          "child_rss": 16.891,
+          "child_cpu": 425.855,
+          "host_rss": 55.922,
+          "host_cpu": 568.395
+        }
+      ],
+      "early": [
+        {
+          "ystad.se": 238.289,
+          "malmo.se": 228.337,
+          "child_rss": 16.984,
+          "child_cpu": 351.716,
+          "host_rss": 56.469,
+          "host_cpu": 502.625
+        },
+        {
+          "malmo.se": 228.466,
+          "ystad.se": 240.299,
+          "child_rss": 16.938,
+          "child_cpu": 355.705,
+          "host_rss": 56.156,
+          "host_cpu": 499.098
+        },
+        {
+          "ystad.se": 240.107,
+          "malmo.se": 230.369,
+          "child_rss": 17.0,
+          "child_cpu": 348.39,
+          "host_rss": 56.125,
+          "host_cpu": 508.908
+        },
+        {
+          "malmo.se": 233.379,
+          "ystad.se": 250.015,
+          "child_rss": 17.094,
+          "child_cpu": 358.53,
+          "host_rss": 56.734,
+          "host_cpu": 516.109
+        },
+        {
+          "ystad.se": 251.592,
+          "malmo.se": 238.249,
+          "child_rss": 16.656,
+          "child_cpu": 365.168,
+          "host_rss": 56.156,
+          "host_cpu": 522.128
+        },
+        {
+          "malmo.se": 244.319,
+          "ystad.se": 255.715,
+          "child_rss": 16.719,
+          "child_cpu": 364.436,
+          "host_rss": 56.219,
+          "host_cpu": 530.626
+        },
+        {
+          "ystad.se": 269.034,
+          "malmo.se": 268.165,
+          "child_rss": 16.75,
+          "child_cpu": 378.297,
+          "host_rss": 56.609,
+          "host_cpu": 550.728
+        },
+        {
+          "malmo.se": 263.885,
+          "ystad.se": 260.77,
+          "child_rss": 17.266,
+          "child_cpu": 375.49,
+          "host_rss": 56.469,
+          "host_cpu": 558.832
+        },
+        {
+          "ystad.se": 317.759,
+          "malmo.se": 255.556,
+          "child_rss": 17.109,
+          "child_cpu": 405.912,
+          "host_rss": 56.703,
+          "host_cpu": 623.699
+        },
+        {
+          "malmo.se": 249.179,
+          "ystad.se": 262.323,
+          "child_rss": 17.125,
+          "child_cpu": 369.102,
+          "host_rss": 56.391,
+          "host_cpu": 551.476
+        },
+        {
+          "ystad.se": 263.69,
+          "malmo.se": 394.933,
+          "child_rss": 16.703,
+          "child_cpu": 380.59,
+          "host_rss": 57.703,
+          "host_cpu": 570.98
+        },
+        {
+          "malmo.se": 258.75,
+          "ystad.se": 263.569,
+          "child_rss": 16.984,
+          "child_cpu": 377.334,
+          "host_rss": 56.547,
+          "host_cpu": 564.371
+        },
+        {
+          "ystad.se": 270.636,
+          "malmo.se": 247.363,
+          "child_rss": 17.391,
+          "child_cpu": 373.171,
+          "host_rss": 56.531,
+          "host_cpu": 559.201
+        },
+        {
+          "malmo.se": 248.407,
+          "ystad.se": 267.135,
+          "child_rss": 16.922,
+          "child_cpu": 373.031,
+          "host_rss": 56.109,
+          "host_cpu": 555.74
+        },
+        {
+          "ystad.se": 266.586,
+          "malmo.se": 258.236,
+          "child_rss": 17.078,
+          "child_cpu": 373.347,
+          "host_rss": 56.5,
+          "host_cpu": 559.132
+        },
+        {
+          "malmo.se": 251.848,
+          "ystad.se": 272.741,
+          "child_rss": 16.75,
+          "child_cpu": 380.434,
+          "host_rss": 56.375,
+          "host_cpu": 565.904
+        },
+        {
+          "ystad.se": 323.539,
+          "malmo.se": 301.549,
+          "child_rss": 16.781,
+          "child_cpu": 444.739,
+          "host_rss": 56.484,
+          "host_cpu": 656.67
+        },
+        {
+          "malmo.se": 256.926,
+          "ystad.se": 265.512,
+          "child_rss": 16.547,
+          "child_cpu": 380.954,
+          "host_rss": 56.5,
+          "host_cpu": 567.611
+        },
+        {
+          "ystad.se": 265.934,
+          "malmo.se": 248.87,
+          "child_rss": 16.734,
+          "child_cpu": 369.116,
+          "host_rss": 56.062,
+          "host_cpu": 554.416
+        },
+        {
+          "malmo.se": 251.322,
+          "ystad.se": 269.34,
+          "child_rss": 16.922,
+          "child_cpu": 377.807,
+          "host_rss": 56.516,
+          "host_cpu": 559.925
+        },
+        {
+          "ystad.se": 280.375,
+          "malmo.se": 262.768,
+          "child_rss": 17.156,
+          "child_cpu": 394.731,
+          "host_rss": 56.172,
+          "host_cpu": 581.105
+        },
+        {
+          "malmo.se": 265.983,
+          "ystad.se": 279.445,
+          "child_rss": 16.594,
+          "child_cpu": 388.225,
+          "host_rss": 56.328,
+          "host_cpu": 587.712
+        },
+        {
+          "ystad.se": 267.304,
+          "malmo.se": 260.042,
+          "child_rss": 16.938,
+          "child_cpu": 386.949,
+          "host_rss": 56.375,
+          "host_cpu": 564.464
+        },
+        {
+          "malmo.se": 293.178,
+          "ystad.se": 307.921,
+          "child_rss": 17.219,
+          "child_cpu": 420.092,
+          "host_rss": 56.703,
+          "host_cpu": 626.624
+        },
+        {
+          "ystad.se": 271.715,
+          "malmo.se": 251.911,
+          "child_rss": 16.781,
+          "child_cpu": 376.225,
+          "host_rss": 56.469,
+          "host_cpu": 567.126
+        },
+        {
+          "malmo.se": 255.939,
+          "ystad.se": 271.351,
+          "child_rss": 17.375,
+          "child_cpu": 380.748,
+          "host_rss": 56.297,
+          "host_cpu": 568.511
+        },
+        {
+          "ystad.se": 307.048,
+          "malmo.se": 298.05,
+          "child_rss": 16.906,
+          "child_cpu": 418.41,
+          "host_rss": 55.953,
+          "host_cpu": 613.494
+        },
+        {
+          "malmo.se": 298.054,
+          "ystad.se": 290.059,
+          "child_rss": 16.875,
+          "child_cpu": 421.615,
+          "host_rss": 56.578,
+          "host_cpu": 667.925
+        },
+        {
+          "ystad.se": 272.97,
+          "malmo.se": 251.556,
+          "child_rss": 17.312,
+          "child_cpu": 377.695,
+          "host_rss": 56.391,
+          "host_cpu": 563.822
+        },
+        {
+          "malmo.se": 254.222,
+          "ystad.se": 269.706,
+          "child_rss": 16.984,
+          "child_cpu": 384.406,
+          "host_rss": 56.516,
+          "host_cpu": 570.371
+        }
+      ]
+    }
+  },
+  "sha256_saved_inputs": {
+    "helsingborg.se.headers": "1716128a259b2eaa9d21c00fa8db80a50eeba860728740e0d21df44e6edb711a",
+    "helsingborg.se.home": "741daa084d44473ed94f77301462965c80194e03d58a2dd4a7ae09744b3664c0",
+    "helsingborg.se.search.headers": "0dd29e173d925157282c3e9ed68f96cd5d07937ed729398afdf4ff80d57c9862",
+    "helsingborg.se.search.result": "475178d2a391199759aa6844677a4a03b89eb5c7a692cecbeee0686a5c4321c8",
+    "hit1.headers": "5547a33ac464860f3d2c13d1cae977066cc15acb0789664a4e2160922c61b4e6",
+    "hit1.hit": "e25fb30cff9ca498e72e684c759ecc0960d0b7f52afe7f4e3a36aeb223220903",
+    "hit2.headers": "4f6d055d99d1a6bf0120dac5896f8a778cf51ee1cad176344ab5dbfb06b7d0da",
+    "hit2.hit": "53d1ba563dd829787546373eac36849b85a1d9e334ede8339496548107250dd8",
+    "hit3.headers": "ae5fa79f17e418a3444857656ee4f05c265e9690bfa4af00df01eb0e6e635470",
+    "hit3.hit": "76805ca58fd483cb1c341e88d71952612be7dd6ee97c0c272a3688a171efba4e",
+    "hit4.headers": "7e99247210e192786598abd1809ac76c61b816c36f16c91a76c2daa5e181dbf0",
+    "hit4.hit": "14ae3689a2a075a2d0f244c223dbd8d39d704018a966c8d76629a670915c4171",
+    "lund.se.headers": "4c3d7b512db0be4a2262877096fd8c510829c179beddfc165beafcef5a073fe5",
+    "lund.se.home": "242f9f741d8015426875551595967e4bdb93f2b8ef74e51a354343149fbffae8",
+    "lund.se.search.headers": "2b9768af79b450159f1da51a2abbe0f7b07394c149f03f8a0b332410d163e665",
+    "lund.se.search.result": "6e702a37d88b3a51e73c56a645da63d15496e0756fd61b2bb2bd41ef36bdc1ab",
+    "malmo.se.headers": "eb0f2ae173a0d8d94399d764497ea992bf792c736cfbbfa358c05ccfee14a0d7",
+    "malmo.se.home": "07342917cad9a14c3aa3f883417006e40ce964c08747b3cf7a906f211e3d9a9e",
+    "malmo.se.search.headers": "96720e7ef5651961f6dc1a4a8f1c718442389183793fcc18245308970f80858a",
+    "malmo.se.search.result": "3bd9d03f9c17d569d11b61010389141910955b9c69c425fbefb69fbe8092a645",
+    "malmo.se.second.headers": "1c7a6665fcf2a744e62d119e4c20aef06b24bd0930eb28cafd076b9101de14e5",
+    "malmo.se.second.result": "2a1ad923c70d32100351af04be21229e84baf2338ac99ef8e55e11e1563ec890",
+    "ystad.se.headers": "6638c07983400018591729b2a196704926d283fd0144d5a6b564415f6cf25349",
+    "ystad.se.home": "3bf62ee03cb306d2191b1a7822c4c4c8a89f3baf3c8b20fba85adb0197a7e5b3",
+    "ystad.se.search.headers": "e960504dd2dd9cf6f1a6fcc8cb0fadc5e3db5165644c8150082d5e0506bdc6ae",
+    "ystad.se.search.result": "7a21958ccf352d72ecc21d3f59ca3f650e97177db71a04a5c6f4e103ef86c233",
+    "ystad.se.second.headers": "f0ccf7082249d57087f7b7999158523a00950e46b5a96840e8fbb72e9158e4de",
+    "ystad.se.second.result": "24d4e88ecc5ccab1ba1eab3a8c6f63ee94a232b1db9ccca0e00af6ccf20807dd"
+  }
+}
