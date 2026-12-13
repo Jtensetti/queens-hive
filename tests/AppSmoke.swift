@@ -58,6 +58,9 @@ final class Probe {
             guard let shelf = root.subviews.first(where: { $0.identifier?.rawValue == "QueenHiveTabShelf" }) else {
                 fail("Missing tab shelf")
             }
+            guard canvas.accessibilityCustomActions()?.map({ $0.name }).contains("Öppna en webbsida") == true else {
+                fail("Missing accessibility action on the start page")
+            }
             guard canvas.find("Visa öppna flikar"), let first = canvas.matchBounds,
                   canvas.find("Öppna ny flik"), let second = canvas.matchBounds else { fail("Missing home links") }
             let width = scroll.contentSize.width

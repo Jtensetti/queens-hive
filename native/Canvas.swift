@@ -252,6 +252,15 @@ final class Canvas: NSView, NSTextFieldDelegate {
         _ = flow.move(to: [], y: &y, left: outer, width: contentWidth, scale: scale)
         setFrameSize(NSSize(width: width, height: max(clip.bounds.height, y + 44)))
         setAccessibilityElement(true); setAccessibilityRole(.staticText); setAccessibilityValue(plain)
+        let actions: [NSAccessibilityCustomAction] = home ? source.compactMap { run in
+            guard run.href.hasPrefix("hive:"), !run.data.isEmpty else { return nil }
+            return NSAccessibilityCustomAction(name:run.data) { [weak self] in
+                guard let self, self.home, self.source.contains(where: { $0.href == run.href }) else { return false }
+                self.follow(run.href)
+                return true
+            }
+        } : []
+        setAccessibilityCustomActions(actions)
         if !query.isEmpty { indexMatches() }
         window?.invalidateCursorRects(for: self)
         needsDisplay = true

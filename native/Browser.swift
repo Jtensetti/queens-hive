@@ -390,12 +390,21 @@ final class Browser: NSObject, NSApplicationDelegate, NSWindowDelegate, NSTextFi
 
     private func failed(_ message: String, in t: Tab) {
         t.stop()
-        if message.contains("SSLV3_ALERT_HANDSHAKE_FAILURE") {
-            t.error = "TLS-förhandlingen misslyckades.\n\n" + t.mode.name +
-                "\nDu kan välja ett annat läge för fliken i menyn Anslutning."
+        let detail: String
+        if message.contains("SSLV3_ALERT_HANDSHAKE_FAILURE") || message.contains("outside the active policy") {
+            detail = "Webbplatsen och Queen’s Hive kunde inte enas om en säker anslutning. Du kan se dina krav i menyn Anslutning."
+        } else if message.contains("CERTIFICATE_VERIFY_FAILED") {
+            detail = "Det gick inte att bekräfta webbplatsens identitet. Kontrollera webbadressen."
+        } else if message.contains("Invalid address") || message.contains("Enter an HTTPS") || message.contains("IDNA") {
+            detail = "Välj Öppna webbsida och skriv en adress, till exempel example.org. Använd HTTPS och utelämna lösenord."
+        } else if message.contains("HTTP 404") {
+            detail = "Sidan finns inte på den här adressen. Kontrollera länken eller välj Bakåt."
+        } else if message.contains("Unsupported content type") {
+            detail = "Queen’s Hive kan ännu inte visa den här filtypen."
         } else {
-            t.error = message + "\n\nAnslutningsläge: " + t.mode.name
+            detail = "Kontrollera webbadressen och internetanslutningen. Välj Ladda om sidan för att försöka igen."
         }
+        t.error = "Sidan kunde inte öppnas.\n\n" + detail + "\n\n" + t.mode.name + " · " + String(message.prefix(300))
         if t === tab { display() }
     }
 
@@ -691,10 +700,10 @@ extension Browser {
         let modes = NSPopUpButton()
         modes.addItems(withTitles: Policy.allCases.map { $0.name })
         modes.selectItem(withTitle:defaultPolicy.name)
-        let stack = NSStackView(views:[colors,compact,modeLabel,modes,scripts,note])
+        let stack = NSStackView(views:[NSTextField(labelWithString:"Accentfärg"),colors,compact,modeLabel,modes,scripts,note])
         stack.orientation = .vertical; stack.alignment = .leading; stack.spacing = 9
         stack.frame.size = stack.fittingSize
-        alert.messageText = "Arbetsyta · " + spaces.active.name
+        alert.messageText = "Utseende och anslutning · " + spaces.active.name
         alert.accessoryView = stack; alert.addButton(withTitle:"Spara"); alert.addButton(withTitle:"Avbryt")
         guard alert.runModal() == .alertFirstButtonReturn else { return }
         guard spaces.id == editing else { return }
