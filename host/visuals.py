@@ -1,0 +1,140 @@
+"""Presentation hints for native painting of semantic HTML and inline CSS."""
+import re
+import xml.etree.ElementTree as ET
+
+URL = re.compile(r"""(?:^|;)\s*(background-image|mask-image)\s*:\s*url\(\s*['"]?([^'"()\s]+)['"]?\s*\)""",re.I)
+COLOR = re.compile(r"(--[\w-]+)\s*:\s*(#[\da-fA-F]{6})\b")
+
+
+def svg_paths(data):
+    """Only hand self-contained geometry to AppKit. No links, scripts, fonts or external resources."""
+    if len(data)>262144 or b"<!" in data or b"\x00" in data:
+        return None
+    try:
+        root = ET.fromstring(data.decode("utf8"))
+        box = list(map(float,root.get("viewBox","").replace(","," ").split()))
+        if root.tag.split("}")[-1]!="svg" or len(box)!=4 or not all(abs(n)<100000 for n in box) or min(box[2:])<=0:
+            return None
+    except (ValueError,ET.ParseError,LookupError):
+        return None
+    out = ET.Element("svg",xmlns="http://www.w3.org/2000/svg",viewBox=" ".join(map(str,box)),
+                     width=str(round(600*box[2]/max(box[2:]))),height=str(round(600*box[3]/max(box[2:]))))
+    fills = {}
+    for el in root.iter():
+        if el.tag.split("}")[-1]=="style":
+            fills.update(re.findall(r"\.([\w-]+)\s*\{\s*fill:\s*(#[\da-fA-F]{3,8})",el.text or ""))
+        kind = el.tag.split("}")[-1]
+        keys = {"path":["d"], "rect":["x","y","width","height","rx","ry"],
+                "polygon":["points"],"circle":["cx","cy","r"]}.get(kind)
+        if not keys:
+            continue
+        shape = {k:el.get(k) for k in keys if k in el.attrib}
+        if not shape or not all(re.fullmatch(r"[aAcChHlLmMqQsStTvVzZeE0-9.,+\s-]+",v) for v in shape.values()):
+            continue
+        fill = el.get("fill",fills.get(el.get("class"),"#000"))
+        if not re.fullmatch(r"#[\da-fA-F]{3,8}",fill):
+            continue
+        ET.SubElement(out,kind,fill=fill,**shape)
+    return ET.tostring(out) if len(out) else None
+
+
+def decorate(session,runs):
+    tree = session.tree
+    nodes = tree.nodes
+    if not any(n["tag"]=="header" or "-image" in n["style"] for n in nodes):
+        return {}
+    colors = dict(COLOR.findall(" ".join(v for kind,v in tree.styles if kind=="text")[:400000]))
+    primary = colors.get("--color-primary","#184d76")
+    link = colors.get("--color-link","#125c9c")
+    refs, masks, backgrounds, grids = {}, {}, {}, set()
+    for i,n in enumerate(nodes):
+        if "grid" in n["classes"] and any(c.startswith("grid-cols-") for c in n["classes"]):
+            grids.add(i)
+        match = URL.search(n["style"])
+        if not match:
+            continue
+        if match[1].lower()=="background-image":
+            backgrounds[i] = match[2]
+        else:
+            li = next((j for j in reversed(n["path"]) if nodes[j]["tag"]=="li"),None)
+            if li is not None and nodes[li]["parent"] in grids:
+                masks[li] = match[2]
+    # Only compact a site banner when it has a linked logo and navigation.
+    headers = set()
+    for i,n in enumerate(nodes):
+        if n["tag"]=="img":
+            for j in n["path"]:
+                if nodes[j]["tag"]=="header" and any(nodes[k]["tag"]=="a" for k in n["path"]):
+                    headers.add(j)
+    forms = {nodes[j]["ref"] for j,n in enumerate(nodes) if n["tag"]=="input" and tree.dom[j][2].get("type")=="search"}
+    used = set()
+    groups = {}
+    labels = {}
+    for atom in tree.atoms:
+        if atom["kind"]=="text" and atom["data"].strip():
+            for j in reversed(nodes[atom["node"]]["path"]):
+                if nodes[j]["tag"]=="a":
+                    labels[j] = (labels.get(j,"")+" "+atom["data"].strip()[:120])[:120]
+                    break
+    for j,n in enumerate(nodes):
+        if len(groups)>=12:
+            break
+        if n["tag"]!="button" or not headers.intersection(n["path"]):
+            continue
+        attrs = tree.dom[j][2]
+        target = attrs.get("aria-controls")
+        parent = next((k for k,e in enumerate(nodes) if target and e["ident"]==target),None)
+        if parent is None and attrs.get("aria-pressed")=="false":
+            siblings = nodes[n["parent"]]["children"]
+            at = siblings.index(j)
+            if at+1<len(siblings):
+                parent = siblings[at+1]
+        if parent is not None and parent not in n["path"]:
+            links = []
+            for k,e in enumerate(nodes):
+                if parent not in e["path"] or e["tag"]!="a" or not e["href"] or e["hidden"]:
+                    continue
+                label = tree.dom[k][2].get("aria-label") or labels.get(k,"").strip()
+                href = session.resolve(e["href"])
+                if label and href and len(href)<=2048:
+                    links.append(dict(label=label[:120],url=href))
+                if len(links)>=48:
+                    break
+            if links:
+                groups[j] = links
+    for r in runs:
+        i = r.pop("node")
+        path = nodes[i]["path"]
+        if r["kind"]=="image":
+            refs[str(i)] = tree.images.get(str(i),"")
+        if i in backgrounds and i not in used and r["kind"]=="block":
+            refs[str(i)] = backgrounds[i]
+            r.update(kind="image",image=str(i),visual="cover")
+            used.add(i)
+        if r["kind"]=="input" and r["target"] in forms:
+            r.update(visual="search",accent=primary)
+        if r["kind"]=="text" and not r["data"].strip():
+            continue
+        banner = next((j for j in path if j in headers),None)
+        if banner is not None:
+            r["banner"] = banner
+            r["accent"] = primary
+            if any(nodes[j]["tag"]=="nav" and nodes[j]["ident"] for j in path):
+                r["visual"]="drawer"
+            elif (button:=next((j for j in path if j in groups),None)) is not None:
+                r["visual"]="toggle"
+                if r["kind"]=="text" and r["data"].strip():
+                    r["menu"]=groups[button]
+        if r["kind"]!="text" or not r["href"]:
+            continue
+        li = next((j for j in reversed(path) if j in masks),None)
+        if li is None:
+            continue
+        if li not in used:
+            used.add(li)
+            refs[str(li)] = masks[li]
+            r.update(visual="tile",image=str(li),accent=next(iter(dict(COLOR.findall(nodes[li]["style"])).values()),primary),
+                     size="23px",color=link,indent=0)
+        else:
+            r.update(visual="description",color="#161616",indent=0)
+    return refs

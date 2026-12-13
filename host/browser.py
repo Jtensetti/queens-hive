@@ -1,5 +1,6 @@
 """Navigate, render with Bee, and keep each interactive document's realm alive."""
 import base64
+import re
 import html
 from http.client import HTTPException
 from time import monotonic
@@ -12,6 +13,7 @@ from urllib.parse import urljoin, urlsplit
 from forms import form_index, submitter, action as form_action, request as form_request
 from session_cookies import Cookies, site_key
 from assets import IMAGES, assets
+from visuals import decorate
 from document import Document
 from script import Realm, scripts
 from transport import fetch, origin, validate
@@ -53,6 +55,7 @@ class Session:
         policies = [] if self.local else list(reply.policies)
         policies += [attrs.get("content","") for _,tag,attrs,_ in self.tree.dom
                      if tag=="meta" and attrs.get("http-equiv","").lower()=="content-security-policy"]
+        self.allow_search_alias = not any(re.search(r"(?:^|;)\s*form-action\b",policy,re.I) for policy in policies)
         self.forms_allowed = all(self.permits_forms(p) for p in policies) and (not policy or bool(policies))
         self.blocked = policy or self.tree.csp or (block_js and not self.local)
         self.links = {}
@@ -228,16 +231,20 @@ class Session:
                 r["target"] = -1
             if r["target"] >= 0:
                 self.links[r["target"]] = r["href"]
+        refs = decorate(self,runs) if not self.local else {}
         visible = {r["image"] for r in runs if r["kind"]=="image"}
-        pictures = self.resources(((k,v) for k,v in tree.images.items() if k in visible),self.pictures,IMAGES,8,384*1024)
+        refs.update({k:v for k,v in tree.images.items() if k in visible})
+        pictures = self.resources(((k,v) for k,v in refs.items() if v),self.pictures,IMAGES,20,2*1024*1024)
         images = {}
+        budget = 10*1024*1024
         for r in runs:
-            if r["kind"]=="image":
+            if r["kind"]=="image" or r.get("visual")=="tile":
                 k = r["image"]
-                url = tree.images.get(k,"")
-                if k in pictures and url not in images:
+                url = refs.get(k,"")
+                if k in pictures and url not in images and len(pictures[k])<=budget:
                     images[url] = base64.b64encode(pictures[k]).decode("ascii")
-                r["image"] = url if k in pictures else ""
+                    budget -= len(pictures[k])
+                r["image"] = url if url in images else ""
         title = " ".join("".join(tree.titles).split())[:256]
         submit_targets = {}
         for node, button in self.form_buttons.items():
@@ -280,7 +287,7 @@ class Session:
                     if form is None:
                         return self.render()
                     values = {str(ref):v for ref,v in self.tree.form_values.items()}
-                url, body = form_request(self.tree,form,i,self.address,values)
+                url, body = form_request(self.tree,form,i,self.address,values,allow_search_alias=self.allow_search_alias)
                 other = Session(url,*self.options,cafile=self.cafile,jar=self.jar,body=body,custom=self.custom,block_js=self.block_js,width=self.width)
                 self.close()
                 self.__dict__.update(other.__dict__)

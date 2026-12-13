@@ -5,8 +5,9 @@ from time import monotonic
 from urllib.parse import urljoin
 
 from transport import fetch, origin
+from visuals import svg_paths
 
-IMAGES = ("image/png", "image/jpeg", "image/gif", "image/webp")
+IMAGES = ("image/png", "image/jpeg", "image/gif", "image/webp", "image/svg+xml")
 
 
 def assets(refs, base, page, mode, cafile, *, media, count, size, jar=None):
@@ -15,7 +16,11 @@ def assets(refs, base, page, mode, cafile, *, media, count, size, jar=None):
     for key, href in refs:
         try:
             url = urljoin(base, href)
-            if origin(url) == site and (url in urls or len(urls) < count):
+            target = origin(url)
+            # Passive media may be hosted on the www counterpart. Do not send cookies across origins.
+            counterpart = (media == IMAGES and target[1]==site[1]==443 and
+                           (target[0]=="www."+site[0] or site[0]=="www."+target[0]))
+            if (target == site or counterpart) and (url in urls or len(urls) < count):
                 urls.setdefault(url, []).append(key)
         except (ValueError, UnicodeError):
             continue
@@ -23,7 +28,12 @@ def assets(refs, base, page, mode, cafile, *, media, count, size, jar=None):
 
     def load(url):
         try:
-            return fetch(url, mode, cafile, within=site, deadline=deadline, media_types=media, max_bytes=size, **({"jar":jar} if jar else {})).body
+            target = origin(url)
+            reply = fetch(url,mode,cafile,within=target,deadline=deadline,media_types=media,max_bytes=size,
+                          **({"jar":jar} if jar and target==site else {}))
+            if reply.media=="image/svg+xml":
+                return svg_paths(reply.body)
+            return reply.body
         except (OSError, ValueError, HTTPException):
             return None
 

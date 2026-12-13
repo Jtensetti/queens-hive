@@ -7,7 +7,14 @@ struct Track: Decodable, Equatable {
     let gap, rowgap: String
 }
 
+struct PageLink: Decodable {
+    let label, url: String
+}
+
 struct Run: Decodable {
+    let banner: Int?
+    let visual, accent: String?
+    let menu: [PageLink]?
     let target: Int
     let tracks: [Track]
     let kind, data, href, color, size, anchor, align, family, image: String

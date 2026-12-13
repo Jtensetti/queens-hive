@@ -152,6 +152,7 @@ final class Browser: NSObject, NSApplicationDelegate, NSWindowDelegate, NSTextFi
     private func updateViewport() {
         guard viewportLeft != nil else { return }
         refreshChrome()
+        scroll.hasVerticalScroller = scroll.scrollerStyle == .overlay
         window.contentView?.layoutSubtreeIfNeeded()
         canvas.reflow()
         scheduleLayout()
@@ -208,7 +209,8 @@ final class Browser: NSObject, NSApplicationDelegate, NSWindowDelegate, NSTextFi
         let spring = NSView()
         for v in [backButton!,forwardButton!,reload,origin,spring,list,open] { header.addArrangedSubview(v) }
         spring.setContentHuggingPriority(.init(1), for: .horizontal)
-        scroll.hasVerticalScroller = true; scroll.scrollerStyle = .overlay; scroll.autohidesScrollers = true; scroll.documentView = canvas
+        scroll.scrollerStyle = .overlay; scroll.autohidesScrollers = true; scroll.documentView = canvas
+        scroll.hasVerticalScroller = NSScroller.preferredScrollerStyle == .overlay
         canvas.follow = { [weak self] url in
             guard let self else { return }
             if self.tab.address == "hive:home" {

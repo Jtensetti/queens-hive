@@ -15,21 +15,23 @@ def submitter(tag, attrs):
                                        (tag=="input" and attrs.get("type","").lower()=="submit"))
 
 
-def action(tree, form, address, button=None):
+def action(tree, form, address, button=None, *, allow_search_alias=False):
     attrs = tree.dom[form][2]
     button = button or {}
     method = button.get("formmethod",attrs.get("method","get")).lower()
     raw = button.get("formaction",attrs.get("action",""))
     url = urljoin(tree.base,raw) if raw else address
-    if method not in ("get","post") or origin(url)!=origin(address):
+    source, destination = origin(address), origin(url)
+    alias = allow_search_alias and method=="get" and source[1]==443 and destination==("www."+source[0],443)
+    if method not in ("get","post") or (destination!=source and not alias):
         raise ValueError("Formuläret måste skickas till samma HTTPS-ursprung.")
     if button.get("formenctype",attrs.get("enctype","application/x-www-form-urlencoded")).lower()!="application/x-www-form-urlencoded":
         raise ValueError("Formulärets kodning stöds inte.")
     return method,url
 
 
-def request(tree, form, clicked, address, values):
-    method,url = action(tree,form,address,tree.dom[clicked][2])
+def request(tree, form, clicked, address, values, *, allow_search_alias=False):
+    method,url = action(tree,form,address,tree.dom[clicked][2],allow_search_alias=allow_search_alias)
     pairs = []
     for i,(ref,tag,attrs,_) in enumerate(tree.dom):
         name = attrs.get("name")
@@ -40,6 +42,8 @@ def request(tree, form, clicked, address, values):
             continue
         if kind in ("radio","checkbox") and "checked" not in attrs:
             continue
+        if origin(url)!=origin(address) and (tag!="input" or kind!="search" or pairs or str(ref) not in values):
+            raise ValueError("Endast ett manuellt sökord kan skickas till www-adressen.")
         if kind=="password" and method!="post":
             raise ValueError("Lösenord kräver POST över HTTPS.")
         pairs.append((name,values.get(str(ref),attrs.get("value","on" if kind in ("radio","checkbox") else ""))))

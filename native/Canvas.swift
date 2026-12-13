@@ -58,7 +58,15 @@ final class Canvas: NSView, NSTextFieldDelegate {
     }
 
     private func activate(_ action: String) {
-        if action.hasPrefix("node:"), let node = Int(action.dropFirst(5)) { clickNode(node) }
+        if action.hasPrefix("menu:"), let i=Int(action.dropFirst(5)), menus.indices.contains(i) {
+            let menu=NSMenu()
+            for link in menus[i] {
+                let item=menu.addItem(withTitle:link.label,action:#selector(choosePageLink(_:)),keyEquivalent:"")
+                item.target=self; item.representedObject=link.url; item.toolTip=link.url
+            }
+            let rect=regions.first(where:{$0.0==action})?.1 ?? .zero
+            menu.popUp(positioning:nil,at:CGPoint(x:rect.minX,y:rect.maxY),in:self)
+        } else if action.hasPrefix("node:"), let node = Int(action.dropFirst(5)) { clickNode(node) }
         else { follow(action) }
     }
     private var lines: [DrawLine] = []
@@ -72,12 +80,108 @@ final class Canvas: NSView, NSTextFieldDelegate {
     private var source: [Run] = []
     private var scale: CGFloat = 1
 
+    private var paints: [() -> Void] = []
+    private var menus: [[PageLink]] = []
+
+    @objc private func choosePageLink(_ item:NSMenuItem) {
+        if let url = item.representedObject as? String { follow(url) }
+    }
+
+    private func imageBox(_ picture:CGImage, _ box:CGRect, mask: Bool = false) {
+        paints.append {
+            guard let ctx=NSGraphicsContext.current?.cgContext else { return }
+            ctx.saveGState()
+            ctx.clip(to:box)
+            ctx.translateBy(x:box.midX,y:box.midY)
+            ctx.scaleBy(x:1,y:-1)
+            let ratio=max(box.width/CGFloat(picture.width),box.height/CGFloat(picture.height))
+            let w=CGFloat(picture.width)*ratio, h=CGFloat(picture.height)*ratio
+            let rect=CGRect(x:-w/2,y:-h/2,width:w,height:h)
+            if mask {
+                ctx.clip(to:rect,mask:picture)
+                ctx.setFillColor(NSColor.white.cgColor)
+                ctx.fill(rect)
+            } else { ctx.draw(picture,in:rect) }
+            ctx.restoreGState()
+        }
+    }
+
+    private func fill(_ box:CGRect, _ color:NSColor, _ radius:CGFloat) {
+        paints.append {
+            color.setFill()
+            NSBezierPath(roundedRect:box,xRadius:radius,yRadius:radius).fill()
+        }
+    }
+
+    private func pill(_ title:String, rect:CGRect, background:NSColor, foreground:NSColor, action:String) {
+        fill(rect,background,8*scale)
+        let font=NSFont.systemFont(ofSize:15*scale,weight:.medium)
+        paints.append {
+            let text = NSAttributedString(string:title,attributes:[.font:font,.foregroundColor:foreground])
+            let size=text.size()
+            guard let ctx=NSGraphicsContext.current?.cgContext else { return }
+            let line=CTLineCreateWithAttributedString(text)
+            var ascent:CGFloat=0, descent:CGFloat=0
+            _=CTLineGetTypographicBounds(line,&ascent,&descent,nil)
+            ctx.saveGState()
+            ctx.translateBy(x:rect.midX-size.width/2,y:rect.midY+(ascent-descent)/2)
+            ctx.scaleBy(x:1,y:-1); ctx.textMatrix = .identity; ctx.textPosition = .zero
+            CTLineDraw(line,ctx)
+            ctx.restoreGState()
+        }
+        if !action.isEmpty { regions.append((action,rect)) }
+    }
+
+    // Only collapse navigation bars composed entirely of logo, links and menu controls.
+    private func banner(_ runs:[Run], width:CGFloat, top:CGFloat, plain:inout String) -> CGFloat? {
+        guard let logo=runs.first(where:{$0.kind=="image"}), let picture=bitmaps[logo.image],
+              picture.width > picture.height, runs.filter({$0.kind=="image"}).count==1,
+              !runs.contains(where:{$0.kind=="input"}) else { return nil }
+        let items=runs.filter { $0.kind=="text" && !$0.data.trimmingCharacters(in:.whitespacesAndNewlines).isEmpty && $0.visual != "drawer" }
+        guard !items.isEmpty, items.count<=10, items.allSatisfy({!destination($0).isEmpty || $0.menu != nil}),
+              !runs.contains(where:{$0.visual=="drawer"}) || items.contains(where:{$0.menu != nil}) else { return nil }
+        let pad=min(40*scale,width*0.032)
+        let ratio=CGFloat(picture.width)/CGFloat(picture.height)
+        let w=min(48*scale*ratio,width*0.42), h=w/ratio
+        let box=CGRect(x:pad,y:top+max(0,(104*scale-h)/2),width:w,height:h)
+        imageBox(picture,box)
+        if !destination(logo).isEmpty { regions.append((destination(logo),box)) }
+        let font=NSFont.systemFont(ofSize:15*scale,weight:.medium)
+        let actions=items.filter { !$0.href.contains("#") || !$0.tracks.isEmpty }
+        var x=width-pad, bottom=max(box.maxY+20*scale,top+104*scale)
+        var y=top+30*scale
+        for item in actions.reversed() {
+            let label=item.data.trimmingCharacters(in:.whitespacesAndNewlines)
+            let size=(label as NSString).size(withAttributes:[.font:font]).width+36*scale
+            if x-size < (y==top+30*scale ? box.maxX+pad : pad) {
+                y=bottom; x=width-pad; bottom=y+58*scale
+            }
+            x-=size
+            let rect=CGRect(x:x,y:y,width:size,height:44*scale)
+            var target=destination(item)
+            if let links=item.menu {
+                target="menu:"+String(menus.count)
+                menus.append(links)
+            }
+            let primary=item.menu != nil
+            pill(label,rect:rect,background:primary ? (cssColor(item.accent ?? "") ?? .systemBlue) : NSColor(white:0.93,alpha:1),
+                 foreground:primary ? .white : .black,action:target)
+            x-=14*scale
+            plain+=label+"\n"
+        }
+        return bottom
+    }
+
     private var bitmaps: [String:CGImage] = [:]
     private var pictureBoxes: [(CGImage, CGRect)] = []
     private var encoded: [String:String] = [:]
 
     private func thumbnail(_ value: String) -> CGImage? {
-        guard let data = Data(base64Encoded:value),
+        guard let data = Data(base64Encoded:value) else { return nil }
+        if data.starts(with:"<svg ".utf8) {
+            return NSImage(data:data)?.cgImage(forProposedRect:nil,context:nil,hints:nil)
+        }
+        guard
               let src = CGImageSourceCreateWithData(data as CFData, nil),
               let info = CGImageSourceCopyPropertiesAtIndex(src, 0, nil) as? [CFString:Any],
               let w = info[kCGImagePropertyPixelWidth] as? Int, let h = info[kCGImagePropertyPixelHeight] as? Int,
@@ -117,7 +221,7 @@ final class Canvas: NSView, NSTextFieldDelegate {
         let color = cssColor(r.color) ?? (action.isEmpty ? ink : amber)
         var a: [NSAttributedString.Key: Any] = [.font: font, .foregroundColor: color]
         if !action.isEmpty {
-            if !home { a[.underlineStyle] = NSUnderlineStyle.single.rawValue }
+            if !home && r.visual != "description" { a[.underlineStyle] = NSUnderlineStyle.single.rawValue }
             a[destinationKey] = action
         }
         return a
@@ -153,12 +257,13 @@ final class Canvas: NSView, NSTextFieldDelegate {
             }
         }
         var path: [Track] = []
-        var y: CGFloat = home ? homeTop + 56 : 12
+        var y: CGFloat = home ? homeTop + 56 : (source.contains(where:{$0.banner != nil}) ? 0 : 12)
         var paragraph = NSMutableAttributedString(string: "")
         var pendingSpace = false
         var indent: CGFloat = 0
         var align = "start"
         var plain = ""
+        paints = []; menus = []
         lines = []; dividers = []; regions = []; anchors = [:]; pictureBoxes = []
 
         func flush() {
@@ -205,12 +310,40 @@ final class Canvas: NSView, NSTextFieldDelegate {
             y += 7 * scale + (primary ? 33 : (home ? 5 : 0))
         }
 
-        for r in source {
+        let banners=Dictionary(grouping:source.filter{$0.banner != nil},by:{$0.banner!})
+        var drawn=Set<Int>(), attempted=Set<Int>()
+        var cover:CGRect?
+        var suppressButton:Int?
+        for (index,r) in source.enumerated() {
+            if let id=r.banner {
+                if drawn.contains(id) { continue }
+                if attempted.insert(id).inserted, let group=banners[id],
+                   let end=banner(group,width:width,top:lines.isEmpty && y==12 ? 0 : y,plain:&plain) {
+                    drawn.insert(id); y=end; continue
+                }
+            }
+            if index==suppressButton { continue }
             let tracks = usableTracks(r.tracks)
             if path != tracks {
                 flush()
                 (margin, measure) = flow.move(to: tracks, y: &y, left: outer, width: contentWidth, scale: scale)
                 path = tracks
+            }
+            if r.visual=="tile" || r.visual=="description", tracks.count==1, let t=tracks.last {
+                let cell=(width-min(48*scale,width*0.048))/CGFloat(t.cols)
+                let inset=min(40*scale,width*0.04)+cell*CGFloat(t.column)
+                let iconSize=min(60*scale,cell*0.19)
+                margin=inset+iconSize+14*scale
+                measure=max(1,cell-iconSize-34*scale)
+                if r.visual=="tile" {
+                    if t.row > 0 { y+=18*scale }
+                    let icon=CGRect(x:inset,y:y,width:iconSize,height:iconSize)
+                    if let picture=bitmaps[r.image] {
+                        fill(icon,cssColor(r.accent ?? "") ?? .systemBlue,iconSize/2)
+                        imageBox(picture,icon.insetBy(dx:iconSize/6,dy:iconSize/6),mask:true)
+                        regions.append((destination(r),icon))
+                    }
+                }
             }
             if !r.anchor.isEmpty && anchors[r.anchor] == nil { anchors[r.anchor] = y }
             switch r.kind {
@@ -227,12 +360,40 @@ final class Canvas: NSView, NSTextFieldDelegate {
                     field.font = NSFont.systemFont(ofSize: 16 * scale)
                     fields[r.target] = field; addSubview(field)
                 }
+                if r.visual=="search", let area=cover, abs(y-area.maxY)<5,
+                   let next=source.indices.dropFirst(index+1).prefix(32).first(where:{source[$0].kind=="text" && !source[$0].data.trimmingCharacters(in:.whitespacesAndNewlines).isEmpty}),
+                   source[next].target>=0 {
+                    let span=min(552*scale,area.width-40), h=min(area.height,64*scale)
+                    let button=min(span/3,110*scale)
+                    let rect=CGRect(x:area.midX-span/2,y:area.midY-h/2,width:span,height:h)
+                    let base=NSColor(white:0.965,alpha:1)
+                    fill(rect,base,h/2)
+                    let submit=CGRect(x:rect.maxX-button,y:rect.minY,width:button,height:h)
+                    pill(source[next].data.trimmingCharacters(in:.whitespacesAndNewlines),rect:submit,background:cssColor(r.accent ?? "") ?? .systemBlue,foreground:.white,action:destination(source[next]))
+                    field.isBordered=false; field.drawsBackground=false; field.font = .systemFont(ofSize:16*scale)
+                    field.frame=CGRect(x:rect.minX+24*scale,y:rect.midY-12*scale,width:span-button-34*scale,height:26*scale)
+                    suppressButton=next
+                    plain+=source[next].data+"\n"
+                    y+=48*scale
+                    cover=nil
+                    continue
+                }
+                field.isBordered=true; field.drawsBackground=true
                 let height = max(24, field.fittingSize.height)
                 field.frame = CGRect(x: margin, y: y, width: min(measure, 230 * scale), height: height)
                 y += height + 7 * scale
             case "image":
                 if let picture = bitmaps[r.image] {
                     flush()
+                    if r.visual=="cover" {
+                        let wide=tracks.isEmpty
+                        let w=wide ? width : measure
+                        let box=CGRect(x:wide ? 0 : margin,y:y,width:w,height:min(w*0.56,max(180*scale,w*0.25)))
+                        imageBox(picture,box); y=box.maxY
+                        if wide { cover=box }
+                        if !destination(r).isEmpty { regions.append((destination(r),box)) }
+                        continue
+                    }
                     let w = min(measure, CGFloat(picture.width) * scale)
                     let h = w * CGFloat(picture.height) / CGFloat(picture.width)
                     let box = CGRect(x:margin, y:y, width:w, height:h)
@@ -328,7 +489,8 @@ final class Canvas: NSView, NSTextFieldDelegate {
     }
 
     override func draw(_ dirty: NSRect) {
-        if home { drawHome() } else { paper.setFill(); dirty.fill() }
+        if home { drawHome() } else { NSColor.white.setFill(); dirty.fill() }
+        for paint in paints { paint() }
         guard let ctx = NSGraphicsContext.current?.cgContext else { return }
         NSColor(white: 0.83, alpha: 1).setFill()
         for rect in dividers where dirty.intersects(rect) { rect.fill() }

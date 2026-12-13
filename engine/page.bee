@@ -10,7 +10,7 @@ record Match { rank: Int, props: Dict[Text, Text] }
 record Track { owner: Int, child: Int, row: Int, column: Int, cols: Int, offset: Int, weight: Int, units: Int, beforePixels: Int, pixels: Int, totalPixels: Int, beforePercent: Int, percent: Int, totalPercent: Int, gap: Text, rowgap: Text }
 record Tracks { order: Dict[Text, Int], fractionEnds: List[Int], pixelEnds: List[Int], percentEnds: List[Int], gap: Text, rowgap: Text }
 record Style { editable: Bool, tag: Text, display: Text, color: Text, weight: Text, slant: Text, size: Text, href: Text, family: Text, whitespace: Text, align: Text, ordinal: Int, hidden: Bool, ident: Text, ref: Int, listener: Bool, columns: Text, direction: Text, gap: Text, rowgap: Text, grow: Text }
-record Run { kind: Text, data: Text, href: Text, color: Text, size: Text, bold: Bool, italic: Bool, mono: Bool, pre: Bool, anchor: Text, indent: Int, align: Text, family: Text, image: Text, target: Int, tracks: List[Track] }
+record Run { node: Int, kind: Text, data: Text, href: Text, color: Text, size: Text, bold: Bool, italic: Bool, mono: Bool, pre: Bool, anchor: Text, indent: Int, align: Text, family: Text, image: Text, target: Int, tracks: List[Track] }
 
 fn prop_name(d: Text) -> Text =
     let key = quiet(strip(cut_text(d, ":")[0] ?? ""))
@@ -178,7 +178,7 @@ fn paint(idx: Int) -> Run =
     let indent = pick_low(10, tally(lists) + tally([true for s in branch where s.tag == "blockquote"]))
     let alignment = last([s.align for s in branch where s.align != ""], "start")
     let target = if current.editable or tally([true for s in branch where s.listener]) > 0 then current.ref else -1
-    Run(target: target, tracks: [t for t in slotpath where t.owner >= 0], kind: k, data: marker, href: last([s.href for s in branch where s.href != ""], ""), color: last([s.color for s in branch where s.color != ""], ""), size: last([s.size for s in branch where s.size != ""], "16px"), bold: w in ["bold","bolder","600","700","800","900"], italic: slant in ["italic","oblique"], mono: has_text(family, "monospace"), pre: last([s.whitespace for s in branch where s.whitespace != ""], "normal") in ["pre","pre-wrap"], indent: indent, align: alignment, family: family, image: if current.tag == "img" then spell_value(idx) else "", anchor: current.ident)
+    Run(node: idx, target: target, tracks: [t for t in slotpath where t.owner >= 0], kind: k, data: marker, href: last([s.href for s in branch where s.href != ""], ""), color: last([s.color for s in branch where s.color != ""], ""), size: last([s.size for s in branch where s.size != ""], "16px"), bold: w in ["bold","bolder","600","700","800","900"], italic: slant in ["italic","oblique"], mono: has_text(family, "monospace"), pre: last([s.whitespace for s in branch where s.whitespace != ""], "normal") in ["pre","pre-wrap"], indent: indent, align: alignment, family: family, image: if current.tag == "img" then spell_value(idx) else "", anchor: current.ident)
 
 let paints = [paint(i) for i in steps(tally(styles))]
 let fallback_paint = paint(0)

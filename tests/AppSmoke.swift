@@ -189,14 +189,22 @@ final class Probe {
             }
             window.toggleFullScreen(nil)
         default:
-            guard entered, let window = canvas.window, let screen = window.screen,
+            guard let window = canvas.window, let screen = window.screen,
+                  window.styleMask.contains(.fullScreen),
                   let root = window.contentView, let scroll = canvas.enclosingScrollView else { return }
             let width = screen.frame.width
+            if !entered && abs(window.frame.width-width)>1 { return }
             root.layoutSubtreeIfNeeded()
             print("Screen, window, root, scroll, canvas:",width, window.frame.width, root.bounds.width,scroll.contentSize.width,canvas.bounds.width)
             guard [window.frame.width, root.bounds.width,scroll.contentSize.width,canvas.bounds.width].allSatisfy({abs($0-width)<2}),
                   abs(window.frame.minX-screen.frame.minX)<2 else { fail("Fullscreen letterboxing") }
-            guard palette.isHidden, text.contains("Barn och utbildning") else { return }
+            guard palette.isHidden, text.contains("Barn och utbildning"), !text.contains("Stäng"),
+                  let field = canvas.subviews.compactMap({$0 as? NSTextField}).first,
+                  field.frame.width >= 300, abs(field.frame.midX+55-width/2)<3 else { return }
+            guard canvas.bounds.height>scroll.contentSize.height else { fail("Missing content below fold") }
+            canvas.scroll(NSPoint(x:0,y:100))
+            guard scroll.contentView.bounds.minY > 0 else { fail("Scrolling failed") }
+            canvas.scroll(NSPoint.zero)
             if let rep = root.bitmapImageRepForCachingDisplay(in:root.bounds) {
                 root.cacheDisplay(in:root.bounds,to:rep)
                 try? rep.representation(using:.png,properties:[:])?.write(to:URL(fileURLWithPath:".build/fullscreen.png"))

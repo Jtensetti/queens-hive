@@ -188,7 +188,7 @@ class Document(HTMLParser):
                 for token in node["classes"]:
                     spec = token.removeprefix("grid-cols-[").removesuffix("]")
                     if AUTO.fullmatch(spec):
-                        columns = properties("grid-template-columns:"+spec,{},width)["grid-template-columns"]
+                        columns = properties("grid-template-columns:"+spec,{},max(240,width-80))["grid-template-columns"]
                         break
             if node["tag"] == "ul" and len(node["children"])>1 and (
                     attrs.get("role") in ("menu","menubar") or
