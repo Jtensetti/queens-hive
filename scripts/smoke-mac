@@ -4,6 +4,8 @@ cd "$(dirname "$0")/.."
 if [ "${QH_SMOKE_LIVE:-0}" != "1" ]; then
     swiftc -module-cache-path .build/module-cache native/Workspace.swift native/Commands.swift tests/SearchQueries.swift -o .build/test-search
     .build/test-search
+    bundle=.build/QueensHive.app/Contents/Resources
+    "$bundle/python/bin/python3.15" -EBs tests/filter_frames.py "$bundle" > .build/filter-frames.json
 fi
 app="$PWD/.build/QueensHive.app"
 smoke="$PWD/.build/QHSmoke.app/Contents"

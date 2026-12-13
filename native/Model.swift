@@ -36,6 +36,7 @@ struct PageLink: Decodable {
 }
 
 struct Run: Decodable {
+    var controlLabel: String? = nil
     let videoURL: String?
     let banner: Int?
     let visual, accent: String?
@@ -63,6 +64,16 @@ struct SiteCookie: Codable {
 
 struct Page: Decodable {
     let httpStatus: Int?
+    var verificationPrompt: Bool {
+        if title.localizedCaseInsensitiveContains("captcha") { return true }
+        guard httpStatus == 202 else { return false }
+        let phrases = ["verify you are human", "made by a human", "verify that you are",
+                       "verifiera att du är", "bekräfta att du är"]
+        return runs.prefix(80).contains { run in
+            run.kind == "text" && phrases.contains(where: { run.data.localizedCaseInsensitiveContains($0) })
+        }
+    }
+
     var accessNotice: String? {
         switch httpStatus {
         case 403: return "Webbplatsen nekade åtkomst."

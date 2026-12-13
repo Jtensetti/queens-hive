@@ -2,6 +2,7 @@ import AppKit
 import CoreText
 import ImageIO
 
+private let toggleKey = NSAttributedString.Key("HiveToggleIndex")
 private let destinationKey = NSAttributedString.Key("HiveDestination")
 private let paper = NSColor(srgbRed: 0.991, green: 0.982, blue: 0.961, alpha: 1)
 let ink = NSColor(srgbRed: 0.16, green: 0.13, blue: 0.11, alpha: 1)
@@ -32,6 +33,50 @@ final class Canvas: NSView, NSTextFieldDelegate {
     var clickNode: (Int) -> Void = { _ in }
     var edited: (Int, String) -> Void = { _, _ in }
     private var fields: [Int:NSTextField] = [:]
+    private var toggles: [Int:NSButton] = [:]
+    private var toggleActions = Set<String>()
+
+    private func stateOfToggle(_ run: Run) -> NSControl.StateValue {
+        switch run.data {
+        case "1": return .on
+        case "mixed": return .mixed
+        default: return .off
+        }
+    }
+
+    @objc private func changeToggle(_ button: NSButton) {
+        guard button.isEnabled, toggles.values.contains(where: { $0 === button }) else { return }
+        // AppKit groups sibling radios by action. The DOM groups them by form
+        // and name, and a handler may cancel the click. Await its actual state.
+        for (index,view) in toggles { view.state = stateOfToggle(source[index]) }
+        clickNode(button.tag)
+    }
+
+    private func placeToggle(_ index: Int, in box: CGRect) {
+        let run = source[index]
+        let button: NSButton
+        if let old = toggles[index] {
+            button = old
+        } else {
+            button = run.visual == "radio"
+                ? NSButton(radioButtonWithTitle:"",target:self,action:#selector(changeToggle(_:)))
+                : NSButton(checkboxWithTitle:"",target:self,action:#selector(changeToggle(_:)))
+            toggles[index] = button
+            addSubview(button)
+        }
+        button.tag = run.target
+        button.isEnabled = run.target >= 0 && !waitingForImages
+        button.allowsMixedState = run.data == "mixed"
+        button.state = stateOfToggle(run)
+        button.controlSize = scale > 1.15 ? .large : .regular
+        button.setAccessibilityLabel(run.controlLabel ?? (run.visual == "radio" ? "Alternativ" : "Kryssruta"))
+        button.frame = box.integral
+        if button.isEnabled {
+            let action = destination(run)
+            toggleActions.insert(action)
+            regions.append((action,box))
+        }
+    }
     private var controls: [String:Control] = [:]
     private var home = false
     private(set) var waitingForImages = false
@@ -153,7 +198,7 @@ final class Canvas: NSView, NSTextFieldDelegate {
     private func banner(_ runs:[Run], width:CGFloat, top:CGFloat, plain:inout String) -> CGFloat? {
         guard let logo=runs.first(where:{$0.kind=="image"}), let picture=bitmaps[logo.image],
               picture.width > picture.height, runs.filter({$0.kind=="image"}).count==1,
-              !runs.contains(where:{$0.kind=="input"}) else { return nil }
+              !runs.contains(where:{$0.kind=="input" || $0.kind=="toggle"}) else { return nil }
         let items=runs.filter { $0.kind=="text" && !$0.data.trimmingCharacters(in:.whitespacesAndNewlines).isEmpty && $0.visual != "drawer" }
         guard !items.isEmpty, items.count<=10, items.allSatisfy({!destination($0).isEmpty || $0.menu != nil}),
               !runs.contains(where:{$0.visual=="drawer"}) || items.contains(where:{$0.menu != nil}) else { return nil }
@@ -217,6 +262,8 @@ final class Canvas: NSView, NSTextFieldDelegate {
         self.controls = controls; self.home = home; homeTint = tint
         // The second frame adds image data to the same document. Keep the field
         // editor, selection and any partially composed text attached to their views.
+        for button in toggles.values { button.removeFromSuperview() }
+        toggles.removeAll()
         if !completing {
             for field in fields.values { field.removeFromSuperview() }
             fields = [:]; drafts = edits
@@ -255,7 +302,7 @@ final class Canvas: NSView, NSTextFieldDelegate {
         let color: NSColor
         switch r.color.lowercased() {
         case "inherit", "currentcolor": color = ink
-        default: color = cssColor(r.color) ?? (action.isEmpty ? ink : amber)
+        default: color = cssColor(r.color) ?? (action.isEmpty || r.visual == "filter-label" ? ink : amber)
         }
         var a: [NSAttributedString.Key: Any] = [.font: font, .foregroundColor: color]
         let lines = r.textLines ?? (action.isEmpty ? 0 : 1)
@@ -279,7 +326,7 @@ final class Canvas: NSView, NSTextFieldDelegate {
         var painted = [Int:Set<Int>]()
         var nested = Set<Int>()
         if !home {
-            for run in source where run.kind == "input" || run.kind == "image" ||
+            for run in source where run.kind == "input" || run.kind == "toggle" || run.kind == "image" ||
                 (run.kind == "text" && !run.data.trimmingCharacters(in:.whitespacesAndNewlines).isEmpty) {
                 for track in run.tracks { painted[track.owner,default:[]].insert(track.child) }
             }
@@ -309,6 +356,8 @@ final class Canvas: NSView, NSTextFieldDelegate {
         var align = "start"
         var plain = ""
         paints = []; menus = []
+        toggleActions.removeAll()
+        var hasToggle = false
         lines = []; dividers = []; regions = []; anchors = [:]; pictureBoxes = []
         requestedY = nil
 
@@ -334,6 +383,15 @@ final class Canvas: NSView, NSTextFieldDelegate {
                 let box = CGRect(x: x, y: y, width: CGFloat(length), height: height)
                 lines.append(DrawLine(line: line, origin: CGPoint(x: x, y: y + ascent),
                                       bounds: box, source: text))
+                if hasToggle {
+                    text.enumerateAttribute(toggleKey,in:NSRange(location:cursor,length:count)) { value,range,_ in
+                        guard let index = value as? Int else { return }
+                        let a = CTLineGetOffsetForStringIndex(line,range.location,nil)
+                        let b = CTLineGetOffsetForStringIndex(line,NSMaxRange(range),nil)
+                        let side = max(20,min(height,abs(b-a)))
+                        self.placeToggle(index,in:CGRect(x:x+min(a,b),y:box.midY-side/2,width:side,height:side))
+                    }
+                }
                 if primary {
                     if cursor == 0 {
                         regions.append(("hive:open", CGRect(x:margin,y:y-14,width:measure,height:height+28)))
@@ -353,6 +411,7 @@ final class Canvas: NSView, NSTextFieldDelegate {
             }
             plain += text.string + "\n"
             paragraph = NSMutableAttributedString(string: "")
+            hasToggle = false
             y += 7 * scale + (primary ? 33 : (home ? 5 : 0))
         }
 
@@ -394,6 +453,17 @@ final class Canvas: NSView, NSTextFieldDelegate {
             if requestedRun == index { requestedY = max(0, y-16) }
             if !r.anchor.isEmpty && anchors[r.anchor] == nil { anchors[r.anchor] = y }
             switch r.kind {
+            case "toggle":
+                // Reserve one em inside the real paragraph. Core Text determines
+                // the button position, including wraps and responsive columns.
+                if pendingSpace && paragraph.length > 0 {
+                    paragraph.append(NSAttributedString(string:" "))
+                }
+                pendingSpace = false
+                hasToggle = true
+                paragraph.append(NSAttributedString(string:"\u{2003}",attributes:[
+                    .font:NSFont.systemFont(ofSize:max(22,24*scale)), toggleKey:index
+                ]))
             case "input":
                 flush()
                 let control = controls[String(r.target)]
@@ -638,7 +708,10 @@ final class Canvas: NSView, NSTextFieldDelegate {
         if event.keyCode == 48 && !regions.isEmpty {
             focused = (focused + (event.modifierFlags.contains(.shift) ? regions.count - 1 : 1) + regions.count) % regions.count
             scrollToVisible(regions[focused].1); needsDisplay = true
-        } else if event.keyCode == 36 && regions.indices.contains(focused) { activate(regions[focused].0) }
+        } else if regions.indices.contains(focused) &&
+                    (event.keyCode == 36 || (event.keyCode == 49 && toggleActions.contains(regions[focused].0))) {
+            activate(regions[focused].0)
+        }
         else { super.keyDown(with: event) }
     }
     func reveal(_ fragment: String) {

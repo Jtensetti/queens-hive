@@ -25,13 +25,17 @@ final class Probe {
               }), button.isHidden,
               let picker = palette.superview?.subviews.compactMap({$0 as? NSPopUpButton}).first,
               let original = picker.titleOfSelectedItem else { fail("Unexpected initial search controls") }
-        for status in [403,429] {
+        let verification: [String:Any] = ["kind":"text","data":"Please verify you are human",
+            "target":-1,"tracks":[],"href":"","color":"inherit","size":"normal","anchor":"",
+            "align":"start","family":"","image":"","indent":0,"bold":false,"italic":false,
+            "mono":false,"pre":false]
+        for status in [403,429,202] {
             let frame: [String:Any] = ["address":address,"httpStatus":status,"title":"Denied",
                 "interactive":false,"javascript":"blocked-http","scriptErrors":0,"security":"TLS",
-                "controls":[String:Any](),"cookies":[],"images":[String:String](),"runs":[]]
+                "controls":[String:Any](),"cookies":[],"images":[String:String](),"runs":status == 202 ? [verification] : []]
             guard let data = try? JSONSerialization.data(withJSONObject:frame),
                   let page = try? JSONDecoder().decode(Page.self,from:data),
-                  page.accessNotice != nil else { fail("Missing access notice") }
+                  (status == 202 ? page.verificationPrompt : page.accessNotice != nil) else { fail("Missing access notice") }
             browser.withTestPage(page) { sample in
                 guard !button.isHidden else { fail("Missing provider action") }
                 button.performClick(nil)
@@ -47,7 +51,43 @@ final class Probe {
             }
             guard button.isHidden, palette.isHidden else { fail("Recovery UI leaked to another tab") }
         }
-        print("PASS 403 and 429, edit query and switch provider without sending a request")
+        print("PASS 403, 429 and 202 verification, edit query and switch provider without sending a request")
+    }
+
+    private func testFilters(in window: NSWindow) {
+        let path = URL(fileURLWithPath:".build/filter-frames.json")
+        guard let data = try? Data(contentsOf:path),
+              let frames = try? JSONDecoder().decode([Page].self,from:data),
+              frames.count == 3 else { fail("Missing packaged search controls") }
+        let scroll = NSScrollView(frame:NSRect(x:0,y:0,width:390,height:190))
+        let preview = Canvas()
+        scroll.documentView = preview
+        window.contentView?.addSubview(scroll)
+        defer { window.makeFirstResponder(nil); scroll.removeFromSuperview() }
+        var clicks: [Int] = []
+        preview.clickNode = { clicks.append($0) }
+        let states: [[NSControl.StateValue]] = [[.off,.on,.on,.off],[.on,.on,.on,.off],[.on,.on,.off,.on]]
+        for (i,page) in frames.enumerated() {
+            preview.show(page.runs,images:[:],scale:1,controls:page.controls)
+            let buttons = preview.subviews.compactMap { $0 as? NSButton }
+            guard buttons.count == 4, buttons.map({ $0.state }) == states[i],
+                  buttons.map({ $0.isEnabled }) == [true,false,true,true],
+                  buttons.allSatisfy({ $0.frame.width >= 20 && preview.bounds.contains($0.frame) }),
+                  !buttons[0].frame.intersects(buttons[1].frame),
+                  !buttons[2].frame.intersects(buttons[3].frame),
+                  preview.find("Öppet nu"), let label = preview.matchBounds,
+                  label.minX >= buttons[0].frame.maxX - 1 else { fail("Filter layout or state at step " + String(i)) }
+            if i < 2 {
+                let button = buttons[i == 0 ? 0 : 3]
+                button.performClick(nil)
+                guard clicks.count == i+1, clicks.last == button.tag else { fail("Incorrect filter activation") }
+            }
+        }
+        let rect = preview.bounds
+        guard let rep = preview.bitmapImageRepForCachingDisplay(in:rect) else { fail("Missing filter image") }
+        preview.cacheDisplay(in:rect,to:rep)
+        try? rep.representation(using:.png,properties:[:])?.write(to:URL(fileURLWithPath:".build/filters.png"))
+        print("PASS native checkbox, disabled field and radio selection at 390 points")
     }
 
     private func testProgressiveInput(in window: NSWindow) {
@@ -194,6 +234,7 @@ final class Probe {
                 fail("Split UTF-8, multiple frames or per-message byte limit")
             }
             testProgressiveInput(in:window)
+            testFilters(in:window)
             testSearchRecovery(browser,views,palette)
             let example = Tab()
             example.recordFailure("CERTIFICATE_VERIFY_FAILED",description:"certificate")

@@ -477,11 +477,11 @@ final class Browser: NSObject, NSApplicationDelegate, NSWindowDelegate, NSTextFi
         errorLabel.toolTip = tab.errorDetail
         let empty = tab.page.map { page in
             !page.runs.contains { run in
-                run.kind == "input" || (run.kind == "image" && !run.image.isEmpty) ||
+                run.kind == "input" || run.kind == "toggle" || (run.kind == "image" && !run.image.isEmpty) ||
                 (run.kind == "text" && !run.data.trimmingCharacters(in:.whitespacesAndNewlines).isEmpty)
             }
         } ?? false
-        let blockedSearch = tab.page?.accessNotice != nil || tab.page?.title.localizedCaseInsensitiveContains("captcha") == true
+        let blockedSearch = tab.page?.accessNotice != nil || tab.page?.verificationPrompt == true
         changeSearch.isHidden = tab.loading || !(blockedSearch || empty || tab.error != nil)
             || editableSearch(tab.address,provider:spaces.active.searchProvider) == nil
         let emptyMessage = tab.page?.accessNotice ?? "Queen’s Hive kunde inte visa innehållet på den här sidan. Tryck ⌘R för att försöka igen eller ⌘L för att öppna en annan sida."
@@ -654,6 +654,13 @@ final class Browser: NSObject, NSApplicationDelegate, NSWindowDelegate, NSTextFi
             t.initiator = Workspaces.site(t.address) ?? ""; t.visit(url); load(t); return
         }
         if !first && t === tab { t.y = scroll.contentView.bounds.origin.y }
+        // A script can replace or change the type of the original password
+        // control while the document process is handling a click.
+        t.edits = t.edits.filter { id,_ in
+            guard let before = t.page?.controls[String(id)], before.kind == "password" else { return true }
+            guard let after = page.controls[String(id)] else { return false }
+            return after.kind == "password" && after.name == before.name && after.form == before.form
+        }
         t.page = page
         if t === tab {
             canvas.requestedRun = page.scrollIndex
@@ -672,7 +679,7 @@ final class Browser: NSObject, NSApplicationDelegate, NSWindowDelegate, NSTextFi
             if first || completing || page.navigated == true, let notice = page.accessNotice {
                 showPageNotice(notice,in:t)
             } else if first || completing, SearchProvider.originalQuery(t.address) != nil,
-               page.title.localizedCaseInsensitiveContains("captcha") {
+               page.verificationPrompt {
                 showPageNotice("Sökmotorn kräver verifiering.",in:t)
             }
             if first || completing, let fragment = URL(string: t.address)?.fragment?.removingPercentEncoding { canvas.reveal(fragment) }
@@ -710,7 +717,13 @@ final class Browser: NSObject, NSApplicationDelegate, NSWindowDelegate, NSTextFi
             let name = canvas.value(user), password = canvas.value(pass)
             if !name.isEmpty && !password.isEmpty { tab.pendingLogin = (site,name,password) }
         }
-        tab.edits = [:]
+        // A toggle redraws the same form. Passwords never come back over
+        // the paint channel, so keep those drafts local to this tab.
+        if tab.page?.runs.contains(where:{ ($0.kind == "toggle" || $0.visual == "filter-label") && $0.target == node }) == true {
+            tab.edits = tab.edits.filter { tab.page?.controls[String($0.key)]?.kind == "password" }
+        } else {
+            tab.edits = [:]
+        }
         send(["op": "click", "node": node, "edits": edits, "cookies":cookieSeed(Workspaces.site(tab.address) ?? "")], to: tab)
     }
 

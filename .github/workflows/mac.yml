@@ -51,6 +51,7 @@ jobs:
           path: |
             .build/fullscreen.png
             .build/search-results.png
+            .build/filters.png
           if-no-files-found: error
       - name: Archive app
         run: |
