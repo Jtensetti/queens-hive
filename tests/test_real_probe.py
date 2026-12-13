@@ -9,6 +9,7 @@ from urllib.parse import urlsplit, parse_qs
 
 sys.path.insert(0,str(Path(__file__).parent))
 from real_sites import probe, search_probe
+from browser import navigation_error
 from transport import Reply
 
 
@@ -205,8 +206,15 @@ class FailureReport(unittest.TestCase):
                     self.addCleanup(response.close)
                     response.begin()
                     read=response.read1
-                with patch("browser.fetch",side_effect=lambda *a,**kw: read()):
+                def failed_navigation(*args,**kwargs):
+                    try:
+                        return read()
+                    except TimeoutError as error:
+                        self.assertEqual(navigation_error(error),f"Tidsgränsen nåddes ({phase})")
+                        raise
+                with patch("browser.fetch",side_effect=failed_navigation) as send:
                     result=search_probe("https://example.org/")
+                send.assert_called_once()
                 self.assertEqual(result["error"],"TimeoutError")
                 self.assertEqual(result["failed_stage"],"home")
                 self.assertEqual(result["network_phase"],phase)

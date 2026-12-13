@@ -665,9 +665,17 @@ def main():
         session.close()
 
 
+def navigation_error(error):
+    # A connection timeout and a stalled document can have identical OS
+    # messages. Send just the stage to the window, without the request text.
+    if isinstance(error, TimeoutError):
+        return "Tidsgränsen nåddes (" + network_phase(error) + ")"
+    return str(error) or type(error).__name__
+
+
 if __name__=="__main__":
     try:
         main()
     except Exception as error:
-        print(json.dumps({"error":str(error) or type(error).__name__}),flush=True)
+        print(json.dumps({"error":navigation_error(error)}),flush=True)
         sys.exit(1)
