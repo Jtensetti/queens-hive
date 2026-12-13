@@ -37,6 +37,7 @@ jobs:
           javac -encoding UTF-8 -cp "$jarfile" -d . ../../ports/qa/NavigationTest.java
           cp "$(dirname "$jarfile")"/*.jar .
           jar xf Hive.jar
+          jar xf jsoup.jar
           if [ "$RUNNER_OS" = Linux ]; then
             xvfb-run -a java -cp . io.tensetti.hive.NavigationTest
           else
@@ -45,7 +46,10 @@ jobs:
       - uses: actions/upload-artifact@v4
         with:
           name: UI-${{ matrix.os }}
-          path: .build/ui/*.png
+          if-no-files-found: error
+          path: |
+            .build/ui/start.png
+            .build/ui/small.png
   android:
     runs-on: ubuntu-24.04
     timeout-minutes: 15

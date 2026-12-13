@@ -19,6 +19,7 @@ struct Tab: Identifiable {
 }
 
 struct Browser: View {
+    @Environment(\.colorScheme) private var colorScheme
     @State private var tabs = [Tab()]
     @State private var selected = 0
     @State private var field = ""
@@ -66,7 +67,7 @@ struct Browser: View {
                         Text("Queen’s Hive").font(.headline)
                         Text("Öppna en webbsida").font(.largeTitle.bold()).accessibilityAddTraits(.isHeader)
                         Text("Skriv en webbadress i fältet ovan, till exempel example.org.")
-                        Text("Läsläget visar text och länkar. Bilder, formulär och JavaScript stöds ännu inte.").foregroundStyle(.secondary)
+                        Text("Läsläget visar text och länkar. Bilder, formulär och JavaScript stöds ännu inte.").foregroundStyle(.primary.opacity(0.75))
                     } else if loading { ProgressView("Öppnar sidan…") }
                     else {
                         if !message.isEmpty { Text(message) }
@@ -89,8 +90,8 @@ struct Browser: View {
                 Button("Flikar (\(tabs.count))") { showTabs = true }
                 Spacer()
                 Button("Ny flik",action:newTab)
-            }.buttonStyle(.bordered).controlSize(.large).padding(.horizontal,8)
-        }.tint(.teal)
+            }.buttonStyle(.bordered).controlSize(.regular).padding(.horizontal,8).frame(minHeight:48)
+        }.tint(colorScheme == .dark ? Color.mint : Color(red:0.03,green:0.35,blue:0.32))
         .alert("Kontrollera webbadressen",isPresented:$invalid) { Button("OK") {} } message: { Text("Skriv till exempel example.org. Bara HTTPS stöds.") }
         .sheet(isPresented:$showTabs) {
             NavigationStack {

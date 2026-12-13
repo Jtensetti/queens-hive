@@ -30,7 +30,10 @@ jobs:
       - uses: actions/upload-artifact@v4
         with:
           name: QueensHive-iOS
-          path: .build/QueensHive-*.zip
+          if-no-files-found: error
+          path: |
+            .build/QueensHive-iphoneos.zip
+            .build/QueensHive-iphonesimulator.zip
       - name: Launch on iPhone and capture first screen
         run: |
           id=$(xcrun simctl create Hive com.apple.CoreSimulator.SimDeviceType.iPhone-16-Pro com.apple.CoreSimulator.SimRuntime.iOS-18-5)
