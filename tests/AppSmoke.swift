@@ -3,6 +3,7 @@ import AppKit
 // Drive the real application run loop. Rendering and navigation complete asynchronously.
 final class Probe {
     private var step = ProcessInfo.processInfo.environment["QH_SMOKE_LIVE"] == "1" ? -1 : 0
+    private var entered = false
     private var deadline = Date().addingTimeInterval(30)
 
     private func fail(_ message: String) -> Never {
@@ -178,10 +179,28 @@ final class Probe {
             palette.stringValue = "trelleborg.se"
             guard let submit = palette.action else { fail("Missing navigation action") }
             _ = app.sendAction(submit,to:palette.target,from:palette)
-        default:
+        case 15:
             guard text.contains("Barn och utbildning"), text.contains("Trafik och resor") else { return }
             guard palette.isHidden, let root = canvas.window?.contentView,
                   canvas.bounds.width >= root.bounds.width * 0.97 else { fail("Narrow website viewport") }
+            guard let window = canvas.window else { fail("Missing window") }
+            NotificationCenter.default.addObserver(forName:NSWindow.didEnterFullScreenNotification,object:window,queue:.main) { [weak self] _ in
+                self?.entered = true
+            }
+            window.toggleFullScreen(nil)
+        default:
+            guard entered, let window = canvas.window, let screen = window.screen,
+                  let root = window.contentView, let scroll = canvas.enclosingScrollView else { return }
+            let width = screen.frame.width
+            root.layoutSubtreeIfNeeded()
+            print("Screen, window, root, scroll, canvas:",width, window.frame.width, root.bounds.width,scroll.contentSize.width,canvas.bounds.width)
+            guard [window.frame.width, root.bounds.width,scroll.contentSize.width,canvas.bounds.width].allSatisfy({abs($0-width)<2}),
+                  abs(window.frame.minX-screen.frame.minX)<2 else { fail("Fullscreen letterboxing") }
+            guard palette.isHidden, text.contains("Barn och utbildning") else { return }
+            if let rep = root.bitmapImageRepForCachingDisplay(in:root.bounds) {
+                root.cacheDisplay(in:root.bounds,to:rep)
+                try? rep.representation(using:.png,properties:[:])?.write(to:URL(fileURLWithPath:".build/fullscreen.png"))
+            }
             print("PASS public trelleborg.se from bare hostname in full-width viewport")
             exit(0)
         }

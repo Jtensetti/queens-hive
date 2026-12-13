@@ -67,7 +67,8 @@ final class Browser: NSObject, NSApplicationDelegate, NSWindowDelegate, NSTextFi
         window.minSize = NSSize(width: 520, height: 360)
         window.delegate = self
         window.appearance = NSAppearance(named: .aqua)
-        window.setFrameAutosaveName("QueensHive")
+        window.collectionBehavior.insert(.fullScreenPrimary)
+        window.setFrameAutosaveName("QueensHiveWide")
         NSWorkspace.shared.notificationCenter.addObserver(self,selector:#selector(lockOnSystemEvent(_:)),name:NSWorkspace.sessionDidResignActiveNotification,object:nil)
         DistributedNotificationCenter.default().addObserver(self,selector:#selector(lockOnSystemEvent(_:)),name:Notification.Name("com.apple.screenIsLocked"),object:nil)
         tab.mode = defaultPolicy
@@ -83,6 +84,9 @@ final class Browser: NSObject, NSApplicationDelegate, NSWindowDelegate, NSTextFi
             }
             self.dismiss()
             return event
+        }
+        if let frame = window.screen?.visibleFrame, window.frame.width < frame.width * 0.6 {
+            window.setFrame(frame.insetBy(dx:frame.width*0.04,dy:frame.height*0.04), display:false)
         }
         window.center()
         window.makeKeyAndOrderFront(nil)
@@ -134,6 +138,23 @@ final class Browser: NSObject, NSApplicationDelegate, NSWindowDelegate, NSTextFi
             item.target = self; item.keyEquivalentModifierMask = [.command,.option]
         }
         NSApp.mainMenu = bar
+    }
+
+    func window(_ window: NSWindow, willUseFullScreenContentSize proposedSize: NSSize) -> NSSize {
+        guard let screen = window.screen else { return proposedSize }
+        return NSSize(width:screen.frame.width,height:proposedSize.height)
+    }
+
+    func windowDidEnterFullScreen(_ notification: Notification) { updateViewport() }
+    func windowDidExitFullScreen(_ notification: Notification) { updateViewport() }
+    func windowDidChangeScreen(_ notification: Notification) { updateViewport() }
+
+    private func updateViewport() {
+        guard viewportLeft != nil else { return }
+        refreshChrome()
+        window.contentView?.layoutSubtreeIfNeeded()
+        canvas.reflow()
+        scheduleLayout()
     }
 
     private func configureWindow() {
@@ -290,7 +311,8 @@ final class Browser: NSObject, NSApplicationDelegate, NSWindowDelegate, NSTextFi
             suggestions.leadingAnchor.constraint(equalTo:addressBox.leadingAnchor),
             suggestions.trailingAnchor.constraint(equalTo:addressBox.trailingAnchor)
         ])
-        let stretch = addressBox.widthAnchor.constraint(equalTo:scroll.widthAnchor,constant:-40)
+        // A preferred equality to the viewport would cap the window at 528 + 40 points.
+        let stretch = addressBox.widthAnchor.constraint(equalToConstant:528)
         stretch.priority = .defaultHigh; stretch.isActive = true
         refreshChrome()
         scroll.contentView.postsFrameChangedNotifications = true
@@ -765,10 +787,11 @@ final class Browser: NSObject, NSApplicationDelegate, NSWindowDelegate, NSTextFi
 
 extension Browser {
     private func refreshChrome() {
-        shelf.isHidden = !(spaces.active.pinned || shelfHot)
+        let pinned = spaces.active.pinned && !window.styleMask.contains(.fullScreen)
+        shelf.isHidden = !(pinned || shelfHot)
         handle.isHidden = true
         handle.layer?.backgroundColor = spaces.active.tint.blended(withFraction:0.36,of:ink)?.cgColor
-        viewportLeft.constant = spaces.active.pinned ? shelfWidth.constant + 16 : 0
+        viewportLeft.constant = pinned ? shelfWidth.constant + 16 : 0
         toolbar.isHidden = (!toolbarHot && tab.error == nil) || !palette.isHidden || (!shelf.isHidden && !spaces.active.pinned)
     }
     @objc private func toggleShelf() {

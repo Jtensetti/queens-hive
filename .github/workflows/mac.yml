@@ -40,6 +40,11 @@ jobs:
         run: sh scripts/smoke-mac
       - name: Exercise public MDN pages in the Mac window
         run: QH_SMOKE_LIVE=1 sh scripts/smoke-mac
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Fullscreen-${{ inputs.cpu }}
+          path: .build/fullscreen.png
+          if-no-files-found: error
       - name: Archive app
         run: |
           codesign --verify .build/QueensHive.app
