@@ -88,3 +88,60 @@ class HistoryReplace(unittest.TestCase):
                 check(error==="DataCloneError" && history.state===saved && location.pathname==="/books/index");
             }
         """)
+
+    def test_submit_then_follow_replaces_visible_entry_without_an_extra_load(self):
+        html="""<form><input type="search" name="q"><button>Search</button></form>
+            <a href="item">Result</a>
+            <script>
+                document.querySelector("form").addEventListener("submit", e=>{
+                    e.preventDefault();
+                    const query=document.querySelector("input").value;
+                    history.replaceState(null,"","/search/list?"+new URLSearchParams({q:query}));
+                });
+                document.querySelector("a").addEventListener("click", ()=>{
+                    history.replaceState(null,"","#selected");
+                });
+            </script>"""
+        with patch("browser.fetch",return_value=Reply(html,START,"text/html","","","")) as send:
+            session=Session(START,"strict",ENGINE)
+            self.addCleanup(session.close)
+            page=session.render()
+            field=next(iter(page["controls"]))
+            button=page["submitTargets"][str(page["controls"][field]["form"])]
+            for query,escaped in (("library","library"),("öppet & lån","%C3%B6ppet+%26+l%C3%A5n")):
+                results=session.click(button,{field:query})
+                expected="https://library.test:8080/search/list?q="+escaped
+                self.assertEqual(results["address"],expected)
+                self.assertNotIn("navigated",results)
+                self.assertEqual(results["scriptErrors"],0)
+            hit=next(r for r in results["runs"] if r["data"]=="Result")
+            self.assertEqual(hit["href"],"https://library.test:8080/search/item")
+            clicked=session.click(hit["target"])
+            self.assertEqual(clicked["address"],expected+"#selected")
+            self.assertEqual(clicked["follow"],hit["href"])
+            self.assertEqual(session.address,START)
+            send.assert_called_once()
+
+    def test_host_revalidates_replacement_before_publishing(self):
+        with patch("browser.fetch",return_value=Reply("<p>Page</p>",START,"text/html","","","")):
+            session=Session(START,"strict",ENGINE)
+        with patch.object(session,"realm") as realm:
+            realm.command.return_value=[]
+            realm.errors=0
+            for bad in ("hive:home","https://library.test:444/","http://library.test:8080/x",
+                        "https://other.test:8080/", "https://user@library.test:8080/",
+                        "https://library.test:8080/a\nb","https://library.test:8080/"+"x"*8192,{},17):
+                with self.subTest(bad=str(bad)[:40]):
+                    realm.snapshot_if_changed.return_value={"tree":[],"historyURL":bad}
+                    with self.assertRaises(ValueError):
+                        session.update()
+                    self.assertEqual(session.document_url,START)
+            realm.snapshot_if_changed.return_value={"tree":[[1,"a",{"href":"book"},["read"],False,None]],
+                                                    "historyURL":"https://library.test:8080/hits/page"}
+            session.update()
+            self.assertEqual(session.resolve("book"),"https://library.test:8080/hits/book")
+            self.assertEqual(session.render()["address"],"https://library.test:8080/hits/page")
+            realm.snapshot_if_changed.return_value={"tree":[[1,"base",{"href":"fixed/"},[],False,None]],
+                                                    "historyURL":"https://library.test:8080/hits/page"}
+            session.update()
+            self.assertEqual(session.resolve("book"),"https://library.test:8080/books/fixed/book")

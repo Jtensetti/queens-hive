@@ -50,7 +50,9 @@ class Session:
                 source = "<pre>" + html.escape(source) + "</pre>"
             self.security = f"{reply.tls} · {reply.group} · {reply.cipher}"
             policy = reply.csp
-        self.address = address
+        # Keep the verified transport address immutable, even when the current
+        # entry is replaced by a single-page application.
+        self.address = self.document_url = address
         self.tree = Document(address)
         self.tree.feed(source)
         self.tree.close()
@@ -168,7 +170,18 @@ class Session:
         if snapshot is None:
             return
         self.layout_cache = None
-        self.tree = Document.from_snapshot(self.address, snapshot)
+        tree = Document.from_snapshot(self.address, snapshot)
+        replacement = snapshot.get("historyURL")
+        if replacement is not None:
+            # Treat the renderer as untrusted. Never accept its idea of the
+            # origin, credentials or navigation type, including on hive: pages.
+            if (self.local or not isinstance(replacement,str) or not replacement.startswith("https://")
+                    or origin(replacement) != origin(self.address)):
+                raise ValueError("Invalid history replacement.")
+            self.document_url = replacement
+        if not tree.has_base:
+            tree.base = self.document_url
+        self.tree = tree
         target = snapshot.get("scrollToNode")
         if type(target) is int and target > 0:
             self.scroll_ref = target
@@ -279,7 +292,7 @@ class Session:
                 secure = False
                 if form is not None and not self.local and self.forms_allowed:
                     try:
-                        secure = form_action(tree,form,self.address)[0]=="post"
+                        secure = form_action(tree,form,self.document_url)[0]=="post"
                     except ValueError:
                         pass
                 kind = attrs.get("type","text").lower()
@@ -327,7 +340,7 @@ class Session:
                         budget -= len(pictures[k])
                     r["image"] = url if url in images else ""
             return dict(scrollIndex=None if provisional else scroll_index,
-                        responsive=tree.responsive or self.realm is not None,submitTargets=submit_targets,address=self.address,title=title or urlsplit(self.address).hostname or self.address,
+                        responsive=tree.responsive or self.realm is not None,submitTargets=submit_targets,address=self.document_url,title=title or urlsplit(self.address).hostname or self.address,
                         security=self.security,runs=painted,images=images,interactive=self.realm is not None or bool(self.form_buttons), controls=controls,
                         cookies=self.jar.drain() if self.jar and not provisional else [],
                         javascript=self.status,scriptErrors=(self.realm.errors if self.realm else 0) + self.listener_errors)
@@ -345,7 +358,7 @@ class Session:
                     if form not in searches:
                         continue
                     try:
-                        method, _ = form_action(tree,form,self.address,tree.dom[button][2],
+                        method, _ = form_action(tree,form,self.document_url,tree.dom[button][2],
                                                 allow_search_alias=self.allow_search_alias)
                     except ValueError:
                         continue
@@ -390,7 +403,7 @@ class Session:
                     if form is None:
                         return self.render()
                     values = {str(ref):v for ref,v in self.tree.form_values.items()}
-                url, body = form_request(self.tree,form,i,self.address,values,allow_search_alias=self.allow_search_alias)
+                url, body = form_request(self.tree,form,i,self.document_url,values,allow_search_alias=self.allow_search_alias)
                 other = Session(url,*self.options,cafile=self.cafile,jar=self.jar,body=body,custom=self.custom,block_js=self.block_js,width=self.width)
                 self.close()
                 self.__dict__.update(other.__dict__)

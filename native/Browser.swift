@@ -602,11 +602,14 @@ final class Browser: NSObject, NSApplicationDelegate, NSWindowDelegate, NSTextFi
             t.visit(page.address); t.edits = [:]
         }
         t.waiting = false; t.loading = false
+        // A click can replace the current search URL and follow a link at once.
+        // Save the replacement before visit appends the destination.
+        t.history[t.index] = page.address
         if !first, let url = page.follow {
             t.initiator = Workspaces.site(t.address) ?? ""; t.visit(url); load(t); return
         }
         if !first && t === tab { t.y = scroll.contentView.bounds.origin.y }
-        t.page = page; t.history[t.index] = page.address
+        t.page = page
         if t === tab {
             canvas.requestedRun = page.scrollIndex
             display(completing:completing)

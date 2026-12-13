@@ -1,7 +1,7 @@
 (() => {
     "use strict";
     const nodes = new WeakMap(), byId = new Map(), listeners = new WeakMap();
-    let nextId = 1, document, loadURL, listenerErrors = 0;
+    let nextId = 1, document, loadURL, historyURL, listenerErrors = 0;
     let restrictedScripts = false;
     const element = node => node instanceof Element;
     const state = node => nodes.get(node);
@@ -241,6 +241,35 @@
         stopPropagation() { this.cancelBubble = true; }
         stopImmediatePropagation() { this.cancelBubble = this.immediate = true; }
     }
+    const dispatching=new WeakSet();
+    class CustomEvent extends Event {
+        #detail;
+        constructor(type, options={}) {
+            if (!arguments.length) throw new TypeError("CustomEvent requires a type");
+            if (options!=null && typeof options!=="object" && typeof options!=="function")
+                throw new TypeError("Expected an event options dictionary");
+            super(`${type}`,options ?? {});
+            this.composed=!!options?.composed;
+            this.target=this.currentTarget=null;
+            Object.defineProperty(this,"isTrusted",{value:false,enumerable:true});
+            // Components may pass the original click event or cyclic page objects.
+            // Keep the value in this realm and preserve object identity.
+            this.#detail=options?.detail ?? null;
+        }
+        get detail() { return this.#detail; }
+        initCustomEvent(type, bubbles=false, cancelable=false, detail=null) {
+            if (!arguments.length) throw new TypeError("CustomEvent requires a type");
+            if (dispatching.has(this)) return;
+            this.type=`${type}`;
+            this.bubbles=!!bubbles;
+            this.cancelable=!!cancelable;
+            this.target=null;
+            this.defaultPrevented=this.cancelBubble=this.immediate=false;
+            this.#detail=detail;
+        }
+    }
+    Object.defineProperty(CustomEvent.prototype,Symbol.toStringTag,{value:"CustomEvent",configurable:true});
+    Object.defineProperty(globalThis,"CustomEvent",{value:CustomEvent,writable:true,configurable:true});
     class EventTarget {
         addEventListener(type, fn, options) {
             if (typeof fn !== "function" && typeof fn?.handleEvent !== "function") return;
@@ -260,6 +289,8 @@
             if (i >= 0) { group.splice(i,1); }
         }
         dispatchEvent(event) {
+            if (!(event instanceof Event)) throw new TypeError("Expected an Event");
+            if (dispatching.has(event)) throw new DOMException("Event already dispatching","InvalidStateError");
             const path = [this];
             for (let p = this.parentNode; p; p = p.parentNode) path.push(p);
             if (path.at(-1) === document) path.push(globalThis);
@@ -281,14 +312,20 @@
                     catch (_) { listenerErrors++; }
                 }
             }
-            for (const n of path.slice(1).reverse()) { invoke(n,true); if (event.cancelBubble) return !event.defaultPrevented; }
-            invoke(this,true);
-            if (!event.immediate) invoke(this,false);
-            if (event.bubbles && !event.cancelBubble) {
-                for (const n of path.slice(1)) { invoke(n,false); if (event.cancelBubble) break; }
+            dispatching.add(event);
+            try {
+                for (const n of path.slice(1).reverse()) { invoke(n,true); if (event.cancelBubble) return !event.defaultPrevented; }
+                invoke(this,true);
+                if (!event.immediate) invoke(this,false);
+                if (event.bubbles && !event.cancelBubble) {
+                    for (const n of path.slice(1)) { invoke(n,false); if (event.cancelBubble) break; }
+                }
+                return !event.defaultPrevented;
+            } finally {
+                dispatching.delete(event);
+                event.currentTarget=null;
+                event.cancelBubble=event.immediate=false;
             }
-            event.currentTarget = null;
-            return !event.defaultPrevented;
         }
     }
     class Node extends EventTarget {
@@ -659,6 +696,7 @@
     }
     function initHistory(initial, base) {
         loadURL=initial;
+        historyURL=undefined;
         // An explicit <base> remains fixed, even if it equals the original URL.
         baseURL=base && (base!==initial.href || document.querySelector("base[href]")) ? base : null;
         const location={toString:()=>loadURL.href};
@@ -690,6 +728,7 @@
                         target.hostname!==initial.hostname || target.port!==initial.port || target.href.length>8192)
                         throw new DOMException("History must stay on the loaded origin","SecurityError");
                     loadURL={...initial,href:target.href,pathname:target.pathname,search:target.search,hash:target.hash};
+                    historyURL=loadURL.href;
                 }
                 saved=next;
             }
@@ -892,7 +931,7 @@
                 const s=state(node);
                 if (s.definition && s.internals) states[id]=[...s.internals.states].slice(0,128);
             }
-            return {states,tree:children(document).map(pack), scrollToNode, listenerErrors, rootClick:!!listeners.get(document)?.get("click")?.length ||
+            return {states,historyURL,tree:children(document).map(pack), scrollToNode, listenerErrors, rootClick:!!listeners.get(document)?.get("click")?.length ||
                 !!listeners.get(globalThis)?.get("click")?.length || typeof document.onclick==="function" || typeof globalThis.onclick==="function"};
         }
         default: throw new Error("Unknown document command");

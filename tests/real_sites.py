@@ -86,45 +86,80 @@ def probe(job):
     return result
 
 
-def search_probe():
-    """Observe the previously missing result separately from the eight homepage gates."""
+def search_hits(session, page, query):
+    """Match only visible links in a results region, not menus or footer links."""
+    regions = {i for i,(_,_,attrs,_) in enumerate(session.tree.dom)
+               if "results" in attrs.get("part","").split()}
+    return [r for r in page["runs"] if r["kind"]=="text" and r["href"]
+            and query in r["data"].casefold()
+            and regions.intersection(session.tree.nodes[r["node"]]["path"])]
+
+
+def open_hit(session, page, result, engine):
     from urllib.parse import urlsplit
     from transport import origin
+    query = result["query"]
+    items = search_hits(session,page,query)
+    result["matches"] = len({r["href"] for r in items})
+    result["opened"] = False
+    for row in items:
+        href = row["href"]
+        if origin(href)!=origin(session.address) or urlsplit(href).query or query not in urlsplit(href).path.casefold():
+            continue
+        if row["target"]>=0 and session.click(row["target"]).get("follow")!=href:
+            continue
+        dest = Session(href,"compatible",engine)
+        try:
+            opened = dest.render()
+            result["opened"] = (origin(dest.address)==origin(session.address) and
+                query in opened["title"].casefold() and
+                any(query in r["data"].casefold() for r in opened["runs"] if r["kind"]=="text"))
+            return dest.address
+        finally:
+            dest.close()
+
+
+def search_probe():
+    """Reload the saved search URL as Back does, then submit a different search."""
+    from urllib.parse import parse_qs, urlsplit
     url = "https://www.trelleborg.se/?s=bibliotek"
     result = dict(query="bibliotek",opened=False)
-    s = dest = None
+    s = None
     try:
         engine = Path(os.environ.get("HIVE_ENGINE",ROOT / ".build/hive-page"))
         s = Session(url,"compatible",engine)
-        result.update(script=page["javascript"],errors=page["scriptErrors"],requests=s.fetch_count,
-                      sent=s.fetch_upload_bytes,received=s.fetch_bytes,components=len(s.tree.component_states))
+        result.update(script=s.status,errors=(s.realm.errors if s.realm else 0)+s.listener_errors,
+                      requests=s.fetch_count,sent=s.fetch_upload_bytes,received=s.fetch_bytes,
+                      components=len(s.tree.component_states))
         page = s.render()
-        # Count only visible links inside the results region, not menus or footer links.
-        regions = {i for i,(_,_,attrs,_) in enumerate(s.tree.dom)
-                   if "results" in attrs.get("part","").split()}
-        items = [r for r in page["runs"] if r["kind"]=="text" and r["href"]
-                 and "bibliotek" in r["data"].lower()
-                 and regions.intersection(s.tree.nodes[r["node"]]["path"])]
-        result["matches"] = len({r["href"] for r in items})
-        for row in items:
-            href = row["href"]
-            if origin(href)!=origin(s.address) or urlsplit(href).query or "bibliotek" not in urlsplit(href).path.lower():
-                continue
-            if row["target"]>=0 and s.click(row["target"]).get("follow")!=href:
-                continue
-            dest = Session(href,"compatible",engine)
-            opened = dest.render()
-            result["opened"] = (origin(dest.address)==origin(s.address) and
-                "bibliotek" in opened["title"].lower() and
-                any("bibliotek" in r["data"].lower() for r in opened["runs"] if r["kind"]=="text"))
-            break
+        first = open_hit(s,page,result,engine)
+        if not result["opened"]:
+            return result
+        saved = page["address"]
+        s.close()
+        s = Session(saved,"compatible",engine)
+        back = s.render()
+        result["restored"] = any(row["href"]==first for row in search_hits(s,back,result["query"]))
+        if not result["restored"]:
+            return result
+        field = next((k for k,c in back["controls"].items() if c["kind"]=="search" and
+                      c["name"]=="s" and str(c["form"]) in back["submitTargets"]),None)
+        if not field:
+            result["error"]="MissingSearchControl"
+            return result
+        submit = back["submitTargets"][str(back["controls"][field]["form"])]
+        second = result["second"] = dict(query="bygglov")
+        new = s.click(submit,{field:second["query"]})
+        second["address_updated"] = parse_qs(urlsplit(new["address"]).query).get("s")==[second["query"]]
+        second["errors"] = new["scriptErrors"]
+        other = open_hit(s,new,second,engine)
+        second["distinct"] = bool(other and other!=first)
     except Exception as exc:
         import traceback
         frame=traceback.extract_tb(exc.__traceback__)[-1]
         result.update(error=type(exc).__name__,source=Path(frame.filename).name,line=frame.lineno)
     finally:
         if s: s.close()
-        if dest: dest.close()
     return result
 
 
@@ -141,4 +176,9 @@ if __name__=="__main__":
     for row in results:
         print("PASS" if row["passed"] else "FAIL",row["mode"],row["name"],row.get("check",row.get("error")),
               row.get("security",""),f"({row['seconds']}s)")
-    sys.exit(0 if all(r["passed"] for r in results if r["mode"]=="compatible") else 1)
+    search = report["municipal_search"]
+    if not (search["opened"] and search.get("restored") and
+            all(search.get("second",{}).get(k) for k in ("address_updated","opened","distinct"))):
+        print("::warning::Municipal search flow incomplete. Inspect the separate search result.")
+    internal_error = search.get("error") in ("AttributeError","KeyError","IndexError","TypeError","UnboundLocalError","NameError")
+    sys.exit(0 if not internal_error and all(r["passed"] for r in results if r["mode"]=="compatible") else 1)
