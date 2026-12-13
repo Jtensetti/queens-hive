@@ -1170,6 +1170,47 @@
             outgoing.push({id,url:r.url,credentials:r.credentials,method:r.method,body:r.body});
         });
     }
+    // There is no background event loop. Give each host update at most two
+    // rendering opportunities, including callbacks posted by fetch responses.
+    // Remaining callbacks wait for a later input or resize in this same realm.
+    const frames=Object.create(null), frameKeys=Object.keys, invoke=Reflect.apply;
+    const clock=Date.now, originTime=clock(), takeRequests=outgoing.splice.bind(outgoing,0);
+    let nextFrame=0, frameCount=0, frameTime=0, framesLeft=2;
+    function requestAnimationFrame(callback) {
+        if (typeof callback!=="function") throw new TypeError("Expected a callback");
+        if (frameCount>=128 || nextFrame>=0xffffffff)
+            throw new DOMException("Frame callback limit reached","QuotaExceededError");
+        frames[++nextFrame]=callback;
+        frameCount++;
+        return nextFrame;
+    }
+    function cancelAnimationFrame(handle) {
+        if (!arguments.length) throw new TypeError("Missing frame handle");
+        const id=handle>>>0;
+        if (frames[id]) {
+            delete frames[id];
+            frameCount--;
+        }
+    }
+    async function runFrames() {
+        while (framesLeft && frameCount) {
+            framesLeft--;
+            // Coarse per-document time. Two logical frames may share one
+            // host millisecond, but successive timestamps must advance.
+            const elapsed=clock()-originTime;
+            frameTime=elapsed>frameTime ? elapsed : frameTime+1;
+            const ids=frameKeys(frames);
+            for (let i=0;i<ids.length;i++) {
+                const id=ids[i], callback=frames[id];
+                if (!callback) continue; // An earlier callback cancelled it.
+                cancelAnimationFrame(id);
+                try { invoke(callback,globalThis,[frameTime]); }
+                catch (_) { listenerErrors++; }
+                await 0; // Allow pending Promise reactions before the next callback.
+            }
+        }
+    }
+    Object.assign(globalThis,{requestAnimationFrame,cancelAnimationFrame});
     for (const k of ["addEventListener","removeEventListener","dispatchEvent"])
         globalThis[k]=EventTarget.prototype[k].bind(globalThis);
     Object.assign(globalThis,{window:globalThis,self:globalThis,parent:globalThis,customElements,Node,Element,HTMLElement:Element,HTMLInputElement,HTMLFormElement,Document,DocumentType,DOMImplementation,DocumentFragment,Event,EventTarget,Request,Response,fetch,
@@ -1225,7 +1266,13 @@
             }
             globalThis.dispatchEvent(new Event("resize"));
             return true;
-        case "requests": return outgoing.splice(0);
+        case "requests":
+            if (!framesLeft || !frameCount) return takeRequests();
+            runFrames();
+            // The realm drains its bounded QuickJS jobs before JSON encoding.
+            // Collect only then so requests posted by callbacks and their
+            // Promise reactions enter the existing host validation queue.
+            return {toJSON:()=>takeRequests()};
         case "response": {
             const p=pending.get(message.id);
             if (!p) return false;
@@ -1261,6 +1308,7 @@
             return form.dispatchEvent(e);
         }
         case "snapshot": {
+            framesLeft=2;
             const scrollToNode=byId.has(pendingScroll) ? pendingScroll : undefined;
             pendingScroll=undefined;
             const states=Object.create(null), mixedInputs=[];
