@@ -1,19 +1,35 @@
 import Foundation
 import libxml2
 
+enum AccessRefused: Int, Error {
+    case forbidden = 403, tooManyRequests = 429
+
+    func advice(search: Bool) -> String {
+        let reason = self == .forbidden
+            ? "Webbplatsen nekade åtkomst."
+            : "Webbplatsen har fått för många förfrågningar. Försök igen senare."
+        return reason + (search ? " Du kan välja Byt sökmotor och sedan trycka på Sök." : "")
+    }
+}
+
 struct Tab: Identifiable {
     let id = UUID()
-    var history = [(url:URL,query:String?)]()
+    var history = [(url:URL,query:String?,refusal:AccessRefused?)]()
     var index = -1
     var url: URL? { index < 0 ? nil : history[index].url }
     var query: String? { index < 0 ? nil : history[index].query }
+    // Returning to a refused entry should not send the search again.
+    var refusal: AccessRefused? {
+        get { index < 0 ? nil : history[index].refusal }
+        set { if history.indices.contains(index) { history[index].refusal = newValue } }
+    }
     mutating func visit(_ url: URL, query: String? = nil) {
         if url == self.url {
-            history[index].query=query
+            history[index]=(url,query,nil)
             return
         }
         history.removeSubrange((index+1)...)
-        history.append((url,query))
+        history.append((url,query,nil))
         if history.count > 100 { history.removeFirst() }
         index = history.count - 1
     }
@@ -21,7 +37,7 @@ struct Tab: Identifiable {
     mutating func follow(_ url: URL, continuation: Bool) {
         guard continuation, history.indices.contains(index) else { visit(url); return }
         history.removeSubrange((index+1)...)
-        history[index]=(url,nil)
+        history[index]=(url,nil,nil)
     }
 }
 
@@ -329,8 +345,12 @@ func readPage(_ url: URL) async throws -> (URL,[Row]) {
     let session = URLSession(configuration:config,delegate:Redirects(),delegateQueue:nil)
     defer { session.invalidateAndCancel() }
     let (stream,response) = try await session.bytes(from:url)
-    guard let final = secure(response.url), let http = response as? HTTPURLResponse, http.statusCode == 200,
-          ["text/html","text/plain"].contains(response.mimeType ?? ""), response.expectedContentLength <= 2_000_000 else {
+    guard let final = secure(response.url), let http = response as? HTTPURLResponse else {
+        throw URLError(.badServerResponse)
+    }
+    if let refusal = AccessRefused(rawValue:http.statusCode) { throw refusal }
+    guard http.statusCode == 200, ["text/html","text/plain"].contains(response.mimeType ?? ""),
+          response.expectedContentLength <= 2_000_000 else {
         throw URLError(.badServerResponse)
     }
     var data = Data()

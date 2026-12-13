@@ -86,7 +86,7 @@ public final class Hive {
         bar.setBackground(paper);bar.setBorder(new EmptyBorder(10,10,10,10));
         JPanel nav=new JPanel(); nav.setOpaque(false);
         nav.setLayout(new BoxLayout(nav,BoxLayout.X_AXIS));
-        nav.add(back); nav.add(forward); nav.add(button("Ladda om",this::show));
+        nav.add(back); nav.add(forward); nav.add(button("Ladda om",()->{tab.retry();show();}));
         nav.add(Box.createHorizontalGlue());
         nav.add(list); nav.add(button("Ny flik",this::newTab));
         nav.add(button("Stäng flik",this::close));
@@ -282,6 +282,7 @@ public final class Hive {
             display(home);
             input.requestFocusInWindow();return;
         }
+        if(tab.refusal()!=null){message("Sidan kunde inte öppnas",tab.refusal());return;}
         message("Öppnar sidan…",URI.create(url).getHost());
         job=new SwingWorker<>(){
             protected Reader.Page doInBackground() throws Exception {return Reader.load(url);}
@@ -292,7 +293,11 @@ public final class Hive {
                     tab.history.set(tab.position,page.url);if(!bar.isVisible())input.setText(page.url);
                     window.setTitle(URI.create(page.url).getHost()+" · Queen’s Hive");
                     render(page);
-                }catch(Exception e){message("Sidan kunde inte öppnas","Kontrollera adressen eller välj Ladda om. Läsläget stöder HTTPS och text.");}
+                }catch(Exception e){
+                    if(e.getCause() instanceof Reader.AccessRefused refusal)tab.refuse(refusal);
+                    message("Sidan kunde inte öppnas",tab.refusal()!=null ? tab.refusal() :
+                        "Kontrollera adressen eller välj Ladda om. Läsläget stöder HTTPS och text.");
+                }
             }
         };
         job.execute();

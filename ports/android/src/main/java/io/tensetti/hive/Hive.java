@@ -129,6 +129,12 @@ public final class Hive extends Activity {
             input.setText(tab.query());bar.setVisibility(View.VISIBLE);chooseEngine();
         }));
     }
+    void showFailure(){
+        prepareBody();text("Sidan kunde inte öppnas",26);
+        text(tab.refusal()!=null ? tab.refusal() :
+            "Kontrollera adressen. Läsläget stöder HTTPS och textsidor upp till 2 MB.",17);
+        body.addView(button("Försök igen",true,()->{tab.retry();show();}));
+    }
     void show(){
         long ticket=++serial;
         if(job!=null)job.cancel(true);
@@ -143,6 +149,7 @@ public final class Hive extends Activity {
             text("Queen’s Hive",24);
             text("Läsläge för text och länkar",15);return;
         }
+        if(tab.refusal()!=null){showFailure();return;}
         text("Öppnar sidan…",20);
         job=pool.submit(()->{
             try{
@@ -164,9 +171,8 @@ public final class Hive extends Activity {
                 });
             }catch(Exception e){runOnUiThread(()->{
                 if(ticket!=serial)return;
-                prepareBody();text("Sidan kunde inte öppnas",26);
-                text("Kontrollera adressen. Läsläget stöder HTTPS och textsidor upp till 2 MB.",17);
-                body.addView(button("Försök igen",true,this::show));
+                if(e instanceof Reader.AccessRefused refusal)tab.refuse(refusal);
+                showFailure();
             });}
         });
     }

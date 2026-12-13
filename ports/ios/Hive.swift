@@ -23,7 +23,9 @@ struct Browser: View {
     func show() {
         editing = false; typing = false
         field = current.url?.absoluteString ?? ""
-        rows = []; message = ""; loading = current.url != nil
+        rows = []
+        message = current.refusal?.advice(search:current.query != nil) ?? ""
+        loading = current.url != nil && current.refusal == nil
         ticket = UUID()
     }
     func open(_ url: URL, row: Row, page: UUID) {
@@ -70,7 +72,10 @@ struct Browser: View {
                                     .accessibilityHint(url.host ?? "")
                             } else { Text(row.text).font(row.heading ? .title2.bold() : .body).textSelection(.enabled) }
                         }
-                        Button("Ladda om sidan",action:show).frame(minHeight:44)
+                        Button("Ladda om sidan") {
+                            tabs[selected].refusal = nil
+                            show()
+                        }.frame(minHeight:44)
                     }
                 }.padding(12)
             }.id(ticket)
@@ -135,7 +140,7 @@ struct Browser: View {
             }
         }
         .task(id:ticket) {
-            guard let url=current.url else { return }
+            guard let url=current.url, current.refusal == nil else { return }
             let id=ticket
             do {
                 let (final,items) = try await readPage(url)
@@ -147,7 +152,12 @@ struct Browser: View {
                 if rows.isEmpty { message="Ingen läsbar text. Sidan kan kräva JavaScript." }
             } catch {
                 guard ticket==id, !Task.isCancelled else { return }
-                message="Sidan kunde inte öppnas. Kontrollera adressen. Läsläget stöder textsidor upp till 2 MB."
+                if let refusal = error as? AccessRefused {
+                    tabs[selected].refusal = refusal
+                    message = refusal.advice(search:current.query != nil)
+                } else {
+                    message="Sidan kunde inte öppnas. Kontrollera adressen. Läsläget stöder textsidor upp till 2 MB."
+                }
             }
             loading=false
         }

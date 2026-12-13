@@ -73,7 +73,35 @@ import Foundation
         print("PASS iOS reader explicit continuation, policy and back/forward")
     }
 
+    static func checkRefusals() {
+        precondition(AccessRefused(rawValue:200)==nil && AccessRefused(rawValue:404)==nil)
+        let query = "bibliotek i Trelleborg"
+        let first = SearchEngine.mojeek.destination(query)!
+        for status in [403,429] {
+            var tab = Tab()
+            tab.visit(first,query:query)
+            let refusal = AccessRefused(rawValue:status)!
+            tab.refusal = refusal
+            let message = refusal.advice(search:true)
+            precondition(message.contains(status == 403 ? "nekade åtkomst" : "Försök igen senare"))
+            precondition(message.contains("Byt sökmotor") && !message.contains(query))
+            precondition(!refusal.advice(search:false).contains("Byt sökmotor"))
+            precondition(tab.query == query && tab.url == first)
+            tab.visit(address("example.org")!)
+            precondition(tab.refusal == nil)
+            tab.index -= 1
+            precondition(tab.refusal == refusal && tab.query == query)
+            tab.refusal = nil
+            precondition(tab.refusal == nil && tab.query == query)
+            tab.refusal = refusal
+            tab.visit(first,query:query)
+            precondition(tab.refusal == nil && tab.url == first)
+        }
+        print("PASS iOS HTTP 403/429 guidance, saved search and explicit retry")
+    }
+
     static func main() throws {
+        checkRefusals()
         let data = try Data(contentsOf:URL(fileURLWithPath:"tests/search-queries.sv.json"))
         let suite = try JSONDecoder().decode(Suite.self,from:data)
         let digest = SHA256.hash(data:data).map { String(format:"%02x",$0) }.joined()

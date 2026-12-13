@@ -76,6 +76,20 @@ public class NavigationTest {
                 if(!app.tab.current().equals("https://www.mojeek.com/search?q=25%25%20av%20360%20kronor")
                     || app.input.isShowing() || app.engines.isShowing())throw new AssertionError("Search with Enter");
                 String results=app.tab.current();
+                try { Reader.checkStatus(429); throw new AssertionError("Expected HTTP 429"); }
+                catch(Reader.AccessRefused refusal){app.tab.refuse(refusal);}
+                var lastRequest=app.job;
+                app.show();
+                app.window.validate();
+                if(app.job!=lastRequest || app.tab.refusal()==null)throw new AssertionError("Automatic retry");
+                click(app,"Byt sökmotor");
+                app.engines.setSelectedItem(Reader.SearchEngine.DuckDuckGo);
+                app.engines.hidePopup();
+                if(!app.input.getText().equals("25% av 360 kronor") || !app.tab.current().equals(results)
+                    || app.job!=lastRequest || app.tab.refusal()==null) throw new AssertionError("Unconfirmed search");
+                click(app,"Ladda om");
+                if(app.job==lastRequest || app.tab.refusal()!=null || !app.tab.current().equals(results))
+                    throw new AssertionError("Explicit reload must use the original address");
                 app.tab.visit("https://search.invalid/link");
                 Reader.Page intermediate=Reader.parse("<noscript><meta http-equiv=refresh content='0;URL=https://example.org/books'></noscript>",
                         app.tab.current(),java.util.List.of("default-src 'none'"));

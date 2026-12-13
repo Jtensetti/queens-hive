@@ -32,12 +32,34 @@ public final class Reader {
         public final List<Row> rows = new ArrayList<>();
         Page(String u,String t){ url=u; title=t; }
     }
+    static final class AccessRefused extends IOException {
+        final String advice;
+        AccessRefused(String advice){this.advice=advice;}
+    }
+    static void checkStatus(int status) throws IOException {
+        if(status==403) throw new AccessRefused("Webbplatsen nekade åtkomst.");
+        if(status==429) throw new AccessRefused("Webbplatsen har fått för många förfrågningar. Försök igen senare.");
+        if(status!=200) throw new IOException();
+    }
     public static final class Tab {
+        // Remember refusals per entry. Switching tabs or going Back must not
+        // resubmit a blocked search. Only Reload or a new submission retries.
+        private static final class Entry {
+            final String query;
+            String refusal;
+            Entry(String query){this.query=query;}
+        }
         public final ArrayList<String> history=new ArrayList<>();
-        private final ArrayList<String> queries=new ArrayList<>();
+        private final ArrayList<Entry> entries=new ArrayList<>();
         public int position=-1;
         public String current(){return position<0 ? "" : history.get(position);}
-        public String query(){return position<0 ? "" : queries.get(position);}
+        public String query(){return position<0 ? "" : entries.get(position).query;}
+        String refusal(){return position<0 ? null : entries.get(position).refusal;}
+        void refuse(AccessRefused error){
+            entries.get(position).refusal=error.advice+(query().isEmpty() ? "" :
+                " Du kan välja Byt sökmotor och sedan trycka på Sök.");
+        }
+        void retry(){if(position>=0)entries.get(position).refusal=null;}
         public void visit(String url){visit(url,"");}
         public void submit(String input,SearchEngine engine){
             visit(engine.destination(input),isQuery(input)?input.trim():"");
@@ -46,20 +68,20 @@ public final class Reader {
             if(!continuation || position<0) {visit(url);return;}
             clearForward();
             history.set(position,url);
-            queries.set(position,"");
+            entries.set(position,new Entry(""));
         }
         private void clearForward(){
             history.subList(position+1,history.size()).clear();
-            queries.subList(position+1,queries.size()).clear();
+            entries.subList(position+1,entries.size()).clear();
         }
         private void visit(String url,String query){
             if (url.equals(current())) {
-                if(position>=0)queries.set(position,query);
+                if(position>=0)entries.set(position,new Entry(query));
                 return;
             }
             clearForward();
-            history.add(url);queries.add(query);
-            if(history.size()>100) {history.remove(0);queries.remove(0);}
+            history.add(url);entries.add(new Entry(query));
+            if(history.size()>100) {history.remove(0);entries.remove(0);}
             position=history.size()-1;
         }
     }
@@ -146,7 +168,8 @@ public final class Reader {
                     url=address(URI.create(url).resolve(target).toString());
                     continue;
                 }
-                if(status!=200 || c.getContentLengthLong()>LIMIT) throw new IOException();
+                checkStatus(status);
+                if(c.getContentLengthLong()>LIMIT) throw new IOException();
                 String mime=String.valueOf(c.getContentType()).split(";")[0].trim().toLowerCase(Locale.ROOT);
                 if(!mime.equals("text/html")&&!mime.equals("text/plain")) throw new IOException();
                 try(InputStream input=c.getInputStream()){

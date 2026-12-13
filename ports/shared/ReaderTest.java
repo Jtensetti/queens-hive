@@ -99,7 +99,44 @@ public class ReaderTest {
         System.out.println("PASS explicit continuation, policy and back/forward");
     }
 
+    private static void refusals() throws Exception {
+        Reader.checkStatus(200);
+        Reader.Tab tab=new Reader.Tab();
+        String query="bibliotek i Trelleborg";
+        for(int status:new int[]{403,429,404}){
+            tab.submit(query,Reader.SearchEngine.Mojeek);
+            String original=tab.current();
+            assert tab.refusal()==null;
+            try {
+                Reader.checkStatus(status);
+                throw new AssertionError("Unexpected success for "+status);
+            } catch(Reader.AccessRefused refused) {
+                assert status==403 || status==429;
+                tab.refuse(refused);
+                String message=tab.refusal();
+                assert message.contains(status==403?"nekade åtkomst":"Försök igen senare");
+                assert message.contains("Byt sökmotor") && !message.contains(query);
+                assert tab.current().equals(original) && tab.query().equals(query);
+                tab.visit("https://example.test/other");
+                assert tab.refusal()==null;
+                tab.refuse(refused);
+                assert !tab.refusal().contains("Byt sökmotor");
+                tab.position--;
+                assert tab.refusal().equals(message) && tab.query().equals(query);
+                tab.retry();
+                assert tab.refusal()==null && tab.query().equals(query);
+                tab.refuse(refused);
+                tab.submit(query,Reader.SearchEngine.Mojeek);
+                assert tab.refusal()==null && tab.current().equals(original);
+            } catch(java.io.IOException other) {
+                assert status==404;
+            }
+        }
+        System.out.println("PASS HTTP 403/429 guidance, saved search and explicit retry");
+    }
+
     public static void main(String[] args) throws Exception {
+        refusals();
         continuation();
         assert Reader.address(" example.org ").equals("https://example.org");
         for(String bad:new String[]{"","file:///tmp/x","http://example.org","https://user@example.org","javascript:bad","//example.org","https://a:70000"}) {
