@@ -22,12 +22,18 @@ public class NavigationTest {
         if(b==null || !b.isShowing() || !b.isEnabled())throw new AssertionError(label);
         b.doClick(0);
     }
-    static void capture(Hive app,String name) throws Exception {
+    static void capture(Hive app,String fileName) throws Exception {
         app.window.validate();
+        for(String name:new String[]{"Bakåt","Framåt","Ladda om","Flikar (1)","Ny flik","Stäng flik","Öppna"}){
+            JButton button=find(app.root,name);
+            if(button==null
+                || !new Rectangle(button.getParent().getSize()).contains(button.getBounds())
+                || button.getVisibleRect().height<button.getHeight()) throw new AssertionError("Clipped: "+name);
+        }
         BufferedImage image=new BufferedImage(app.root.getWidth(),app.root.getHeight(),BufferedImage.TYPE_INT_RGB);
         Graphics2D g=image.createGraphics();
         app.root.printAll(g);g.dispose();
-        ImageIO.write(image,"png",new File(name+".png"));
+        ImageIO.write(image,"png",new File(fileName+".png"));
     }
     public static void main(String[] args)throws Exception{
         SwingUtilities.invokeAndWait(()->{

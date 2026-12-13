@@ -9,6 +9,7 @@ import java.net.URI;
 import java.util.ArrayList;
 
 public final class Hive {
+    final Color paper=new Color(0xf7f4ed), ink=new Color(0x24211e), green=new Color(0x075952);
     final JFrame window=new JFrame("Queen’s Hive");
     final JPanel root=new JPanel(new BorderLayout(8,8));
     final JPanel body=new JPanel(new BorderLayout());
@@ -16,15 +17,34 @@ public final class Hive {
     final ArrayList<Reader.Tab> tabs=new ArrayList<>();
     final JButton back=button("Bakåt",()->move(-1)), forward=button("Framåt",()->move(1));
     final JButton list=button("Flikar",this::list);
-    final Color paper=new Color(0xf7f4ed), ink=new Color(0x24211e), green=new Color(0x075952);
     Reader.Tab tab;
     SwingWorker<Reader.Page,Void> job;
     long serial;
 
     JButton button(String name,Runnable action) {
-        JButton b=new JButton(name);
+        JButton b=new JButton(name){
+            @Override protected void paintComponent(Graphics g){
+                Graphics2D ctx=(Graphics2D)g.create();
+                ctx.setRenderingHint(RenderingHints.KEY_ANTIALIASING,RenderingHints.VALUE_ANTIALIAS_ON);
+                Color fill=getBackground();
+                if(getModel().isPressed())fill=fill.darker();
+                else if(getModel().isRollover())fill=fill.equals(green)?green.darker():new Color(0xd2e5df);
+                ctx.setColor(isEnabled()?fill:paper);
+                ctx.fillRoundRect(2,2,getWidth()-4,getHeight()-4,24,24);
+                if(isFocusOwner()){
+                    ctx.setStroke(new BasicStroke(2));ctx.setColor(ink);
+                    ctx.drawRoundRect(1,1,getWidth()-3,getHeight()-3,26,26);
+                }
+                ctx.dispose();
+                super.paintComponent(g);
+            }
+        };
+        b.setUI(new javax.swing.plaf.basic.BasicButtonUI());
+        b.setBackground(new Color(0xe4eeea));b.setForeground(green);
+        b.setContentAreaFilled(false);b.setOpaque(false);b.setRolloverEnabled(true);
+        b.setBorder(new EmptyBorder(11,10,11,10));
         b.setFont(new Font("SansSerif",Font.BOLD,14));
-        b.setMargin(new Insets(10,14,10,14));
+
         b.addActionListener(e->action.run());
         return b;
     }
@@ -39,14 +59,15 @@ public final class Hive {
         root.setBorder(new EmptyBorder(12,16,12,16));
         root.setBackground(paper); body.setBackground(paper);
         JPanel bar=new JPanel(new BorderLayout(8,6)); bar.setOpaque(false);
-        JPanel nav=new JPanel(new FlowLayout(FlowLayout.LEFT,4,0)); nav.setOpaque(false);
+        JPanel nav=new JPanel(new FlowLayout(FlowLayout.LEFT,2,0)); nav.setOpaque(false);
         nav.add(back); nav.add(forward); nav.add(button("Ladda om",this::show));
         nav.add(list); nav.add(button("Ny flik",this::newTab));
         nav.add(button("Stäng flik",this::close));
         bar.add(nav,BorderLayout.NORTH);
         input.getAccessibleContext().setAccessibleName("Webbadress");
         input.setFont(new Font("SansSerif",Font.PLAIN,17));
-        input.setMargin(new Insets(8,10,8,10));
+        input.setBorder(BorderFactory.createCompoundBorder(BorderFactory.createLineBorder(new Color(0x9aaca7)),new EmptyBorder(9,12,9,12)));
+        input.setToolTipText("Webbadress (Ctrl+L)");
         input.addActionListener(e->open(input.getText()));
         bar.add(input);
         JButton go=button("Öppna",()->open(input.getText()));
@@ -81,9 +102,18 @@ public final class Hive {
     void display(JComponent view){body.removeAll();body.add(view);body.revalidate();body.repaint();}
     void message(String title,String detail){
         JPanel p=new JPanel(new GridBagLayout()); p.setOpaque(false);
-        JPanel card=new JPanel(new GridLayout(0,1,0,10)); card.setOpaque(false);
+        JPanel card=new JPanel();card.setLayout(new BoxLayout(card,BoxLayout.Y_AXIS));card.setOpaque(false);
+        JLabel brand=new JLabel("QUEEN’S HIVE     /     LÄSLÄGE");
+        brand.setFont(new Font("Monospaced",Font.BOLD,13));brand.setForeground(new Color(0x874124));
+        card.add(brand);card.add(Box.createVerticalStrut(12));
         JLabel h=new JLabel(title); h.setForeground(ink);h.setFont(new Font("Serif",Font.BOLD,38));card.add(h);
-        JLabel label=new JLabel(detail);label.setFont(new Font("SansSerif",Font.PLAIN,16));card.add(label);
+        card.add(Box.createVerticalStrut(10));
+        JTextArea label=new JTextArea(detail);
+        label.setOpaque(false);label.setEditable(false);label.setFocusable(false);
+        label.setLineWrap(true);label.setWrapStyleWord(true);label.setForeground(ink);
+        label.setFont(new Font("SansSerif",Font.PLAIN,16));
+        label.setSize(445,Short.MAX_VALUE);label.setPreferredSize(new Dimension(445,label.getPreferredSize().height));
+        label.setAlignmentX(Component.LEFT_ALIGNMENT);card.add(label);
         p.add(card);display(p);
     }
     void show(){
