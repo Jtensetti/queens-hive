@@ -23,6 +23,11 @@ def render(markup):
 
 
 class EngineTests(unittest.TestCase):
+    def test_first_actions(self):
+        page = navigate("hive:home", "strict", ENGINE)
+        links = [r["href"] for r in page["runs"] if r["href"]]
+        self.assertEqual(list(dict.fromkeys(links)), ["hive:open", "hive:tabs", "hive:new", "hive:profiles", "hive:style"])
+
     def test_real_navigation(self):
         for addr in ("hive:home", "hive:keys", "hive:engine"):
             page = navigate(addr, "strict", ENGINE)

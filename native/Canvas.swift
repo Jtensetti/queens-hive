@@ -161,7 +161,7 @@ final class Canvas: NSView, NSTextFieldDelegate {
                 lines.append(DrawLine(line: line, origin: CGPoint(x: x, y: y + ascent),
                                       bounds: box, source: text))
                 if primary {
-                    regions.append(("hive:open", box.insetBy(dx:-padding,dy:-7)))
+                    regions.append(("hive:open", box.insetBy(dx:-padding,dy:-max(7,(44-height)/2))))
                 } else {
                     text.enumerateAttribute(destinationKey, in: NSRange(location: cursor, length: count)) { v, range, _ in
                         guard let url = v as? String else { return }
@@ -258,7 +258,7 @@ final class Canvas: NSView, NSTextFieldDelegate {
     }
 
     private var homeTop: CGFloat {
-        min(150, max(30, ((enclosingScrollView?.contentSize.height ?? 600) - 480) / 2))
+        min(150, max(64, ((enclosingScrollView?.contentSize.height ?? 600) - 480) / 2))
     }
 
     private func drawHome() {

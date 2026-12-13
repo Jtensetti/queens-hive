@@ -87,11 +87,14 @@ final class Browser: NSObject, NSApplicationDelegate, NSWindowDelegate, NSTextFi
         let nav = NSMenu(title: "Navigering")
         let item = NSMenuItem(title: nav.title, action: nil, keyEquivalent: "")
         item.submenu = nav; bar.addItem(item)
-        for (s,k,a) in [("Öppna…","k",#selector(openPalette)),("Ny flik","t",#selector(newTab)),
+        for (s,k,a) in [("Öppna webbsida…","k",#selector(openPalette)),("Ny flik","t",#selector(newTab)),
                         ("Stäng flik","w",#selector(closeTab)),("Bakåt","[",#selector(back)),
-                        ("Framåt","]",#selector(forward)),("Läs om","r",#selector(reloadPage))] {
+                        ("Framåt","]",#selector(forward)),("Ladda om sidan","r",#selector(reloadPage))] {
             nav.addItem(withTitle: s, action: a, keyEquivalent: k).target = self
         }
+        nav.addItem(withTitle:"Visa öppna flikar", action:#selector(showTabs), keyEquivalent:"").target = self
+        nav.addItem(withTitle:"Visa kortkommandon", action:#selector(showKeys), keyEquivalent:"").target = self
+        nav.addItem(withTitle:"Testa Crownboard", action:#selector(showEngine), keyEquivalent:"").target = self
         let restore = nav.addItem(withTitle: "Öppna stängd flik", action: #selector(reopenTab), keyEquivalent: "t")
         restore.target = self; restore.keyEquivalentModifierMask = [.command, .shift]
         nav.addItem(withTitle: "Sök på sidan…", action: #selector(openFind), keyEquivalent: "f").target = self
@@ -111,9 +114,9 @@ final class Browser: NSObject, NSApplicationDelegate, NSWindowDelegate, NSTextFi
         let deskItem = NSMenuItem(title:desk.title,action:nil,keyEquivalent:"")
         deskItem.submenu = desk; bar.addItem(deskItem)
         for (name,key,selector) in [
-            ("Profiler…","p",#selector(profilesPanel)), ("Lås profilen","",#selector(lockProfile)),
+            ("Byt eller skapa profil…","p",#selector(profilesPanel)), ("Lås profilen","",#selector(lockProfile)),
             ("Lösenordsvalv…","v",#selector(vaultPanel)), ("Spara inloggning…","",#selector(saveLogin)),
-            ("Skript och sidstil…","j",#selector(studio)), ("Utseende…","",#selector(appearancePanel)),
+            ("Skript och sidstil…","j",#selector(studio)), ("Ändra utseende…","",#selector(appearancePanel)),
             ("Fäst eller dölj flikfältet","s",#selector(toggleShelf))] {
             let item = desk.addItem(withTitle:name,action:selector,keyEquivalent:key)
             item.target = self; item.keyEquivalentModifierMask = [.command,.option]
@@ -149,7 +152,7 @@ final class Browser: NSObject, NSApplicationDelegate, NSWindowDelegate, NSTextFi
         let plus = symbolButton("plus", "Ny flik (⌘T)", self, #selector(newTab))
         plus.contentTintColor = .white
         let profile = symbolButton("person.crop.circle", "Profiler", self, #selector(profilesPanel))
-        let settings = symbolButton("slider.horizontal.3", "Anpassa", self, #selector(appearancePanel))
+        let settings = symbolButton("slider.horizontal.3", "Ändra utseende", self, #selector(appearancePanel))
         handle.wantsLayer = true
         handle.layer?.cornerRadius = 2
         shelfWidth = strip.widthAnchor.constraint(equalToConstant: 54)
@@ -158,20 +161,26 @@ final class Browser: NSObject, NSApplicationDelegate, NSWindowDelegate, NSTextFi
         header.spacing = 9; header.orientation = .horizontal
         backButton = symbolButton("chevron.backward", "Bakåt (⌘[)", self, #selector(back))
         forwardButton = symbolButton("chevron.forward", "Framåt (⌘])", self, #selector(forward))
-        let open = symbolButton("command", "Öppna (⌘K)", self, #selector(openPalette))
+        let open = NSButton(title:"Öppna webbsida", target:self, action:#selector(openPalette))
+        open.toolTip = "Skriv en webbadress (⌘L)"
+        let list = NSButton(title:"Flikar", target:self, action:#selector(showTabs))
+        let reload = symbolButton("arrow.clockwise","Ladda om sidan (⌘R)",self,#selector(reloadPage))
+        origin.setContentCompressionResistancePriority(.init(240),for:.horizontal)
+        status.setContentCompressionResistancePriority(.init(200),for:.horizontal)
         origin.font = .systemFont(ofSize: 13, weight: .semibold); origin.lineBreakMode = .byTruncatingMiddle
         origin.maximumNumberOfLines = 1
         status.font = .monospacedSystemFont(ofSize: 10, weight: .regular); status.textColor = .secondaryLabelColor
         status.lineBreakMode = .byTruncatingTail
-        status.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
         let spring = NSView()
-        for v in [backButton!,forwardButton!,origin,spring,status,open] { header.addArrangedSubview(v) }
+        for v in [backButton!,forwardButton!,reload,origin,spring,status,list,open] { header.addArrangedSubview(v) }
         spring.setContentHuggingPriority(.init(1), for: .horizontal)
         scroll.hasVerticalScroller = true; scroll.scrollerStyle = .overlay; scroll.autohidesScrollers = true; scroll.documentView = canvas
         canvas.follow = { [weak self] url in
             guard let self else { return }
             if self.tab.address == "hive:home" {
                 switch url {
+                case "hive:tabs": self.showTabs(); return
+                case "hive:new": self.newTab(); return
                 case "hive:open": self.openPalette(); return
                 case "hive:profiles": self.profilesPanel(); return
                 case "hive:style": self.appearancePanel(); return
@@ -223,7 +232,7 @@ final class Browser: NSObject, NSApplicationDelegate, NSWindowDelegate, NSTextFi
             railScroll.trailingAnchor.constraint(equalTo:strip.trailingAnchor), railScroll.bottomAnchor.constraint(equalTo:profile.topAnchor,constant:-8),
             rail.widthAnchor.constraint(equalTo:railScroll.contentView.widthAnchor),
             rail.topAnchor.constraint(equalTo:railScroll.contentView.topAnchor), rail.leadingAnchor.constraint(equalTo:railScroll.contentView.leadingAnchor),
-            toolbar.leadingAnchor.constraint(equalTo:strip.trailingAnchor,constant:8),
+            toolbar.leadingAnchor.constraint(equalTo:scroll.leadingAnchor,constant:8),
             toolbar.trailingAnchor.constraint(equalTo:root.trailingAnchor,constant:-8),
             toolbar.topAnchor.constraint(equalTo:root.topAnchor,constant:8), toolbar.heightAnchor.constraint(equalToConstant:42),
             header.leadingAnchor.constraint(equalTo:toolbar.leadingAnchor,constant:12),
@@ -232,7 +241,7 @@ final class Browser: NSObject, NSApplicationDelegate, NSWindowDelegate, NSTextFi
             scroll.topAnchor.constraint(equalTo:root.topAnchor), viewportLeft,
             scroll.trailingAnchor.constraint(equalTo:root.trailingAnchor), scroll.bottomAnchor.constraint(equalTo:root.bottomAnchor),
             errorLabel.leadingAnchor.constraint(equalTo:scroll.leadingAnchor,constant:32), errorLabel.trailingAnchor.constraint(equalTo:scroll.trailingAnchor,constant:-32),
-            errorLabel.topAnchor.constraint(equalTo:scroll.topAnchor,constant:42),
+            errorLabel.topAnchor.constraint(equalTo:scroll.topAnchor,constant:68),
             pageNotice.centerXAnchor.constraint(equalTo:root.centerXAnchor),
             pageNotice.widthAnchor.constraint(lessThanOrEqualTo:root.widthAnchor,constant:-40),
             pageNotice.bottomAnchor.constraint(equalTo:root.bottomAnchor,constant:-16),
@@ -503,12 +512,29 @@ final class Browser: NSObject, NSApplicationDelegate, NSWindowDelegate, NSTextFi
         guard let raw = item.representedObject as? String, let p = Policy(rawValue:raw), p != tab.mode else { return }
         tab.mode = p; load(tab)
     }
+    @objc private func showKeys() { dismiss(); visit("hive:keys") }
+    @objc private func showEngine() { dismiss(); visit("hive:engine") }
+    @objc private func showTabs() {
+        dismiss()
+        let menu = NSMenu(title:"Flikar")
+        menu.addItem(withTitle:"Öppna ny flik",action:#selector(newTab),keyEquivalent:"").target = self
+        menu.addItem(withTitle:"Stäng aktuell flik",action:#selector(closeTab),keyEquivalent:"").target = self
+        menu.addItem(.separator())
+        for (i,t) in tabs.enumerated() {
+            let item = menu.addItem(withTitle:String(t.title.prefix(72)),action:#selector(choose(_:)),keyEquivalent:"")
+            item.tag = i; item.target = self; item.toolTip = t.address
+            item.state = i == selected ? .on : .off
+        }
+        menu.popUp(positioning:nil, at:NSPoint(x:20,y:window.contentView!.bounds.height-54), in:window.contentView)
+    }
     @objc private func openPalette() {
-        finding = false; palette.placeholderString = "Webbadress, @flik eller :kommando"
+        finding = false; palette.placeholderString = "Skriv en webbadress, till exempel example.org"
+        palette.setAccessibilityLabel("Webbadress")
         palette.isHidden = false; palette.stringValue = tab.address == "hive:home" ? "" : tab.address
         window.makeFirstResponder(palette); palette.selectText(nil); refreshChoices()
     }
     @objc private func openFind() {
+        palette.setAccessibilityLabel("Sök på sidan")
         suggestions.isHidden = true; finding = true; palette.placeholderString = "Sök på sidan…"; palette.stringValue = ""
         palette.isHidden = false; window.makeFirstResponder(palette)
     }
@@ -638,7 +664,7 @@ extension Browser {
         handle.isHidden = !shelf.isHidden
         handle.layer?.backgroundColor = spaces.active.tint.blended(withFraction:0.36,of:ink)?.cgColor
         viewportLeft.constant = spaces.active.pinned ? shelfWidth.constant + 16 : 0
-        toolbar.isHidden = !toolbarHot
+        toolbar.isHidden = (!toolbarHot && tab.address != "hive:home" && tab.error == nil) || (!shelf.isHidden && !spaces.active.pinned)
     }
     @objc private func toggleShelf() {
         var p = spaces.active; p.pinned.toggle(); spaces.update(p)

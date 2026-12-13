@@ -28,7 +28,7 @@ fn lookup(query: Text, tabs: List[TabInfo]) -> List[Choice] =
     let commands = [action("new", "Ny flik", "⌘T"), action("restore", "Öppna stängd flik", "⌘⇧T"), action("find", "Sök på sidan", "⌘F"), action("copy", "Kopiera adress", "⌘⇧C"), action("keys", "Tangentbordsgenvägar", "Visa alla genvägar"), action("studio", "Skript och sidstil", "⌘⌥J"), action("profiles", "Profiler och inloggning", "⌘⌥P"), action("vault", "Lösenordsvalv", "⌘⌥V"), action("saveLogin", "Spara inloggning", "Nyckelringen"), action("pin", "Fäst eller dölj flikfältet", "⌘⌥S"), action("theme", "Utseende", "Profilfärg"), action("lock", "Lås profilen", "Till gäst"), action("strict", "Strikt anslutning", "Kräv ML-KEM-1024"), action("hybrid", "Hybridanslutning", "Tillåt även ML-KEM-768"), action("compatible", "Kompatibel anslutning", "Tillåt även klassiskt nyckelutbyte")]
     let picks = [c for c in commands where matches(needle, c.label, c.detail)]
     let found = [tab_choice(i, tabs) for i in steps(tally(tabs))]
-    let hint = [action("tabs", "Byt flik", "@namn"), action("commands", "Visa kommandon", ":kommando")]
+    let hint = [action("tabs", "Visa öppna flikar", "Välj en flik"), action("commands", "Visa fler verktyg", "Sök bland kommandon")]
     if q == "" then hint
     else if tab_search then [c for c in found where matches(needle, c.label, c.detail)]
     else if command_search then picks

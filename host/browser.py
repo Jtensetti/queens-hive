@@ -145,7 +145,7 @@ class Session:
             self.realm = None
 
     def resolve(self, href):
-        if self.address == "hive:home" and href in {"hive:open", "hive:profiles", "hive:style"}:
+        if self.address == "hive:home" and href in {"hive:open", "hive:new", "hive:tabs", "hive:profiles", "hive:style"}:
             return href
         if self.local and href in LOCAL:
             return href
