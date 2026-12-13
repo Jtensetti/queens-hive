@@ -1,4 +1,4 @@
-"""Conservative admission for documents with explicit CSP script nonces.
+"""Conservative admission for nonce scripts and same-origin integrity-checked files.
 
 A grant is per element, never a document-wide permission to run arbitrary JS.
 Only the host sees the original token. Apart from HTTPS images the network
@@ -79,6 +79,32 @@ class NoncePolicy:
             if not sources or "'nonce-" + nonce + "'" not in sources:
                 return False
         return True
+
+    def permits_pinned_origin(self, site):
+        """Require an explicit source in every effective list, even with SRI.
+
+        The caller checks HTTPS, same origin at every hop, tag metadata and
+        the response body. Host sources here have no wildcard or path.
+        """
+        host, port = site
+        accepted = {"'self'"}
+        if (len(host)<=253 and re.fullmatch(r"[a-z0-9.-]+",host,re.ASCII)
+                and host.split(".")[-1].isalpha() and ".." not in host):
+            for prefix in ("", "https://"):
+                accepted.add(f"{prefix}{host}:{port}")
+                if port==443:
+                    accepted.add(prefix+host)
+        for policy in self.policies:
+            sources = _sources(policy,"script-src-elem","script-src","default-src")
+            if not sources:
+                return False
+            tokens = {t.lower() for t in sources}
+            # Never reinterpret a nonce, a hash or strict-dynamic as an
+            # origin grant. Unsupported combinations stay on the nonce path.
+            if (not accepted.intersection(tokens) or {"'none'","'strict-dynamic'"}.intersection(tokens)
+                    or any(t.startswith(("'nonce-","'sha")) for t in tokens)):
+                return False
+        return bool(self.policies)
 
     def allows(self, directive, *, same_origin=True):
         names = (directive, "style-src", "default-src") if directive=="style-src-elem" else (directive,"default-src")

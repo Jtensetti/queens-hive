@@ -4,7 +4,9 @@ import hashlib
 import json
 from pathlib import Path
 import subprocess
-from urllib.parse import urlsplit
+from urllib.parse import urljoin, urlsplit
+
+from transport import origin
 
 from assets import JS_MEDIA, assets
 
@@ -41,12 +43,27 @@ def scripts(tree, address, mode, cafile, jar=None, *, policy=None, observations=
     planned = []
     integrity = {}
     handlers = False
+    # The origin path applies only to restricted documents without a
+    # nonce/hash-based script policy. Existing nonce and ordinary batches
+    # keep their original count, sizes and order.
+    pinned = policy is not None and policy.permits_pinned_origin(origin(address))
     for i, (ref, tag, attrs, kids) in enumerate(tree.dom):
         if any(tree.nodes[p]["tag"] in ("iframe", "template", "noscript", "svg", "math", "object")
                for p in tree.nodes[i]["path"][:-1]):
             continue
         if policy is not None:
-            if tag!="script" or ref in tree.ineligible_nonces or not policy.grants(attrs.get("nonce")):
+            if tag!="script" or ref in tree.ineligible_nonces:
+                continue
+            if pinned:
+                if ("integrity" not in attrs or "nonce" in attrs or not attrs.get("src")
+                        or attrs["src"].strip()!=attrs["src"]):
+                    continue
+                try:
+                    if origin(urljoin(tree.base,attrs["src"])) != origin(address):
+                        continue
+                except ValueError:
+                    continue
+            elif not policy.grants(attrs.get("nonce")):
                 continue
         else:
             handlers |= "onclick" in attrs or "onload" in attrs
@@ -64,7 +81,10 @@ def scripts(tree, address, mode, cafile, jar=None, *, policy=None, observations=
         if len(planned) == 24:
             break
     refs = [(ref, attrs["src"]) for ref, _, attrs, _ in planned if attrs.get("src")]
-    fetched = assets(refs, tree.base, address, mode, cafile, media=JS_MEDIA, count=8, size=384*1024,
+    # Same 3 MiB aggregate resource budget and one four-second batch.
+    # Split it into smaller slots for pages made up of verified files.
+    count, size = (24,128*1024) if pinned else (8,384*1024)
+    fetched = assets(refs, tree.base, address, mode, cafile, media=JS_MEDIA, count=count, size=size,
                      jar=jar, raw_keys=integrity.keys(), observations=observations) if refs else {}
     immediate, deferred = [], []
     size = 0
