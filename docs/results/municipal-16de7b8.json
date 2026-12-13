@@ -1,0 +1,137 @@
+{
+  "utc": "2026-12-13T20:36:47.104770+00:00",
+  "municipal_search": {
+    "query": "bibliotek",
+    "opened": true,
+    "stages_ms": {
+      "first_results": 7963.3,
+      "first_article": 5815.2,
+      "back": 7863.0,
+      "second_results": 2156.3,
+      "second_article": 5802.6
+    },
+    "script": "active",
+    "errors": 6,
+    "listener_errors": 0,
+    "failed_sources": [
+      2,
+      3,
+      5,
+      7,
+      15,
+      17
+    ],
+    "requests": 2,
+    "sent": 224,
+    "received": 34944,
+    "components": 2,
+    "matches": 24,
+    "restored_errors": 6,
+    "restored": true,
+    "second": {
+      "query": "bygglov",
+      "address_updated": true,
+      "errors": 6,
+      "listener_errors": 0,
+      "failed_sources": [
+        2,
+        3,
+        5,
+        7,
+        15,
+        17
+      ],
+      "navigated": false,
+      "matches": 24,
+      "opened": true,
+      "distinct": true
+    }
+  },
+  "municipal_forms": {
+    "https://malmo.se/": {
+      "query": "bibliotek",
+      "opened": false,
+      "stages_ms": {
+        "home": 10176.5
+      },
+      "failed_stage": "home",
+      "network_phase": "connect",
+      "error": "TimeoutError",
+      "source": "socket.py",
+      "line": 872
+    },
+    "https://lund.se/": {
+      "query": "bibliotek",
+      "opened": false,
+      "stages_ms": {
+        "home": 3706.8,
+        "first_results": 3370.2,
+        "first_article": 0.5
+      },
+      "address_updated": true,
+      "script": "active",
+      "errors": 0,
+      "listener_errors": 0,
+      "failed_sources": [],
+      "requests": 0,
+      "sent": 0,
+      "received": 0,
+      "components": 0,
+      "matches": 0
+    },
+    "https://helsingborg.se/": {
+      "query": "bibliotek",
+      "opened": false,
+      "stages_ms": {
+        "home": 1370.9,
+        "first_results": 1308.4,
+        "first_article": 0.2
+      },
+      "address_updated": true,
+      "script": "blocked-csp",
+      "errors": 0,
+      "listener_errors": 0,
+      "failed_sources": [],
+      "requests": 0,
+      "sent": 0,
+      "received": 0,
+      "components": 0,
+      "matches": 0
+    },
+    "https://ystad.se/": {
+      "query": "bibliotek",
+      "opened": true,
+      "stages_ms": {
+        "home": 4859.3,
+        "first_results": 3723.1,
+        "first_article": 3709.6,
+        "back": 3983.7,
+        "second_results": 3839.2,
+        "second_article": 3677.3
+      },
+      "address_updated": true,
+      "script": "blocked-csp",
+      "errors": 0,
+      "listener_errors": 0,
+      "failed_sources": [],
+      "requests": 0,
+      "sent": 0,
+      "received": 0,
+      "components": 0,
+      "matches": 5,
+      "restored_errors": 0,
+      "restored": true,
+      "second": {
+        "query": "bygglov",
+        "address_updated": true,
+        "errors": 0,
+        "listener_errors": 0,
+        "failed_sources": [],
+        "navigated": true,
+        "matches": 10,
+        "opened": true,
+        "distinct": true
+      }
+    }
+  }
+}

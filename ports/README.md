@@ -61,3 +61,14 @@ De sparade publika svaren för ”bibliotek i Trelleborg” gav i båda läsarna
 **Jämförelse med Crownboard.** [100 adresser på d467c78](https://github.com/Jtensetti/queens-hive/actions/runs/49153472603) gav synligt innehåll på 87 mot tidigare 84. Riksdagen, KTH, DuckDuckGo och Europa återkom medan GNU fick timeout. Ingen av 85 bildpar mot Chrome nådde 98 procent. Medianen var 1,92 procent och trelleborg.se nådde 61,15 procent. I de 98 låsta URLSearchParams-fallen fick Crownboard och WebKit 98, Chrome, Chromium och Firefox 96. Detta gäller endast sökparametrar.
 
 [Försöksgrenen 3226135](https://github.com/Jtensetti/queens-hive/actions/runs/49155502820) klarade 147 projekttest i Linux och båda Mac-byggena samt samma sökflöde i AppKit. Samtliga fyra bilder av Trelleborgs startsida och sökresultat var byteidentiska mot 6103f5c på respektive Mac-arkitektur. [Mätningarna](https://github.com/Jtensetti/queens-hive/blob/3226135/docs/MAL.md) omfattar även ökad p95 för Malmö och ökad CPU-tid vid p95 för värdprocessen. Försöket ligger kvar separat.
+
+### Omprov av sökning och nekad åtkomst 13 december 2026
+
+| Testpaket | Kontrollerat i detta bygge |
+| --- | --- |
+| [Mac med Apple Silicon](https://github.com/Jtensetti/queens-hive/actions/runs/49161643500/artifacts/16696258172) | 6bd4c8e. [AppKit och offentlig sökning](https://github.com/Jtensetti/queens-hive/actions/runs/49161643500/job/151232730090) i full bredd, 187 tester och [bilder av sidan och filtren](https://github.com/Jtensetti/queens-hive/actions/runs/49161643500/artifacts/16696537546). Detta paket föregår uppdateringen av jQuery-stödet. |
+| [Windows](https://github.com/Jtensetti/queens-hive/actions/runs/49160415828/artifacts/16694654256) och [Linux](https://github.com/Jtensetti/queens-hive/actions/runs/49160415828/artifacts/16695491612) | 463879f. [Testerna](https://github.com/Jtensetti/queens-hive/actions/runs/49160415828) inkluderar nekad sökning, Bakåt och nytt försök. Startsidorna granskades vid 620 × 430. |
+| [Android](https://github.com/Jtensetti/queens-hive/actions/runs/49160415828/artifacts/16695522533) | 463879f. Debugpaket och osignerat paket. Den gemensamma läsarkoden är testad. Enhetsprov och godkänt licensbeslut för F-Droid återstår. |
+| [iOS för enhet och simulator](https://github.com/Jtensetti/queens-hive/actions/runs/49160415833/artifacts/16695399581) | 463879f. [Bygge och start](https://github.com/Jtensetti/queens-hive/actions/runs/49160415833) på iPhone 16 Pro-simulator. [Startbild](https://github.com/Jtensetti/queens-hive/actions/runs/49160415833/artifacts/16696019830) med Mojeek valt. |
+
+Windows, Linux, Android och iOS kör fortsatt läsläget. Provet på Apple Silicon gäller Crownboard. Se [delmål och mätningar](../docs/MAL.md) för begränsningar och senare motorändringar.

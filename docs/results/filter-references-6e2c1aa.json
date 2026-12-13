@@ -1,0 +1,315 @@
+{
+  "commit": "6e2c1aa",
+  "run": 49162294910,
+  "engines": [
+    {
+      "browser": "chromium",
+      "version": "141.0.7390.37",
+      "results": {
+        "checked_selector_distinguishes_live_from_default": {
+          "errors": [],
+          "submissions": [],
+          "output": "open=on&area=kids",
+          "entries": "open=on&area=kids",
+          "complete": true,
+          "passed": true
+        },
+        "click_order_cancel_and_disabled": {
+          "errors": [],
+          "submissions": [],
+          "output": "area=kids",
+          "entries": "area=kids",
+          "complete": true,
+          "passed": true
+        },
+        "default_and_live_checkedness_and_clone": {
+          "errors": [],
+          "submissions": [],
+          "output": "open=ja&area=all",
+          "entries": "open=ja&area=all",
+          "complete": true,
+          "passed": true
+        },
+        "disabled_fieldsets_and_datalist": {
+          "errors": [
+            "check failed",
+            "AssertionError: 'active=on&q=abc&hint=skip' != 'active=on&q=abc'"
+          ],
+          "submissions": [
+            "https://library.test/search?active=on&q=abc&hint=skip"
+          ],
+          "output": "",
+          "entries": "active=on&q=abc&hint=skip",
+          "expected": "active=on&q=abc",
+          "complete": true,
+          "passed": false
+        },
+        "enabled_and_disabled_selectors_for_form_filters": {
+          "errors": [],
+          "submissions": [],
+          "output": "active=on&second=skip&hidden=on&q=abc&hint=skip",
+          "entries": "active=on&second=skip&hidden=on&q=abc&hint=skip",
+          "complete": true,
+          "passed": true
+        },
+        "external_label_cancellation_and_radio_group": {
+          "errors": [],
+          "submissions": [],
+          "output": "open=on&area=books",
+          "entries": "open=on&area=books",
+          "complete": true,
+          "passed": true
+        },
+        "form_controls_are_live_and_in_tree_order": {
+          "errors": [],
+          "submissions": [],
+          "output": "open=on&area=kids",
+          "entries": "open=on&area=kids",
+          "complete": true,
+          "passed": true
+        },
+        "host_confirmation_matches_formdata": {
+          "errors": [],
+          "submissions": [
+            "https://library.test/search?area=books"
+          ],
+          "output": "area=books",
+          "entries": "area=books",
+          "expected": "area=books",
+          "complete": true,
+          "passed": true
+        },
+        "last_radio_wins_in_markup_and_deep_clone": {
+          "errors": [],
+          "submissions": [],
+          "output": "open=on&area=all",
+          "entries": "open=on&area=all",
+          "complete": true,
+          "passed": true
+        },
+        "radio_groups_follow_form_tree_and_nonempty_name": {
+          "errors": [],
+          "submissions": [],
+          "output": "open=on",
+          "entries": "open=on",
+          "complete": true,
+          "passed": true
+        },
+        "wrapped_label_and_nested_link": {
+          "errors": [],
+          "submissions": [],
+          "output": "area=all&open=on",
+          "entries": "area=all&open=on",
+          "complete": true,
+          "passed": true
+        }
+      }
+    },
+    {
+      "browser": "firefox",
+      "version": "142.0.1",
+      "results": {
+        "checked_selector_distinguishes_live_from_default": {
+          "errors": [],
+          "submissions": [],
+          "output": "open=on&area=kids",
+          "entries": "open=on&area=kids",
+          "complete": true,
+          "passed": true
+        },
+        "click_order_cancel_and_disabled": {
+          "errors": [],
+          "submissions": [],
+          "output": "area=kids",
+          "entries": "area=kids",
+          "complete": true,
+          "passed": true
+        },
+        "default_and_live_checkedness_and_clone": {
+          "errors": [],
+          "submissions": [],
+          "output": "open=ja&area=all",
+          "entries": "open=ja&area=all",
+          "complete": true,
+          "passed": true
+        },
+        "disabled_fieldsets_and_datalist": {
+          "errors": [
+            "check failed",
+            "AssertionError: 'active=on&q=abc&hint=skip' != 'active=on&q=abc'"
+          ],
+          "submissions": [
+            "https://library.test/search?active=on&q=abc&hint=skip"
+          ],
+          "output": "",
+          "entries": "active=on&q=abc&hint=skip",
+          "expected": "active=on&q=abc",
+          "complete": true,
+          "passed": false
+        },
+        "enabled_and_disabled_selectors_for_form_filters": {
+          "errors": [],
+          "submissions": [],
+          "output": "active=on&second=skip&hidden=on&q=abc&hint=skip",
+          "entries": "active=on&second=skip&hidden=on&q=abc&hint=skip",
+          "complete": true,
+          "passed": true
+        },
+        "external_label_cancellation_and_radio_group": {
+          "errors": [],
+          "submissions": [],
+          "output": "open=on&area=books",
+          "entries": "open=on&area=books",
+          "complete": true,
+          "passed": true
+        },
+        "form_controls_are_live_and_in_tree_order": {
+          "errors": [],
+          "submissions": [],
+          "output": "open=on&area=kids",
+          "entries": "open=on&area=kids",
+          "complete": true,
+          "passed": true
+        },
+        "host_confirmation_matches_formdata": {
+          "errors": [],
+          "submissions": [
+            "https://library.test/search?area=books"
+          ],
+          "output": "area=books",
+          "entries": "area=books",
+          "expected": "area=books",
+          "complete": true,
+          "passed": true
+        },
+        "last_radio_wins_in_markup_and_deep_clone": {
+          "errors": [],
+          "submissions": [],
+          "output": "open=on&area=all",
+          "entries": "open=on&area=all",
+          "complete": true,
+          "passed": true
+        },
+        "radio_groups_follow_form_tree_and_nonempty_name": {
+          "errors": [],
+          "submissions": [],
+          "output": "open=on",
+          "entries": "open=on",
+          "complete": true,
+          "passed": true
+        },
+        "wrapped_label_and_nested_link": {
+          "errors": [],
+          "submissions": [],
+          "output": "area=all&open=on",
+          "entries": "area=all&open=on",
+          "complete": true,
+          "passed": true
+        }
+      }
+    },
+    {
+      "browser": "webkit",
+      "version": "26.0",
+      "results": {
+        "checked_selector_distinguishes_live_from_default": {
+          "errors": [],
+          "submissions": [],
+          "output": "open=on&area=kids",
+          "entries": "open=on&area=kids",
+          "complete": true,
+          "passed": true
+        },
+        "click_order_cancel_and_disabled": {
+          "errors": [],
+          "submissions": [],
+          "output": "area=kids",
+          "entries": "area=kids",
+          "complete": true,
+          "passed": true
+        },
+        "default_and_live_checkedness_and_clone": {
+          "errors": [],
+          "submissions": [],
+          "output": "open=ja&area=all",
+          "entries": "open=ja&area=all",
+          "complete": true,
+          "passed": true
+        },
+        "disabled_fieldsets_and_datalist": {
+          "errors": [
+            "check failed",
+            "AssertionError: 'active=on&q=abc&hint=skip' != 'active=on&q=abc'"
+          ],
+          "submissions": [
+            "https://library.test/search?active=on&q=abc&hint=skip"
+          ],
+          "output": "",
+          "entries": "active=on&q=abc&hint=skip",
+          "expected": "active=on&q=abc",
+          "complete": true,
+          "passed": false
+        },
+        "enabled_and_disabled_selectors_for_form_filters": {
+          "errors": [],
+          "submissions": [],
+          "output": "active=on&second=skip&hidden=on&q=abc&hint=skip",
+          "entries": "active=on&second=skip&hidden=on&q=abc&hint=skip",
+          "complete": true,
+          "passed": true
+        },
+        "external_label_cancellation_and_radio_group": {
+          "errors": [],
+          "submissions": [],
+          "output": "open=on&area=books",
+          "entries": "open=on&area=books",
+          "complete": true,
+          "passed": true
+        },
+        "form_controls_are_live_and_in_tree_order": {
+          "errors": [],
+          "submissions": [],
+          "output": "open=on&area=kids",
+          "entries": "open=on&area=kids",
+          "complete": true,
+          "passed": true
+        },
+        "host_confirmation_matches_formdata": {
+          "errors": [],
+          "submissions": [
+            "https://library.test/search?area=books"
+          ],
+          "output": "area=books",
+          "entries": "area=books",
+          "expected": "area=books",
+          "complete": true,
+          "passed": true
+        },
+        "last_radio_wins_in_markup_and_deep_clone": {
+          "errors": [],
+          "submissions": [],
+          "output": "open=on&area=all",
+          "entries": "open=on&area=all",
+          "complete": true,
+          "passed": true
+        },
+        "radio_groups_follow_form_tree_and_nonempty_name": {
+          "errors": [],
+          "submissions": [],
+          "output": "open=on",
+          "entries": "open=on",
+          "complete": true,
+          "passed": true
+        },
+        "wrapped_label_and_nested_link": {
+          "errors": [],
+          "submissions": [],
+          "output": "area=all&open=on",
+          "entries": "area=all&open=on",
+          "complete": true,
+          "passed": true
+        }
+      }
+    }
+  ]
+}

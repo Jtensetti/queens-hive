@@ -1,0 +1,50 @@
+{
+  "utc": "2026-12-13T20:36:36.308141+00:00",
+  "queryIndex": 0,
+  "querySetSHA256": "e22b78c74c5ff2b02d4117d55819d8529a42378f352ed1ed2b0e8d91392a02f0",
+  "mode": "compatible",
+  "scripts": false,
+  "subresources": false,
+  "providers": {
+    "Mojeek": {
+      "passed": false,
+      "stages_ms": {
+        "search": 674.7
+      },
+      "httpStatus": 403,
+      "search_links": 1,
+      "failed_stage": "search",
+      "outcome": "verification_or_automation_block"
+    },
+    "Qwant": {
+      "passed": false,
+      "stages_ms": {
+        "search": 1047.7
+      },
+      "httpStatus": 200,
+      "search_links": 18,
+      "outcome": "no_verified_result",
+      "failed_stage": "search"
+    },
+    "DuckDuckGo": {
+      "passed": false,
+      "stages_ms": {
+        "search": 137.3
+      },
+      "httpStatus": 202,
+      "search_links": 1,
+      "failed_stage": "search",
+      "outcome": "verification_or_automation_block"
+    },
+    "Google": {
+      "passed": false,
+      "stages_ms": {
+        "search": 104.9
+      },
+      "httpStatus": 200,
+      "search_links": 1,
+      "outcome": "no_verified_result",
+      "failed_stage": "search"
+    }
+  }
+}
