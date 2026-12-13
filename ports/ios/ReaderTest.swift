@@ -76,6 +76,50 @@ import Foundation
         precondition(results[1].text=="Bibliotek" && results[1].link?.absoluteString=="https://library.test/result/book")
         precondition(results[2].link?.absoluteString=="https://library.test/result/page?page=2")
         precondition(results[3].link==nil)
+        let page=address("https://library.test/result/page")!
+        let active=parse(Data(("<base href='/correct/'>"+list).utf8),base:page)
+        guard active[1].link?.absoluteString=="https://library.test/correct/book" else {
+            print("Wrong base for result:",active[1].link?.absoluteString ?? "nil")
+            exit(1)
+        }
+        precondition(active[2].link?.absoluteString=="https://library.test/correct/?page=2")
+        let fallback="https://library.test/result/book"
+        let correct="https://library.test/correct/book"
+        let other="https://other.test/correct/book"
+        let localBase="<base href='/correct/'>"
+        let remoteBase="<base href='https://other.test/correct/'>"
+        let same="base-uri 'self'"
+        let denied="base-uri 'none'"
+        let meta="<meta http-equiv='Content-Security-Policy' content=\"BASE-URI 'none'\">"
+        func checkBase(_ html: String, _ expected: String, policy: String?=nil) {
+            let item="<a href='book'>Result</a>"
+            let found=parse(Data((html+item).utf8),base:page,policy:policy)
+            guard found.count==1 && found.first?.link?.absoluteString==expected else {
+                print("Unexpected link for",html,policy ?? "",found.first?.link?.absoluteString ?? "nil")
+                exit(1)
+            }
+        }
+        checkBase("<head>"+localBase+"</head>",correct)
+        checkBase("<template>"+remoteBase+meta+"</template>"+localBase,correct)
+        checkBase("<div hidden>"+remoteBase+"</div>"+localBase,correct)
+        checkBase("<base target='_blank'><base href='../correct/'>"+remoteBase,correct)
+        checkBase(remoteBase,other,policy:"default-src 'none'")
+        checkBase(remoteBase,fallback,policy:same)
+        checkBase(localBase,correct,policy:"script-src 'none'; BASE-URI 'SELF'")
+        checkBase("<base href='https://LIBRARY.test:443/correct/'>","https://LIBRARY.test:443/correct/book",policy:same)
+        checkBase("<base href='https://library.test:8443/correct/'>",fallback,policy:same)
+        checkBase(localBase,fallback,policy:denied)
+        checkBase(localBase,fallback,policy:same+", "+denied)
+        checkBase(localBase,fallback,policy:"base-uri https://library.test")
+        checkBase(localBase+meta,fallback,policy:same)
+        checkBase("<meta http-equiv='content-security-policy' content=\"base-uri 'self'\">"+remoteBase,fallback)
+        for unsafe in ["", "http://other.test/", "https://a@other.test/", "javascript:alert(1)",
+                       "https://other.test:0/", #"https://other.test\bad/"#] {
+            checkBase("<base href='"+unsafe+"'>"+localBase,fallback)
+        }
+        let later=parse(Data(("<a href='book'>First</a>"+localBase+"<a href='https://dest.test/'>Next</a>").utf8),base:page)
+        precondition(later[0].link?.absoluteString==correct && later[1].link?.absoluteString=="https://dest.test/")
+        print("PASS iOS reader base URLs and CSP")
         let rows=parse(Data("<h1>Hej</h1><a href='/test'>Sida</a><script>hidden</script><a href='javascript:x'>B</a>".utf8),base:base)
         precondition(rows.count==3 && rows[0].heading && rows[1].link?.absoluteString=="https://example.org/test" && rows[2].link==nil)
     }

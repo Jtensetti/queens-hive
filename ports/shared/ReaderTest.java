@@ -91,6 +91,27 @@ public class ReaderTest {
         assert results.rows.get(3).link.isEmpty();
         Reader.Page activeBase=Reader.parse("<base href='/correct/'>"+list,"https://library.test/result/page");
         assert activeBase.rows.get(1).link.equals("https://library.test/correct/book");
+        String root="https://library.test/result/page";
+        String remote="<base href='https://static.test/books/'><a href='book'>Book</a>";
+        String local="<base href='/search/'><a href='book'>Book</a>";
+        String denied="<meta http-equiv='Content-Security-Policy' content=\"base-uri 'none'\">";
+        String same="<meta http-equiv='Content-Security-Policy' content=\"base-uri 'self'\">";
+        String fallback="https://library.test/result/book";
+        assert Reader.parse(remote,root).rows.get(0).link.equals("https://static.test/books/book");
+        assert Reader.parse(denied+local,root).rows.get(0).link.equals(fallback);
+        assert Reader.parse(same+remote,root).rows.get(0).link.equals(fallback);
+        assert Reader.parse(same+local,root).rows.get(0).link.equals("https://library.test/search/book");
+        assert Reader.parse("<template>"+denied+"</template>"+remote,root).rows.get(0).link.equals("https://static.test/books/book");
+        for(String rule:new String[]{"base-uri 'none'","BASE-URI 'self', base-uri 'none'","base-uri","base-uri https:"}){
+            assert Reader.parse(local,root,List.of(rule)).rows.get(0).link.equals(fallback);
+        }
+        assert Reader.parse(remote,root,List.of("default-src 'none'")).rows.get(0).link.equals("https://static.test/books/book");
+        assert Reader.parse(remote,root,List.of("base-uri 'self'")).rows.get(0).link.equals(fallback);
+        assert Reader.parse(local,root,List.of("base-uri 'self'", "base-uri 'none'")).rows.get(0).link.equals(fallback);
+        assert Reader.parse(denied+local,root,List.of("base-uri 'self'")).rows.get(0).link.equals(fallback);
+        assert Reader.parse(remote.replace("static.test","library.test:443"),root,List.of("base-uri 'self'")).rows.get(0).link.endsWith("/books/book");
+        assert Reader.parse(remote.replace("static.test","library.test:8443"),root,List.of("base-uri 'self'")).rows.get(0).link.equals(fallback);
+        assert Reader.parse("<base href=''>"+remote,root).rows.get(0).link.equals(fallback);
         Reader.Tab t=new Reader.Tab();
         t.submit("bibliotek",Reader.SearchEngine.Mojeek);
         assert t.query().equals("bibliotek");

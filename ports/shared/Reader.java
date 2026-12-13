@@ -143,7 +143,11 @@ public final class Reader {
                     }
                     String html=data.toString("UTF-8");
                     if(mime.equals("text/plain")) html="<pre>"+Entities.escape(html)+"</pre>";
-                    return parse(html,url);
+                    List<String> policies=new ArrayList<>();
+                    for(var header:c.getHeaderFields().entrySet()) {
+                        if("Content-Security-Policy".equalsIgnoreCase(header.getKey())) policies.addAll(header.getValue());
+                    }
+                    return parse(html,url,policies);
                 }
             } finally { c.disconnect(); }
         }
@@ -151,16 +155,41 @@ public final class Reader {
     }
 
     static Page parse(String html,String url) {
+        return parse(html,url,java.util.Collections.emptyList());
+    }
+
+    private static boolean permitsBase(String url,String candidate,List<String> policies) {
+        URI from=URI.create(url),to=URI.create(candidate);
+        boolean same=from.getHost().equalsIgnoreCase(to.getHost())
+            && (from.getPort()==-1?443:from.getPort())==(to.getPort()==-1?443:to.getPort());
+        // Every enforced directive must permit the candidate. Unimplemented
+        // source expressions cannot grant a base URL in the reader.
+        for(String policy:policies) for(String part:policy.split("[;,]")){
+            String[] tokens=part.trim().toLowerCase(Locale.ROOT).split("\\s+");
+            if(tokens[0].equals("base-uri") && !(same && java.util.Arrays.asList(tokens).contains("'self'"))) return false;
+        }
+        return true;
+    }
+
+    static Page parse(String html,String url,List<String> headers) {
         Document doc=Jsoup.parse(html,url);
         // A form can wrap the entire results page. Keep ordinary links and headings,
         // never render fields or submit controls, and never submit the form.
-        doc.select("script,style,template,iframe,object,svg,[hidden],input,textarea,select,button,datalist,output").remove();
+        doc.select("script,style,template,iframe,object,svg").remove();
         // jsoup can select a base URL from a template before its removal.
         doc.setBaseUri(url);
+        List<String> policies=new ArrayList<>(headers);
+        for(Element meta:doc.select("meta[http-equiv]")) {
+            if("content-security-policy".equalsIgnoreCase(meta.attr("http-equiv").trim())) policies.add(meta.attr("content"));
+        }
+        doc.select("[hidden],input,textarea,select,button,datalist,output").remove();
         Element base=doc.selectFirst("base[href]");
         if(base!=null) {
             String resolved=base.absUrl("href");
-            if(!resolved.isEmpty()) doc.setBaseUri(resolved);
+            if(resolved.startsWith("https://")) try {
+                String candidate=address(resolved);
+                if(permitsBase(url,candidate,policies)) doc.setBaseUri(candidate);
+            } catch(IllegalArgumentException ignored) { /* Keep the document URL. */ }
         }
         String title=doc.title();
         Page page=new Page(url,title.isEmpty()?URI.create(url).getHost():title.substring(0,Math.min(title.length(),96)));

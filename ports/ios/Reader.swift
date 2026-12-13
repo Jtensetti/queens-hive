@@ -99,13 +99,67 @@ enum SearchEngine: String, CaseIterable {
     }
 }
 
-func parse(_ data: Data, base: URL) -> [Row] {
+// Link targets need the first active base even when the element is in the
+// unpainted head or after the link. Match every enforcing base-uri policy.
+private func linkBase(_ root: xmlNodePtr?, page: URL, policy: String?) -> URL {
+    func attribute(_ node: xmlNodePtr, _ key: String) -> String? {
+        guard let value=xmlGetProp(node,key) else { return nil }
+        defer { xmlFree(value) }
+        return String(cString:value)
+    }
+    var restricted=false, blocked=false
+    func enforce(_ policy: String) {
+        for rule in policy.split(whereSeparator:{ $0=="," || $0==";" }) {
+            let tokens=rule.lowercased().split(whereSeparator:{ $0.isWhitespace })
+            if tokens.first=="base-uri" {
+                restricted=true
+                if !tokens.dropFirst().contains("'self'") { blocked=true }
+            }
+        }
+    }
+    if let policy { enforce(policy) }
+    var first: String?
+    func inspect(_ start: xmlNodePtr?, _ depth: Int, _ hidden: Bool) {
+        var cursor=start
+        while let node=cursor, !blocked {
+            cursor=node.pointee.next
+            guard node.pointee.type==XML_ELEMENT_NODE, let name=node.pointee.name else { continue }
+            guard depth<128 else { blocked=true; return }
+            let tag=String(cString:name).lowercased()
+            switch tag {
+            case "template","script","style","iframe","svg","math","object","textarea","title":
+                continue
+            case "meta":
+                if attribute(node,"http-equiv")?.trimmingCharacters(in:.whitespacesAndNewlines).lowercased()=="content-security-policy" {
+                    enforce(attribute(node,"content") ?? "")
+                }
+            default: break
+            }
+            let skip=hidden || xmlHasProp(node,"hidden") != nil
+            if tag=="base", !skip, first==nil, xmlHasProp(node,"href") != nil {
+                first=attribute(node,"href") ?? ""
+            }
+            inspect(node.pointee.children,depth+1,skip)
+        }
+    }
+    inspect(root,0,false)
+    guard !blocked, let href=first?.trimmingCharacters(in:.whitespacesAndNewlines),
+          !href.isEmpty, !href.contains("\\"), href.rangeOfCharacter(from:.controlCharacters)==nil,
+          let resolved=secure(URL(string:href,relativeTo:page)) else { return page }
+    if restricted && (page.scheme?.lowercased() != "https" ||
+                      resolved.host?.lowercased() != page.host?.lowercased() ||
+                      (resolved.port ?? 443) != (page.port ?? 443)) { return page }
+    return resolved
+}
+
+func parse(_ data: Data, base: URL, policy: String? = nil) -> [Row] {
     guard !data.isEmpty, data.count <= 2_000_000 else { return [] }
     let flags = HTML_PARSE_NONET.rawValue | HTML_PARSE_NOERROR.rawValue | HTML_PARSE_NOWARNING.rawValue
     guard let doc = data.withUnsafeBytes({ buf in
         htmlReadMemory(buf.baseAddress!.assumingMemoryBound(to:CChar.self), Int32(data.count), nil, "UTF-8", Int32(flags))
     }) else { return [] }
     defer { xmlFreeDoc(doc) }
+    let targetBase=linkBase(xmlDocGetRootElement(doc),page:base,policy:policy)
     var rows = [Row](), buffer = ""
     func flush(_ link: URL?, _ heading: Bool) {
         let value = buffer.split(whereSeparator: { $0.isWhitespace }).joined(separator:" ")
@@ -131,7 +185,7 @@ func parse(_ data: Data, base: URL) -> [Row] {
             if block { flush(link,heading) }
             var destination = link
             if tag == "a", let href = xmlGetProp(node,"href") {
-                destination = secure(URL(string:String(cString:href),relativeTo:base))
+                destination = secure(URL(string:String(cString:href),relativeTo:targetBase))
                 xmlFree(href)
             }
             walk(node.pointee.children,destination,heading || title,depth+1)
@@ -159,7 +213,7 @@ func readPage(_ url: URL) async throws -> (URL,[Row]) {
     let session = URLSession(configuration:config,delegate:Redirects(),delegateQueue:nil)
     defer { session.invalidateAndCancel() }
     let (stream,response) = try await session.bytes(from:url)
-    guard let final = secure(response.url), (response as? HTTPURLResponse)?.statusCode == 200,
+    guard let final = secure(response.url), let http = response as? HTTPURLResponse, http.statusCode == 200,
           ["text/html","text/plain"].contains(response.mimeType ?? ""), response.expectedContentLength <= 2_000_000 else {
         throw URLError(.badServerResponse)
     }
@@ -169,5 +223,5 @@ func readPage(_ url: URL) async throws -> (URL,[Row]) {
         data.append(byte)
     }
     if response.mimeType == "text/plain" { return (final,[Row(id:0,text:String(decoding:data,as:UTF8.self),link:nil,heading:false)]) }
-    return (final,parse(data,base:final))
+    return (final,parse(data,base:final,policy:http.value(forHTTPHeaderField:"Content-Security-Policy")))
 }
