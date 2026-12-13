@@ -1,0 +1,87 @@
+[
+  {
+    "url": "https://trelleborg.se/",
+    "round": 0,
+    "frames": [
+      {
+        "ms": 1968.2,
+        "provisional": false,
+        "images": 20,
+        "runs": 1469,
+        "digest": "5aca4f1860e680a9f4c2ddbe21ab0b0ee9a2c474986b78df6627a0cd8e8c0c1b"
+      }
+    ]
+  },
+  {
+    "url": "https://www.iana.org/help/example-domains",
+    "round": 0,
+    "frames": [
+      {
+        "ms": 882.2,
+        "provisional": false,
+        "images": 0,
+        "runs": 128,
+        "digest": "4b142290e6d8d19c3fddeac27372c021d93fd6575c2aaea8b076717dc113659e"
+      }
+    ]
+  },
+  {
+    "url": "https://trelleborg.se/",
+    "round": 1,
+    "frames": [
+      {
+        "ms": 1184.4,
+        "provisional": true,
+        "images": 19,
+        "runs": 1469,
+        "digest": "2758001cccf4e923eb9e26f838056c2a98f04139e0122764ee0a8dd7a038aa3a"
+      },
+      {
+        "ms": 6985.3,
+        "provisional": false,
+        "images": 20,
+        "runs": 1469,
+        "digest": "5aca4f1860e680a9f4c2ddbe21ab0b0ee9a2c474986b78df6627a0cd8e8c0c1b"
+      }
+    ]
+  },
+  {
+    "url": "https://www.iana.org/help/example-domains",
+    "round": 1,
+    "frames": [
+      {
+        "ms": 499.3,
+        "provisional": false,
+        "images": 0,
+        "runs": 128,
+        "digest": "4b142290e6d8d19c3fddeac27372c021d93fd6575c2aaea8b076717dc113659e"
+      }
+    ]
+  },
+  {
+    "url": "https://trelleborg.se/",
+    "round": 2,
+    "frames": [
+      {
+        "ms": 957.4,
+        "provisional": false,
+        "images": 20,
+        "runs": 1469,
+        "digest": "5aca4f1860e680a9f4c2ddbe21ab0b0ee9a2c474986b78df6627a0cd8e8c0c1b"
+      }
+    ]
+  },
+  {
+    "url": "https://www.iana.org/help/example-domains",
+    "round": 2,
+    "frames": [
+      {
+        "ms": 502.3,
+        "provisional": false,
+        "images": 0,
+        "runs": 128,
+        "digest": "4b142290e6d8d19c3fddeac27372c021d93fd6575c2aaea8b076717dc113659e"
+      }
+    ]
+  }
+]
