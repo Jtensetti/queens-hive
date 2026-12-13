@@ -1,9 +1,9 @@
 name: Queen’s Hive readers
 on:
   push:
-    paths: ['ports/desktop/**', 'ports/shared/**', 'ports/android/**', '.github/workflows/readers.yml']
+    paths: ['ports/qa/**', 'ports/desktop/**', 'ports/shared/**', 'ports/android/**', '.github/workflows/readers.yml']
   pull_request:
-    paths: ['ports/desktop/**', 'ports/shared/**', 'ports/android/**', '.github/workflows/readers.yml']
+    paths: ['ports/qa/**', 'ports/desktop/**', 'ports/shared/**', 'ports/android/**', '.github/workflows/readers.yml']
   workflow_dispatch:
 permissions:
   contents: read
@@ -28,6 +28,24 @@ jobs:
           name: QueensHive-${{ matrix.os }}
           path: .build/QueensHive.tar.gz
           if-no-files-found: error
+      - name: Test tab navigation and capture the window
+        shell: bash
+        run: |
+          mkdir -p .build/ui
+          cd .build/ui
+          jarfile=$(find ../QueensHive -name Hive.jar | head -1)
+          javac -encoding UTF-8 -cp "$jarfile" -d . ../../ports/qa/NavigationTest.java
+          cp "$(dirname "$jarfile")"/*.jar .
+          jar xf Hive.jar
+          if [ "$RUNNER_OS" = Linux ]; then
+            xvfb-run -a java -cp . io.tensetti.hive.NavigationTest
+          else
+            java -cp . io.tensetti.hive.NavigationTest
+          fi
+      - uses: actions/upload-artifact@v4
+        with:
+          name: UI-${{ matrix.os }}
+          path: .build/ui/*.png
   android:
     runs-on: ubuntu-24.04
     timeout-minutes: 15
