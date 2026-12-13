@@ -1,0 +1,28 @@
+[
+  {
+    "name": "feed",
+    "nodes": 453,
+    "samples": 31,
+    "input_sha256": "fc6f0fccda1acc25353aac2c37f600e11b4f11467f7c33df094443f3fa2bf29e",
+    "same_render": true,
+    "same_wire": true,
+    "results": [
+      {
+        "binary": ".build/page-baseline",
+        "wall_ms": 23.89,
+        "cpu_ms": 25.571,
+        "peak_MiB": 13.406,
+        "render_sha256": "2987224ca5e7f34b28a15bc085c653586dee241e01ddb1896b6b8c72b2344847",
+        "wire_sha256": "f58fdbb2018d6db8dbe28bd19cda5b0e00c730b6bbf450e82153794ee92a7271"
+      },
+      {
+        "binary": ".build/hive-page",
+        "wall_ms": 24.757,
+        "cpu_ms": 26.419,
+        "peak_MiB": 13.25,
+        "render_sha256": "2987224ca5e7f34b28a15bc085c653586dee241e01ddb1896b6b8c72b2344847",
+        "wire_sha256": "f58fdbb2018d6db8dbe28bd19cda5b0e00c730b6bbf450e82153794ee92a7271"
+      }
+    ]
+  }
+]
