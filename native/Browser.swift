@@ -501,10 +501,12 @@ final class Browser: NSObject, NSApplicationDelegate, NSWindowDelegate, NSTextFi
         scheduleLayout()
     }
 
-    private func load(_ t: Tab, startScript: String? = nil) {
+    private func load(_ t: Tab, startScript: String? = nil, restoring: Bool = false) {
         if t === tab { stopVideo(); hideTransientControls() }
-        t.stop()
-        t.edits = [:]; t.page = nil; t.error = nil; t.loading = true
+        guard t.beginLoad(restoring:restoring) else {
+            if t === tab { display() } else { refreshRail() }
+            return
+        }
         if t.address == "hive:home", spaces.active.tools[t.address] == nil,
            startScript == nil, let page = startPage {
             t.loading = false
@@ -810,10 +812,10 @@ final class Browser: NSObject, NSApplicationDelegate, NSWindowDelegate, NSTextFi
         tab.pendingClick = nil
         tab.y = scroll.contentView.bounds.origin.y
         tabs.append(restored); selected = tabs.count - 1; dismiss()
-        if restored.task == nil || restored.page == nil { load(restored) } else { display() }
+        if restored.task == nil || restored.page == nil { load(restored,restoring:true) } else { display() }
     }
-    @objc private func back() { if tab.index > 0 { tab.index -= 1; tab.y = 0; load(tab) } }
-    @objc private func forward() { if tab.index + 1 < tab.history.count { tab.index += 1; tab.y = 0; load(tab) } }
+    @objc private func back() { if tab.index > 0 { tab.index -= 1; tab.y = 0; load(tab,restoring:true) } }
+    @objc private func forward() { if tab.index + 1 < tab.history.count { tab.index += 1; tab.y = 0; load(tab,restoring:true) } }
     @objc private func reloadPage() { load(tab) }
     @objc private func chooseConnection() {
         let target = tab, sequence = tab.sequence

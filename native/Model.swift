@@ -117,7 +117,31 @@ final class Tab {
     var index = 0
     var address: String { history[index] }
     var layoutWidth = 0
-    var page: Page?
+    // Keep only a fixed message per refused history entry. Do not retain
+    // document frames, cookies, verification tokens or form edits here.
+    private var refusals: [Int:String] = [:]
+    var page: Page? {
+        didSet {
+            if let page, page.provisional != true, page.address == address {
+                refusals[index] = page.accessNotice ?? (
+                    page.httpStatus == 202 && page.verificationPrompt ? "Webbplatsen kräver verifiering." : nil)
+            }
+        }
+    }
+
+    func beginLoad(restoring: Bool) -> Bool {
+        stop()
+        edits.removeAll()
+        page = nil
+        error = nil
+        if restoring, let message = refusals[index] {
+            error = message + " Tryck ⌘R om du vill försöka igen."
+            return false
+        }
+        refusals[index] = nil
+        loading = true
+        return true
+    }
     var error: String? { didSet { canChooseConnection = false; errorDetail = nil } }
     private(set) var errorDetail: String?
     private(set) var canChooseConnection = false
@@ -143,6 +167,10 @@ final class Tab {
     var title: String { page?.title ?? (URL(string: address)?.host ?? "Ny flik") }
 
     func visit(_ address: String, replacing: Bool = false) {
+        if !refusals.isEmpty && (replacing || self.address != address) {
+            let last = replacing ? index - 1 : index
+            refusals = refusals.filter { $0.key <= last }
+        }
         if replacing {
             history.removeSubrange((index + 1)..<history.endIndex)
             history[index] = address

@@ -17,7 +17,7 @@ final class Probe {
         [view] + view.subviews.flatMap(descendants)
     }
 
-    private func testSearchRecovery(_ browser: Browser, _ views: [NSView], _ palette: NSTextField) {
+    private func testSearchRecovery(_ browser: Browser, _ views: [NSView], _ palette: NSTextField, _ navigate: (String) -> Void) {
         let query = "bibliotek i Trelleborg"
         guard let address = SearchProvider.mojeek.address(for:query),
               let button = views.compactMap({$0 as? NSButton}).first(where: {
@@ -38,6 +38,12 @@ final class Probe {
                   (status == 202 ? page.verificationPrompt : page.accessNotice != nil) else { fail("Missing access notice") }
             browser.withTestPage(page) { sample in
                 guard !button.isHidden else { fail("Missing provider action") }
+                sample.visit("hive:home")
+                navigate("Bakåt")
+                guard !button.isHidden, sample.address == address, sample.error != nil,
+                      sample.page == nil, !sample.loading, sample.task == nil else {
+                    fail("History resubmitted a refused request")
+                }
                 button.performClick(nil)
                 guard !palette.isHidden, palette.stringValue == query,
                       let select = picker.action else { fail("Search query not restored") }
@@ -270,7 +276,7 @@ final class Probe {
             }
             testProgressiveInput(in:window)
             testFilters(in:window)
-            testSearchRecovery(browser,views,palette)
+            testSearchRecovery(browser,views,palette,click)
             let example = Tab()
             example.recordFailure("CERTIFICATE_VERIFY_FAILED",description:"certificate")
             guard !example.canChooseConnection else { fail("Unexpected certificate retry") }

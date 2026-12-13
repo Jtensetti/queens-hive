@@ -19,6 +19,10 @@ jobs:
       - uses: astral-sh/setup-uv@v6
       - run: uv python install 3.15
       - run: uv run --no-project --managed-python --python 3.15 python -m unittest discover -s tests -v
+      - name: Check desktop history without network access
+        run: |
+          swiftc native/Model.swift tests/NavigationHistory.swift -o .build/test-history
+          .build/test-history
       - name: Run locked WPT URLSearchParams cases in the isolated JS process
         run: python3 tests/wpt_params.py
       - name: Exercise real jQuery in the isolated script process
