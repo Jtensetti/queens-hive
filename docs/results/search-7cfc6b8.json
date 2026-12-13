@@ -1,0 +1,405 @@
+{
+  "runs": [
+    {
+      "commit": "b4175f2",
+      "run": 49138294872,
+      "utc": "2026-12-13T17:07:32.283854+00:00",
+      "live": {
+        "compatible": 8,
+        "hybrid": 6,
+        "strict": 0
+      },
+      "compatible": [
+        {
+          "name": "MDN superheroes",
+          "seconds": 0.38,
+          "script": "active",
+          "errors": 0
+        },
+        {
+          "name": "MDN shopping list",
+          "seconds": 0.17,
+          "script": "active",
+          "errors": 0
+        },
+        {
+          "name": "MDN CSS Grid",
+          "seconds": 0.16,
+          "script": "none",
+          "errors": 0
+        },
+        {
+          "name": "Hacker News",
+          "seconds": 0.59,
+          "script": "blocked-csp",
+          "errors": 0
+        },
+        {
+          "name": "Trelleborg utan www",
+          "seconds": 5.27,
+          "script": "blocked-csp",
+          "errors": 0
+        },
+        {
+          "name": "Trelleborgs kommun",
+          "seconds": 5.25,
+          "script": "blocked-csp",
+          "errors": 0
+        },
+        {
+          "name": "Svenska Wikipedia",
+          "seconds": 0.81,
+          "script": "blocked-csp",
+          "errors": 0
+        },
+        {
+          "name": "IANA",
+          "seconds": 0.2,
+          "script": "blocked-csp",
+          "errors": 0
+        }
+      ],
+      "search": null,
+      "layout": [
+        {
+          "case": "feed",
+          "samples": 11,
+          "sha256": "fc6f0fccda1acc25353aac2c37f600e11b4f11467f7c33df094443f3fa2bf29e",
+          "same_render_vs_031": true,
+          "wall_ms": 24.358,
+          "peak_MiB": 11.023
+        },
+        {
+          "case": "https://mdn.github.io/css-examples/css-cookbook/columns-grid--download.html",
+          "samples": 11,
+          "sha256": "ce7c6d5915b02bf3f27299b144516ee6f7a9e7f5a3a01c5d5af846876d8717fb",
+          "same_render_vs_031": false,
+          "wall_ms": 8.415,
+          "peak_MiB": 7.398
+        },
+        {
+          "case": "https://news.ycombinator.com/news",
+          "samples": 11,
+          "sha256": "93fd88d0a61715b95a749ecdf63c84561e0f4847fbb59493c36a8f1e78ca6bf0",
+          "same_render_vs_031": true,
+          "wall_ms": 42.172,
+          "peak_MiB": 13.398
+        },
+        {
+          "case": "https://www.trelleborg.se/",
+          "samples": 11,
+          "sha256": "1b3aa436a724ef18479b57446101bc7502a2d103a6f498b36cb2ac5e57fafe07",
+          "same_render_vs_031": false,
+          "wall_ms": 42.223,
+          "peak_MiB": 16.398
+        }
+      ],
+      "lookups_ns": {
+        "reference-031/.build/hive-page": 335937.5,
+        "hive-page": 268.8,
+        "Google Chrome 158.0.8127.88": 56.5
+      }
+    },
+    {
+      "commit": "e9569e0",
+      "run": 49142930777,
+      "utc": "2026-12-13T17:54:16.811016+00:00",
+      "live": {
+        "compatible": 8,
+        "hybrid": 6,
+        "strict": 0
+      },
+      "compatible": [
+        {
+          "name": "MDN superheroes",
+          "seconds": 0.41,
+          "script": "active",
+          "errors": 0
+        },
+        {
+          "name": "MDN shopping list",
+          "seconds": 0.16,
+          "script": "active",
+          "errors": 0
+        },
+        {
+          "name": "MDN CSS Grid",
+          "seconds": 4.13,
+          "script": "none",
+          "errors": 0
+        },
+        {
+          "name": "Hacker News",
+          "seconds": 0.84,
+          "script": "blocked-csp",
+          "errors": 0
+        },
+        {
+          "name": "Trelleborg utan www",
+          "seconds": 5.73,
+          "script": "active",
+          "errors": 0
+        },
+        {
+          "name": "Trelleborgs kommun",
+          "seconds": 6.45,
+          "script": "active",
+          "errors": 6
+        },
+        {
+          "name": "Svenska Wikipedia",
+          "seconds": 0.85,
+          "script": "blocked-csp",
+          "errors": 0
+        },
+        {
+          "name": "IANA",
+          "seconds": 0.25,
+          "script": "blocked-csp",
+          "errors": 0
+        }
+      ],
+      "search": {
+        "query": "bibliotek",
+        "opened": false,
+        "error": "UnboundLocalError",
+        "source": "real_sites.py",
+        "line": 99
+      },
+      "layout": [
+        {
+          "case": "feed",
+          "samples": 11,
+          "sha256": "fc6f0fccda1acc25353aac2c37f600e11b4f11467f7c33df094443f3fa2bf29e",
+          "same_render_vs_031": true,
+          "wall_ms": 31.635,
+          "peak_MiB": 11.023
+        },
+        {
+          "case": "https://mdn.github.io/css-examples/css-cookbook/columns-grid--download.html",
+          "samples": 11,
+          "sha256": "ce7c6d5915b02bf3f27299b144516ee6f7a9e7f5a3a01c5d5af846876d8717fb",
+          "same_render_vs_031": false,
+          "wall_ms": 9.74,
+          "peak_MiB": 7.398
+        },
+        {
+          "case": "https://news.ycombinator.com/news",
+          "samples": 11,
+          "sha256": "2138a1176672804bf05411ad0fb5bca2655b6d6c88cf1f462f7fbcf2d86eab05",
+          "same_render_vs_031": true,
+          "wall_ms": 55.695,
+          "peak_MiB": 13.148
+        },
+        {
+          "case": "https://www.trelleborg.se/",
+          "samples": 11,
+          "sha256": "bbca018dd7e868e08384d9aa2413b82031c3ac2b7b356267fa1c90087ac365ed",
+          "same_render_vs_031": false,
+          "wall_ms": 54.332,
+          "peak_MiB": 16.398
+        }
+      ],
+      "lookups_ns": {
+        "reference-031/.build/hive-page": 453125.0,
+        "hive-page": 372.0,
+        "Google Chrome 158.0.8127.88": 74.4
+      }
+    },
+    {
+      "commit": "7cfc6b8",
+      "run": 49143590631,
+      "utc": "2026-12-13T18:01:12.324137+00:00",
+      "live": {
+        "compatible": 8,
+        "hybrid": 6,
+        "strict": 0
+      },
+      "compatible": [
+        {
+          "name": "MDN superheroes",
+          "seconds": 0.2,
+          "script": "active",
+          "errors": 0
+        },
+        {
+          "name": "MDN shopping list",
+          "seconds": 0.16,
+          "script": "active",
+          "errors": 0
+        },
+        {
+          "name": "MDN CSS Grid",
+          "seconds": 0.11,
+          "script": "none",
+          "errors": 0
+        },
+        {
+          "name": "Hacker News",
+          "seconds": 0.94,
+          "script": "blocked-csp",
+          "errors": 0
+        },
+        {
+          "name": "Trelleborg utan www",
+          "seconds": 3.72,
+          "script": "active",
+          "errors": 0
+        },
+        {
+          "name": "Trelleborgs kommun",
+          "seconds": 4.95,
+          "script": "active",
+          "errors": 6
+        },
+        {
+          "name": "Svenska Wikipedia",
+          "seconds": 0.57,
+          "script": "blocked-csp",
+          "errors": 0
+        },
+        {
+          "name": "IANA",
+          "seconds": 0.25,
+          "script": "blocked-csp",
+          "errors": 0
+        }
+      ],
+      "search": {
+        "query": "bibliotek",
+        "opened": true,
+        "script": "active",
+        "errors": 6,
+        "requests": 2,
+        "sent": 224,
+        "received": 34946,
+        "components": 2,
+        "matches": 24,
+        "restored": true,
+        "second": {
+          "query": "bygglov",
+          "address_updated": true,
+          "errors": 6,
+          "matches": 24,
+          "opened": true,
+          "distinct": true
+        }
+      },
+      "layout": [
+        {
+          "case": "feed",
+          "samples": 11,
+          "sha256": "fc6f0fccda1acc25353aac2c37f600e11b4f11467f7c33df094443f3fa2bf29e",
+          "same_render_vs_031": true,
+          "wall_ms": 24.409,
+          "peak_MiB": 10.898
+        },
+        {
+          "case": "https://mdn.github.io/css-examples/css-cookbook/columns-grid--download.html",
+          "samples": 11,
+          "sha256": "ce7c6d5915b02bf3f27299b144516ee6f7a9e7f5a3a01c5d5af846876d8717fb",
+          "same_render_vs_031": false,
+          "wall_ms": 7.92,
+          "peak_MiB": 7.398
+        },
+        {
+          "case": "https://news.ycombinator.com/news",
+          "samples": 11,
+          "sha256": "12b4d674b6d1e9d76138e3666bb32ce871558c7cac5a2f34f27343338eda29f6",
+          "same_render_vs_031": true,
+          "wall_ms": 42.277,
+          "peak_MiB": 13.148
+        },
+        {
+          "case": "https://www.trelleborg.se/",
+          "samples": 11,
+          "sha256": "41b5a2fc2d2473ee94e8d71241a42c50b9496226d6e46692e000c294607dae7e",
+          "same_render_vs_031": false,
+          "wall_ms": 41.457,
+          "peak_MiB": 16.273
+        }
+      ],
+      "lookups_ns": {
+        "reference-031/.build/hive-page": 335937.5,
+        "hive-page": 268.8,
+        "Google Chrome 158.0.8127.88": 57.3
+      }
+    }
+  ],
+  "viewport": [
+    1280,
+    800
+  ],
+  "visual_run": 49142573952,
+  "visual_commit": "d12e8bc",
+  "visual": {
+    "versions": {
+      "chrome": "158.0.8127.108",
+      "chromium": "141.0.7390.37",
+      "webkit": "26.0",
+      "firefox": "142.0.1"
+    },
+    "addresses": 100,
+    "captured": {
+      "crownboard": 85,
+      "chrome": 93,
+      "chromium": 87,
+      "webkit": 93,
+      "firefox": 95
+    },
+    "pairs": {
+      "chromium_vs_chrome": {
+        "count": 86,
+        "median": 99.88499999999999,
+        "at_least_98": 69
+      },
+      "crownboard_vs_chrome": {
+        "count": 83,
+        "median": 1.93,
+        "at_least_98": 0
+      },
+      "crownboard_vs_chromium": {
+        "count": 80,
+        "median": 1.78,
+        "at_least_98": 0
+      },
+      "crownboard_vs_firefox": {
+        "count": 84,
+        "median": 1.685,
+        "at_least_98": 0
+      },
+      "crownboard_vs_webkit": {
+        "count": 83,
+        "median": 1.93,
+        "at_least_98": 0
+      },
+      "firefox_vs_chrome": {
+        "count": 92,
+        "median": 90.325,
+        "at_least_98": 10
+      },
+      "webkit_vs_chrome": {
+        "count": 90,
+        "median": 88.485,
+        "at_least_98": 5
+      }
+    }
+  },
+  "municipality": {
+    "url": "https://trelleborg.se",
+    "status": {
+      "crownboard": "ok",
+      "chrome": "ok",
+      "chromium": "ok",
+      "webkit": "ok",
+      "firefox": "ok"
+    },
+    "crownboard_vs_chrome": 61.15,
+    "crownboard_vs_chromium": 63.28,
+    "chromium_vs_chrome": 87.96,
+    "crownboard_vs_webkit": 66.64,
+    "webkit_vs_chrome": 75.44,
+    "crownboard_vs_firefox": 68.51,
+    "firefox_vs_chrome": 77.04
+  }
+}

@@ -48,7 +48,9 @@ jobs:
         if: always()
         with:
           name: Fullscreen-${{ inputs.cpu }}
-          path: .build/fullscreen.png
+          path: |
+            .build/fullscreen.png
+            .build/search-results.png
           if-no-files-found: error
       - name: Archive app
         run: |

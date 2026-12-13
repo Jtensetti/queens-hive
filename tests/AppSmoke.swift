@@ -265,7 +265,7 @@ final class Probe {
                 self?.entered = true
             }
             window.toggleFullScreen(nil)
-        default:
+        case 16:
             guard let window = canvas.window, let screen = window.screen,
                   window.styleMask.contains(.fullScreen),
                   let root = window.contentView, let scroll = canvas.enclosingScrollView else { return }
@@ -297,7 +297,29 @@ final class Probe {
             guard scroll.contentView.bounds.minY > 0 else { fail("Scrolling failed") }
             canvas.scroll(NSPoint.zero)
             print("PASS public trelleborg.se from bare hostname in full-width viewport")
+            guard let submit = field.action, window.makeFirstResponder(field),
+                  let editor = field.currentEditor() as? NSTextView else { fail("Search field is not editable") }
+            editor.insertText("bibliotek", replacementRange:NSRange(location:0,length:editor.string.utf16.count))
+            guard app.sendAction(submit,to:field.target,from:field) else { fail("Could not submit search") }
+        case 17:
+            guard !canvas.waitingForImages, palette.isHidden, let root = canvas.window?.contentView,
+                  text.contains("Sökresultat"), text.lowercased().contains("bibliotek") else { return }
+            if let rep = root.bitmapImageRepForCachingDisplay(in:root.bounds) {
+                root.cacheDisplay(in:root.bounds,to:rep)
+                try? rep.representation(using:.png,properties:[:])?.write(to:URL(fileURLWithPath:".build/search-results.png"))
+            }
+            guard text.contains("träffar på"), !text.contains("Din sökning gav inga träffar"),
+                  text.lowercased().components(separatedBy:"bibliotek").count > 2 else {
+                fail("No populated results after typing in the public search field")
+            }
+            let viewport = canvas.visibleRect
+            guard canvas.find("träffar på"), let box=canvas.matchBounds, box.intersects(viewport) else {
+                fail("Result summary outside viewport before Find")
+            }
+            print("PASS public search, real keyboard field, result summary and matching text in the Mac window")
             exit(0)
+        default:
+            fail("Unknown test step")
         }
         FileHandle.standardError.write(Data(("Passed UI step " + String(step) + "\n").utf8))
         step += 1
