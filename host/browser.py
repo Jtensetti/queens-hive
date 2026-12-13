@@ -162,16 +162,19 @@ class Session:
         except ValueError:
             return ""
 
-    def resources(self, refs, cache, media, count, size):
+    def resources(self, refs, cache, media, count, size, preview=None):
         if self.local:
             return {}
         by_key = {key:urljoin(self.tree.base, ref) for key,ref in refs}
+        def keyed(available):
+            return {key:available[url] for key,url in by_key.items() if url in available}
         needed = [(url,url) for url in dict.fromkeys(by_key.values()) if url not in cache]
         if needed and len(cache) < count:
             found = assets(needed, self.tree.base, self.address, self.mode, self.cafile,
-                           media=media, count=count-len(cache), size=size, jar=self.jar)
+                           media=media, count=count-len(cache), size=size, jar=self.jar,
+                           preview=(lambda ready: preview(keyed(cache | ready))) if preview else None)
             cache.update(found)
-        return {key:cache[url] for key,url in by_key.items() if url in cache}
+        return keyed(cache)
 
     def resize(self, width):
         self.width = max(240,min(8192,int(width)))
@@ -181,7 +184,7 @@ class Session:
             self.update()
         return self.render()
 
-    def render(self):
+    def render(self, preview=None):
         tree = self.tree
         sheets = self.resources(((v,v) for kind,v in tree.styles if kind=="url"), self.sheets, ("text/css",),10,1024*1024)
         for i,(_,tag,attrs,_) in enumerate(tree.dom):
@@ -245,25 +248,54 @@ class Session:
         refs = decorate(self,runs) if not self.local else {}
         visible = {r["image"] for r in runs if r["kind"]=="image"}
         refs.update({k:v for k,v in tree.images.items() if k in visible})
-        pictures = self.resources(((k,v) for k,v in refs.items() if v),self.pictures,IMAGES,20,2*1024*1024)
-        images = {}
-        budget = 10*1024*1024
-        for r in runs:
-            if r["kind"]=="image" or r.get("visual")=="tile":
-                k = r["image"]
-                url = refs.get(k,"")
-                if k in pictures and url not in images and len(pictures[k])<=budget:
-                    images[url] = base64.b64encode(pictures[k]).decode("ascii")
-                    budget -= len(pictures[k])
-                r["image"] = url if url in images else ""
         title = " ".join("".join(tree.titles).split())[:256]
         submit_targets = {}
         for node, button in self.form_buttons.items():
             submit_targets.setdefault(str(form_index(tree,button)),node)
-        return dict(responsive=tree.responsive or self.realm is not None,submitTargets=submit_targets,address=self.address,title=title or urlsplit(self.address).hostname or self.address,
-                    security=self.security,runs=runs,images=images,interactive=self.realm is not None or bool(self.form_buttons), controls=controls,
-                    cookies=self.jar.drain() if self.jar else [],
-                    javascript=self.status,scriptErrors=(self.realm.errors if self.realm else 0) + self.listener_errors)
+
+        def frame(pictures, provisional=False):
+            # Image keys are replaced during encoding. Preserve them for the final
+            # render and drain the cookie jar only after all workers have finished.
+            painted = [r.copy() for r in runs] if provisional else runs
+            images = {}
+            budget = 10*1024*1024
+            for r in painted:
+                if r["kind"]=="image" or r.get("visual")=="tile":
+                    k = r["image"]
+                    url = refs.get(k,"")
+                    if k in pictures and url not in images and len(pictures[k])<=budget:
+                        images[url] = base64.b64encode(pictures[k]).decode("ascii")
+                        budget -= len(pictures[k])
+                    r["image"] = url if url in images else ""
+            return dict(responsive=tree.responsive or self.realm is not None,submitTargets=submit_targets,address=self.address,title=title or urlsplit(self.address).hostname or self.address,
+                        security=self.security,runs=painted,images=images,interactive=self.realm is not None or bool(self.form_buttons), controls=controls,
+                        cookies=self.jar.drain() if self.jar and not provisional else [],
+                        javascript=self.status,scriptErrors=(self.realm.errors if self.realm else 0) + self.listener_errors)
+
+        def publish(ready):
+            page = frame(ready, provisional=True)
+            page["provisional"] = True
+            # A user can submit a simple search while waiting. Never defer
+            # arbitrary script handlers, credentials or state-changing forms.
+            page["pendingSearchTargets"] = []
+            if not self.realm and not any(c["kind"]=="password" for c in controls.values()):
+                searches = {c["form"] for c in controls.values() if c["kind"]=="search"}
+                for node, button in self.form_buttons.items():
+                    form = form_index(tree,button)
+                    if form not in searches:
+                        continue
+                    try:
+                        method, _ = form_action(tree,form,self.address,tree.dom[button][2],
+                                                allow_search_alias=self.allow_search_alias)
+                    except ValueError:
+                        continue
+                    if method == "get":
+                        page["pendingSearchTargets"].append(node)
+            preview(page)
+
+        pictures = self.resources(((k,v) for k,v in refs.items() if v),self.pictures,IMAGES,20,2*1024*1024,
+                                  preview=publish if preview else None)
+        return frame(pictures)
 
     def click(self, node, edits=None):
         anchor = None
@@ -326,7 +358,10 @@ def main():
     jar = Cookies(job.get("cookies",[]), job.get("initiator",""))
     session = Session(job["address"],job["mode"],Path(sys.argv[1]).resolve(),jar=jar,custom=job.get("custom"),block_js=job.get("blockJS") is True,width=job.get("width",1280))
     try:
-        print(json.dumps(session.render()),flush=True)
+        def emit(page):
+            print(json.dumps(page),flush=True)
+        progressive = job.get("live") is True and job.get("progressive") is True
+        emit(session.render(preview=emit if progressive else None))
         if job.get("live"):
             for line in sys.stdin.buffer:
                 event = json.loads(line)

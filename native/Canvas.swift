@@ -34,6 +34,7 @@ final class Canvas: NSView, NSTextFieldDelegate {
     private var fields: [Int:NSTextField] = [:]
     private var controls: [String:Control] = [:]
     private var home = false
+    private(set) var waitingForImages = false
     private var homeTint = NSColor.systemOrange
     var submitField: (Int) -> Void = { _ in }
     @objc private func commitField(_ field: NSTextField) { submitField(field.tag) }
@@ -200,18 +201,31 @@ final class Canvas: NSView, NSTextFieldDelegate {
         return CGImageSourceCreateThumbnailAtIndex(src, 0, options as CFDictionary)
     }
 
-    func show(_ runs: [Run], images: [String:String], scale: CGFloat, edits: [Int:String] = [:], controls: [String:Control] = [:], home: Bool = false, tint: NSColor = .systemOrange) {
+    func show(_ runs: [Run], images: [String:String], scale: CGFloat, edits: [Int:String] = [:], controls: [String:Control] = [:], home: Bool = false, tint: NSColor = .systemOrange, provisional: Bool = false, completing: Bool = false) {
         self.controls = controls; self.home = home; homeTint = tint
-        for field in fields.values { field.removeFromSuperview() }
-        fields = [:]; drafts = edits
+        // The second frame adds image data to the same document. Keep the field
+        // editor, selection and any partially composed text attached to their views.
+        if !completing {
+            for field in fields.values { field.removeFromSuperview() }
+            fields = [:]; drafts = edits
+            focused = -1; query = ""; matches = []; matchIndex = -1
+        }
+        let focusAction = regions.indices.contains(focused) ? regions[focused].0 : nil
+        waitingForImages = provisional
         if images != encoded {
+            var next = [String:CGImage]()
+            for (url,bytes) in images {
+                next[url] = encoded[url] == bytes ? bitmaps[url] : thumbnail(bytes)
+            }
             encoded = images
-            bitmaps = images.compactMapValues(thumbnail)
+            bitmaps = next
         }
         source = runs
         self.scale = scale
-        focused = -1; query = ""; matches = []; matchIndex = -1
         reflow()
+        if let focusAction {
+            focused = regions.firstIndex { $0.0 == focusAction } ?? -1
+        }
     }
 
     private func attributes(_ r: Run) -> [NSAttributedString.Key: Any] {
@@ -395,17 +409,20 @@ final class Canvas: NSView, NSTextFieldDelegate {
                 field.frame = CGRect(x: margin, y: y, width: min(measure, 230 * scale), height: height)
                 y += height + 7 * scale
             case "image":
+                if r.visual=="cover", waitingForImages || bitmaps[r.image] != nil {
+                    flush()
+                    let wide=tracks.isEmpty
+                    let w=wide ? width : measure
+                    let box=CGRect(x:wide ? 0 : margin,y:y,width:w,height:min(w*0.56,max(180*scale,w*0.25)))
+                    if let picture = bitmaps[r.image] { imageBox(picture,box) }
+                    else { fill(box, NSColor(white:0.9,alpha:1), 0) }
+                    y=box.maxY
+                    if wide { cover=box }
+                    if !destination(r).isEmpty { regions.append((destination(r),box)) }
+                    continue
+                }
                 if let picture = bitmaps[r.image] {
                     flush()
-                    if r.visual=="cover" {
-                        let wide=tracks.isEmpty
-                        let w=wide ? width : measure
-                        let box=CGRect(x:wide ? 0 : margin,y:y,width:w,height:min(w*0.56,max(180*scale,w*0.25)))
-                        imageBox(picture,box); y=box.maxY
-                        if wide { cover=box }
-                        if !destination(r).isEmpty { regions.append((destination(r),box)) }
-                        continue
-                    }
                     let w = min(measure, CGFloat(picture.width) * scale)
                     let h = w * CGFloat(picture.height) / CGFloat(picture.width)
                     let box = CGRect(x:margin, y:y, width:w, height:h)

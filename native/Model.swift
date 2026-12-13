@@ -36,6 +36,8 @@ struct SiteCookie: Codable {
 }
 
 struct Page: Decodable {
+    let provisional: Bool?
+    let pendingSearchTargets: [Int]?
     let responsive: Bool?
     let controls: [String:Control]
     let cookies: [SiteCookie]
@@ -89,6 +91,7 @@ final class Tab {
     var edits: [Int:String] = [:]
     var request = 0
     var waiting = false
+    var pendingClick: Int?
     var title: String { page?.title ?? (URL(string: address)?.host ?? "Ny flik") }
 
     func visit(_ address: String) {
@@ -101,6 +104,7 @@ final class Tab {
     }
 
     func stop() {
+        pendingClick = nil
         pendingLogin = nil
         sequence += 1
         try? input?.close()

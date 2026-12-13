@@ -1,5 +1,5 @@
 """Fetch bounded assets under the active TLS policy, with anonymous www image support."""
-from concurrent.futures import ThreadPoolExecutor
+from concurrent.futures import ThreadPoolExecutor, wait
 from http.client import HTTPException
 from threading import Lock
 from time import monotonic
@@ -34,7 +34,7 @@ class _AssetPool:
         self.idle.clear()
 
 
-def assets(refs, base, page, mode, cafile, *, media, count, size, jar=None):
+def assets(refs, base, page, mode, cafile, *, media, count, size, jar=None, preview=None):
     site = origin(page)
     urls = {}
     for key, href in refs:
@@ -54,7 +54,8 @@ def assets(refs, base, page, mode, cafile, *, media, count, size, jar=None):
     # across batches. SSLContext is configured before the workers start.
     tls = context(mode,cafile)
     connections = _AssetPool()
-    deadline = monotonic() + 4
+    progressive = media == IMAGES and preview is not None
+    deadline = monotonic() + (8 if progressive else 4)
 
     def load(url):
         try:
@@ -68,13 +69,25 @@ def assets(refs, base, page, mode, cafile, *, media, count, size, jar=None):
         except (OSError, ValueError, HTTPException):
             return None
 
-    results = {}
+    def collect(jobs, ready=None):
+        # Keep document order, even when the first URL is the last to finish.
+        results = {}
+        for url, job in jobs.items():
+            if ready is not None and job not in ready:
+                continue
+            data = job.result()
+            if data is not None:
+                for key in urls[url]:
+                    results[key] = data
+        return results
+
     try:
         with ThreadPoolExecutor(max_workers=4) as pool:
-            for url, data in zip(urls, pool.map(load, urls)):
-                if data is not None:
-                    for key in urls[url]:
-                        results[key] = data
+            jobs = {url:pool.submit(load, url) for url in urls}
+            if progressive:
+                ready, pending = wait(jobs.values(), timeout=0.350)
+                if pending:
+                    preview(collect(jobs, ready))
+            return collect(jobs)
     finally:
         connections.close()
-    return results

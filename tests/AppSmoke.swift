@@ -15,6 +15,29 @@ final class Probe {
         [view] + view.subviews.flatMap(descendants)
     }
 
+    private func testProgressiveInput(in window: NSWindow) {
+        let scroll = NSScrollView(frame:NSRect(x:0,y:0,width:420,height:160))
+        let preview = Canvas()
+        scroll.documentView = preview
+        window.contentView?.addSubview(scroll)
+        defer { window.makeFirstResponder(nil); scroll.removeFromSuperview() }
+        let input = Run(videoURL:nil, banner:nil, visual:nil, accent:nil, menu:nil, target:1,
+                        tracks:[], kind:"input", data:"", href:"", color:"", size:"", anchor:"",
+                        align:"", family:"", image:"", indent:0, bold:false, italic:false, mono:false, pre:false)
+        preview.show([input],images:[:],scale:1,provisional:true)
+        guard let field = preview.subviews.compactMap({$0 as? NSTextField}).first,
+              window.makeFirstResponder(field),
+              let editor = field.currentEditor() as? NSTextView else { fail("Missing early editor") }
+        editor.insertText("Bibliotek",replacementRange:NSRange(location:NSNotFound,length:0))
+        let selection = NSRange(location:2,length:3)
+        editor.setSelectedRange(selection)
+        preview.show([input],images:[:],scale:1,completing:true)
+        guard !preview.waitingForImages, field.currentEditor() === editor,
+              editor.string == "Bibliotek", editor.selectedRange() == selection,
+              field.superview === preview else { fail("Final frame replaced the input or selection") }
+        print("PASS early input, focus and selection survive final image frame")
+    }
+
     func tick() {
         let app = NSApplication.shared
         let views = app.windows.compactMap(\.contentView).flatMap(descendants)
@@ -66,6 +89,8 @@ final class Probe {
             step = 10
         case 0:
             guard text.contains("Ny flik"), palette.isHidden else { return }
+            guard let window = canvas.window else { fail("Missing main window") }
+            testProgressiveInput(in:window)
             let example = Tab()
             example.recordFailure("CERTIFICATE_VERIFY_FAILED",description:"certificate")
             guard !example.canChooseConnection else { fail("Unexpected certificate retry") }
@@ -219,7 +244,7 @@ final class Probe {
             guard let submit = palette.action else { fail("Missing navigation action") }
             _ = app.sendAction(submit,to:palette.target,from:palette)
         case 15:
-            guard text.contains("Barn och utbildning"), text.contains("Trafik och resor") else { return }
+            guard !canvas.waitingForImages, text.contains("Barn och utbildning"), text.contains("Trafik och resor") else { return }
             guard palette.isHidden, let root = canvas.window?.contentView,
                   canvas.bounds.width >= root.bounds.width * 0.97 else { fail("Narrow website viewport") }
             guard let window = canvas.window else { fail("Missing window") }

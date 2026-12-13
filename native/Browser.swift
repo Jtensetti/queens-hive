@@ -245,7 +245,14 @@ final class Browser: NSObject, NSApplicationDelegate, NSWindowDelegate, NSTextFi
             }
             self.visit(url, fromPage:true)
         }
-        canvas.edited = { [weak self] node, value in self?.tab.edits[node] = value }
+        canvas.edited = { [weak self] node, value in
+            guard let self else { return }
+            if self.tab.pendingClick != nil {
+                self.tab.pendingClick = nil
+                self.showPageNotice("Åtgärden avbröts när texten ändrades.", in:self.tab)
+            }
+            self.tab.edits[node] = value
+        }
         canvas.clickNode = { [weak self] node in self?.click(node) }
         canvas.submitField = { [weak self] field in
             guard let self, let group = self.tab.page?.controls[String(field)]?.form,
@@ -408,8 +415,8 @@ final class Browser: NSObject, NSApplicationDelegate, NSWindowDelegate, NSTextFi
         }
     }
 
-    private func display() {
-        pageNotice.isHidden = true
+    private func display(completing: Bool = false) {
+        if !mediaDownload.pending { pageNotice.isHidden = true }
         refreshProvider()
         refreshRail()
         backButton.isEnabled = tab.index > 0
@@ -436,13 +443,13 @@ final class Browser: NSObject, NSApplicationDelegate, NSWindowDelegate, NSTextFi
             }
         } ?? false
         errorLabel.stringValue = tab.error ?? (empty ? "Queen’s Hive kunde inte visa innehållet på den här sidan. Tryck ⌘R för att försöka igen eller ⌘L för att öppna en annan sida." : "")
-        errorLabel.isHidden = tab.error == nil && !empty
-        if tab.loading {
-            pageNotice.stringValue = "Öppnar " + origin.stringValue + "…"
+        errorLabel.isHidden = tab.loading || (tab.error == nil && !empty)
+        if tab.loading && !mediaDownload.pending {
+            pageNotice.stringValue = tab.page?.provisional == true ? "Hämtar bilder…" : "Öppnar " + origin.stringValue + "…"
             pageNotice.toolTip = pageNotice.stringValue
             pageNotice.isHidden = false
         }
-        canvas.show(tab.page?.runs ?? [], images:tab.page?.images ?? [:], scale:tab.zoom, edits:tab.edits, controls:tab.page?.controls ?? [:], home:tab.address == "hive:home", tint:spaces.active.tint)
+        canvas.show(tab.page?.runs ?? [], images:tab.page?.images ?? [:], scale:tab.zoom, edits:tab.edits, controls:tab.page?.controls ?? [:], home:tab.address == "hive:home", tint:spaces.active.tint, provisional:tab.page?.provisional == true, completing:completing)
         canvas.scroll(NSPoint(x:0,y:tab.y))
         scheduleLayout()
     }
@@ -508,7 +515,7 @@ final class Browser: NSObject, NSApplicationDelegate, NSWindowDelegate, NSTextFi
         let config = spaces.active.tools[site] ?? SiteTools()
         let seed = cookieSeed(site)
         t.layoutWidth = viewport(t)
-        send(["address":t.address,"width":t.layoutWidth, "mode":t.mode.rawValue, "live":true, "initiator":t.initiator,
+        send(["address":t.address,"width":t.layoutWidth, "mode":t.mode.rawValue, "live":true, "progressive":true, "initiator":t.initiator,
               "blockJS":spaces.active.blockJS == true, "cookies":seed, "custom":["site":site, "css":config.css, "js":startScript ?? config.js]], to:t)
     }
 
@@ -519,6 +526,7 @@ final class Browser: NSObject, NSApplicationDelegate, NSWindowDelegate, NSTextFi
     }
 
     private func failed(_ message: String, in t: Tab) {
+        if t.page?.provisional == true { t.page = nil }
         t.stop()
         let detail: String
         if message.contains("ALERT_HANDSHAKE_FAILURE") || message.contains("outside the active policy") {
@@ -562,6 +570,16 @@ final class Browser: NSObject, NSApplicationDelegate, NSWindowDelegate, NSTextFi
 
     private func received(_ page: Page?, error: String?, in t: Tab) {
         guard let page else { failed(error ?? "Ogiltigt svar från dokumentprocessen.", in: t); return }
+        if page.provisional == true {
+            guard t.page == nil, t.loading && t.waiting else { return }
+            t.page = page
+            t.history[t.index] = page.address
+            if t === tab { display() } else { refreshRail() }
+            return
+        }
+        let completing = t.page?.provisional == true && t.page?.address == page.address
+        let queuedClick = t.pendingClick
+        t.pendingClick = nil
         for cookie in page.cookies {
             let key = [cookie.site,cookie.path,cookie.name].joined(separator:"\n")
             if cookie.deleted { cookies.removeValue(forKey:key) }
@@ -581,15 +599,18 @@ final class Browser: NSObject, NSApplicationDelegate, NSWindowDelegate, NSTextFi
         if !first && t === tab { t.y = scroll.contentView.bounds.origin.y }
         t.page = page; t.history[t.index] = page.address
         if t === tab {
-            display()
+            display(completing:completing)
+            if completing, let queuedClick, page.runs.contains(where: { $0.target == queuedClick }) {
+                click(queuedClick)
+            }
             if let login, page.navigated == true, spaces.id != "guest", Workspaces.site(page.address) == login.site {
                 confirmSave(Vault(profile:spaces.id,site:login.site), name:login.username, password:login.password)
             } else if let notice = page.notice { showPageNotice(notice, in:t) }
-            if first, SearchProvider.originalQuery(t.address) != nil,
+            if first || completing, SearchProvider.originalQuery(t.address) != nil,
                page.title.localizedCaseInsensitiveContains("captcha") {
                 showPageNotice("Sökmotorn kräver verifiering. Tryck ⌘L för att välja en annan.",in:t)
             }
-            if first, let fragment = URL(string: t.address)?.fragment?.removingPercentEncoding { canvas.reveal(fragment) }
+            if first || completing, let fragment = URL(string: t.address)?.fragment?.removingPercentEncoding { canvas.reveal(fragment) }
         } else { refreshRail() }
     }
 
@@ -606,7 +627,17 @@ final class Browser: NSObject, NSApplicationDelegate, NSWindowDelegate, NSTextFi
     }
 
     private func click(_ node: Int) {
-        guard tab.page?.interactive == true && !tab.waiting else { return }
+        guard tab.page?.interactive == true else { return }
+        if tab.page?.provisional == true {
+            if tab.page?.pendingSearchTargets?.contains(node) != true {
+                showPageNotice("Sidan laddas. Försök igen om en stund.", in:tab)
+            } else if tab.pendingClick == nil {
+                tab.pendingClick = node
+                showPageNotice("Söker när sidan har laddats. Esc avbryter.", in:tab)
+            }
+            return
+        }
+        guard !tab.waiting else { return }
         let edits = Dictionary(uniqueKeysWithValues: tab.edits.map { (String($0.key), String($0.value.prefix(4096))) })
         if spaces.id != "guest", let (site,user,pass) = loginFields(), let form = tab.page?.controls[String(pass)]?.form,
            tab.page?.submitTargets?[String(form)] == node, tab.edits[pass] != nil {
@@ -655,6 +686,7 @@ final class Browser: NSObject, NSApplicationDelegate, NSWindowDelegate, NSTextFi
     private func select(_ i: Int) {
         guard tabs.indices.contains(i), i != selected else { return }
         stopVideo()
+        tab.pendingClick = nil
         tab.y = scroll.contentView.bounds.origin.y
         selected = i; dismiss(); display()
     }
@@ -671,6 +703,7 @@ final class Browser: NSObject, NSApplicationDelegate, NSWindowDelegate, NSTextFi
 
     @objc private func newTab() {
         stopVideo()
+        tab.pendingClick = nil
         tab.y = scroll.contentView.bounds.origin.y
         tabs.append(freshTab()); selected = tabs.count - 1; load(tab); openPalette()
     }
@@ -686,6 +719,7 @@ final class Browser: NSObject, NSApplicationDelegate, NSWindowDelegate, NSTextFi
     @objc private func reopenTab() {
         guard let restored = recentlyClosed.popLast() else { return }
         stopVideo()
+        tab.pendingClick = nil
         tab.y = scroll.contentView.bounds.origin.y
         tabs.append(restored); selected = tabs.count - 1; dismiss()
         if restored.task == nil || restored.page == nil { load(restored) } else { display() }
@@ -871,7 +905,8 @@ final class Browser: NSObject, NSApplicationDelegate, NSWindowDelegate, NSTextFi
         if e.keyCode == 53 {
             if mediaDownload.pending { stopVideo(); return true }
             if !palette.isHidden { dismiss(); return true }
-            if tab.loading { tab.stop(); tab.error = "Laddningen avbröts."; display(); return true }
+            if tab.pendingClick != nil { tab.pendingClick = nil; pageNotice.isHidden = true; return true }
+            if tab.loading { tab.page = nil; tab.stop(); tab.error = "Laddningen avbröts."; display(); return true }
         }
         if mods.contains(.control) && e.keyCode == 48 {
             select((selected + (mods.contains(.shift) ? tabs.count-1 : 1)) % tabs.count); return true
