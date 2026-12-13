@@ -3,7 +3,8 @@ import re
 
 PROPERTIES = set("""display grid-template-columns gap row-gap column-gap grid-gap grid-column-gap
 grid-row-gap flex-direction flex-wrap flex flex-grow font-family font-weight font-style font-size
-white-space text-align text-decoration text-decoration-line list-style list-style-type color""".split())
+white-space text-align text-decoration text-decoration-line list-style list-style-type color
+background background-color""".split())
 NUM = r"(?:\d{1,5}(?:\.\d{1,4})?|\.\d{1,4})"
 LENGTH = re.compile(rf"({NUM})(px|rem|em)")
 FONT_LENGTH = re.compile(rf"({NUM})(px|rem|vw)",re.ASCII)
@@ -11,6 +12,125 @@ LIST_TYPES = {"none","decimal","disc","circle","square","inherit","unset","initi
 VAR = re.compile(r"var\(\s*(--[\w-]+)\s*(?:,\s*([^()]*))?\)")
 AUTO = re.compile(r"repeat\(auto-(fit|fill),minmax\((?:min\(100%,)?([\d.]+(?:px|rem|em))\)?,1fr\)\)")
 TOKEN = re.compile(r"""(?:/\*.*?\*/|"(?:[^"\\]|\\.)*"|'(?:[^'\\]|\\.)*'|\\.|[{};])""", re.S)
+
+
+NAMED_COLORS = {
+    "black":"000000", "silver":"c0c0c0", "gray":"808080", "grey":"808080", "white":"ffffff",
+    "maroon":"800000", "red":"ff0000", "purple":"800080", "fuchsia":"ff00ff", "magenta":"ff00ff",
+    "green":"008000", "lime":"00ff00", "olive":"808000", "yellow":"ffff00", "navy":"000080",
+    "blue":"0000ff", "teal":"008080", "aqua":"00ffff", "cyan":"00ffff", "orange":"ffa500",
+}
+RGB_NUMBER = re.compile(r"(?:[0-9]{1,3}(?:\.[0-9]{1,6})?|\.[0-9]{1,6})%?")
+CSS_SPACE = " \t\r\n\f"
+IMPORTANT = re.compile(r"!\s*important\s*$",re.I | re.ASCII)
+
+
+def _color(value):
+    """Distinguish a valid transparent reset from unsupported partial opacity."""
+    if len(value)>128 or not value.isascii():
+        return ""
+    value = value.strip(CSS_SPACE).lower()
+    if value in NAMED_COLORS:
+        return "#"+NAMED_COLORS[value]
+    if value=="transparent":
+        return value
+    if re.fullmatch(r"#[a-f0-9]{6}",value):
+        return value
+    if re.fullmatch(r"#[a-f0-9]{3}",value):
+        return "#"+"".join(ch*2 for ch in value[1:])
+    match = re.fullmatch(r"rgba?\(([0-9.%/, \r\n\t\f]+)\)",value)
+    if not match:
+        return ""
+    raw = match[1]
+    alpha = "1"
+    if "," in raw:
+        parts = [v.strip(CSS_SPACE) for v in raw.split(",")]
+        if len(parts)==4:
+            alpha = parts.pop()
+        if len({v.endswith("%") for v in parts})>1:
+            return ""
+    else:
+        body, slash, tail = raw.partition("/")
+        parts = body.split()
+        if slash:
+            alpha = tail.strip(CSS_SPACE)
+    if len(parts)!=3 or not all(RGB_NUMBER.fullmatch(p) for p in (*parts,alpha)):
+        return ""
+    channels = [float(p[:-1])*255/100 if p.endswith("%") else float(p) for p in parts]
+    if max(channels)>255:
+        return ""
+    opacity = float(alpha[:-1])/100 if alpha.endswith("%") else float(alpha)
+    if opacity==0:
+        return "transparent"
+    if opacity!=1:
+        return ""
+    return "#"+"".join(f"{int(v+0.5):02x}" for v in channels)
+
+
+def solid_color(value: str) -> str:
+    """Return one opaque sRGB hex color or an empty string. Never resolve URLs."""
+    color = _color(value)
+    return color if color.startswith("#") else ""
+
+
+def _background(key, value):
+    if not value.isascii():
+        return ""
+    value = IMPORTANT.sub("",value).strip(CSS_SPACE).lower()
+    if value=="inherit":
+        return value
+    if value in ("initial","unset","revert") or (key=="background" and value=="none"):
+        return "transparent"
+    return _color(value)
+
+
+def _declarations(text):
+    """Keep semicolons in strings and functions (including data URLs) in their value."""
+    if not any(ch in text for ch in ("(", "'", '"', "\\", "/*")):
+        return text.split(";")
+    parts = []
+    start = depth = 0
+    quote = None
+    for token in re.finditer(r"""\\.|/\*|\*/|['"();]""", text, re.S):
+        mark = token[0]
+        if quote:
+            if mark==quote:
+                quote = None
+        elif mark in ("'", '"', "/*"):
+            quote = "*/" if mark=="/*" else mark
+        elif mark=="(":
+            depth += 1
+        elif mark==")" and depth:
+            depth -= 1
+        elif mark==";" and depth==0:
+            parts.append(text[start:token.start()])
+            start = token.end()
+    parts.append(text[start:])
+    return parts
+
+
+def inline_backgrounds(style: str) -> str:
+    """Normalize solid declarations in place and preserve unrelated inline CSS."""
+    if "background" not in style.lower():
+        return style
+    pairs = _declarations(style)
+    for i, pair in enumerate(pairs):
+        # Bee splits at every literal semicolon. Escape a false declaration
+        # inside a CSS string/function only in this temporary layout copy.
+        # The document and image loader still see the original URL.
+        if ";" in pair:
+            pairs[i] = re.sub(r";(?=\s*background-color\s*:)",r"\\3b ",pair,flags=re.I)
+        key, _, val = pair.partition(":")
+        key = key.strip().lower()
+        if key not in ("background","background-color"):
+            continue
+        color = _background(key,val) if len(val)<=512 else ""
+        if color:
+            pairs[i] = "background-color:"+color
+        elif key=="background-color":
+            # Never let an invalid color replace a valid earlier declaration.
+            pairs[i] = ""
+    return ";".join(pairs)
 
 
 def pixels(value):
@@ -112,14 +232,16 @@ def inline_font_sizes(style, width):
 
 def properties(text, variables, width):
     result = {}
-    for pair in text.split(";"):
+    for pair in _declarations(text):
         key, _, val = pair.partition(":")
         key = key.strip().lower()
         if key not in PROPERTIES or len(val)>512:
             continue
         if key=="text-decoration":
             key="text-decoration-line"
-        val = val.replace("!important","").strip()
+        background = key in ("background","background-color")
+        if not background:
+            val = val.replace("!important","").strip()
         for _ in range(3):
             if "var(" not in val:
                 break
@@ -127,6 +249,9 @@ def properties(text, variables, width):
             if len(val)>1024:
                 val = ""
                 break
+        if background:
+            val = _background(key,val)
+            key = "background-color"
         if key in ("list-style","list-style-type"):
             val = val.strip().lower()
             if val not in LIST_TYPES:
@@ -187,20 +312,21 @@ def prepare(css, nodes, width):
     classes = {name for node in nodes for name in node["classes"]}
     tags = {node["tag"] for node in nodes}
     ids = {node["ident"] for node in nodes}
-    variables, merged = {}, {}
+    variables, merged, backgrounds = {}, {}, {}
     responsive = ("@media" in css or "auto-fit" in css or "auto-fill" in css or
                   re.search(r"[0-9][vV][wW]\b",css) is not None)
     for index,(header,body) in enumerate(blocks(css,width)):
         if index>24000:
             break
         if ":root" in header or header=="html":
-            for item in body.split(";"):
+            for item in _declarations(body):
                 k,_,v = item.partition(":")
                 if k.strip().startswith("--") and len(v)<=128:
                     variables[k.strip()] = v.strip()
         props = properties(body,variables,width)
         if not props:
             continue
+        background = props.pop("background-color","")
         for part in selector_list(header):
             sel = part.strip().replace(r"\:",":").replace(r"\/", "/")
             if len(sel)>256 or not sel:
@@ -214,21 +340,41 @@ def prepare(css, nodes, width):
                 if any(t[1:] not in classes if t.startswith(".") else
                        t[1:] not in ids if t.startswith("#") else t.lower() not in tags for t in tokens):
                     continue
-            # Reinsert to preserve order when a later breakpoint overrides a utility.
-            old = merged.pop(sel,{})
-            old.update(props)
-            merged[sel] = old
+            # A background-only rule must not reorder a previous layout rule
+            # with the same selector, or vice versa.
+            if props:
+                _, old = merged.pop(sel,(None,{}))
+                old.update(props)
+                merged[sel] = index,old
+            if background:
+                backgrounds.pop(sel,None)
+                backgrounds[sel] = index,background
     # Retain layout declarations when a large framework has many color rules.
     cap = min(512,max(24,120_000//max(1,len(nodes))))
-    chosen = sorted(merged,key=lambda k:("display" not in merged[k] and "grid-template-columns" not in merged[k],-len(merged[k])))[:cap]
-    chosen = set(chosen)
-    out = []
+    def priority(selector):
+        props = merged[selector][1]
+        return "display" not in props and "grid-template-columns" not in props, -len(props)
+
+    chosen = set(sorted(merged,key=priority)[:cap])
+    out = {}
     budget = 65536
-    for sel,props in merged.items():
+    for sel,(index,props) in merged.items():
         if sel not in chosen:
             continue
         rule = sel+"{"+";".join(k+":"+v for k,v in props.items())+"}"
         if len(rule)<=budget:
-            out.append(rule)
+            out[index,sel] = rule
             budget -= len(rule)
-    return "".join(out),responsive
+    # Reserve both selector slots and bytes for every previously admitted rule.
+    # Combine declarations only when they occurred in the same source block.
+    for sel,(index,color) in backgrounds.items():
+        original = out.get((index,sel))
+        if not original and len(out)>=cap:
+            continue
+        decl = "background-color:"+color
+        rule = original[:-1]+";"+decl+"}" if original else sel+"{"+decl+"}"
+        size = len(rule)-len(original or "")
+        if size<=budget:
+            out[index,sel] = rule
+            budget -= size
+    return "".join(out[key] for key in sorted(out,key=lambda item:item[0])),responsive

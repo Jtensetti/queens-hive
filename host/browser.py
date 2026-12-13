@@ -379,6 +379,12 @@ class Session:
         controls = {}
         indices = {n["ref"]:i for i,n in enumerate(tree.nodes)}
         for r in runs:
+            # Only send active boundaries to the UI. The common text and
+            # transparent runs keep their original, compact frame format.
+            if not r.get("background"):
+                r.pop("background",None)
+            if not r.get("backgroundEnd"):
+                r.pop("backgroundEnd",None)
             if r["node"] in tree.toggles:
                 i = r["node"]
                 r.update(href="",target=-1)

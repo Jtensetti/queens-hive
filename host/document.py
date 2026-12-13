@@ -1,7 +1,7 @@
 """Turn HTML tokens into a bounded element tree and ordered events for Bee."""
 from html.parser import HTMLParser
 import re
-from styles import prepare, properties, inline_font_sizes, AUTO
+from styles import prepare, properties, inline_backgrounds, inline_font_sizes, AUTO
 from urllib.parse import urljoin
 
 VOID = frozenset("area base br col embed hr img input link meta param source track wbr".split())
@@ -371,6 +371,7 @@ class Document(HTMLParser):
             if nodes[i]["style"]:
                 style, fluid = inline_font_sizes(nodes[i]["style"],width)
                 self.responsive |= fluid
+                style = inline_backgrounds(style)
                 if style != nodes[i]["style"]:
                     nodes[i] = dict(nodes[i],style=style)
         if self.component_states:

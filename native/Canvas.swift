@@ -147,6 +147,7 @@ final class Canvas: NSView, NSTextFieldDelegate {
     private var source: [Run] = []
     private var scale: CGFloat = 1
 
+    private var backgrounds: [(box: CGRect, color: NSColor?)] = []
     private var paints: [() -> Void] = []
     private var menus: [[PageLink]] = []
 
@@ -364,6 +365,10 @@ final class Canvas: NSView, NSTextFieldDelegate {
         var align = "start"
         var plain = ""
         paints = []; menus = []
+        // Reserve in opening order so an enclosing fill always precedes its
+        // children. Unclosed and empty blocks keep a zero-height rectangle.
+        backgrounds.removeAll(keepingCapacity:true)
+        var openBlocks: [(node: Int?, tracks: [Track], slot: Int)] = []
         toggleActions.removeAll()
         var hasToggle = false
         lines = []; dividers = []; regions = []; anchors = [:]; pictureBoxes = []
@@ -436,6 +441,11 @@ final class Canvas: NSView, NSTextFieldDelegate {
                 }
             }
             if index==suppressButton { continue }
+            // Compare original track paths even if reflow collapsed columns.
+            // A missing end marker must never color a sibling's cell.
+            while let last = openBlocks.last, !r.tracks.starts(with:last.tracks) {
+                openBlocks.removeLast()
+            }
             let tracks = usableTracks(r.tracks)
             if path != tracks {
                 flush()
@@ -539,6 +549,25 @@ final class Canvas: NSView, NSTextFieldDelegate {
                 y += 22
             case "block", "item":
                 flush()
+                if r.backgroundEnd == true {
+                    if let block = openBlocks.last, block.node == r.node, block.tracks == r.tracks {
+                        openBlocks.removeLast()
+                        let top = backgrounds[block.slot].box.minY
+                        if y.isFinite && y > top {
+                            backgrounds[block.slot].box.size.height = y - top
+                        }
+                    }
+                } else if let value = r.background, !value.isEmpty {
+                    // Use the current Flow bounds, clipped horizontally to the
+                    // parent. The existing paragraph and grid metrics stay intact.
+                    let parent = openBlocks.last.map { backgrounds[$0.slot].box }
+                    let left = max(margin, parent?.minX ?? 0)
+                    let right = min(margin + measure, parent?.maxX ?? width)
+                    let box = CGRect(x:left,y:y,width:max(0,right-left),height:0)
+                    let valid = value.utf8.count == 7 && value.first == "#" && value.dropFirst().allSatisfy { $0.isHexDigit }
+                    openBlocks.append((r.node,r.tracks,backgrounds.count))
+                    backgrounds.append((box,valid ? cssColor(value) : nil))
+                }
                 if r.kind == "item" {
                     indent = min(measure / 2, CGFloat(r.indent) * 20 * scale); align = r.align
                     paragraph.append(NSAttributedString(string: r.data + "  ", attributes: attributes(r)))
@@ -626,6 +655,11 @@ final class Canvas: NSView, NSTextFieldDelegate {
 
     override func draw(_ dirty: NSRect) {
         if home { drawHome() } else { NSColor.white.setFill(); dirty.fill() }
+        for (box,color) in backgrounds where !box.isEmpty && dirty.intersects(box) {
+            guard let color else { continue }
+            color.setFill()
+            box.fill()
+        }
         for paint in paints { paint() }
         guard let ctx = NSGraphicsContext.current?.cgContext else { return }
         NSColor(white: 0.83, alpha: 1).setFill()

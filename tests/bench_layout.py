@@ -69,6 +69,10 @@ def run(binary, source, output):
         # new explicit line flags, retaining every changed decoration in the diff.
         command.setdefault("textLines",int(bool(command["href"])))
         command.setdefault("medium",False)
+        # Older records have no block fill. Keep every real color and end
+        # marker in the comparison and compare the raw bytes separately.
+        command.setdefault("background","")
+        command.setdefault("backgroundEnd",False)
         for track in command["tracks"]:
             for key in ("beforePixels","pixels","totalPixels","beforePercent","percent","totalPercent"):
                 track.setdefault(key,0)

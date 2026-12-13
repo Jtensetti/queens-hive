@@ -64,7 +64,7 @@ final class Probe {
         let path = URL(fileURLWithPath:".build/filter-frames.json")
         guard let data = try? Data(contentsOf:path),
               let frames = try? JSONDecoder().decode([Page].self,from:data),
-              frames.count == 7 else { fail("Missing packaged search controls") }
+              frames.count == 8 else { fail("Missing packaged search controls") }
         let scroll = NSScrollView(frame:NSRect(x:0,y:0,width:390,height:190))
         let preview = Canvas()
         scroll.documentView = preview
@@ -121,7 +121,7 @@ final class Probe {
         preview.show(frames[0].runs,images:[:],scale:1)
         guard !preview.hasKeyboardFocusRegion else { fail("Focus leaked into another document") }
 
-        for (i,page) in frames.dropFirst(3).enumerated() {
+        for (i,page) in frames[3..<7].enumerated() {
             preview.show(page.runs,images:[:],scale:1,controls:page.controls,provisional:true,
                          submitTargets:page.submitTargets ?? [:])
             guard let field = preview.subviews.compactMap({$0 as? NSTextField}).first,
@@ -129,6 +129,27 @@ final class Probe {
                   i != 1 || preview.find("Annan sökning") else { fail("Cover search used the wrong control") }
         }
         print("PASS filter keyboard focus, navigation reset and same-form cover search")
+
+        preview.show(frames[7].runs,images:[:],scale:1)
+        let swatches: [(String,CGFloat,CGFloat,CGFloat)] = [
+            ("First",255,235,35), ("Second",0,170,255), ("Third",255,235,35), ("After",255,255,255)]
+        var previousY: CGFloat = 0
+        for (word,red,green,blue) in swatches {
+            guard preview.find(word), let line = preview.matchBounds, line.midY > previousY else {
+                fail("Missing or misplaced background row " + word)
+            }
+            previousY = line.midY
+            // Cache a small area beside the text, independent of backing scale and bitmap orientation.
+            let sample = NSRect(x:floor(preview.bounds.midX),y:floor(line.midY)-2,width:4,height:4)
+            guard line.maxX < sample.minX, let bitmap = preview.bitmapImageRepForCachingDisplay(in:sample) else {
+                fail("Missing background sample for " + word)
+            }
+            preview.cacheDisplay(in:sample,to:bitmap)
+            guard let color = bitmap.colorAt(x:bitmap.pixelsWide/2,y:bitmap.pixelsHigh/2)?.usingColorSpace(.sRGB),
+                  abs(color.redComponent*255-red) < 16, abs(color.greenComponent*255-green) < 16,
+                  abs(color.blueComponent*255-blue) < 16 else { fail("Wrong background behind " + word) }
+        }
+        print("PASS nested CSS block backgrounds and following white paragraph")
     }
 
     private func testProgressiveInput(in window: NSWindow) {

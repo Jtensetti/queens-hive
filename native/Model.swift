@@ -36,6 +36,9 @@ struct PageLink: Decodable {
 }
 
 struct Run: Decodable {
+    var node: Int? = nil
+    var background: String? = nil
+    var backgroundEnd: Bool? = nil
     var controlLabel: String? = nil
     var submitTarget: Int? = nil
     let videoURL: String?

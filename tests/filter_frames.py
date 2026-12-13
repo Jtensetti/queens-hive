@@ -41,4 +41,11 @@ for sibling in ('<label><input type="checkbox" name="open">Öppet nu</label>',
             closing(Session(address,"compatible",bundle/"hive-page")) as session:
         frames.append(session.render())
 
+# The inner background must end before the outer one, then the page returns to white.
+blocks = ("<style>aside {background-color:#ffeb23} section {background-color:#00aaff}</style>"
+          "<aside>First<section>Second</section>Third</aside><p>After</p>")
+with patch("browser.fetch",return_value=Reply(blocks,address,"text/html","","","")), \
+        closing(Session(address,"compatible",bundle/"hive-page")) as session:
+    frames.append(session.render())
+
 print(json.dumps(frames))
