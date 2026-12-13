@@ -5,6 +5,7 @@ from contextlib import contextmanager
 from datetime import datetime, timezone
 import json
 import os
+import re
 from pathlib import Path
 from urllib.parse import parse_qs, urlsplit
 import sys
@@ -135,10 +136,58 @@ def search_hits(session, page, query):
             and regions.intersection(session.tree.nodes[r["node"]]["path"])]
 
 
+def _result_context(parent, tag, attrs):
+    """Classify a result region, then require an article or a list and item within it."""
+    role = attrs.get("role", "").strip().casefold()
+    if (parent == "excluded" or tag in ("nav", "menu", "footer", "datalist") or
+            role in ("navigation", "menu", "menubar", "menuitem", "contentinfo", "listbox", "option", "combobox")):
+        return "excluded"
+    names = (attrs.get("class", "") + " " + attrs.get("id", "")).casefold().split()
+    group = False
+    for name in names:
+        parts = re.split("[-_]+", name)
+        if any(part in ("menu", "footer", "suggest", "suggestion", "suggestions",
+                        "autocomplete", "autosuggest", "typeahead") for part in parts):
+            return "excluded"
+        # Accept site-search-results-list and search-panel__hits, but keep
+        # unrelated regions such as research-results or search-no-results out.
+        if "search" in parts and re.search(
+                r"(?:(?:^|[-_])search[-_]+|__)(?:results|hits)(?:[-_]+list)?$", name):
+            group = True
+    if parent == "list" and (tag == "li" or role == "listitem"):
+        return "item"
+    if parent in ("group", "list") and tag == "article":
+        return "item"
+    if group or parent == "group":
+        return "list" if tag in ("ul", "ol") or role == "list" else "group"
+    return parent
+
+
+def additional_matches(session, page, query, primary):
+    """Count distinct links missed by the locked observer. Never visit them or log URLs."""
+    known = {row["href"] for row in primary}
+    extra = set()
+    contexts = {}
+    for run in page["runs"]:
+        if (run["kind"] != "text" or not run["href"] or run["href"] in known
+                or query not in run["data"].casefold()):
+            continue
+        state = ""
+        for index in session.tree.nodes[run["node"]]["path"]:
+            if index not in contexts:
+                _, tag, attrs, _ = session.tree.dom[index]
+                contexts[index] = _result_context(state, tag, attrs)
+            state = contexts[index]
+        if state == "item":
+            extra.add(run["href"])
+    return len(extra)
+
+
 def open_hit(session, page, result, engine):
     query = result["query"]
     items = search_hits(session,page,query)
     result["matches"] = len({r["href"] for r in items})
+    result["additional_matches"] = additional_matches(session, page, query, items)
     if items:
         result["first_hit_colors"] = hit_colors(session,page,items[0])
     result["opened"] = False
@@ -249,7 +298,9 @@ def search_probe(home=None, *, block_js=False):
             back = checked(s.render())
             record_fetches(result.setdefault("back",{}), s)
         result["restored_errors"] = back["scriptErrors"]
-        result["restored"] = any(row["href"]==first for row in search_hits(s,back,result["query"]))
+        restored = search_hits(s, back, result["query"])
+        result["back"]["additional_matches"] = additional_matches(s, back, result["query"], restored)
+        result["restored"] = any(row["href"]==first for row in restored)
         if not result["restored"]:
             return result
         second = result["second"] = dict(query="bygglov")
