@@ -1,6 +1,6 @@
 """One top-level document request. TLS policy applies at every redirect hop."""
 from dataclasses import dataclass
-from http.client import HTTPSConnection
+from http.client import HTTPSConnection, RemoteDisconnected
 from urllib.parse import quote, urljoin, urlsplit, urlunsplit
 from pathlib import Path
 import sys
@@ -65,23 +65,21 @@ def origin(address):
     return p.hostname.lower(), p.port or 443
 
 
-def fetch(address, mode, cafile=None, *, media_types=("text/html", "text/plain"),
-          max_bytes=MAX_BYTES, within=None, deadline=None, jar=None, body=None, fetch_api=False, _batch=None):
-    ctx = context(mode, cafile) if _batch is None else _batch
-    for hop in range(6):
-        p = validate(address)
-        if within is not None and origin(address) != within:
-            raise ValueError("Subresource changed origin.")
+def _exchange(key, pool, target, method, body, headers, deadline):
+    ctx, mode, host, port, _ = key
+    while True:
         remaining = 10 if deadline is None else min(3, deadline - time.monotonic())
         if remaining <= 0:
             raise TimeoutError("Resource deadline reached.")
-        host = p.hostname.encode("idna").decode("ascii")
-        port = p.port
-        target = urlunsplit(("", "", quote(p.path or "/", safe="/%:@!$&'()*+,;=-._~"),
-                             quote(p.query, safe="=&?/:%@!$'()*+,;-._~"), ""))
-        conn = HTTPSConnection(host, port=port, context=ctx, timeout=remaining)
+        conn = pool.take(key) if pool is not None else None
+        reused = conn is not None
+        if not reused:
+            conn = HTTPSConnection(host, port=port, context=ctx, timeout=remaining)
         try:
-            conn.connect()
+            if reused:
+                conn.sock.settimeout(remaining)
+            else:
+                conn.connect()
             sock = conn.sock
             group, tls, cipher = sock.group(), sock.version(), sock.cipher()[0]
             allowed = {g.lower() for g in GROUPS[mode].split(":")}
@@ -89,15 +87,42 @@ def fetch(address, mode, cafile=None, *, media_types=("text/html", "text/plain")
                 allowed.update(("prime256v1", "p-256"))
             if not group or group.lower() not in allowed:
                 raise ValueError("TLS peer selected a group outside the active policy.")
-            method = "POST" if body is not None else "GET"
-            headers = {"Accept": ",".join(media_types), "Accept-Encoding": "gzip, deflate", "User-Agent":"QueensHive/0.4"}
-            if body is not None:
-                headers["Content-Type"] = "application/x-www-form-urlencoded"
-                headers["Origin"] = "https://" + p.netloc
-            if jar is not None and (cookies := jar.header(address, method)):
-                headers["Cookie"] = cookies
             conn.request(method, target, body=body, headers=headers)
-            response = conn.getresponse()
+            return conn, conn.getresponse(), group, tls, cipher
+        except (RemoteDisconnected, ConnectionResetError, BrokenPipeError, ssl.SSLEOFError):
+            conn.close()
+            if not reused:
+                raise
+            # One fresh attempt for a stale idle GET, never after receiving a response.
+            pool = None
+        except BaseException:
+            conn.close()
+            raise
+
+
+def fetch(address, mode, cafile=None, *, media_types=("text/html", "text/plain"),
+          max_bytes=MAX_BYTES, within=None, deadline=None, jar=None, body=None, fetch_api=False, _batch=None, _pool=None):
+    ctx = context(mode, cafile) if _batch is None else _batch
+    for hop in range(6):
+        p = validate(address)
+        if within is not None and origin(address) != within:
+            raise ValueError("Subresource changed origin.")
+        host = p.hostname.encode("idna").decode("ascii")
+        port = p.port
+        target = urlunsplit(("", "", quote(p.path or "/", safe="/%:@!$&'()*+,;=-._~"),
+                             quote(p.query, safe="=&?/:%@!$'()*+,;-._~"), ""))
+        method = "POST" if body is not None else "GET"
+        headers = {"Accept": ",".join(media_types), "Accept-Encoding": "gzip, deflate", "User-Agent":"QueensHive/0.4"}
+        if body is not None:
+            headers["Content-Type"] = "application/x-www-form-urlencoded"
+            headers["Origin"] = "https://" + p.netloc
+        if jar is not None and (cookies := jar.header(address, method)):
+            headers["Cookie"] = cookies
+        key = (ctx, mode, host, port, jar)
+        pool = _pool if method == "GET" and within is not None and not fetch_api else None
+        conn, response, group, tls, cipher = _exchange(key, pool, target, method, body, headers, deadline)
+        reusable = False
+        try:
             if jar is not None:
                 jar.accept(address, response.headers)
             if response.status in (301, 302, 303, 307, 308):
@@ -143,12 +168,29 @@ def fetch(address, mode, cafile=None, *, media_types=("text/html", "text/plain")
                 if len(data)>max_bytes or not unpack.eof or unpack.unused_data:
                     raise ValueError("Compressed response exceeds the limit or is incomplete.")
             if (media.startswith("image/") or media=="video/mp4") and "*/*" not in media_types:
-                return Reply(data, address, media, tls, group, cipher, status=response.status)
-            charset = "utf-8-sig" if fetch_api else (response.headers.get_content_charset() or "utf-8")
-            try:
-                body = data.decode(charset, errors="replace")
-            except (LookupError, UnicodeError):
-                body = data.decode("utf-8", errors="replace")
-            return Reply(body, address, media, tls, group, cipher, bool(response.headers.get_all("Content-Security-Policy")), tuple(response.headers.get_all("Content-Security-Policy", [])), response.status)
+                reply = Reply(data, address, media, tls, group, cipher, status=response.status)
+            else:
+                charset = "utf-8-sig" if fetch_api else (response.headers.get_content_charset() or "utf-8")
+                try:
+                    decoded = data.decode(charset, errors="replace")
+                except (LookupError, UnicodeError):
+                    decoded = data.decode("utf-8", errors="replace")
+                policies = tuple(response.headers.get_all("Content-Security-Policy", []))
+                reply = Reply(decoded, address, media, tls, group, cipher, bool(policies), policies, response.status)
+            # Only fully consumed, unambiguously framed success responses are reusable.
+            reusable = (pool is not None and response.status == 200 and response.version == 11
+                    and not response.will_close and response.isclosed() and conn.sock is not None
+                    and not response.headers.get_all("Transfer-Encoding")
+                    and not response.headers.get_all("Upgrade")
+                    and response.headers.get_all("Content-Length") == [str(len(chunks))]
+                    and not any("close" in v.lower() for v in response.headers.get_all("Connection", [])))
+            return reply
         finally:
-            conn.close()
+            try:
+                response.close()
+                if reusable:
+                    pool.put(key, conn)
+                    conn = None
+            finally:
+                if conn is not None:
+                    conn.close()

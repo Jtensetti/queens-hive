@@ -69,6 +69,29 @@ class Handler(BaseHTTPRequestHandler):
         pass
 
 
+class StaticHandler(BaseHTTPRequestHandler):
+    protocol_version = "HTTP/1.1"
+    disable_nagle_algorithm = True
+
+    def do_GET(self):
+        category, name = self.path.strip("/").split("/")
+        with self.server.lock:
+            self.server.clients.setdefault(category, set()).add(self.client_address)
+        data = name.encode()
+        self.send_response(200)
+        self.send_header("Content-Type","image/png")
+        self.send_header("Content-Length",str(len(data) + (category == "truncated")))
+        if category == "close":
+            self.send_header("Connection","close")
+        self.end_headers()
+        self.wfile.write(data)
+        if category in ("stale", "truncated"):
+            self.close_connection = True
+
+    def log_message(self, *args):
+        pass
+
+
 class TLS(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
@@ -139,6 +162,32 @@ class TLS(unittest.TestCase):
         for address in ("http://example.org", "file:///etc/hosts", "https://foo@example.org/", "javascript:1"):
             with self.assertRaises(ValueError):
                 validate(address)
+
+    def test_persistent_asset_batch(self):
+        with ThreadingHTTPServer(("127.0.0.1",0),StaticHandler) as server:
+            server.socket = self.server_context("X25519").wrap_socket(server.socket,server_side=True)
+            server.lock = threading.Lock()
+            server.clients = {}
+            thread = threading.Thread(target=server.serve_forever,daemon=True)
+            thread.start()
+            base = f"https://localhost:{server.server_port}"
+            def batch(category):
+                refs = [(i,f"/{category}/{i}") for i in range(12)]
+                return assets(refs,base,base,"compatible",self.cert,media=IMAGES,count=12,size=64)
+            try:
+                wanted = {i:str(i).encode() for i in range(12)}
+                self.assertEqual(batch("close"),wanted)
+                self.assertEqual(len(server.clients["close"]),12)
+                for category in ("one","two"):
+                    self.assertEqual(batch(category),wanted)
+                    self.assertLessEqual(len(server.clients[category]),4)
+                self.assertTrue(server.clients["one"].isdisjoint(server.clients["two"]))
+                self.assertEqual(batch("stale"),wanted)
+                self.assertEqual(len(server.clients["stale"]),12)
+                self.assertEqual(batch("truncated"),{})
+            finally:
+                server.shutdown()
+                thread.join(3)
 
     def test_media_and_batch_over_tls(self):
         with ThreadingHTTPServer(("127.0.0.1",0),Handler) as server:
