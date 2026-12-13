@@ -14,9 +14,10 @@ from forms import form_index, submit_label, submitter, action as form_action, re
 from session_cookies import Cookies, site_key
 from assets import IMAGES, assets
 import media
+import continuation
 from visuals import decorate, inactive_search
 from document import Document
-from csp import NoncePolicy, split_policies
+from csp import NoncePolicy, split_policies, allows_link_offer
 from script import Realm, scripts
 from transport import fetch, origin, validate
 
@@ -71,12 +72,15 @@ class Session:
         self.allow_search_alias = not any(re.search(r"(?:^|;)\s*form-action\b",policy,re.I) for policy in policies)
         self.forms_allowed = all(self.permits_forms(p) for p in policies) and (not policy or bool(policies))
         self.has_csp = bool(policy or policies or self.tree.csp)
+        self.offer_allowed = not self.has_csp or (bool(policies) and allows_link_offer(policies)
+                              and not (policy and not reply.policies))
         self.nonce_policy = NoncePolicy.from_headers(policies,self.tree) if self.has_csp else None
         self.blocked = (self.has_csp and self.nonce_policy is None) or (block_js and not self.local)
         self.links = {}
         self.fields = set()
         self.listener_errors = 0
         self.scroll_ref = None
+        self.replacement = None
         if self.blocked:
             self.status = "blocked-profile" if block_js and not self.local else "blocked-csp"
             return
@@ -195,6 +199,7 @@ class Session:
             return
         self.layout_cache = None
         tree = Document.from_snapshot(self.address, snapshot)
+        self.replacement = snapshot.get("replaceLocation")
         replacement = snapshot.get("historyURL")
         if replacement is not None:
             # Treat the renderer as untrusted. Never accept its idea of the
@@ -348,6 +353,10 @@ class Session:
                                      if idx in tree.nodes[run["node"]]["path"]),None)
             self.scroll_ref = None
 
+        destination = None
+        if not self.local and self.offer_allowed and not tree.csp:
+            destination = continuation.offer(tree,self.document_url,runs,self.replacement,self.blocked)
+
         def frame(pictures, provisional=False):
             # Image keys are replaced during encoding. Preserve them for the final
             # render and drain the cookie jar only after all workers have finished.
@@ -362,7 +371,7 @@ class Session:
                         images[url] = base64.b64encode(pictures[k]).decode("ascii")
                         budget -= len(pictures[k])
                     r["image"] = url if url in images else ""
-            return dict(scrollIndex=None if provisional else scroll_index,
+            return dict(continuation=destination,scrollIndex=None if provisional else scroll_index,
                         responsive=tree.responsive or self.realm is not None,submitTargets=submit_targets,address=self.document_url,title=title or urlsplit(self.address).hostname or self.address,
                         security=self.security,runs=painted,images=images,interactive=self.realm is not None or bool(self.form_buttons), controls=controls,
                         cookies=self.jar.drain() if self.jar and not provisional else [],

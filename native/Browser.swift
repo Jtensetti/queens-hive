@@ -709,7 +709,8 @@ final class Browser: NSObject, NSApplicationDelegate, NSWindowDelegate, NSTextFi
             return
         }
         tab.initiator = fromPage ? Workspaces.site(tab.address) ?? "" : ""
-        tab.visit(address); load(tab)
+        let replacing = fromPage && tab.page?.continuation == address
+        tab.visit(address,replacing:replacing); load(tab)
     }
     private func select(_ i: Int) {
         guard tabs.indices.contains(i), i != selected else { return }

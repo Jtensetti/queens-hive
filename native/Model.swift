@@ -75,6 +75,7 @@ struct Page: Decodable {
     let runs: [Run]
     let images: [String:String]
     let follow: String?
+    let continuation: String?
     let interactive: Bool
     let javascript: String
     let scriptErrors: Int
@@ -121,8 +122,11 @@ final class Tab {
     var pendingClick: Int?
     var title: String { page?.title ?? (URL(string: address)?.host ?? "Ny flik") }
 
-    func visit(_ address: String) {
-        if self.address != address {
+    func visit(_ address: String, replacing: Bool = false) {
+        if replacing {
+            history.removeSubrange((index + 1)..<history.endIndex)
+            history[index] = address
+        } else if self.address != address {
             history.removeSubrange((index + 1)..<history.endIndex)
             history.append(address)
             index += 1

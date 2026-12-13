@@ -36,6 +36,12 @@ def _parse(policy):
     return directives
 
 
+def allows_link_offer(policies):
+    # A user-clicked HTTPS link is neither a subresource nor a form action.
+    # Unknown directives (including sandbox and navigate-to) fail closed.
+    return bool(policies) and all(_parse(raw) for raw in policies)
+
+
 def _sources(policy, *names):
     return next((policy[n] for n in names if n in policy), None)
 

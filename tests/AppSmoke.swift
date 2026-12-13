@@ -23,7 +23,13 @@ final class Probe {
         scroll.documentView = preview
         window.contentView?.addSubview(scroll)
         defer { window.makeFirstResponder(nil); scroll.removeFromSuperview() }
-        let input = Run(videoURL:nil, banner:nil, visual:nil, accent:nil, menu:nil, target:1,
+        let history = Tab()
+        history.visit("https://search.test/results")
+        history.visit("https://search.test/redirect")
+        history.visit("https://library.test/article",replacing:true)
+        guard history.history == ["hive:home","https://search.test/results","https://library.test/article"],
+              history.index == 2 else { fail("Unexpected intermediate page in history") }
+        let input = Run(videoURL:nil, banner:nil, visual:nil, accent:nil, menu:nil, target:1, textLines:nil, medium:nil,
                         tracks:[], kind:"input", data:"", href:"", color:"", size:"", anchor:"",
                         align:"", family:"", image:"", indent:0, bold:false, italic:false, mono:false, pre:false)
         preview.show([input],images:[:],scale:1,provisional:true)

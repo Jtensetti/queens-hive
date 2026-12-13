@@ -720,12 +720,19 @@
         }
         return copy(value,0);
     }
+    let replaceLocation;
     function initHistory(initial, base) {
         loadURL=initial;
         historyURL=undefined;
         // An explicit <base> remains fixed, even if it equals the original URL.
         baseURL=base && (base!==initial.href || document.querySelector("base[href]")) ? base : null;
-        const location={toString:()=>loadURL.href};
+        // The top-level page has no parent frame. The host checks a proposed
+        // replacement and may offer a link without changing the loaded origin.
+        const location={toString:()=>loadURL.href,replace(value) {
+            if (!arguments.length) throw new TypeError("Missing address");
+            const ref=String(value);
+            replaceLocation=ref.length<=8192 ? ref : undefined;
+        }};
         for (const key of Object.keys(initial))
             Object.defineProperty(location,key,{get:()=>loadURL[key],enumerable:true});
         Object.freeze(location);
@@ -863,7 +870,7 @@
     }
     for (const k of ["addEventListener","removeEventListener","dispatchEvent"])
         globalThis[k]=EventTarget.prototype[k].bind(globalThis);
-    Object.assign(globalThis,{window:globalThis,self:globalThis,customElements,Node,Element,HTMLElement:Element,Document,DocumentFragment,Event,EventTarget,Request,Response,fetch,
+    Object.assign(globalThis,{window:globalThis,self:globalThis,parent:globalThis,customElements,Node,Element,HTMLElement:Element,Document,DocumentFragment,Event,EventTarget,Request,Response,fetch,
         console:{log(){},warn(){},error(){},info(){},debug(){}},navigator:{userAgent:"QueensHive/0.4",language:"sv-SE"}});
     let viewport = 1280;
     const queries = new Set();
@@ -957,7 +964,7 @@
                 const s=state(node);
                 if (s.definition && s.internals) states[id]=[...s.internals.states].slice(0,128);
             }
-            return {states,historyURL,tree:children(document).map(pack), scrollToNode, listenerErrors, rootClick:!!listeners.get(document)?.get("click")?.length ||
+            return {states,historyURL,replaceLocation,tree:children(document).map(pack), scrollToNode, listenerErrors, rootClick:!!listeners.get(document)?.get("click")?.length ||
                 !!listeners.get(globalThis)?.get("click")?.length || typeof document.onclick==="function" || typeof globalThis.onclick==="function"};
         }
         default: throw new Error("Unknown document command");
