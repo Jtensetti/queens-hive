@@ -1,0 +1,68 @@
+[
+  {
+    "name": "town",
+    "pairs": 60,
+    "width": 1280,
+    "nodes": 693,
+    "css_bytes": 36871,
+    "css_sha256": "b23f800ac07bdf09ab9e2c65673a3722f62cda6d99d55383a68b7ba3bc928f5f",
+    "previous": {
+      "median_ms": 2.573,
+      "p95_ms": 4.592,
+      "peak_traced_bytes": 124788,
+      "fills": 1,
+      "output": "9c88a5b4f8adf16462f1a0d636aeea63c8d728c3a0450fd56de8a786e8eea46e"
+    },
+    "current": {
+      "median_ms": 3.485,
+      "p95_ms": 5.716,
+      "peak_traced_bytes": 195474,
+      "fills": 1,
+      "output": "9c88a5b4f8adf16462f1a0d636aeea63c8d728c3a0450fd56de8a786e8eea46e"
+    }
+  },
+  {
+    "name": "search",
+    "pairs": 60,
+    "width": 1280,
+    "nodes": 366,
+    "css_bytes": 36980,
+    "css_sha256": "46434009fe9f1dce115d54c1631330a95e838ad37cd7c554e53068ec9abd0d57",
+    "previous": {
+      "median_ms": 2.454,
+      "p95_ms": 4.356,
+      "peak_traced_bytes": 100745,
+      "fills": 1,
+      "output": "9c88a5b4f8adf16462f1a0d636aeea63c8d728c3a0450fd56de8a786e8eea46e"
+    },
+    "current": {
+      "median_ms": 3.482,
+      "p95_ms": 5.167,
+      "peak_traced_bytes": 170203,
+      "fills": 1,
+      "output": "9c88a5b4f8adf16462f1a0d636aeea63c8d728c3a0450fd56de8a786e8eea46e"
+    }
+  },
+  {
+    "name": "aliases",
+    "pairs": 60,
+    "width": 1280,
+    "nodes": 252,
+    "css_bytes": 12945,
+    "css_sha256": "9578e5b84b93027501d6e71035b8ffccfc7f630566529480b48f226234b41ef1",
+    "previous": {
+      "median_ms": 2.932,
+      "p95_ms": 4.684,
+      "peak_traced_bytes": 13607,
+      "fills": 0,
+      "output": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    "current": {
+      "median_ms": 3.219,
+      "p95_ms": 4.87,
+      "peak_traced_bytes": 175753,
+      "fills": 250,
+      "output": "73504ba6b1517c5aae3e9ad1a68b440bd6dea1b1e4ec7fb97b9156018ea075d2"
+    }
+  }
+]
