@@ -73,6 +73,10 @@ def run(binary, source, output):
         # marker in the comparison and compare the raw bytes separately.
         command.setdefault("background","")
         command.setdefault("backgroundEnd",False)
+        # Preserve the old digest for unboxed content, including inline
+        # links. Every actual opening and closing boundary stays significant.
+        if command.get("linkBox") == "":
+            del command["linkBox"]
         for track in command["tracks"]:
             for key in ("beforePixels","pixels","totalPixels","beforePercent","percent","totalPercent"):
                 track.setdefault(key,0)
