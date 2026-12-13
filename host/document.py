@@ -1,7 +1,7 @@
 """Turn HTML tokens into a bounded element tree and ordered events for Bee."""
 from html.parser import HTMLParser
 import re
-from styles import prepare, properties, AUTO
+from styles import prepare, properties, inline_font_sizes, AUTO
 from urllib.parse import urljoin
 
 VOID = frozenset("area base br col embed hr img input link meta param source track wbr".split())
@@ -131,14 +131,14 @@ class Document(HTMLParser):
         if self.cost > 100_000:
             raise PageTooLarge("Document exceeds the ancestry budget.")
         number = 0
-        if tag == "ol":
-            self.counters[len(self.nodes)] = self.integer(attrs.get("start"), 1)
+        if tag in ("ol","ul"):
+            self.counters[len(self.nodes)] = self.integer(attrs.get("start"), 1) if tag=="ol" else 1
         elif tag == "li":
             for parent in reversed(self.stack):
-                if self.nodes[parent]["tag"] == "ul":
-                    break
                 if parent in self.counters:
-                    number = self.integer(attrs.get("value"), self.counters[parent])
+                    number = self.counters[parent]
+                    if self.nodes[parent]["tag"] == "ol":
+                        number = self.integer(attrs.get("value"), number)
                     self.counters[parent] = number + 1
                     break
         index = len(self.nodes)
@@ -347,6 +347,11 @@ class Document(HTMLParser):
                     item = nodes[child]
                     if item["tag"]=="li" and "display" not in item["style"]:
                         nodes[child] = dict(item,style="-qh-display:inline;"+item["style"])
+            if nodes[i]["style"]:
+                style, fluid = inline_font_sizes(nodes[i]["style"],width)
+                self.responsive |= fluid
+                if style != nodes[i]["style"]:
+                    nodes[i] = dict(nodes[i],style=style)
         if self.component_states:
             css = state_displays(nodes,self.component_states,css)
         return dict(nodes=nodes, atoms=self.atoms, css=css)

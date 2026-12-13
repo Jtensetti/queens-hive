@@ -3,9 +3,11 @@ import re
 
 PROPERTIES = set("""display grid-template-columns gap row-gap column-gap grid-gap grid-column-gap
 grid-row-gap flex-direction flex-wrap flex flex-grow font-family font-weight font-style font-size
-white-space text-align text-decoration text-decoration-line color""".split())
+white-space text-align text-decoration text-decoration-line list-style list-style-type color""".split())
 NUM = r"(?:\d{1,5}(?:\.\d{1,4})?|\.\d{1,4})"
 LENGTH = re.compile(rf"({NUM})(px|rem|em)")
+FONT_LENGTH = re.compile(rf"({NUM})(px|rem|vw)",re.ASCII)
+LIST_TYPES = {"none","decimal","disc","circle","square","inherit","unset","initial"}
 VAR = re.compile(r"var\(\s*(--[\w-]+)\s*(?:,\s*([^()]*))?\)")
 AUTO = re.compile(r"repeat\(auto-(fit|fill),minmax\((?:min\(100%,)?([\d.]+(?:px|rem|em))\)?,1fr\)\)")
 TOKEN = re.compile(r"""(?:/\*.*?\*/|"(?:[^"\\]|\\.)*"|'(?:[^'\\]|\\.)*'|\\.|[{};])""", re.S)
@@ -59,6 +61,55 @@ def blocks(css, width):
             start = token.end()
 
 
+def font_size(value, width):
+    """Flat CSS math only. Keep fractional pixels until the native renderer."""
+    val = value.lower().strip()
+    op, _, args = val.partition("(")
+    if op in ("min","max","clamp"):
+        if not val.endswith(")"):
+            return ""
+        terms = args[:-1].split(",",16)
+        if len(terms)>16 or (op=="clamp" and len(terms)!=3):
+            return ""
+    elif val.endswith("px"):
+        # Native rendering already accepts high-precision pixel values.
+        return val
+    elif val.endswith(("vw","rem")):
+        terms = [val]
+        op = ""
+    else:
+        return value
+    sizes = []
+    for term in terms:
+        match = FONT_LENGTH.fullmatch(term.strip())
+        if not match:
+            return ""
+        number, unit = match.groups()
+        factor = width/100 if unit=="vw" else 16 if unit=="rem" else 1
+        sizes.append(float(number)*factor)
+    if op=="clamp":
+        size = max(sizes[0],min(sizes[1],sizes[2]))
+    else:
+        size = max(sizes) if op=="max" else min(sizes)
+    return f"{size:.6f}".rstrip("0").rstrip(".")+"px"
+
+
+def inline_font_sizes(style, width):
+    """Update just the size, leaving inline layout fallbacks and other declarations intact."""
+    if "font-size" not in style.lower():
+        return style, False
+    pairs = style.split(";")
+    responsive = False
+    for i, pair in enumerate(pairs):
+        key, _, value = pair.partition(":")
+        if key.strip().lower() != "font-size" or len(value)>512 or "var(" in value.lower():
+            continue
+        responsive |= re.search(r"[0-9][vV][wW]\b",value) is not None
+        size = font_size(value.replace("!important","").strip(),width)
+        pairs[i] = "font-size:"+size if size else ""
+    return ";".join(pairs), responsive
+
+
 def properties(text, variables, width):
     result = {}
     for pair in text.split(";"):
@@ -76,7 +127,14 @@ def properties(text, variables, width):
             if len(val)>1024:
                 val = ""
                 break
-        if key in ("gap","column-gap","row-gap","font-size","grid-template-columns"):
+        if key in ("list-style","list-style-type"):
+            val = val.strip().lower()
+            if val not in LIST_TYPES:
+                continue
+            key = "list-style-type"
+        if key=="font-size":
+            val = font_size(val,width)
+        if key in ("gap","column-gap","row-gap","grid-template-columns"):
             val = re.sub(rf"({NUM})rem\b",lambda m:str(round(float(m[1])*16))+"px",val)
         if key=="grid-template-columns" and (m := AUTO.fullmatch("".join(val.split()))):
             size = pixels(m[2])
@@ -130,7 +188,8 @@ def prepare(css, nodes, width):
     tags = {node["tag"] for node in nodes}
     ids = {node["ident"] for node in nodes}
     variables, merged = {}, {}
-    responsive = "@media" in css or "auto-fit" in css or "auto-fill" in css
+    responsive = ("@media" in css or "auto-fit" in css or "auto-fill" in css or
+                  re.search(r"[0-9][vV][wW]\b",css) is not None)
     for index,(header,body) in enumerate(blocks(css,width)):
         if index>24000:
             break

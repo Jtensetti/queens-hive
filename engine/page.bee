@@ -9,14 +9,18 @@ record Rule { keys: List[Text], selectors: List[Selector], props: Dict[Text, Tex
 record Match { rank: Int, props: Dict[Text, Text] }
 record Track { owner: Int, child: Int, row: Int, column: Int, cols: Int, offset: Int, weight: Int, units: Int, beforePixels: Int, pixels: Int, totalPixels: Int, beforePercent: Int, percent: Int, totalPercent: Int, gap: Text, rowgap: Text }
 record Tracks { order: Dict[Text, Int], fractionEnds: List[Int], pixelEnds: List[Int], percentEnds: List[Int], gap: Text, rowgap: Text }
-record Style { editable: Bool, tag: Text, display: Text, color: Text, weight: Text, slant: Text, lines: Int, size: Text, href: Text, family: Text, whitespace: Text, align: Text, ordinal: Int, hidden: Bool, ident: Text, ref: Int, listener: Bool, columns: Text, direction: Text, gap: Text, rowgap: Text, grow: Text }
+record Style { marker: Text, editable: Bool, tag: Text, display: Text, color: Text, weight: Text, slant: Text, lines: Int, size: Text, href: Text, family: Text, whitespace: Text, align: Text, ordinal: Int, hidden: Bool, ident: Text, ref: Int, listener: Bool, columns: Text, direction: Text, gap: Text, rowgap: Text, grow: Text }
 record Run { node: Int, kind: Text, data: Text, href: Text, color: Text, size: Text, bold: Bool, medium: Bool, italic: Bool, textLines: Int, mono: Bool, pre: Bool, anchor: Text, indent: Int, align: Text, family: Text, image: Text, target: Int, tracks: List[Track] }
 
 fn prop_name(d: Text) -> Text =
     let key = quiet(strip(cut_text(d, ":")[0] ?? ""))
-    if key == "text-decoration" then "text-decoration-line" else if key == "grid-gap" then "gap" else if key == "grid-row-gap" then "row-gap" else if key == "grid-column-gap" then "column-gap" else key
+    if key == "list-style" then "list-style-type" else if key == "text-decoration" then "text-decoration-line" else if key == "grid-gap" then "gap" else if key == "grid-row-gap" then "row-gap" else if key == "grid-column-gap" then "column-gap" else key
+fn prop_value(key: Text, value: Text) -> Text =
+    if key in ["font-size","font-family","font-weight","font-style","white-space","text-align"] and quiet(value) in ["inherit","unset"] then ""
+    else value
+
 fn declarations(src: Text) -> Dict[Text, Text] =
-    {prop_name(d): strip(cut_text(d, ":")[1] ?? "") for d in cut_text(src, ";") where has_text(d, ":")}
+    {prop_name(d): prop_value(prop_name(d),strip(cut_text(d, ":")[1] ?? "")) for d in cut_text(src, ";") where has_text(d, ":")}
 
 fn parts(s: Text) -> List[Text] = layout.words(swap_text(swap_text(s, "#", " #"), ".", " ."))
 
@@ -109,6 +113,17 @@ fn decoration(e: Element, value: Text) -> Int =
     else if e.tag in ["u","ins"] or (e.tag == "a" and e.href != "") then 1
     else if e.tag in ["s","del","strike"] then 2 else 0
 
+let tag_names = {node.tag: true for node in doc.nodes}
+let has_list_items = "li" in tag_names
+let has_indents = "ul" in tag_names or "ol" in tag_names or "blockquote" in tag_names
+
+fn list_type(t: Text, value: Text) -> Text =
+    if value == "" and t != "ol" and t != "ul" then ""
+    else if value in ["none","decimal","disc","square","circle"] then value
+    else if value == "initial" then "disc"
+    else if value in ["inherit","unset"] then ""
+    else if t == "ol" then "decimal" else if t == "ul" then "disc" else ""
+
 fn styled(e: Element, ms: List[Match], inline: Dict[Text, Text]) -> Style =
     let declared = inline["display"] ?? property(ms, "display", inline["-qh-display"] ?? (if block(e.tag) then "block" else "inline"))
     let wrap = if declared == "flex" then inline["flex-wrap"] ?? property(ms, "flex-wrap", "nowrap") else "nowrap"
@@ -117,7 +132,9 @@ fn styled(e: Element, ms: List[Match], inline: Dict[Text, Text]) -> Style =
     let weight = inline["font-weight"] ?? property(ms, "font-weight", if heading_size(e.tag) != "" or e.tag in ["b","strong","th"] then "bold" else "")
     let slant = inline["font-style"] ?? property(ms, "font-style", if e.tag in ["i","em","cite"] then "italic" else "")
     let lines = decoration(e, inline["text-decoration-line"] ?? property(ms, "text-decoration-line", ""))
-    let color = inline["color"] ?? property(ms, "color", "")
+    let raw_color = inline["color"] ?? property(ms, "color", "")
+    let color = if raw_color != "" and quiet(raw_color) in ["currentcolor","inherit","unset"] then (if e.tag == "a" then "inherit" else "") else raw_color
+    let marker = if has_list_items then list_type(e.tag, quiet(inline["list-style-type"] ?? property(ms, "list-style-type", ""))) else ""
     let space = inline["white-space"] ?? property(ms, "white-space", if e.tag == "pre" then "pre" else "")
     let family = inline["font-family"] ?? property(ms, "font-family", if e.tag in ["pre","code","kbd","samp"] then "monospace" else "")
     let align = inline["text-align"] ?? property(ms, "text-align", "")
@@ -127,13 +144,12 @@ fn styled(e: Element, ms: List[Match], inline: Dict[Text, Text]) -> Style =
     let rowgap = inline["row-gap"] ?? property(ms, "row-gap", gaps[0] ?? "0")
     let colgap = inline["column-gap"] ?? property(ms, "column-gap", gaps[1] ?? (gaps[0] ?? "0"))
     let grow = inline["flex-grow"] ?? (inline["flex"] ?? property(ms, "flex-grow", property(ms, "flex", "1")))
-    Style(editable: e.editable, tag: e.tag, display: quiet(display), color: color, weight: quiet(weight), slant: quiet(slant), lines: lines, size: size, href: if e.tag == "a" then e.href else "", family: quiet(family), whitespace: quiet(space), align: quiet(align), ordinal: e.ordinal, hidden: e.hidden or invisible(e.tag) or quiet(display) == "none", ident: e.ident, ref: e.ref, listener: e.listener, columns: columns, direction: direction, gap: colgap, rowgap: rowgap, grow: grow)
+    Style(marker: marker, editable: e.editable, tag: e.tag, display: quiet(display), color: color, weight: quiet(weight), slant: quiet(slant), lines: lines, size: quiet(size), href: if e.tag == "a" then e.href else "", family: quiet(family), whitespace: quiet(space), align: quiet(align), ordinal: e.ordinal, hidden: e.hidden or invisible(e.tag) or quiet(display) == "none", ident: e.ident, ref: e.ref, listener: e.listener, columns: columns, direction: direction, gap: colgap, rowgap: rowgap, grow: grow)
 
-fn empty_style() -> Style = Style(editable: false, tag: "", display: "inline", color: "", weight: "", slant: "", lines: 0, size: "", href: "", family: "", whitespace: "", align: "", ordinal: 0, hidden: false, ident: "", ref: -1, listener: false, columns: "", direction: "", gap: "0", rowgap: "0", grow: "1")
+fn empty_style() -> Style = Style(marker: "", editable: false, tag: "", display: "inline", color: "", weight: "", slant: "", lines: 0, size: "", href: "", family: "", whitespace: "", align: "", ordinal: 0, hidden: false, ident: "", ref: -1, listener: false, columns: "", direction: "", gap: "0", rowgap: "0", grow: "1")
 
 let empty = empty_style()
 let plain = Element(editable: false, tag:"", ident:"", classes:[], style:"", href:"", hidden:false, ordinal:0, ref:0, listener:false, parent:-1, children:[], path:[])
-let tag_names = {node.tag: true for node in doc.nodes}
 let defaults = {tag: styled(plain with {tag: tag}, [], {}) for tag in labels(tag_names)}
 
 let tag_rules = {tag: [r for r in rules where "*" in r.keys or tag in r.keys] for tag in labels(tag_names)}
@@ -175,6 +191,8 @@ fn kind(a: Atom, current: Style) -> Text =
     else if a.kind == "open" and current.ident != "" then "anchor" else "skip"
 
 let styles = [compute(node) for node in doc.nodes]
+let has_listeners = true in [node.listener for node in doc.nodes]
+let has_hidden = true in [s.hidden for s in styles]
 let inactive = Tracks(order: {}, fractionEnds: [], pixelEnds: [], percentEnds: [], gap: "0", rowgap: "0")
 let blank = Track(owner: -1, child: -1, row: 0, column: 0, cols: 1, offset: 0, weight: 1, units: 1, beforePixels: 0, pixels: 0, totalPixels: 0, beforePercent: 0, percent: 0, totalPercent: 0, gap: "0", rowgap: "0")
 let first_node = doc.nodes[0] ?? plain
@@ -206,24 +224,35 @@ fn slot(child: Int, parent: Int) -> Track =
 
 let slots = if has_frames then [slot(i, (doc.nodes[i] ?? first_node).parent) for i in steps(tally(styles))] else []
 
+fn list_label(branch: List[Style], ordinal: Int) -> Text =
+    let marker = last([s.marker for s in branch where s.marker != ""], "disc")
+    if marker == "none" then ""
+    else if marker == "decimal" then spell_value(ordinal) + "."
+    else if marker == "square" then "▪" else if marker == "circle" then "◦" else "•"
+
+fn text_color(branch: List[Style]) -> Text =
+    let colors = [s.color for s in branch where s.color != ""]
+    let resolved = last(colors, "")
+    if resolved == "inherit" then last([c for c in colors where c != "inherit"], "inherit")
+    else resolved
+
 fn paint(idx: Int) -> Run =
     let path = (doc.nodes[idx] ?? first_node).path
     let slotpath = if has_frames then [slots[i] ?? blank for i in path] else []
     let branch = [styles[i] ?? empty for i in path]
     let current = styles[idx] ?? empty
-    let visible = tally([true for s in branch where s.hidden]) == 0
+    let visible = not has_hidden or tally([true for s in branch where s.hidden]) == 0
     let k = if visible then "visible" else "skip"
     let w = last([s.weight for s in branch where s.weight != ""], "normal")
     let slant = last([s.slant for s in branch where s.slant != ""], "normal")
     let family = last([s.family for s in branch where s.family != ""], "")
-    let lists = [s.tag for s in branch where s.tag in ["ol","ul"]]
-    let marker = if last(lists, "ul") == "ol" then spell_value(current.ordinal) + "." else "•"
-    let indent = pick_low(10, tally(lists) + tally([true for s in branch where s.tag == "blockquote"]))
+    let marker = if current.tag == "li" then list_label(branch,current.ordinal) else ""
+    let indent = if has_indents then pick_low(10, tally([true for s in branch where s.tag in ["ol","ul","blockquote"]])) else 0
     let alignment = last([s.align for s in branch where s.align != ""], "start")
-    let target = if current.editable or tally([true for s in branch where s.listener]) > 0 then current.ref else -1
+    let target = if current.editable or (has_listeners and tally([true for s in branch where s.listener]) > 0) then current.ref else -1
     let lines = [s.lines for s in branch where s.lines != 0]
     let marks = if tally(lines) < 2 then lines[0] ?? 0 else if 3 in lines or (1 in lines and 2 in lines) then 3 else lines[0] ?? 0
-    Run(node: idx, textLines: marks, target: target, tracks: [t for t in slotpath where t.owner >= 0], kind: k, data: marker, href: last([s.href for s in branch where s.href != ""], ""), color: last([s.color for s in branch where s.color != ""], ""), size: last([s.size for s in branch where s.size != ""], "16px"), medium: w == "500", bold: w in ["bold","bolder","600","700","800","900"], italic: slant in ["italic","oblique"], mono: has_text(family, "monospace"), pre: last([s.whitespace for s in branch where s.whitespace != ""], "normal") in ["pre","pre-wrap"], indent: indent, align: alignment, family: family, image: if current.tag == "img" then spell_value(idx) else "", anchor: current.ident)
+    Run(node: idx, textLines: marks, target: target, tracks: [t for t in slotpath where t.owner >= 0], kind: k, data: marker, href: last([s.href for s in branch where s.href != ""], ""), color: text_color(branch), size: last([s.size for s in branch where s.size != ""], "16px"), medium: w == "500", bold: w in ["bold","bolder","600","700","800","900"], italic: slant in ["italic","oblique"], mono: has_text(family, "monospace"), pre: last([s.whitespace for s in branch where s.whitespace != ""], "normal") in ["pre","pre-wrap"], indent: indent, align: alignment, family: family, image: if current.tag == "img" then spell_value(idx) else "", anchor: current.ident)
 
 let paints = [paint(i) for i in steps(tally(styles))]
 let fallback_paint = paint(0)
@@ -231,7 +260,7 @@ let empty_atom = Atom(kind:"",data:"",node:0)
 
 fn paint_atom(a: Atom, k: Text) -> Run =
     let base = paints[a.node] ?? fallback_paint
-    base with {kind: k, data: if k == "item" then base.data else a.data, anchor: if a.kind == "open" then base.anchor else "", image: if k == "image" then base.image else ""}
+    base with {kind: if k == "item" and base.data == "" then "block" else k, data: if k == "item" then base.data else a.data, anchor: if a.kind == "open" then base.anchor else "", image: if k == "image" then base.image else ""}
 
 let kinds = [if (paints[a.node] ?? fallback_paint).kind == "skip" then "skip" else kind(a, styles[a.node] ?? empty) for a in doc.atoms]
 let runs = [paint_atom(doc.atoms[i] ?? empty_atom, kinds[i] ?? "skip") for i in steps(tally(kinds)) where (kinds[i] ?? "skip") != "skip"]

@@ -251,7 +251,12 @@ final class Canvas: NSView, NSTextFieldDelegate {
         }
         if r.italic { font = NSFontManager.shared.convert(font, toHaveTrait: .italicFontMask) }
         let action = destination(r)
-        let color = cssColor(r.color) ?? (action.isEmpty ? ink : amber)
+        // A remaining inheritance keyword means no ancestor supplied a color.
+        let color: NSColor
+        switch r.color.lowercased() {
+        case "inherit", "currentcolor": color = ink
+        default: color = cssColor(r.color) ?? (action.isEmpty ? ink : amber)
+        }
         var a: [NSAttributedString.Key: Any] = [.font: font, .foregroundColor: color]
         let lines = r.textLines ?? (action.isEmpty ? 0 : 1)
         if !home && r.visual != "description" && lines & 1 != 0 {
