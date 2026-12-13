@@ -85,6 +85,7 @@ class Session:
         self.layout_cache = None
         self.fetch_count = 0
         self.fetch_observations = []
+        self.script_loads = []
         self.fetch_bytes = 0
         self.fetch_upload_bytes = 0
         self.custom = custom or {}
@@ -148,7 +149,8 @@ class Session:
         if self.blocked:
             self.status = "blocked-profile" if block_js and not self.local else "blocked-csp"
             return
-        sources, handlers = scripts(self.tree, address, mode, cafile, jar=jar, policy=self.nonce_policy)
+        sources, handlers = scripts(self.tree, address, mode, cafile, jar=jar, policy=self.nonce_policy,
+                                    observations=self.script_loads)
         if self.has_csp and not sources:
             self.blocked = True
             self.status = "blocked-csp"

@@ -14,6 +14,7 @@ import traceback
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0,str(ROOT / "host"))
 from browser import Session
+from result_colors import hit_colors
 from forms import request as form_request
 from network_phase import network_phase
 from transport import origin
@@ -81,13 +82,18 @@ def check_document(page, test, session):
     return "IANA article text and RFC 2606 reference"
 
 
-def record_fetches(result, session, start=0):
+def record_fetches(result, session, start=0, *, new_document=True):
     """Snapshot only diagnostic fields, never request URLs or response data."""
     keys = ("id", "ms", "status", "error", "network_phase", "pair")
     result["fetch_observations"] = [
         {key: row[key] for key in keys if key in row}
         for row in session.fetch_observations[start:]
     ]
+    if new_document and session.script_loads:
+        result["script_loads"] = [
+            {key: row[key] for key in (*keys,"queued_ms") if key in row}
+            for row in session.script_loads
+        ]
 
 
 def probe(job):
@@ -133,6 +139,8 @@ def open_hit(session, page, result, engine):
     query = result["query"]
     items = search_hits(session,page,query)
     result["matches"] = len({r["href"] for r in items})
+    if items:
+        result["first_hit_colors"] = hit_colors(session,page,items[0])
     result["opened"] = False
     for row in items:
         href = row["href"]
@@ -177,7 +185,8 @@ def submit_query(session, page, result, *, name=None):
         try:
             new = checked(session.click(target,edits))
         finally:
-            record_fetches(result, session, start if previous is session.fetch_observations else 0)
+            changed = previous is not session.fetch_observations
+            record_fetches(result, session, 0 if changed else start, new_document=changed)
         result["address_updated"] = submitted(new["address"]) and origin(new["address"])==origin(address)
         return new
     result["error"]="MissingSearchControl"
@@ -218,6 +227,7 @@ def search_probe(home=None, *, block_js=False):
             s = Session(url,"compatible",engine,block_js=block_js)
             page = checked(s.render())
         if home:
+            record_fetches(result.setdefault("initial",{}), s)
             with stage(result, "first_results"):
                 page = submit_query(s,page,result)
             if page is None or not result["address_updated"]:
@@ -237,6 +247,7 @@ def search_probe(home=None, *, block_js=False):
             s.close()
             s = Session(saved,"compatible",engine,block_js=block_js)
             back = checked(s.render())
+            record_fetches(result.setdefault("back",{}), s)
         result["restored_errors"] = back["scriptErrors"]
         result["restored"] = any(row["href"]==first for row in search_hits(s,back,result["query"]))
         if not result["restored"]:

@@ -6,11 +6,9 @@ from pathlib import Path
 import subprocess
 from urllib.parse import urlsplit
 
-from assets import assets
+from assets import JS_MEDIA, assets
 
 MAX_WIRE = 4 * 1024 * 1024
-JS_MEDIA = ("text/javascript", "application/javascript", "text/ecmascript", "application/ecmascript",
-            "application/x-javascript")
 
 
 def _integrity(value):
@@ -39,7 +37,7 @@ def _integrity(value):
     return (f"sha{strongest*8}", accepted) if accepted else None
 
 
-def scripts(tree, address, mode, cafile, jar=None, *, policy=None):
+def scripts(tree, address, mode, cafile, jar=None, *, policy=None, observations=None):
     planned = []
     integrity = {}
     handlers = False
@@ -67,7 +65,7 @@ def scripts(tree, address, mode, cafile, jar=None, *, policy=None):
             break
     refs = [(ref, attrs["src"]) for ref, _, attrs, _ in planned if attrs.get("src")]
     fetched = assets(refs, tree.base, address, mode, cafile, media=JS_MEDIA, count=8, size=384*1024,
-                     jar=jar, raw_keys=integrity.keys()) if refs else {}
+                     jar=jar, raw_keys=integrity.keys(), observations=observations) if refs else {}
     immediate, deferred = [], []
     size = 0
     for ref, kind, attrs, kids in planned:
