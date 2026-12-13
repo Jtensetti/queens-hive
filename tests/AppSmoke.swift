@@ -51,6 +51,13 @@ final class Probe {
             step = 10
         case 0:
             guard text.contains("Ny flik"), palette.isHidden else { return }
+            let example = Tab()
+            example.recordFailure("CERTIFICATE_VERIFY_FAILED",description:"certificate")
+            guard !example.canChooseConnection else { fail("Unexpected certificate retry") }
+            example.recordFailure("SSLV3_ALERT_HANDSHAKE_FAILURE",description:"negotiation")
+            guard example.canChooseConnection, example.mode == .strict else { fail("Policy changed without consent") }
+            example.error = nil
+            guard !example.canChooseConnection else { fail("Stale connection action") }
             guard let root = canvas.window?.contentView as? ChromeRoot,
                   let desk = app.mainMenu?.item(withTitle:"Arbetsyta")?.submenu,
                   let pin = desk.item(withTitle:"Fäst eller dölj flikfältet"), let action = pin.action,

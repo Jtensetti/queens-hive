@@ -58,7 +58,15 @@ final class Tab {
     var index = 0
     var address: String { history[index] }
     var page: Page?
-    var error: String?
+    var error: String? { didSet { canChooseConnection = false; errorDetail = nil } }
+    private(set) var errorDetail: String?
+    private(set) var canChooseConnection = false
+    func recordFailure(_ message: String, description: String) {
+        error = description
+        errorDetail = String(message.prefix(300))
+        canChooseConnection = mode != .compatible && !message.contains("CERTIFICATE_VERIFY_FAILED") &&
+            (message.contains("SSLV3_ALERT_HANDSHAKE_FAILURE") || message.contains("outside the active policy"))
+    }
     var mode: Policy = .strict
     var zoom: CGFloat = 1
     var y: CGFloat = 0

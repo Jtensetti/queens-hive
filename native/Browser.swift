@@ -35,6 +35,7 @@ final class Browser: NSObject, NSApplicationDelegate, NSWindowDelegate, NSTextFi
     private let canvas = Canvas()
     private let origin = NSTextField(labelWithString: "")
     private let status = NSTextField(labelWithString: "")
+    private lazy var connectionChoice = NSButton(title:"Välj anslutning för fliken…",target:self,action:#selector(chooseConnection))
     private let errorLabel = NSTextField(wrappingLabelWithString: "")
     private let pageNotice = NSTextField(labelWithString: "")
     private let palette = NSTextField()
@@ -197,10 +198,12 @@ final class Browser: NSObject, NSApplicationDelegate, NSWindowDelegate, NSTextFi
             self.click(id)
         }
         toolbar.addSubview(header); header.translatesAutoresizingMaskIntoConstraints = false
-        for v in [scroll,handle,errorLabel,pageNotice,strip,toolbar,palette,suggestions] as [NSView] {
+        for v in [scroll,handle,errorLabel,connectionChoice,pageNotice,strip,toolbar,palette,suggestions] as [NSView] {
             v.translatesAutoresizingMaskIntoConstraints = false; root.addSubview(v)
         }
         for v in [railScroll,plus,profile,settings] as [NSView] { v.translatesAutoresizingMaskIntoConstraints = false; strip.addSubview(v) }
+        connectionChoice.isHidden = true
+        connectionChoice.controlSize = .large
         errorLabel.textColor = ink; errorLabel.font = .systemFont(ofSize: 16)
         errorLabel.isSelectable = true; errorLabel.isHidden = true
         pageNotice.isBezeled = true; pageNotice.bezelStyle = .roundedBezel
@@ -242,6 +245,8 @@ final class Browser: NSObject, NSApplicationDelegate, NSWindowDelegate, NSTextFi
             scroll.trailingAnchor.constraint(equalTo:root.trailingAnchor), scroll.bottomAnchor.constraint(equalTo:root.bottomAnchor),
             errorLabel.leadingAnchor.constraint(equalTo:scroll.leadingAnchor,constant:32), errorLabel.trailingAnchor.constraint(equalTo:scroll.trailingAnchor,constant:-32),
             errorLabel.topAnchor.constraint(equalTo:scroll.topAnchor,constant:68),
+            connectionChoice.leadingAnchor.constraint(equalTo:errorLabel.leadingAnchor),
+            connectionChoice.topAnchor.constraint(equalTo:errorLabel.bottomAnchor,constant:18),
             pageNotice.centerXAnchor.constraint(equalTo:root.centerXAnchor),
             pageNotice.widthAnchor.constraint(lessThanOrEqualTo:root.widthAnchor,constant:-40),
             pageNotice.bottomAnchor.constraint(equalTo:root.bottomAnchor,constant:-16),
@@ -314,6 +319,8 @@ final class Browser: NSObject, NSApplicationDelegate, NSWindowDelegate, NSTextFi
         }
         for item in policyMenu.items { item.state = (item.representedObject as? String) == tab.mode.rawValue ? .on : .off }
         window.title = (tab.address.hasPrefix("hive:") ? "Queen’s Hive" : origin.stringValue) + "   ·   " + spaces.active.name
+        connectionChoice.isHidden = !tab.canChooseConnection
+        errorLabel.toolTip = tab.errorDetail
         errorLabel.stringValue = tab.error ?? ""; errorLabel.isHidden = tab.error == nil
         canvas.show(tab.page?.runs ?? [], images:tab.page?.images ?? [:], scale:tab.zoom, edits:tab.edits, controls:tab.page?.controls ?? [:], home:tab.address == "hive:home", tint:spaces.active.tint)
         canvas.scroll(NSPoint(x:0,y:tab.y))
@@ -404,7 +411,7 @@ final class Browser: NSObject, NSApplicationDelegate, NSWindowDelegate, NSTextFi
         } else {
             detail = "Kontrollera webbadressen och internetanslutningen. Välj Ladda om sidan för att försöka igen."
         }
-        t.error = "Sidan kunde inte öppnas.\n\n" + detail + "\n\n" + t.mode.name + " · " + String(message.prefix(300))
+        t.recordFailure(message,description:"Sidan kunde inte öppnas.\n\n" + detail + "\n\n" + t.mode.name)
         if t === tab { display() }
     }
 
@@ -517,6 +524,24 @@ final class Browser: NSObject, NSApplicationDelegate, NSWindowDelegate, NSTextFi
     @objc private func back() { if tab.index > 0 { tab.index -= 1; tab.y = 0; load(tab) } }
     @objc private func forward() { if tab.index + 1 < tab.history.count { tab.index += 1; tab.y = 0; load(tab) } }
     @objc private func reloadPage() { load(tab) }
+    @objc private func chooseConnection() {
+        let target = tab, sequence = tab.sequence
+        guard target.canChooseConnection else { return }
+        let alert = workspaceAlert()
+        alert.messageText = "Hur vill du ansluta till " + (URL(string:target.address)?.host ?? "webbplatsen") + "?"
+        alert.informativeText = "Hybrid kräver fortfarande kvantsäkert nyckelutbyte men tillåter även ML-KEM-768. Kompatibelt tillåter också klassiskt nyckelutbyte. Båda kräver HTTPS och ett giltigt certifikat. Valet gäller hela fliken, även när du går vidare."
+        alert.addButton(withTitle:"Avbryt")
+        if target.mode == .strict { alert.addButton(withTitle:"Försök med hybridläge") }
+        alert.addButton(withTitle:"Försök med kompatibelt läge")
+        let answer = alert.runModal()
+        guard target === tab, target.sequence == sequence, target.canChooseConnection else { return }
+        switch answer {
+        case .alertSecondButtonReturn: target.mode = target.mode == .strict ? .hybrid : .compatible
+        case .alertThirdButtonReturn where target.mode == .strict: target.mode = .compatible
+        default: return
+        }
+        load(target)
+    }
     @objc private func setPolicy(_ item: NSMenuItem) {
         guard let raw = item.representedObject as? String, let p = Policy(rawValue:raw), p != tab.mode else { return }
         tab.mode = p; load(tab)
