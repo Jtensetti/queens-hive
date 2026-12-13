@@ -38,6 +38,47 @@ def svg_paths(data):
     return ET.tostring(out) if len(out) else None
 
 
+LABEL_PART = re.compile(r"[ \t\r\n\f]+|[^ \t\r\n\f]{1,120}")
+
+
+def menu_text(children):
+    for child in children:
+        if isinstance(child,str):
+            yield child
+            continue
+        _,tag,attrs,kids = child
+        if ("hidden" in attrs or attrs.get("aria-hidden","").lower()=="true" or
+                tag in ("template","script","style","svg","iframe","object","canvas")):
+            continue
+        block = tag in ("div","p","li","section","h1","h2","h3","h4","h5","h6")
+        if block or tag=="br":
+            yield " "
+        if tag=="img":
+            yield attrs.get("alt","")
+        yield from menu_text(kids)
+        if block:
+            yield " "
+
+
+def menu_label(row):
+    """Collapse source whitespace across inline markup without splitting words."""
+    name = row[2].get("aria-label","").strip()
+    if name:
+        return name[:120]
+    label = ""
+    space = False
+    for text in menu_text(row[3]):
+        for match in LABEL_PART.finditer(text):
+            if text[match.start()] in " \t\r\n\f":
+                space = bool(label)
+                continue
+            label += (" " if space else "") + match[0]
+            if len(label)>=120:
+                return label[:120].rstrip()
+            space = False
+    return label.strip()
+
+
 def decorate(session,runs):
     tree = session.tree
     nodes = tree.nodes
@@ -70,12 +111,6 @@ def decorate(session,runs):
     used = set()
     groups = {}
     labels = {}
-    for atom in tree.atoms:
-        if atom["kind"]=="text" and atom["data"].strip():
-            for j in reversed(nodes[atom["node"]]["path"]):
-                if nodes[j]["tag"]=="a":
-                    labels[j] = (labels.get(j,"")+" "+atom["data"].strip()[:120])[:120]
-                    break
     for j,n in enumerate(nodes):
         if len(groups)>=12:
             break
@@ -92,12 +127,14 @@ def decorate(session,runs):
         if parent is not None and parent not in n["path"]:
             links = []
             for k,e in enumerate(nodes):
-                if parent not in e["path"] or e["tag"]!="a" or not e["href"] or e["hidden"]:
+                if parent not in e["path"] or e["tag"]!="a" or not e["href"] or e["hidden"] or k in tree.template_content:
                     continue
-                label = tree.dom[k][2].get("aria-label") or labels.get(k,"").strip()
+                if k not in labels:
+                    labels[k] = menu_label(tree.dom[k])
+                label = labels[k]
                 href = session.resolve(e["href"])
                 if label and href and len(href)<=2048:
-                    links.append(dict(label=label[:120],url=href))
+                    links.append(dict(label=label,url=href))
                 if len(links)>=48:
                     break
             if links:

@@ -178,8 +178,12 @@ fn compute(e: Element) -> Style =
     if tally(ms) == 0 and e.style == "" then base with {lines: if e.tag == "a" and e.href != "" then 1 else base.lines, editable: e.editable, href: if e.tag == "a" then e.href else "", hidden: base.hidden or e.hidden, ident: e.ident, ref: e.ref, ordinal: e.ordinal, listener: e.listener}
     else styled(e, ms, declarations(e.style))
 
+fn layout_whitespace(s: Text) -> Bool =
+    if strip(s) != "" then false
+    else swap_text(swap_text(swap_text(swap_text(swap_text(s, " ", ""), "\n", ""), "\t", ""), "\r", ""), "\f", "") == ""
+
 fn kind(a: Atom, current: Style) -> Text =
-    if a.kind == "text" and current.display in ["grid","flex"] and strip(a.data) == "" then "skip"
+    if a.kind == "text" and current.display in ["grid","flex"] and layout_whitespace(a.data) then "skip"
     else if a.kind == "text" then "text"
     else if a.kind == "open" and current.tag == "br" then "line"
     else if a.kind == "open" and current.tag == "hr" then "rule"
