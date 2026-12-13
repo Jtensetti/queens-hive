@@ -32,3 +32,7 @@ Kör `python3 ports/fdroid/metadata.py > /tmp/io.tensetti.hive.reader.yml` från
 ## Testa utan instruktioner
 
 Ge en förstagångsanvändare tre uppgifter. Be personen öppna example.org, öppna en andra sida utan att stänga den första och hitta tillbaka till första fliken. Visa inga kortkommandon. Anteckna första klicket, om hjälp behövdes och om båda sidorna finns kvar. Registrera inga privata adresser. Automatiska tester kan kontrollera knappflöden men avgör inte om en ny användare förstår gränssnittet.
+
+### Sökprov 13 december 2026
+
+Läsarna använder samma [20 låsta frågor](../tests/search-queries.sv.json) som Mac. Testerna anropar varje valbar tjänsts adressfunktion lokalt. Inga frågor skickas. Java-koden för Windows, Linux och Android samt iOS-koden gick från 64/80 till 80/80 var på Mac med JDK 17 respektive Swift. Skyddsfall omfattar bland annat inloggningsuppgifter, filvägar och kodade adresser. Testerna körs från repots rot som en del av skrivbordsbygget och iOS-kontrollen. De visar att användarens text hamnar i rätt sökadress. Återkomst från verkliga resultat och verifiering på enheter återstår. Läsläget kan fortfarande inte skapa kommunens JavaScript-styrda sökresultat.

@@ -55,13 +55,37 @@ enum SearchEngine: String, CaseIterable {
         }
     }
 
+    // Keep the search button and address dispatch in sync, including headings
+    // such as "S:t" and quantities in natural-language queries.
+    private static func isSearchPhrase(_ text: String) -> Bool {
+        guard !text.contains("@"), !text.contains("=") else { return false }
+        let words = text.split(whereSeparator: { $0.isWhitespace })
+        guard words.count > 1, words[0].lowercased() != "localhost" else { return false }
+        for (index, word) in words.enumerated() {
+            if word.contains("/") || word.contains(":") || word.contains("%") {
+                // Fractions, percentages, times, and inflected abbreviations like EU:s.
+                guard word.range(of: #"^(?:[0-9]+/[0-9]+|[0-9]+(?:[.,][0-9]+)?%|[0-9]{1,2}:[0-5][0-9]|\p{Lu}{1,5}:\p{Ll}{1,2})[?,!]?$"#,
+                                 options: .regularExpression) != nil else { return false }
+            } else if index == 0 && word.contains(".") {
+                // A short abbreviation followed by prose, never a dotted hostname.
+                guard word.lowercased() != "www.",
+                      word.range(of: #"^(?:\p{L}{1,4}\.)+$"#, options: .regularExpression) != nil else { return false }
+            }
+        }
+        return true
+    }
+
     static func isQuery(_ raw: String) -> Bool {
+        guard raw.utf8.count <= 4096, raw.rangeOfCharacter(from:.controlCharacters) == nil else { return false }
         let s = raw.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard let start = s.first, !"~#?".contains(start),
-              !s.contains(where: { ":/\\@".contains($0) }),
+        guard let start = s.first, !"~#?".contains(start), !s.contains("\\"), !s.contains("@"),
               !s.replacingOccurrences(of:" = ",with:" ").contains("=") else { return false }
         let first = s.prefix { !$0.isWhitespace }
-        return !first.contains(".") && !first.contains("%") && first.lowercased() != "localhost"
+        guard first.lowercased() != "localhost" else { return false }
+        if first.contains(".") || s.contains(where: { ":/%".contains($0) }) {
+            return isSearchPhrase(s)
+        }
+        return true
     }
 
     // Only the explicit user action submits a query. Links and redirects use secure().

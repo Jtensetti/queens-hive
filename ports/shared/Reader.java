@@ -10,6 +10,7 @@ import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
+import java.util.regex.Pattern;
 
 /** Read-only navigation. HTML is converted to inert text and explicit HTTPS links. */
 public final class Reader {
@@ -75,13 +76,31 @@ public final class Reader {
         }
     }
 
+    private static final Pattern QUANTITY_OR_INFLECTION = Pattern.compile(
+        "(?:[0-9]+/[0-9]+|[0-9]+(?:[.,][0-9]+)?%|[0-9]{1,2}:[0-5][0-9]|\\p{Lu}{1,5}:\\p{Ll}{1,2})[?,!]?");
+    private static final Pattern ABBREVIATION = Pattern.compile("(?:\\p{L}{1,4}\\.)++");
+
     public static boolean isQuery(String raw){
         String s=raw.trim();
         if(s.isEmpty() || s.startsWith("~") || s.startsWith("#") || s.startsWith("?")) return false;
-        for(char symbol:new char[]{':','/','\\','@'}) if(s.indexOf(symbol)>=0) return false;
-        if(s.replace(" = "," ").contains("=")) return false;
-        String first=s.split("\\s+",2)[0];
-        return !first.contains(".") && !first.equalsIgnoreCase("localhost") && !first.contains("%");
+        if(s.contains("\\") || s.contains("@") || s.replace(" = "," ").contains("=")) return false;
+        String[] words=s.split("\\s+");
+        String first=words[0];
+        if(first.equalsIgnoreCase("localhost")) return false;
+        if(!s.contains("/") && !s.contains(":") && !first.contains(".") && !s.contains("%")) return true;
+
+        // Only a multiword phrase may use address punctuation in a quantity or abbreviation.
+        // Check every word so a fraction cannot turn a pasted URL or path into a search.
+        if(words.length<2 || s.contains("=")) return false;
+        for(int i=0;i<words.length;i++){
+            String word=words[i];
+            if(word.contains("/") || word.contains(":") || word.contains("%")){
+                if(!QUANTITY_OR_INFLECTION.matcher(word).matches()) return false;
+            } else if(i==0 && word.contains(".")){
+                if(word.equalsIgnoreCase("www.") || !ABBREVIATION.matcher(word).matches()) return false;
+            }
+        }
+        return true;
     }
 
     public static String address(String raw) {

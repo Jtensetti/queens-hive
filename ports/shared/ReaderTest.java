@@ -1,7 +1,45 @@
 package io.tensetti.hive;
 
+import java.net.URLEncoder;
+import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.security.MessageDigest;
+import java.util.HexFormat;
+import java.util.List;
+
 public class ReaderTest {
-    public static void main(String[] args) {
+    private static void lockedQueries(String[] prefixes) throws Exception {
+        String source=Files.readString(Path.of("tests/search-queries.sv.json")).replace("\r\n","\n");
+        String hash=HexFormat.of().formatHex(MessageDigest.getInstance("SHA-256").digest(source.getBytes(StandardCharsets.UTF_8)));
+        if(!hash.equals("e22b78c74c5ff2b02d4117d55819d8529a42378f352ed1ed2b0e8d91392a02f0"))
+            throw new AssertionError("Changed search fixture");
+        // The checksum pins the format to one unescaped query per line.
+        List<String> queries=source.substring(source.indexOf('[')+1,source.lastIndexOf(']')).lines()
+            .map(String::trim).filter(line->!line.isEmpty()).map(line->line.substring(1,line.lastIndexOf('"'))).toList();
+        if(queries.size()!=20 || Reader.SearchEngine.values().length!=prefixes.length) throw new AssertionError();
+        int failures=0;
+        for(Reader.SearchEngine engine:Reader.SearchEngine.values()){
+            Reader.Tab tab=new Reader.Tab();
+            int passed=0;
+            for(String query:queries){
+                String encoded=URLEncoder.encode(query,StandardCharsets.UTF_8).replace("+","%20").replace("*","%2A").replace("%7E","~");
+                try{
+                    tab.submit(query,engine);
+                    if(tab.current().equals(prefixes[engine.ordinal()]+encoded) && tab.query().equals(query)){
+                        passed++;
+                        continue;
+                    }
+                } catch(IllegalArgumentException rejected){}
+                System.err.println(engine+" failed: "+query);
+                failures++;
+            }
+            System.out.println(engine+" "+passed+"/"+queries.size()+" offline search submissions");
+        }
+        if(failures!=0) throw new AssertionError(failures+" search submission failures");
+    }
+
+    public static void main(String[] args) throws Exception {
         assert Reader.address(" example.org ").equals("https://example.org");
         for(String bad:new String[]{"","file:///tmp/x","http://example.org","https://user@example.org","javascript:bad","//example.org","https://a:70000"}) {
             try { Reader.address(bad); throw new AssertionError(bad); } catch(IllegalArgumentException expected){}
@@ -10,6 +48,7 @@ public class ReaderTest {
         assert Reader.SearchEngine.fromSetting("other")==Reader.SearchEngine.Mojeek;
         String[] prefixes={"https://www.mojeek.com/search?q=","https://www.qwant.com/?q=",
             "https://html.duckduckgo.com/html/?q=","https://www.google.com/search?q="};
+        lockedQueries(prefixes);
         for(Reader.SearchEngine engine:Reader.SearchEngine.values()){
             String prefix=prefixes[engine.ordinal()];
             assert Reader.SearchEngine.fromSetting(engine.name())==engine;
@@ -17,6 +56,17 @@ public class ReaderTest {
             assert engine.destination("1 + 1 = 2").equals(prefix+"1%20%2B%201%20%3D%202");
             assert engine.destination("bibliotek").equals(prefix+"bibliotek");
             assert engine.destination("finns det 50% rabatt?").equals(prefix+"finns%20det%2050%25%20rabatt%3F");
+            for(String phrase:new String[]{"kl. 17:20", "EU:s regler", "0,5% ränta"})
+                assert engine.destination(phrase).startsWith(prefix):phrase;
+            for(String protectedInput:new String[]{"https://user:pass@example.org","user@example.org","file:///Users/jane/secret",
+                    "token=abc","25% token=abc","25% alice@company.test","API:secret 3/4","25% /private/data",
+                    "abc%20secret words","finns %20secret","kl. abc%20secret","C:\\Users\\test","kl. https://a.test","mailto:person@example.org",
+                    "example.org/path?key=private","localhost:8080/a","https://example.org/a 3/4",
+                    "https://example.org/?q=25%25","www. example.org"}){
+                assert !Reader.isQuery(protectedInput);
+                try{assert !engine.destination(protectedInput).startsWith(prefix);}
+                catch(IllegalArgumentException rejected){}
+            }
             for(String u:new String[]{"localhost","localhost:8080/a","example.org","example.org/a?b=c#d","127.0.0.1","[::1]:8080","intranet/person"})
                 assert engine.destination(u).equals("https://"+u):u;
             for(String invalid:new String[]{" ","file:///x","https://user:pass@example.org","http://example.org",
