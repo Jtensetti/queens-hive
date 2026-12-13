@@ -1,0 +1,247 @@
+{
+  "chromium": "158.0.8127.0",
+  "candidate": "ed1530f",
+  "method": "Synthetic markup from test_scoped_palette.py. Crownboard layout output vs computed CSS in headless Chromium. Empty foreground denotes no explicit ink in a layout run.",
+  "rows": [
+    {
+      "test": "test_alias_is_computed_where_it_is_defined",
+      "width": 1024,
+      "actual": [
+        [
+          "Inherited",
+          "#051383",
+          "#e5edf0"
+        ]
+      ],
+      "reference": [
+        [
+          "Inherited",
+          "#051383",
+          "#e5edf0"
+        ]
+      ],
+      "background_ok": true,
+      "foreground_ok": true
+    },
+    {
+      "test": "test_body_class_overrides_dark_result_background",
+      "width": 1024,
+      "actual": [
+        [
+          "Books",
+          "#e5edf0",
+          "#28201e"
+        ]
+      ],
+      "reference": [
+        [
+          "Books",
+          "#e5edf0",
+          "#28201e"
+        ]
+      ],
+      "background_ok": true,
+      "foreground_ok": true
+    },
+    {
+      "test": "test_body_rule_contributes_both_colors",
+      "width": 1024,
+      "actual": [
+        [
+          "Results",
+          "#fffaf0",
+          "#264536"
+        ]
+      ],
+      "reference": [
+        [
+          "Results",
+          "#fffaf0",
+          "#264536"
+        ]
+      ],
+      "background_ok": true,
+      "foreground_ok": true
+    },
+    {
+      "test": "test_media_overrides_only_in_the_active_scope",
+      "width": 390,
+      "actual": [
+        [
+          "Card",
+          "#ffffff",
+          "#28201e"
+        ]
+      ],
+      "reference": [
+        [
+          "Card",
+          "#ffffff",
+          "#28201e"
+        ]
+      ],
+      "background_ok": true,
+      "foreground_ok": true
+    },
+    {
+      "test": "test_media_overrides_only_in_the_active_scope",
+      "width": 1024,
+      "actual": [
+        [
+          "Card",
+          "#334455",
+          "#f0f3f5"
+        ]
+      ],
+      "reference": [
+        [
+          "Card",
+          "#334455",
+          "#f0f3f5"
+        ]
+      ],
+      "background_ok": true,
+      "foreground_ok": true
+    },
+    {
+      "test": "test_missing_root_member_and_nested_fallback",
+      "width": 1024,
+      "actual": [
+        [
+          "Available",
+          "#e5edf0",
+          ""
+        ],
+        [
+          "Fallback",
+          "#051383",
+          ""
+        ],
+        [
+          "Inline",
+          "#aaccee",
+          ""
+        ]
+      ],
+      "reference": [
+        [
+          "Available",
+          "#e5edf0",
+          "#000000"
+        ],
+        [
+          "Fallback",
+          "#051383",
+          "#000000"
+        ],
+        [
+          "Inline",
+          "#aaccee",
+          "#000000"
+        ]
+      ],
+      "background_ok": true,
+      "foreground_ok": false
+    },
+    {
+      "test": "test_nearer_declaration_beats_inheritance_even_if_earlier",
+      "width": 1024,
+      "actual": [
+        [
+          "Inside",
+          "#99eedd",
+          "#213345"
+        ],
+        [
+          "Below",
+          "#fff5da",
+          "#213345"
+        ]
+      ],
+      "reference": [
+        [
+          "Inside",
+          "#99eedd",
+          "#213345"
+        ],
+        [
+          "Below",
+          "#fff5da",
+          "#213345"
+        ]
+      ],
+      "background_ok": true,
+      "foreground_ok": true
+    },
+    {
+      "test": "test_priority_and_sibling_isolation_with_matching_ids",
+      "width": 1024,
+      "actual": [
+        [
+          "Selected",
+          "#aabbcc",
+          "#123456"
+        ],
+        [
+          "Other",
+          "#051383",
+          "#28201e"
+        ]
+      ],
+      "reference": [
+        [
+          "Selected",
+          "#aabbcc",
+          "#123456"
+        ],
+        [
+          "Other",
+          "#051383",
+          "#28201e"
+        ]
+      ],
+      "background_ok": true,
+      "foreground_ok": true
+    },
+    {
+      "test": "test_sibling_palettes_do_not_leak_into_each_other",
+      "width": 1024,
+      "actual": [
+        [
+          "First",
+          "#ffeb23",
+          "#221100"
+        ],
+        [
+          "Second",
+          "#263345",
+          "#ffffff"
+        ],
+        [
+          "Outside",
+          "#051383",
+          "#28201e"
+        ]
+      ],
+      "reference": [
+        [
+          "First",
+          "#ffeb23",
+          "#221100"
+        ],
+        [
+          "Second",
+          "#263345",
+          "#ffffff"
+        ],
+        [
+          "Outside",
+          "#051383",
+          "#28201e"
+        ]
+      ],
+      "background_ok": true,
+      "foreground_ok": true
+    }
+  ]
+}

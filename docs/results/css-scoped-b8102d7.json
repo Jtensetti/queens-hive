@@ -1,0 +1,74 @@
+[
+  {
+    "name": "town",
+    "pairs": 60,
+    "width": 1280,
+    "nodes": 693,
+    "css_bytes": 36871,
+    "css_sha256": "b23f800ac07bdf09ab9e2c65673a3722f62cda6d99d55383a68b7ba3bc928f5f",
+    "previous": {
+      "median_ms": 3.007,
+      "p95_ms": 5.03,
+      "peak_traced_bytes": 203994,
+      "node_scopes": 0,
+      "overrides": 0,
+      "output": "b4b692896f156d2ceedbf00d03d8251343fd6a86878c4f5408a21e7c1b54b8c8"
+    },
+    "current": {
+      "median_ms": 3.314,
+      "p95_ms": 5.118,
+      "peak_traced_bytes": 195398,
+      "node_scopes": 0,
+      "overrides": 0,
+      "output": "b4b692896f156d2ceedbf00d03d8251343fd6a86878c4f5408a21e7c1b54b8c8"
+    }
+  },
+  {
+    "name": "search",
+    "pairs": 60,
+    "width": 1280,
+    "nodes": 366,
+    "css_bytes": 36980,
+    "css_sha256": "46434009fe9f1dce115d54c1631330a95e838ad37cd7c554e53068ec9abd0d57",
+    "previous": {
+      "median_ms": 3.006,
+      "p95_ms": 5.745,
+      "peak_traced_bytes": 180244,
+      "node_scopes": 0,
+      "overrides": 0,
+      "output": "b4b692896f156d2ceedbf00d03d8251343fd6a86878c4f5408a21e7c1b54b8c8"
+    },
+    "current": {
+      "median_ms": 3.265,
+      "p95_ms": 6.968,
+      "peak_traced_bytes": 179806,
+      "node_scopes": 0,
+      "overrides": 0,
+      "output": "b4b692896f156d2ceedbf00d03d8251343fd6a86878c4f5408a21e7c1b54b8c8"
+    }
+  },
+  {
+    "name": "scoped-250",
+    "pairs": 60,
+    "width": 1280,
+    "nodes": 253,
+    "css_bytes": 138,
+    "css_sha256": "7496118be3f23ee847c6561abda04e01330c1d525e1b41efddcb158c9941e339",
+    "previous": {
+      "median_ms": 0.069,
+      "p95_ms": 0.226,
+      "peak_traced_bytes": 7821,
+      "node_scopes": 0,
+      "overrides": 0,
+      "output": "5acb65fe6f752c3c68cf0f395661ba69fea347b25aefdf41ddc4ae8a22ca0e4e"
+    },
+    "current": {
+      "median_ms": 0.381,
+      "p95_ms": 0.675,
+      "peak_traced_bytes": 46440,
+      "node_scopes": 251,
+      "overrides": 1,
+      "output": "9553ea5df6c1fa13f40ce9a4c5f5908e889aad86e7e1c4ad95274ea1a7e5ac4b"
+    }
+  }
+]

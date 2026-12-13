@@ -1,0 +1,67 @@
+{
+  "candidate": "b8102d7",
+  "live": false,
+  "controls": "Reduced shape tests with HTML and an isolated inline script, local responses only. Every link opens a synthetic article. The observer excludes unrelated links from menus. No live query is counted here.",
+  "cases": [
+    {
+      "name": "parts",
+      "wrapper": [
+        "<section part=\"results\">",
+        "</section>"
+      ],
+      "anchorClass": "",
+      "rendered": true,
+      "clickOpensArticle": true,
+      "observerLinks": 1,
+      "expectedResultLinks": 1
+    },
+    {
+      "name": "hyphenated-list",
+      "wrapper": [
+        "<ul class=\"site-search-results\"><li>",
+        "</li></ul>"
+      ],
+      "anchorClass": "",
+      "rendered": true,
+      "clickOpensArticle": true,
+      "observerLinks": 1,
+      "expectedResultLinks": 1
+    },
+    {
+      "name": "wrapped-list",
+      "wrapper": [
+        "<div class=\"catalog-search-results-list\"><ul class=\"catalog_results-list\" role=\"list\"><li class=\"catalog_result\">",
+        "</li></ul></div>"
+      ],
+      "anchorClass": "catalog-search-results-item",
+      "rendered": true,
+      "clickOpensArticle": true,
+      "observerLinks": 0,
+      "expectedResultLinks": 1
+    },
+    {
+      "name": "articles",
+      "wrapper": [
+        "<div class=\"search-panel__results\"><div class=\"search-panel__hits\"><article>",
+        "</article></div></div>"
+      ],
+      "anchorClass": "search-panel__hit",
+      "rendered": true,
+      "clickOpensArticle": true,
+      "observerLinks": 0,
+      "expectedResultLinks": 1
+    },
+    {
+      "name": "menu",
+      "wrapper": [
+        "<nav><ul><li>",
+        "</li></ul></nav>"
+      ],
+      "anchorClass": "",
+      "rendered": true,
+      "clickOpensArticle": true,
+      "observerLinks": 0,
+      "expectedResultLinks": 0
+    }
+  ]
+}
