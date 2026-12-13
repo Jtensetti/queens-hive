@@ -1,0 +1,185 @@
+{
+  "beforeClick": {
+    "status": "active",
+    "errors": 14,
+    "listenerErrors": 7,
+    "loaded": 24,
+    "fields": 0,
+    "withSubmit": 0
+  },
+  "trigger": {
+    "panel_clicked": true,
+    "panel_opened": true,
+    "panel_errors": 14
+  },
+  "afterClick": {
+    "status": "active",
+    "errors": 14,
+    "listenerErrors": 7,
+    "loaded": 24,
+    "fields": 1,
+    "withSubmit": 1
+  },
+  "site": "https://helsingborg.se/",
+  "htmlSHA256": "b7fa36715028e5bba20fbcba3c1b03bc01ed2a5f0e261064cf2c382fb950b62e",
+  "scripts": 24,
+  "totalBytes": 160331,
+  "moduleSHA384": [
+    "b09308934cd5de83d8efa9e8eb9ab0822298bcf7bc27f7fd06a9c1148b7dd6acf442df61a255e316adcce232ae41866a",
+    "f8a7400e8314df740611b558620cf74eab094de0fe21229a7554b5e25dccb54b3d46b77a7fbc9135888f2c94b58de298",
+    "b64a21cac33baa5d8f26762d0adb5eedaaf2c2901b97de44c21b991c0f72ba76d82c2188560f9061d117498c6e3d7c5c",
+    "d1ec98a86392599594b3cd8b59f2b08393c3c1046d2b0ba25b406b6250d69e81aba9904ed5d4e62f21cf892020f334a9",
+    "e0d6f34cd94bb9891bcfe22c7fdba9892066aea8b7184292d7b901f189c540144e5556125fc8ebdd6864debb915de192",
+    "b6e34da8c1d05893975abc4476c72cf01a51c31cd3284269bf198ca106db7969aaf55eb1fac0c03143505f48c26187bc",
+    "370bc323753e390f5cf492163ccd0330faae37599d9c9eea86a2c63cf1c14ad9a082bc5babca22bb28db4090dcf6d922",
+    "9416f9dd3c3f28214262654543808a3196c30a3cf76fe6f405421ea94a81f49de5aff85f1fde2a1333e4dc92428ce0e6",
+    "ac431384c4bcd809ade6b8edaf67f821191a3f8b572e18ed2e263c039aaa02d5ae7d9fd3cb0366c8e76f411d2d49063c",
+    "99e3478d6c635651558bf82d611a369cf0d519663a38daf6dc5c90e303fef28050ee12b34a5ab58c4425d6cb3ca81def",
+    "01a5d6c5c2544da2e15cb9c9f725af956b144b704a56f6a8e9da3bbd14f439708af3352f27d4e45ad7825cc1a42dc23f",
+    "a08cf7d855034a7896a0811d394676788494f3d08733b5384d4557e8f96c5410567f1a6663d8cfe92d3c8507f96f5c42",
+    "422deb25e51041a8279b6ed2dc9e1072740cf4523358e8a2b623ec61e23c5d1298fb6f0401741f4aa512c5ff56d5e1f9",
+    "545e1dcf6130ecd97dead7cf0dde75240fabdc919807c014790847e74a43b2ec65d90b1e38a2833b34d3bb8e7019ab7e",
+    "eaf9150839ce69a9b1aceb2814c3aec490e796af1d682fa96e92eedefc77017f6d040a29c5b49ffe9ab7e05f6b5169a2",
+    "c7e266238619e8d5050d30c19f9085477f20b646f00b52ad022d13b856be1b50f5e19e0b35147056d746dadad6658b0d",
+    "1e301a920ebfae01dba34206a01df67c564fff7fafac98521937f2bc6b01a9ffe67c86947b4dbb151a8e20f3c6c8aed2",
+    "4e320c3e456b5a55c8c8d264c13962b20eb769aee5e7799a4309cf0fb798c03a8cf1975135404160bcaf29b1ddd15c35",
+    "c4ceed6eb31a083376d06765a182ab57b49aeb7bf844ae173f7b39b4e4b95d0a15baeb112b4cd0fa67247d4b3019140a",
+    "5a4e48a7fc9c32aca87b95e9b75efe2e03eea325ee6117565968120e82301f23171a803507d55226d7e9cc1edd89f7cd",
+    "6e8ab7f2fe8252375d9456c66d04bc59d9e4d4f2f07dd07729f92ea74d0d6bbaf7cc52e90d28b7246337d96e692e990e",
+    "a43f44e96afd9d5975d5172d473fad8c918ac5b7c261984b91474b5a42b0d8af8985081e04e2445c3f4d9948910545d7",
+    "1fe95baca6538d0c15c4e643a1749d9cd2b6f51be7427b78cbb947eee1e3bfc55ebb5e601da60876282eaaa5d40ab590",
+    "05a81e9dfc5773d1981661f77aeed7d94f3540958f259b0ec935c395fa1029f770e45e91982379d9e2683db17568bc08"
+  ],
+  "method": "Offline Crownboard replay of saved Helsingborg homepage and headers. Same-origin script bytes supplied as stored responses. Page control activated with expand_search and the resulting GET URL constructed from the form. Separate HTTPS GET returned HTTP 200. No images or network in the replay. Script errors include listener errors.",
+  "commit": "c92b6b2",
+  "formGET": "https://helsingborg.se?s=bibliotek",
+  "resultPage": {
+    "method": "Separate replay of the saved GET response with original CSP and 22 original SRI resources. Mock HTTPS exchange, no live connections. Local byte limits, integrity checks, restricted execution and capability checks retained. No style, image or API responses supplied.",
+    "htmlSHA256": "8a075be6aeb7209e61ce316a1d784c4d20c77b2bd52bd73644cf526ab8870bcf",
+    "javascript": "active",
+    "resources": [
+      {
+        "id": 1,
+        "sha384": "b64a21cac33baa5d8f26762d0adb5eedaaf2c2901b97de44c21b991c0f72ba76d82c2188560f9061d117498c6e3d7c5c",
+        "bytes": 14423
+      },
+      {
+        "id": 2,
+        "sha384": "d1ec98a86392599594b3cd8b59f2b08393c3c1046d2b0ba25b406b6250d69e81aba9904ed5d4e62f21cf892020f334a9",
+        "bytes": 27819
+      },
+      {
+        "id": 3,
+        "sha384": "e0d6f34cd94bb9891bcfe22c7fdba9892066aea8b7184292d7b901f189c540144e5556125fc8ebdd6864debb915de192",
+        "bytes": 6073
+      },
+      {
+        "id": 4,
+        "sha384": "b6e34da8c1d05893975abc4476c72cf01a51c31cd3284269bf198ca106db7969aaf55eb1fac0c03143505f48c26187bc",
+        "bytes": 1302
+      },
+      {
+        "id": 5,
+        "sha384": "370bc323753e390f5cf492163ccd0330faae37599d9c9eea86a2c63cf1c14ad9a082bc5babca22bb28db4090dcf6d922",
+        "bytes": 4221
+      },
+      {
+        "id": 6,
+        "sha384": "9416f9dd3c3f28214262654543808a3196c30a3cf76fe6f405421ea94a81f49de5aff85f1fde2a1333e4dc92428ce0e6",
+        "bytes": 5107
+      },
+      {
+        "id": 7,
+        "sha384": "ac431384c4bcd809ade6b8edaf67f821191a3f8b572e18ed2e263c039aaa02d5ae7d9fd3cb0366c8e76f411d2d49063c",
+        "bytes": 5791
+      },
+      {
+        "id": 8,
+        "sha384": "99e3478d6c635651558bf82d611a369cf0d519663a38daf6dc5c90e303fef28050ee12b34a5ab58c4425d6cb3ca81def",
+        "bytes": 3017
+      },
+      {
+        "id": 9,
+        "sha384": "01a5d6c5c2544da2e15cb9c9f725af956b144b704a56f6a8e9da3bbd14f439708af3352f27d4e45ad7825cc1a42dc23f",
+        "bytes": 10423
+      },
+      {
+        "id": 10,
+        "sha384": "a08cf7d855034a7896a0811d394676788494f3d08733b5384d4557e8f96c5410567f1a6663d8cfe92d3c8507f96f5c42",
+        "bytes": 7510
+      },
+      {
+        "id": 11,
+        "sha384": "422deb25e51041a8279b6ed2dc9e1072740cf4523358e8a2b623ec61e23c5d1298fb6f0401741f4aa512c5ff56d5e1f9",
+        "bytes": 20650
+      },
+      {
+        "id": 12,
+        "sha384": "a1df2a6ca423703091034a03d832533d821437d58dc4b5196613ef3b2e7cb17ac3dafd30db82e7faa54e8658ea52c9a9",
+        "bytes": 251424
+      },
+      {
+        "id": 13,
+        "sha384": "545e1dcf6130ecd97dead7cf0dde75240fabdc919807c014790847e74a43b2ec65d90b1e38a2833b34d3bb8e7019ab7e",
+        "bytes": 1629
+      },
+      {
+        "id": 14,
+        "sha384": "eaf9150839ce69a9b1aceb2814c3aec490e796af1d682fa96e92eedefc77017f6d040a29c5b49ffe9ab7e05f6b5169a2",
+        "bytes": 7197
+      },
+      {
+        "id": 15,
+        "sha384": "c7e266238619e8d5050d30c19f9085477f20b646f00b52ad022d13b856be1b50f5e19e0b35147056d746dadad6658b0d",
+        "bytes": 1359
+      },
+      {
+        "id": 16,
+        "sha384": "4e320c3e456b5a55c8c8d264c13962b20eb769aee5e7799a4309cf0fb798c03a8cf1975135404160bcaf29b1ddd15c35",
+        "bytes": 1850
+      },
+      {
+        "id": 17,
+        "sha384": "5a4e48a7fc9c32aca87b95e9b75efe2e03eea325ee6117565968120e82301f23171a803507d55226d7e9cc1edd89f7cd",
+        "bytes": 3633
+      },
+      {
+        "id": 18,
+        "sha384": "6e8ab7f2fe8252375d9456c66d04bc59d9e4d4f2f07dd07729f92ea74d0d6bbaf7cc52e90d28b7246337d96e692e990e",
+        "bytes": 3644
+      },
+      {
+        "id": 19,
+        "sha384": "a43f44e96afd9d5975d5172d473fad8c918ac5b7c261984b91474b5a42b0d8af8985081e04e2445c3f4d9948910545d7",
+        "bytes": 4667
+      },
+      {
+        "id": 20,
+        "sha384": "1fe95baca6538d0c15c4e643a1749d9cd2b6f51be7427b78cbb947eee1e3bfc55ebb5e601da60876282eaaa5d40ab590",
+        "bytes": 1822
+      },
+      {
+        "id": 21,
+        "sha384": "05a81e9dfc5773d1981661f77aeed7d94f3540958f259b0ec935c395fa1029f770e45e91982379d9e2683db17568bc08",
+        "bytes": 10881
+      },
+      {
+        "id": 22,
+        "sha384": "6a22acc91e4a887ae712b6c234bffb7d0c27a3f1b95058ae8c94f18eb3a9c3cb4890b13ce66a2bc4b04498d97f9f9cc9",
+        "bytes": 11858
+      }
+    ],
+    "rejected": [
+      {
+        "id": 12,
+        "error": "ValueError"
+      }
+    ],
+    "errors": 10,
+    "listenerErrors": 6,
+    "requests": 0,
+    "primary": 0,
+    "additional": 0,
+    "maxBytesPerPinnedResource": 131072
+  }
+}

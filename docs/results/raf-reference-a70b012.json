@@ -1,0 +1,61 @@
+{
+  "moduleSha256": "06b3e3f17cd3581ff83d69808f262d32f5ec6a072054b384173878e06b6137ec",
+  "results": {
+    "before": [
+      {
+        "focus": "undefined",
+        "errors": 1,
+        "expanded": "true"
+      },
+      {
+        "focus": "button",
+        "errors": 1,
+        "expanded": "false"
+      },
+      {
+        "focus": "button",
+        "errors": 2,
+        "expanded": "true"
+      }
+    ],
+    "after": [
+      {
+        "focus": "input",
+        "errors": 0,
+        "expanded": "true"
+      },
+      {
+        "focus": "button",
+        "errors": 0,
+        "expanded": "false"
+      },
+      {
+        "focus": "input",
+        "errors": 0,
+        "expanded": "true"
+      }
+    ],
+    "chromium": [
+      {
+        "focus": "input",
+        "expanded": "true",
+        "errors": 0
+      },
+      {
+        "focus": "button",
+        "expanded": "false",
+        "errors": 0
+      },
+      {
+        "focus": "input",
+        "expanded": "true",
+        "errors": 0
+      }
+    ]
+  },
+  "baseline": "56a6fde",
+  "method": "Original Helsingborg search JS module, unmodified, on a minimal local fixture. No network. Click trigger, close button, trigger. Crownboard ran with restricted code generation and two logical frame opportunities per update. Chromium waited two real animation frames per click. Focus is document.activeElement.localName. Errors are cumulative listener errors. This isolates module execution and does not test CSP admission, network, native keyboard focus or live search.",
+  "fixture": "<div data-js-collapsible-search>\n    <button data-js-collapsible-search-trigger aria-expanded=\"false\">Search</button>\n    <form inert aria-hidden=\"true\">\n        <input type=\"search\" data-js-collapsible-search-input>\n        <button type=\"button\" data-js-collapsible-search-close>Close</button>\n    </form>\n</div><p></p>",
+  "reference": "Chromium 158.0.8127.0",
+  "candidateRevision": "a70b012"
+}

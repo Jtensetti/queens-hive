@@ -1,0 +1,134 @@
+{
+  "baseline": "997e6c1",
+  "reference": "Chromium 158.0.8127.0",
+  "method": "Offline HTML homepages. Page JavaScript and external resources disabled. Chromium counts input[type=search] with and without inert or closed dialog ancestors in the DOM. Crownboard counts exposed search controls and those with a native submit target. Structural sample only. No live searches, form submissions or CSS visibility assertions.",
+  "results": {
+    "helsingborg.se": {
+      "sha256": "b7fa36715028e5bba20fbcba3c1b03bc01ed2a5f0e261064cf2c382fb950b62e",
+      "baseline": {
+        "fields": 2,
+        "blocked_ancestors": [
+          "inert",
+          "closed dialog"
+        ],
+        "fieldsWithSubmit": 2
+      },
+      "candidate": {
+        "fields": 0,
+        "blocked_ancestors": [],
+        "fieldsWithSubmit": 0
+      },
+      "chromium": {
+        "fields": 2,
+        "blocked_ancestors": [
+          "inert",
+          "closed dialog"
+        ],
+        "withoutBlockedAncestors": 0
+      }
+    },
+    "lund.se": {
+      "sha256": "9b1ce002e38566a5f5184ea97a8636a5be7680ff44083b72c61a87cc8f1b9cd0",
+      "baseline": {
+        "fields": 2,
+        "blocked_ancestors": [
+          "none",
+          "none"
+        ],
+        "fieldsWithSubmit": 2
+      },
+      "candidate": {
+        "fields": 2,
+        "blocked_ancestors": [
+          "none",
+          "none"
+        ],
+        "fieldsWithSubmit": 2
+      },
+      "chromium": {
+        "fields": 2,
+        "blocked_ancestors": [
+          "none",
+          "none"
+        ],
+        "withoutBlockedAncestors": 2
+      }
+    },
+    "malmo.se": {
+      "sha256": "894a4697cb32fec7dc3f47d0ffd6697966dea09558985234e02d50e295e6f705",
+      "baseline": {
+        "fields": 1,
+        "blocked_ancestors": [
+          "none"
+        ],
+        "fieldsWithSubmit": 1
+      },
+      "candidate": {
+        "fields": 1,
+        "blocked_ancestors": [
+          "none"
+        ],
+        "fieldsWithSubmit": 1
+      },
+      "chromium": {
+        "fields": 1,
+        "blocked_ancestors": [
+          "none"
+        ],
+        "withoutBlockedAncestors": 1
+      }
+    },
+    "trelleborg.se": {
+      "sha256": "a43d83bb3b5e2c907c11ccd8242fbfc242fcc1dbdaa58ba1d4bae11f6468598d",
+      "baseline": {
+        "fields": 1,
+        "blocked_ancestors": [
+          "none"
+        ],
+        "fieldsWithSubmit": 1
+      },
+      "candidate": {
+        "fields": 1,
+        "blocked_ancestors": [
+          "none"
+        ],
+        "fieldsWithSubmit": 1
+      },
+      "chromium": {
+        "fields": 1,
+        "blocked_ancestors": [
+          "none"
+        ],
+        "withoutBlockedAncestors": 1
+      }
+    },
+    "ystad.se": {
+      "sha256": "83695dadef73f7871a1c91edbc4ad2ae20ccf681f50936852f56581186bbe914",
+      "baseline": {
+        "fields": 2,
+        "blocked_ancestors": [
+          "none",
+          "none"
+        ],
+        "fieldsWithSubmit": 2
+      },
+      "candidate": {
+        "fields": 2,
+        "blocked_ancestors": [
+          "none",
+          "none"
+        ],
+        "fieldsWithSubmit": 2
+      },
+      "chromium": {
+        "fields": 2,
+        "blocked_ancestors": [
+          "none",
+          "none"
+        ],
+        "withoutBlockedAncestors": 2
+      }
+    }
+  },
+  "candidateRevision": "eb79da4"
+}

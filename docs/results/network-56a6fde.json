@@ -1,0 +1,644 @@
+{
+  "utc": "2026-12-13T23:05:33.417934+00:00",
+  "results": [
+    {
+      "name": "MDN superheroes",
+      "mode": "compatible",
+      "passed": false,
+      "error": "TimeoutError: The read operation timed out",
+      "seconds": 10.04
+    },
+    {
+      "name": "MDN shopping list",
+      "mode": "compatible",
+      "scriptErrors": 0,
+      "passed": true,
+      "fetch_observations": [],
+      "seconds": 0.12
+    },
+    {
+      "name": "MDN CSS Grid",
+      "mode": "compatible",
+      "scriptErrors": 0,
+      "passed": true,
+      "fetch_observations": [],
+      "seconds": 0.1
+    },
+    {
+      "name": "Hacker News",
+      "mode": "compatible",
+      "scriptErrors": 0,
+      "passed": true,
+      "fetch_observations": [],
+      "seconds": 0.88
+    },
+    {
+      "name": "Trelleborg utan www",
+      "mode": "compatible",
+      "scriptErrors": 0,
+      "passed": true,
+      "fetch_observations": [],
+      "seconds": 4.31
+    },
+    {
+      "name": "Trelleborgs kommun",
+      "mode": "compatible",
+      "scriptErrors": 3,
+      "passed": true,
+      "fetch_observations": [],
+      "script_loads": [
+        {
+          "id": 1,
+          "ms": 769.2,
+          "status": 200,
+          "queued_ms": 0.1
+        },
+        {
+          "id": 2,
+          "ms": 541.8,
+          "status": 200,
+          "queued_ms": 0.4
+        },
+        {
+          "id": 3,
+          "ms": 454.9,
+          "status": 200,
+          "queued_ms": 0.6
+        },
+        {
+          "id": 4,
+          "ms": 458.0,
+          "status": 200,
+          "queued_ms": 0.9
+        },
+        {
+          "id": 5,
+          "ms": 472.9,
+          "status": 200,
+          "queued_ms": 25.3
+        },
+        {
+          "id": 6,
+          "ms": 504.2,
+          "status": 200,
+          "queued_ms": 25.5
+        },
+        {
+          "id": 7,
+          "ms": 525.3,
+          "status": 200,
+          "queued_ms": 455.5
+        },
+        {
+          "id": 8,
+          "ms": 458.9,
+          "status": 200,
+          "queued_ms": 458.9
+        }
+      ],
+      "seconds": 5.25
+    },
+    {
+      "name": "Svenska Wikipedia",
+      "mode": "compatible",
+      "scriptErrors": 0,
+      "passed": true,
+      "fetch_observations": [],
+      "seconds": 1.17
+    },
+    {
+      "name": "IANA",
+      "mode": "compatible",
+      "scriptErrors": 0,
+      "passed": true,
+      "fetch_observations": [],
+      "seconds": 0.2
+    },
+    {
+      "name": "MDN superheroes",
+      "mode": "hybrid",
+      "scriptErrors": 0,
+      "passed": true,
+      "fetch_observations": [
+        {
+          "id": 1,
+          "ms": 45.1,
+          "status": 200
+        }
+      ],
+      "seconds": 11.35
+    },
+    {
+      "name": "MDN shopping list",
+      "mode": "hybrid",
+      "scriptErrors": 0,
+      "passed": true,
+      "fetch_observations": [],
+      "seconds": 0.06
+    },
+    {
+      "name": "MDN CSS Grid",
+      "mode": "hybrid",
+      "scriptErrors": 0,
+      "passed": true,
+      "fetch_observations": [],
+      "seconds": 0.03
+    },
+    {
+      "name": "Hacker News",
+      "mode": "hybrid",
+      "scriptErrors": 0,
+      "passed": true,
+      "fetch_observations": [],
+      "seconds": 0.86
+    },
+    {
+      "name": "Trelleborg utan www",
+      "mode": "hybrid",
+      "passed": false,
+      "error": "SSLError: [SSL: SSLV3_ALERT_HANDSHAKE_FAILURE] ssl/tls alert handshake failure (_ssl.c:1148)",
+      "seconds": 0.21
+    },
+    {
+      "name": "Trelleborgs kommun",
+      "mode": "hybrid",
+      "passed": false,
+      "error": "SSLError: [SSL: SSLV3_ALERT_HANDSHAKE_FAILURE] ssl/tls alert handshake failure (_ssl.c:1148)",
+      "seconds": 0.27
+    },
+    {
+      "name": "Svenska Wikipedia",
+      "mode": "hybrid",
+      "scriptErrors": 0,
+      "passed": true,
+      "fetch_observations": [],
+      "seconds": 0.95
+    },
+    {
+      "name": "IANA",
+      "mode": "hybrid",
+      "scriptErrors": 0,
+      "passed": true,
+      "fetch_observations": [],
+      "seconds": 0.17
+    },
+    {
+      "name": "MDN superheroes",
+      "mode": "strict",
+      "passed": false,
+      "error": "SSLError: [SSL: SSLV3_ALERT_HANDSHAKE_FAILURE] ssl/tls alert handshake failure (_ssl.c:1148)",
+      "seconds": 0.01
+    },
+    {
+      "name": "MDN shopping list",
+      "mode": "strict",
+      "passed": false,
+      "error": "SSLError: [SSL: SSLV3_ALERT_HANDSHAKE_FAILURE] ssl/tls alert handshake failure (_ssl.c:1148)",
+      "seconds": 0.0
+    },
+    {
+      "name": "MDN CSS Grid",
+      "mode": "strict",
+      "passed": false,
+      "error": "SSLError: [SSL: SSLV3_ALERT_HANDSHAKE_FAILURE] ssl/tls alert handshake failure (_ssl.c:1148)",
+      "seconds": 0.01
+    },
+    {
+      "name": "Hacker News",
+      "mode": "strict",
+      "passed": false,
+      "error": "SSLError: [SSL: SSLV3_ALERT_HANDSHAKE_FAILURE] ssl/tls alert handshake failure (_ssl.c:1148)",
+      "seconds": 0.13
+    },
+    {
+      "name": "Trelleborg utan www",
+      "mode": "strict",
+      "passed": false,
+      "error": "SSLError: [SSL: SSLV3_ALERT_HANDSHAKE_FAILURE] ssl/tls alert handshake failure (_ssl.c:1148)",
+      "seconds": 0.21
+    },
+    {
+      "name": "Trelleborgs kommun",
+      "mode": "strict",
+      "passed": false,
+      "error": "SSLError: [SSL: SSLV3_ALERT_HANDSHAKE_FAILURE] ssl/tls alert handshake failure (_ssl.c:1148)",
+      "seconds": 0.23
+    },
+    {
+      "name": "Svenska Wikipedia",
+      "mode": "strict",
+      "passed": false,
+      "error": "SSLError: [SSL: SSLV3_ALERT_HANDSHAKE_FAILURE] ssl/tls alert handshake failure (_ssl.c:1148)",
+      "seconds": 0.03
+    },
+    {
+      "name": "IANA",
+      "mode": "strict",
+      "passed": false,
+      "error": "SSLError: [SSL: SSLV3_ALERT_HANDSHAKE_FAILURE] ssl/tls alert handshake failure (_ssl.c:1148)",
+      "seconds": 0.01
+    }
+  ],
+  "municipal_search": {
+    "query": "bibliotek",
+    "opened": true,
+    "stages_ms": {
+      "first_results": 5742.1,
+      "first_article": 4905.3,
+      "back": 5736.1,
+      "second_results": 1234.2,
+      "second_article": 4529.1
+    },
+    "fetch_observations": [
+      {
+        "id": 1,
+        "ms": 970.7,
+        "status": 200,
+        "pair": 1
+      },
+      {
+        "id": 2,
+        "ms": 918.4,
+        "status": 200,
+        "pair": 1
+      }
+    ],
+    "script_loads": [
+      {
+        "id": 1,
+        "ms": 734.9,
+        "status": 200,
+        "queued_ms": 0.6
+      },
+      {
+        "id": 2,
+        "ms": 543.9,
+        "status": 200,
+        "queued_ms": 0.8
+      },
+      {
+        "id": 3,
+        "ms": 437.6,
+        "status": 200,
+        "queued_ms": 1.1
+      },
+      {
+        "id": 4,
+        "ms": 570.0,
+        "status": 200,
+        "queued_ms": 1.4
+      },
+      {
+        "id": 5,
+        "ms": 430.4,
+        "status": 200,
+        "queued_ms": 25.3
+      },
+      {
+        "id": 6,
+        "ms": 451.0,
+        "status": 200,
+        "queued_ms": 25.6
+      },
+      {
+        "id": 7,
+        "ms": 621.9,
+        "status": 200,
+        "queued_ms": 438.8
+      },
+      {
+        "id": 8,
+        "ms": 489.8,
+        "status": 200,
+        "queued_ms": 455.8
+      }
+    ],
+    "script": "active",
+    "errors": 3,
+    "listener_errors": 0,
+    "failed_sources": [
+      2,
+      7,
+      17
+    ],
+    "requests": 2,
+    "sent": 224,
+    "received": 34944,
+    "components": 2,
+    "matches": 24,
+    "additional_matches": 0,
+    "first_hit_colors": {
+      "fills": [
+        "#e5edf0"
+      ],
+      "foreground": "",
+      "palette_candidates": [
+        [
+          53,
+          "background-color",
+          [
+            "--color-background",
+            "--color-default"
+          ]
+        ],
+        [
+          73,
+          "color",
+          [
+            "--color-link",
+            "--color-primary-dark"
+          ]
+        ],
+        [
+          3983,
+          "--color-primary-dark",
+          [
+            "#002038"
+          ]
+        ],
+        [
+          3983,
+          "--color-background",
+          [
+            "#ffffff"
+          ]
+        ],
+        [
+          3983,
+          "--color-link",
+          [
+            "#005eb8"
+          ]
+        ],
+        [
+          3983,
+          "--color-default",
+          [
+            "#f5f5f5"
+          ]
+        ]
+      ]
+    },
+    "back": {
+      "fetch_observations": [
+        {
+          "id": 1,
+          "ms": 862.2,
+          "status": 200,
+          "pair": 1
+        },
+        {
+          "id": 2,
+          "ms": 918.0,
+          "status": 200,
+          "pair": 1
+        }
+      ],
+      "script_loads": [
+        {
+          "id": 1,
+          "ms": 726.3,
+          "status": 200,
+          "queued_ms": 0.2
+        },
+        {
+          "id": 2,
+          "ms": 573.9,
+          "status": 200,
+          "queued_ms": 0.7
+        },
+        {
+          "id": 3,
+          "ms": 504.9,
+          "status": 200,
+          "queued_ms": 1.0
+        },
+        {
+          "id": 4,
+          "ms": 556.5,
+          "status": 200,
+          "queued_ms": 1.4
+        },
+        {
+          "id": 5,
+          "ms": 479.7,
+          "status": 200,
+          "queued_ms": 25.4
+        },
+        {
+          "id": 6,
+          "ms": 533.4,
+          "status": 200,
+          "queued_ms": 25.6
+        },
+        {
+          "id": 7,
+          "ms": 603.4,
+          "status": 200,
+          "queued_ms": 505.0
+        },
+        {
+          "id": 8,
+          "ms": 484.8,
+          "status": 200,
+          "queued_ms": 506.0
+        }
+      ],
+      "additional_matches": 0
+    },
+    "restored_errors": 3,
+    "restored": true,
+    "second": {
+      "query": "bygglov",
+      "fetch_observations": [
+        {
+          "id": 3,
+          "ms": 841.0,
+          "status": 200,
+          "pair": 3
+        },
+        {
+          "id": 4,
+          "ms": 849.8,
+          "status": 200,
+          "pair": 3
+        }
+      ],
+      "address_updated": true,
+      "errors": 3,
+      "listener_errors": 0,
+      "failed_sources": [
+        2,
+        7,
+        17
+      ],
+      "navigated": false,
+      "matches": 24,
+      "additional_matches": 0,
+      "first_hit_colors": {
+        "fills": [
+          "#e5edf0"
+        ],
+        "foreground": "",
+        "palette_candidates": [
+          [
+            53,
+            "background-color",
+            [
+              "--color-background",
+              "--color-default"
+            ]
+          ],
+          [
+            73,
+            "color",
+            [
+              "--color-link",
+              "--color-primary-dark"
+            ]
+          ],
+          [
+            3983,
+            "--color-primary-dark",
+            [
+              "#002038"
+            ]
+          ],
+          [
+            3983,
+            "--color-background",
+            [
+              "#ffffff"
+            ]
+          ],
+          [
+            3983,
+            "--color-link",
+            [
+              "#005eb8"
+            ]
+          ],
+          [
+            3983,
+            "--color-default",
+            [
+              "#f5f5f5"
+            ]
+          ]
+        ]
+      },
+      "opened": true,
+      "distinct": true
+    }
+  },
+  "municipal_forms": {
+    "https://malmo.se/": {
+      "query": "bibliotek",
+      "opened": false,
+      "stages_ms": {
+        "home": 10433.6
+      },
+      "failed_stage": "home",
+      "network_phase": "connect",
+      "error": "TimeoutError",
+      "source": "socket.py",
+      "line": 872
+    },
+    "https://lund.se/": {
+      "query": "bibliotek",
+      "opened": false,
+      "stages_ms": {
+        "home": 2773.5,
+        "first_results": 2532.0,
+        "first_article": 0.9
+      },
+      "initial": {
+        "fetch_observations": []
+      },
+      "fetch_observations": [],
+      "address_updated": true,
+      "script": "active",
+      "errors": 0,
+      "listener_errors": 0,
+      "failed_sources": [],
+      "requests": 0,
+      "sent": 0,
+      "received": 0,
+      "components": 0,
+      "matches": 0,
+      "additional_matches": 0
+    },
+    "https://helsingborg.se/": {
+      "query": "bibliotek",
+      "opened": false,
+      "stages_ms": {
+        "home": 1230.5,
+        "first_results": 0.6
+      },
+      "initial": {
+        "fetch_observations": []
+      },
+      "error": "MissingSearchControl"
+    },
+    "https://ystad.se/": {
+      "query": "bibliotek",
+      "opened": true,
+      "stages_ms": {
+        "home": 3561.1,
+        "first_results": 2366.0,
+        "first_article": 2764.3,
+        "back": 2952.2,
+        "second_results": 2856.5,
+        "second_article": 2876.6
+      },
+      "initial": {
+        "fetch_observations": []
+      },
+      "fetch_observations": [],
+      "address_updated": true,
+      "script": "blocked-csp",
+      "errors": 0,
+      "listener_errors": 0,
+      "failed_sources": [],
+      "requests": 0,
+      "sent": 0,
+      "received": 0,
+      "components": 0,
+      "matches": 5,
+      "additional_matches": 0,
+      "first_hit_colors": {
+        "fills": [
+          "#ebf6fb"
+        ],
+        "foreground": "#041d3e",
+        "palette_candidates": []
+      },
+      "back": {
+        "fetch_observations": [],
+        "additional_matches": 0
+      },
+      "restored_errors": 0,
+      "restored": true,
+      "second": {
+        "query": "bygglov",
+        "fetch_observations": [],
+        "address_updated": true,
+        "errors": 0,
+        "listener_errors": 0,
+        "failed_sources": [],
+        "navigated": true,
+        "matches": 10,
+        "additional_matches": 0,
+        "first_hit_colors": {
+          "fills": [
+            "#ebf6fb"
+          ],
+          "foreground": "#041d3e",
+          "palette_candidates": []
+        },
+        "opened": true,
+        "distinct": true
+      }
+    }
+  }
+}
