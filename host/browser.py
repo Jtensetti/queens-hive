@@ -183,7 +183,7 @@ class Session:
 
     def render(self):
         tree = self.tree
-        sheets = self.resources(((v,v) for kind,v in tree.styles if kind=="url"), self.sheets, ("text/css",),10,768*1024)
+        sheets = self.resources(((v,v) for kind,v in tree.styles if kind=="url"), self.sheets, ("text/css",),10,1024*1024)
         for i,(_,tag,attrs,_) in enumerate(tree.dom):
             if submitter(tag,attrs) and form_index(tree,i) is not None:
                 tree.nodes[i]["listener"] = True

@@ -99,7 +99,9 @@ fn heading_size(t: Text) -> Text =
     if t == "h1" then "38px" else if t == "h2" then "28px" else if t == "h3" then "22px" else if t in ["h4","h5","h6"] then "18px" else ""
 
 fn styled(e: Element, ms: List[Match], inline: Dict[Text, Text]) -> Style =
-    let display = inline["display"] ?? property(ms, "display", inline["-qh-display"] ?? (if block(e.tag) then "block" else "inline"))
+    let declared = inline["display"] ?? property(ms, "display", inline["-qh-display"] ?? (if block(e.tag) then "block" else "inline"))
+    let wrap = if declared == "flex" then inline["flex-wrap"] ?? property(ms, "flex-wrap", "nowrap") else "nowrap"
+    let display = if wrap == "wrap" and (inline["-qh-columns"] ?? "") != "" then "grid" else declared
     let size = inline["font-size"] ?? property(ms, "font-size", heading_size(e.tag))
     let weight = inline["font-weight"] ?? property(ms, "font-weight", if heading_size(e.tag) != "" or e.tag in ["b","strong","th"] then "bold" else "")
     let slant = inline["font-style"] ?? property(ms, "font-style", if e.tag in ["i","em","cite"] then "italic" else "")

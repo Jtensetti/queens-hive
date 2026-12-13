@@ -122,6 +122,16 @@ class EngineTests(unittest.TestCase):
         row = next(r for r in render(css+html) if r["data"]=="B")
         self.assertEqual(row["tracks"][0]["cols"],3)
 
+    def test_wrapping_flex_can_use_grid_utility_widths(self):
+        html = ('<style>.grid,.row{display:flex;flex-wrap:wrap}</style>'
+                '<ul class="grid grid-cols-2"><li>A<li>B<li>C</ul>')
+        cells = [r["tracks"][0] for r in render(html) if r["kind"]=="text"]
+        self.assertEqual([(t["row"],t["column"]) for t in cells],[(0,0),(0,1),(1,0)])
+        single = html.replace("flex-wrap:wrap","flex-wrap:nowrap")
+        self.assertEqual([r["tracks"][0]["cols"] for r in render(single) if r["kind"]=="text"],[3]*3)
+        closed = html.replace("display:flex","display:none")
+        self.assertFalse(any(r["kind"]=="text" for r in render(closed)))
+
     def test_depth_budget(self):
         with self.assertRaises(PageTooLarge):
             render("<div>" * 80)

@@ -2,7 +2,7 @@
 import re
 
 PROPERTIES = set("""display grid-template-columns gap row-gap column-gap grid-gap grid-column-gap
-grid-row-gap flex-direction flex flex-grow font-family font-weight font-style font-size
+grid-row-gap flex-direction flex-wrap flex flex-grow font-family font-weight font-style font-size
 white-space text-align color""".split())
 NUM = r"(?:\d{1,5}(?:\.\d{1,4})?|\.\d{1,4})"
 LENGTH = re.compile(rf"({NUM})(px|rem|em)")

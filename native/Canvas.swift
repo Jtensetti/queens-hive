@@ -249,8 +249,13 @@ final class Canvas: NSView, NSTextFieldDelegate {
             for run in source where run.kind == "input" || run.kind == "image" ||
                 (run.kind == "text" && !run.data.trimmingCharacters(in:.whitespacesAndNewlines).isEmpty) {
                 for track in run.tracks { painted[track.owner,default:[]].insert(track.child) }
-                if let inner = run.tracks.last, inner.cols > 1 {
-                    for outerTrack in run.tracks.dropLast() where outerTrack.cols * inner.cols > Int(contentWidth / (150 * scale)) {
+            }
+            // An unpainted icon or hidden flex sibling must not force the enclosing grid
+            // to collapse. Count only the tracks that will actually claim horizontal space.
+            for run in source where run.tracks.count > 1 {
+                let active = run.tracks.filter { (painted[$0.owner]?.count ?? 0) > 1 }
+                if let inner = active.last, inner.cols > 1 {
+                    for outerTrack in active.dropLast() where outerTrack.cols * inner.cols > Int(contentWidth / (150 * scale)) {
                         nested.insert(outerTrack.owner)
                     }
                 }

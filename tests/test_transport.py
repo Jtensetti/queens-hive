@@ -1,3 +1,4 @@
+import gzip
 import base64
 import os
 from pathlib import Path
@@ -21,6 +22,16 @@ from media import download
 
 class Handler(BaseHTTPRequestHandler):
     def do_GET(self):
+        if self.path in ("/large.css","/oversize.css"):
+            size = 800_000 if self.path == "/large.css" else 1_100_000
+            css = gzip.compress(b"/*" + b"x"*size + b"*/ p{color:#2468ab}")
+            self.send_response(200)
+            self.send_header("Content-Type","text/css")
+            self.send_header("Content-Encoding","gzip")
+            self.send_header("Content-Length",str(len(css)))
+            self.end_headers()
+            self.wfile.write(css)
+            return
         if self.path == "/movie.mp4":
             self.send_response(200)
             self.send_header("Content-Type","video/mp4")
@@ -50,7 +61,9 @@ class Handler(BaseHTTPRequestHandler):
             self.send_response(200)
             self.send_header("Content-Type", "text/html; charset=utf-8")
         self.end_headers()
-        if self.path in ("/movie.mp4","/partial.mp4"):
+        if self.path == "/large":
+            self.wfile.write(b'<link rel="stylesheet" href="/large.css"><p>Visible</p>')
+        elif self.path in ("/movie.mp4","/partial.mp4"):
             self.wfile.write(b"\x00\x00\x00\x10ftypmp42\x00\x00\x00\x00")
         elif self.path == "/page":
             self.wfile.write(('<title>Räksmörgås</title><link rel="stylesheet" href="/site.css">'
@@ -196,6 +209,11 @@ class TLS(unittest.TestCase):
             thread.start()
             base = f"https://localhost:{server.server_port}"
             try:
+                engine = Path(os.environ.get("HIVE_ENGINE",ROOT/".build/hive-page"))
+                page = navigate(base+"/large","strict",engine,cafile=self.cert)
+                self.assertEqual(next(r["color"] for r in page["runs"] if r["data"]=="Visible"),"#2468ab")
+                with self.assertRaises(ValueError):
+                    fetch(base+"/oversize.css","strict",self.cert,media_types=("text/css",),max_bytes=1024*1024)
                 self.assertEqual(download(base,base+"/movie.mp4","strict",self.cert)[4:8],b"ftyp")
                 with self.assertRaises(ValueError):
                     download(base,base+"/partial.mp4","strict",self.cert)

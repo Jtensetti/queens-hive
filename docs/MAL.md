@@ -40,3 +40,5 @@ Säkerhetsfel som kan röra privata uppgifter blockerar release oavsett priorite
 ## Senaste nätverksändringen
 
 [Kontrollerat lokalt prov](results/keep-alive.json). Tolv skilda resurser från en lokal HTTPS-server med explicit svarslängd, nio par efter uppvärmning. Återanvändning inom samma hämtning gav fyra anslutningar i stället för tolv, med identiska resursdata. Mediantiden var 8,3 ms respektive 20,6 ms. Anslutningar stängs efter gruppen. Detta prov mäter enbart lokala nätverksanrop.
+
+[Ny nätmätning efter anslutningsåterbruk](results/navigation-ae3b598.json). Vid sex växelvisa försök per adress och bygge ökade medianen på trelleborg.se från 1755 till 2549 ms. En bild saknades i ett försök per version. IANA minskade från 612 till 531 ms. Lokala vinster är inte bevis på en snabbare användarupplevelse. Nästa prov bör skilja tid till första användbara innehåll från tid till sista bild och redovisa bildbortfall. Efter detta prov höjdes gränsen för en enskild stilmall till 1 MiB. Testa om med full CSS innan resultatet används för beslut.
