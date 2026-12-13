@@ -21,6 +21,10 @@ jobs:
       - run: uv run --no-project --managed-python --python 3.15 python -m unittest discover -s tests -v
       - name: Run locked WPT URLSearchParams cases in the isolated JS process
         run: python3 tests/wpt_params.py
+      - name: Probe the first public query without scripts or retries
+        if: github.event_name == 'push' && contains(github.event.head_commit.message, '[search-probe]')
+        timeout-minutes: 4
+        run: uv run --no-project --managed-python --python 3.15 python tests/provider_probe.py --live --report .build/provider-search.json
       - name: Navigate real sites with Crownboard
         run: uv run --no-project --managed-python --python 3.15 python tests/real_sites.py --report .build/live-sites.json
       - name: Measure layout, peak memory and DOM lookups
@@ -32,6 +36,7 @@ jobs:
           path: |
             .build/wpt/crownboard-js.json
             .build/live-sites.json
+            .build/provider-search.json
             .build/layout-report.json
             .build/dom-report.json
   mac:
