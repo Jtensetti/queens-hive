@@ -1,0 +1,121 @@
+package io.tensetti.hive;
+
+import org.jsoup.Jsoup;
+import org.jsoup.nodes.*;
+import org.jsoup.select.NodeVisitor;
+import javax.net.ssl.HttpsURLConnection;
+import java.io.*;
+import java.net.*;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Locale;
+
+/** Read-only navigation. HTML is converted to inert text and explicit HTTPS links. */
+public final class Reader {
+    static final int LIMIT = 2_000_000;
+    public static final class Row {
+        public final String text, link;
+        public final boolean heading;
+        Row(String t, String l, boolean h) { text=t; link=l; heading=h; }
+    }
+    public static final class Page {
+        public final String url, title;
+        public final List<Row> rows = new ArrayList<>();
+        Page(String u,String t){ url=u; title=t; }
+    }
+    public static final class Tab {
+        public final ArrayList<String> history=new ArrayList<>();
+        public int position=-1;
+        public String current(){return position<0 ? "" : history.get(position);}
+        public void visit(String url){
+            if (url.equals(current())) return;
+            history.subList(position+1,history.size()).clear();
+            history.add(url);
+            if(history.size()>100) history.remove(0);
+            position=history.size()-1;
+        }
+    }
+    public static String address(String raw) {
+        String s=raw.trim();
+        if(s.isEmpty() || s.length()>4096 || s.startsWith("/") || s.contains("\\")) throw new IllegalArgumentException();
+        URI uri=URI.create(s.contains("://") ? s : "https://"+s);
+        if (!"https".equalsIgnoreCase(uri.getScheme()) || uri.getHost()==null || uri.getRawUserInfo()!=null
+            || uri.getPort()>65535 || uri.getPort()==0 || uri.getRawAuthority().endsWith(":")) throw new IllegalArgumentException();
+        return uri.toASCIIString();
+    }
+
+    public static Page load(String raw) throws IOException {
+        String url=address(raw);
+        for(int i=0;i<6;i++) {
+            HttpsURLConnection c=(HttpsURLConnection)new URL(url).openConnection();
+            c.setInstanceFollowRedirects(false);
+            c.setUseCaches(false);
+            c.setConnectTimeout(8000);
+            c.setReadTimeout(10000);
+            c.setRequestProperty("Accept","text/html,text/plain");
+            c.setRequestProperty("User-Agent","QueensHiveReader/0.1");
+            try {
+                int status=c.getResponseCode();
+                if(status==301||status==302||status==303||status==307||status==308) {
+                    String target=c.getHeaderField("Location");
+                    if(target==null) throw new IOException();
+                    url=address(URI.create(url).resolve(target).toString());
+                    continue;
+                }
+                if(status!=200 || c.getContentLengthLong()>LIMIT) throw new IOException();
+                String mime=String.valueOf(c.getContentType()).split(";")[0].trim().toLowerCase(Locale.ROOT);
+                if(!mime.equals("text/html")&&!mime.equals("text/plain")) throw new IOException();
+                try(InputStream input=c.getInputStream()){
+                    ByteArrayOutputStream data=new ByteArrayOutputStream();
+                    byte[] buf=new byte[8192];
+                    int n;
+                    while ((n=input.read(buf))!=-1) {
+                        if(data.size()+n>LIMIT || Thread.currentThread().isInterrupted()) throw new IOException();
+                        data.write(buf,0,n);
+                    }
+                    String html=data.toString("UTF-8");
+                    if(mime.equals("text/plain")) html="<pre>"+Entities.escape(html)+"</pre>";
+                    return parse(html,url);
+                }
+            } finally { c.disconnect(); }
+        }
+        throw new IOException();
+    }
+
+    static Page parse(String html,String url) {
+        Document doc=Jsoup.parse(html,url);
+        doc.select("script,style,template,iframe,form,object,svg,[hidden]").remove();
+        String title=doc.title();
+        Page page=new Page(url,title.isEmpty()?URI.create(url).getHost():title.substring(0,Math.min(title.length(),96)));
+        doc.body().traverse(new NodeVisitor(){
+            final StringBuilder buffer=new StringBuilder();
+            String link="";
+            boolean heading;
+            void flush() {
+                String text=buffer.toString().trim();
+                buffer.setLength(0);
+                if (!text.isEmpty() && page.rows.size()<500) page.rows.add(new Row(text,link,heading));
+            }
+            public void head(Node n,int depth) {
+                if(n instanceof TextNode) buffer.append(((TextNode)n).text());
+                if(!(n instanceof Element)) return;
+                Element e=(Element)n;
+                String tag=e.normalName();
+                if(e.isBlock()||tag.equals("br")||tag.equals("a")) flush();
+                if(tag.matches("h[1-6]")) heading=true;
+                if(tag.equals("a") && e.hasAttr("href")) {
+                    String target=e.absUrl("href");
+                    if(target.startsWith("https://")) try { link=address(target); } catch(IllegalArgumentException ignored){}
+                }
+            }
+            public void tail(Node n,int depth) {
+                if(!(n instanceof Element)) return;
+                Element e=(Element)n;
+                if(e.isBlock()||e.normalName().equals("a")) flush();
+                if(e.normalName().equals("a")) link="";
+                if(e.normalName().matches("h[1-6]")) heading=false;
+            }
+        });
+        return page;
+    }
+}

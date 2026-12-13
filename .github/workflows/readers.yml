@@ -1,0 +1,47 @@
+name: Queen’s Hive readers
+on:
+  push:
+    paths: ['ports/**', '.github/workflows/readers.yml']
+  pull_request:
+    paths: ['ports/**', '.github/workflows/readers.yml']
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  desktop:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [windows-2022, ubuntu-24.04]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - shell: bash
+        run: bash ports/desktop/build.sh
+      - uses: actions/upload-artifact@v4
+        with:
+          name: QueensHive-${{ matrix.os }}
+          path: .build/QueensHive.tar.gz
+          if-no-files-found: error
+  android:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - working-directory: ports/android
+        run: |
+          export JAVA_HOME="$JAVA_HOME_17_X64"
+          curl -fsSL https://services.gradle.org/distributions/gradle-8.11.1-bin.zip -o /tmp/g.zip
+          echo "f397b287023acdba1e9f6fc5ea72d22dd63669d59ed4a289a29b1a76eee151c6  /tmp/g.zip" | sha256sum -c -
+          unzip -q /tmp/g.zip -d /tmp
+          /tmp/gradle-8.11.1/bin/gradle --no-daemon assembleDebug assembleRelease
+      - uses: actions/upload-artifact@v4
+        with:
+          name: QueensHive-Android
+          path: ports/android/build/outputs/apk/**/*.apk
+          if-no-files-found: error

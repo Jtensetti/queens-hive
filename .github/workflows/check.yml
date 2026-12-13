@@ -1,5 +1,9 @@
 name: Queen's Hive
-on: [push, pull_request, workflow_dispatch]
+on:
+  push:
+    paths-ignore: ['ports/**', '.github/workflows/readers.yml', '.github/workflows/ios.yml']
+  pull_request:
+  workflow_dispatch:
 permissions:
   contents: read
 jobs:
