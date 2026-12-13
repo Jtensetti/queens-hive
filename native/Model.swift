@@ -37,6 +37,7 @@ struct PageLink: Decodable {
 
 struct Run: Decodable {
     var controlLabel: String? = nil
+    var submitTarget: Int? = nil
     let videoURL: String?
     let banner: Int?
     let visual, accent: String?

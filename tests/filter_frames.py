@@ -31,9 +31,10 @@ with patch("browser.fetch",return_value=Reply(html,address,"text/html","","","")
 # The first target after a search box may be a filter label or a submitter
 # for another form. Neither is a safe candidate for the cover search button.
 for sibling in ('<label><input type="checkbox" name="open">Öppet nu</label>',
-                '<button form="other">Annan sökning</button>', ''):
+                '<button form="other">Annan sökning</button>', '', None):
+    submit = '<button id="submit"> <span> <span> Sök </span> </span> </button>' if sibling is None else '<button>Sök</button>'
     cover = f"""<main style="background-image:url(/cover.png)"><form>
-        <input type="search" name="q">{sibling}<button>Sök</button>
+        <input type="search" name="q">{sibling or ''}{submit}
         </form></main><form id="other"></form>"""
     with patch("browser.fetch",return_value=Reply(cover,address,"text/html","","","")), \
             patch("browser.assets",return_value={}), \

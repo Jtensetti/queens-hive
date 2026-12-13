@@ -78,6 +78,31 @@ class Progressive(unittest.TestCase):
         self.assertEqual([r["image"] for r in preview["runs"] if r["kind"]=="image"],
                          ["","/cover.png","/last.png","/last.png"])
 
+    def test_nested_submit_label_preserves_cover_search_and_inner_click_target(self):
+        html = HTML.replace("<button>Go</button>",
+            '<button id="submit">  <span> <span> Go </span> </span> </button>'
+            '<button formaction="/other"> <span> Other </span> </button>')
+        for scripted in (False,True):
+            source=html
+            if scripted:
+                source+='<script>document.addEventListener("click",()=>{});</script>'
+            with self.subTest(scripted=scripted):
+                frames=self.run_job(live=True,progressive=True,delay=True,html=source)
+                self.assertEqual(len(frames),2)
+                for frame in frames:
+                    page=json.loads(frame)
+                    control=next(iter(page["controls"].values()))
+                    submit=page["submitTargets"][str(control["form"])]
+                    go,other=[next(r for r in page["runs"] if r["data"].strip()==name) for name in ("Go","Other")]
+                    self.assertNotEqual(go["target"],submit)
+                    self.assertEqual(go.get("submitTarget",go["target"]),submit)
+                    self.assertNotEqual(other.get("submitTarget",other["target"]),submit)
+                    if page.get("provisional"):
+                        if scripted:
+                            self.assertEqual(page["pendingSearchTargets"],[])
+                        else:
+                            self.assertIn(go["target"],page["pendingSearchTargets"])
+
     def test_preview_never_queues_credentials_or_post(self):
         for html in (HTML.replace("<button>", "<button formmethod=post>"),
                      HTML.replace("</form>", "<input type=password></form>")):

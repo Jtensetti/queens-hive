@@ -488,7 +488,7 @@ final class Canvas: NSView, NSTextFieldDelegate {
                 if r.visual=="search", let area=cover, abs(y-area.maxY)<5,
                    let next=source.indices.dropFirst(index+1).prefix(32).first(where:{source[$0].kind=="text" && !source[$0].data.trimmingCharacters(in:.whitespacesAndNewlines).isEmpty}),
                    let form=control?.form, form>=0, source[next].visual != "filter-label",
-                   source[next].target>=0, source[next].target == submitTargets[String(form)] {
+                   source[next].target>=0, (source[next].submitTarget ?? source[next].target) == submitTargets[String(form)] {
                     let span=min(552*scale,area.width-40), h=min(area.height,64*scale)
                     let button=min(span/3,110*scale)
                     let rect=CGRect(x:area.midX-span/2,y:area.midY-h/2,width:span,height:h)

@@ -373,6 +373,7 @@ class Session:
         self.fields = set()
         self.password_fields = set()
         self.form_buttons = {}
+        submit_nodes = {}
         self.toggle_targets = {}
         filters = []
         controls = {}
@@ -417,6 +418,11 @@ class Session:
             button = next((j for j in reversed(tree.nodes[i]["path"]) if submitter(tree.dom[j][1],tree.dom[j][2])),None) if i is not None else None
             if button is not None and self.forms_allowed and not self.local and form_index(tree,button) is not None:
                 self.form_buttons[r["target"]] = button
+                # A nested span can receive clicks, while Enter activates
+                # the first target of its button. Keep both identities.
+                submit = submit_nodes.setdefault(button,r["target"])
+                if r["kind"]=="text" and r["target"]!=submit:
+                    r["submitTarget"] = submit
             elif self.realm is None:
                 r["target"] = -1
             if r["target"] >= 0:

@@ -64,7 +64,7 @@ final class Probe {
         let path = URL(fileURLWithPath:".build/filter-frames.json")
         guard let data = try? Data(contentsOf:path),
               let frames = try? JSONDecoder().decode([Page].self,from:data),
-              frames.count == 6 else { fail("Missing packaged search controls") }
+              frames.count == 7 else { fail("Missing packaged search controls") }
         let scroll = NSScrollView(frame:NSRect(x:0,y:0,width:390,height:190))
         let preview = Canvas()
         scroll.documentView = preview
@@ -125,7 +125,7 @@ final class Probe {
             preview.show(page.runs,images:[:],scale:1,controls:page.controls,provisional:true,
                          submitTargets:page.submitTargets ?? [:])
             guard let field = preview.subviews.compactMap({$0 as? NSTextField}).first,
-                  field.isBordered == (i != 2), i != 0 || preview.find("Öppet nu"),
+                  field.isBordered == (i < 2), i != 0 || preview.find("Öppet nu"),
                   i != 1 || preview.find("Annan sökning") else { fail("Cover search used the wrong control") }
         }
         print("PASS filter keyboard focus, navigation reset and same-form cover search")
