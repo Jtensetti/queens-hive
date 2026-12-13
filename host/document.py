@@ -28,6 +28,8 @@ class Document(HTMLParser):
         self.stack = []
         self.styles = []
         self.images = {}
+        # Keep template descendants for the JS parser without activating resources or controls.
+        self.template_content = set()
         self.form_values = {}
         self.titles = []
         self.cost = 0
@@ -56,18 +58,20 @@ class Document(HTMLParser):
         ref = index if ref is None else ref
         row = [ref, tag, attrs, []]
         if parent >= 0:
+            if parent in self.template_content or self.dom[parent][1]=="template":
+                self.template_content.add(index)
             self.dom[parent][3].append(row)
             self.nodes[parent]["children"].append(index)
         self.dom.append(row)
         self.stack.append(index)
-        editable = tag == "input" and attrs.get("type","text").lower() in ("text","search","email","password","url","tel") and "disabled" not in attrs and "readonly" not in attrs
+        editable = index not in self.template_content and tag == "input" and attrs.get("type","text").lower() in ("text","search","email","password","url","tel") and "disabled" not in attrs and "readonly" not in attrs
         self.nodes.append(dict(editable=editable, tag=tag, ident=attrs.get("id", ""), classes=attrs.get("class", "").split()[:64],
                                style=attrs.get("style", "")[:4096], href=attrs.get("href", ""),
                                hidden="hidden" in attrs, ordinal=number, ref=ref, listener=listener,
                                parent=parent, children=[], path=self.stack.copy()))
         if tag == "input" and value is not None:
             self.form_values[ref] = value
-        if tag == "img" and attrs.get("src"):
+        if tag == "img" and attrs.get("src") and index not in self.template_content:
             self.images[str(self.stack[-1])] = attrs["src"]
         content = (attrs.get("value", "") if value is None else value) if editable else ""
         self.atom("open", attrs.get("alt", "") if tag == "img" else content)
@@ -93,7 +97,7 @@ class Document(HTMLParser):
     def close_nearest(self, tags, stops):
         for pos in range(len(self.stack) - 1, 0, -1):
             tag = self.nodes[self.stack[pos]]["tag"]
-            if tag in stops:
+            if tag in stops or (tag == "template" and tag not in tags):
                 return
             if tag in tags:
                 while len(self.stack) > pos:
@@ -132,6 +136,8 @@ class Document(HTMLParser):
     def note(self, tag, attrs):
         if tag == "meta" and attrs.get("http-equiv", "").strip().lower() == "content-security-policy":
             self.csp = True
+        if self.stack[-1] in self.template_content or self.dom[self.stack[-1]][1]=="template":
+            return
         if tag == "link" and "stylesheet" in attrs.get("rel", "").lower().split() and attrs.get("href"):
             if attrs.get("media", "").strip().lower() in ("", "all", "screen"):
                 self.styles.append(("url", attrs["href"]))
@@ -151,11 +157,13 @@ class Document(HTMLParser):
     def handle_data(self, data):
         self.dom[self.stack[-1]][3].append(data)
         tags = [self.nodes[i]["tag"] for i in self.stack]
+        if "template" in tags:
+            return
         if "style" in tags:
             self.styles.append(("text", data))
         elif "title" in tags:
             self.titles.append(data)
-        elif not any(t in tags for t in ("script", "template", "head")):
+        elif not any(t in tags for t in ("script", "head")):
             self.atom("text", data)
 
     @classmethod

@@ -1,0 +1,40 @@
+{
+  "browser": "chromium",
+  "version": "158.0.8127.0",
+  "results": {
+    "lifecycle": {
+      "text": "true|init|null>first|on-s|ready|first>second|second>null|off|on-s|ready",
+      "links": [],
+      "errors": []
+    },
+    "creation": {
+      "text": "true|true|true|test-card|3|new|new|new|on|on|on|off",
+      "links": [],
+      "errors": []
+    },
+    "template": {
+      "text": "true\n\nResult",
+      "links": [
+        [
+          "Result",
+          "https://library.test/book"
+        ]
+      ],
+      "errors": []
+    },
+    "search": {
+      "text": "AlphaBeta",
+      "links": [
+        [
+          "Alpha",
+          "https://library.test/one"
+        ],
+        [
+          "Beta",
+          "https://library.test/two"
+        ]
+      ],
+      "errors": []
+    }
+  }
+}

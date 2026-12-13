@@ -31,7 +31,85 @@
             }
         }
     }
-    function connect(node, on, owner) {
+    // Autonomous elements share one registry per isolated page. Upgrade the existing
+    // object in place so earlier selectors, listeners and host node IDs stay valid.
+    const definitions=new Map(), constructors=new WeakMap(), waiting=new Map();
+    const reserved=new Set(["annotation-xml","color-profile","font-face","font-face-src",
+        "font-face-uri","font-face-format","font-face-name","missing-glyph"]);
+    function customName(name) {
+        if (!/^[a-z][.0-9_a-z-]*-[.0-9_a-z-]*$/.test(name) || reserved.has(name))
+            throw new SyntaxError("Invalid custom element name");
+    }
+    function react(node, key, ...args) {
+        const callback=state(node).definition?.[key];
+        if (callback) {
+            try { callback.call(node,...args); } catch (_) { listenerErrors++; }
+        }
+    }
+    function changed(node, name, oldValue, value) {
+        if (state(node).definition?.observed.has(name))
+            react(node,"attributeChangedCallback",name,oldValue,value,null);
+    }
+    function upgradeElement(node, def) {
+        const s=state(node);
+        if (!def || s.definition || s.attempted) return;
+        s.attempted=true;
+        const attrs=Object.entries(s.attrs);
+        const frame={node,used:false};
+        def.stack.push(frame);
+        try {
+            if (Reflect.construct(def.ctor,[])!==node || !frame.used) throw new TypeError("Invalid constructor");
+            s.definition=def;
+        } catch (_) {
+            listenerErrors++;
+            return;
+        } finally { def.stack.pop(); }
+        for (const [k,v] of attrs) changed(node,k,null,v);
+        if (s.connected) react(node,"connectedCallback");
+    }
+    const customElements={
+        define(name,ctor,options={}) {
+            name=String(name);
+            customName(name);
+            if (definitions.has(name) || constructors.has(ctor) || options?.extends !== undefined)
+                throw new Error("NotSupportedError");
+            if (typeof ctor!=="function" || !(ctor.prototype instanceof Element))
+                throw new TypeError("Expected an HTMLElement subclass");
+            const def={name,ctor,stack:[]};
+            for (const k of ["connectedCallback","disconnectedCallback","attributeChangedCallback"]) {
+                const fn=ctor.prototype[k];
+                if (fn!==undefined && typeof fn!=="function") throw new TypeError("Invalid lifecycle callback");
+                def[k]=fn;
+            }
+            def.observed=new Set(def.attributeChangedCallback ? Array.from(ctor.observedAttributes ?? [],String) : []);
+            if (definitions.has(name) || constructors.has(ctor)) throw new Error("NotSupportedError");
+            definitions.set(name,def);
+            constructors.set(ctor,def);
+            for (const node of [...walk(document)]) if (node.localName===name) upgradeElement(node,def);
+            waiting.get(name)?.resolve(ctor);
+            waiting.delete(name);
+        },
+        get(name) { return definitions.get(String(name))?.ctor; },
+        whenDefined(name) {
+            try { name=String(name); customName(name); } catch (e) { return Promise.reject(e); }
+            const def=definitions.get(name);
+            if (def) return Promise.resolve(def.ctor);
+            if (!waiting.has(name)) {
+                let resolve;
+                const promise=new Promise(done=>{resolve=done;});
+                waiting.set(name,{promise,resolve});
+            }
+            return waiting.get(name).promise;
+        },
+        upgrade(root) {
+            if (!(root instanceof Node)) throw new TypeError("Expected a Node");
+            for (const node of [root,...walk(root)])
+                if (element(node)) upgradeElement(node,definitions.get(node.localName));
+        }
+    };
+    function connect(node, on, owner, reactions=null) {
+        const root = !reactions && definitions.size>0;
+        if (root) reactions=[];
         const s = state(node), wasConnected=s.connected;
         s.connected = on;
         s.owner = owner;
@@ -39,7 +117,16 @@
             if (on) byId.set(s.id,node); else byId.delete(s.id);
             indexId(node,s.attrs.id,on);
         }
-        for (const child of s.kids) connect(child,on,owner);
+        if (reactions && s.type===1 && on!==wasConnected && (s.definition || definitions.has(node.localName)))
+            reactions.push(node);
+        for (const child of s.kids) connect(child,on,owner,reactions);
+        // Finish indexing the entire subtree before calling page code that may mutate it.
+        if (root) for (const n of reactions) {
+            const item=state(n);
+            if (item.connected!==on) continue;
+            if (item.definition) react(n,on ? "connectedCallback" : "disconnectedCallback");
+            else if (on && owner===document) upgradeElement(n,definitions.get(n.localName));
+        }
     }
     const selectorCache=new Map();
     function compileSelector(value) {
@@ -205,6 +292,21 @@
     }
     class Node extends EventTarget {
         constructor(type) { super(); nodes.set(this,{type,kids:[],parent:null,connected:type === 9,owner:type===9 ? this : document}); }
+        cloneNode(deep=false) {
+            const s=state(this);
+            if (s.type===9) throw new Error("NotSupportedError");
+            const copy=s.type===3 ? new TextNode(this.data) :
+                s.type===11 ? new DocumentFragment() : new Element(this.localName);
+            state(copy).owner=s.owner;
+            if (s.type===1) {
+                for (const [k,v] of Object.entries(s.attrs)) copy.setAttribute(k,v);
+                if (s.value!==undefined) state(copy).value=s.value;
+                if (deep && s.content) for (const child of children(s.content))
+                    copy.content.appendChild(child.cloneNode(true));
+            }
+            if (deep) for (const child of s.kids) copy.appendChild(child.cloneNode(true));
+            return copy;
+        }
         get isConnected() { return state(this).connected; }
         contains(other) {
             for (let n=other; n instanceof Node; n=n.parentNode) if (n===this) return true;
@@ -327,10 +429,31 @@
         });
     }
     class Element extends Node {
-        constructor(tag,id=nextId++) {
+        constructor(tag,id) {
+            const def=constructors.get(new.target);
+            const frame=def?.stack.at(-1);
+            if (frame) {
+                if (frame.used) throw new TypeError("Already constructed");
+                frame.used=true;
+                return Object.setPrototypeOf(frame.node,new.target.prototype);
+            }
+            if (def) tag=def.name;
+            if (def || id===undefined) id=nextId++;
             super(1); this.localName=String(tag).toLowerCase(); this.tagName=this.localName.toUpperCase();
             Object.assign(state(this),{id,attrs:Object.create(null)});
             this.style=cssStyle(this);
+            if (def) state(this).definition=def;
+            if (this.localName==="template") {
+                const content=new DocumentFragment();
+                state(this).content=content;
+                Object.defineProperty(this,"content",{value:content});
+            }
+        }
+        attachInternals() {
+            const s=state(this);
+            if ((!s.definition && !constructors.has(this.constructor)) || s.internals)
+                throw new Error("NotSupportedError");
+            return s.internals=Object.freeze({states:new Set()});
         }
         get nodeName() { return this.tagName; }
         get dataset() { return state(this).dataset ??= dataMap(this); }
@@ -340,16 +463,20 @@
             k=attributeName(k); v=String(v);
             const s=state(this);
             if (k==="id" && s.connected) { indexId(this,s.attrs.id,false); indexId(this,v,true); }
+            const old=s.attrs[k] ?? null;
             s.attrs[k]=v;
             if (["onclick","onload"].includes(k)) {
                 try { this[k]=Function("event",String(v)); } catch (_) { this[k]=null; }
             }
+            changed(this,k,old,v);
         }
         removeAttribute(k) {
             k=attributeName(k);
             const s=state(this);
             if (k==="id" && s.connected) indexId(this,s.attrs.id,false);
+            const old=s.attrs[k];
             delete s.attrs[k]; if(k==="onclick"||k==="onload") this[k]=null;
+            if (old!==undefined) changed(this,k,old,null);
         }
         get onload() { return this.localName === "body" ? globalThis.onload : state(this).onload; }
         set onload(fn) { if (this.localName === "body") globalThis.onload = fn; else state(this).onload = fn; }
@@ -404,7 +531,12 @@
             return null;
         }
         createDocumentFragment() { const n=new DocumentFragment(); state(n).owner=this; return n; }
-        createElement(tag) { const n=new Element(tag); state(n).owner=this; return n; }
+        createElement(tag) {
+            const n=new Element(tag);
+            state(n).owner=this;
+            if (this===document) upgradeElement(n,definitions.get(n.localName));
+            return n;
+        }
         createTextNode(s) { const n=new TextNode(s); state(n).owner=this; return n; }
     }
     function unpack(row) {
@@ -412,7 +544,7 @@
         const [id,tag,attrs,kids]=row, n=new Element(tag,id);
         nextId=Math.max(nextId,id+1);
         for(const [k,v] of Object.entries(attrs)) n.setAttribute(k,v);
-        for(const k of kids) n.appendChild(unpack(k));
+        for(const k of kids) (state(n).content ?? n).appendChild(unpack(k));
         return n;
     }
     function pack(n) {
@@ -522,7 +654,7 @@
     }
     for (const k of ["addEventListener","removeEventListener","dispatchEvent"])
         globalThis[k]=EventTarget.prototype[k].bind(globalThis);
-    Object.assign(globalThis,{window:globalThis,self:globalThis,Node,Element,HTMLElement:Element,Document,DocumentFragment,Event,EventTarget,Request,Response,fetch,
+    Object.assign(globalThis,{window:globalThis,self:globalThis,customElements,Node,Element,HTMLElement:Element,Document,DocumentFragment,Event,EventTarget,Request,Response,fetch,
         console:{log(){},warn(){},error(){},info(){},debug(){}},navigator:{userAgent:"QueensHive/0.4",language:"sv-SE"}});
     let viewport = 1280;
     const queries = new Set();

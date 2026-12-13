@@ -4,9 +4,11 @@ from transport import origin
 
 
 def form_index(tree, i):
+    if i in tree.template_content:
+        return None
     attrs = tree.dom[i][2]
     if "form" in attrs:
-        return next((j for j, row in enumerate(tree.dom) if row[1]=="form" and row[2].get("id")==attrs["form"]),None)
+        return next((j for j, row in enumerate(tree.dom) if row[1]=="form" and j not in tree.template_content and row[2].get("id")==attrs["form"]),None)
     return next((j for j in reversed(tree.nodes[i]["path"][:-1]) if tree.nodes[j]["tag"]=="form"),None)
 
 

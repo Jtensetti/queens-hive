@@ -17,7 +17,7 @@ def candidates(tree, address, policies):
         return {}
     urls = {}
     for i, (_, tag, attrs, _) in enumerate(tree.dom):
-        if tag != "video" or len(urls) >= 16:
+        if tag != "video" or i in tree.template_content or len(urls) >= 16:
             continue
         options = [attrs] if "src" in attrs else (
             tree.dom[j][2] for j in tree.nodes[i]["children"] if tree.dom[j][1]=="source")
