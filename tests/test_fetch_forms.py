@@ -89,3 +89,30 @@ class FetchForms(unittest.TestCase):
         with self.assertRaises(ValueError):
             s.fetch_body(valid)
         self.assertIsNone(s.fetch_body(valid | dict(method="GET",body=None)))
+
+    def test_icon_submit_label_and_enter_target(self):
+        base="https://library.test/"
+        html="""<form action="/find">
+            <input type=search name=q>
+            <button type=submit aria-label=" Sök " title="Wrong"><svg><title>Icon</title></svg></button>
+            <button type=submit title="More"></button>
+            <button type=submit aria-label="Duplicate"><span>Visible</span></button>
+            <button hidden aria-label="Hidden"></button>
+            <button disabled aria-label="Disabled"></button>
+            <button style="display:none" title="CSS"></button>
+        </form>"""
+        with patch("browser.fetch",return_value=Reply(html,base,"text/html","","","",True,("script-src 'none'; form-action 'self'",))):
+            s=Session(base,"strict",ENGINE)
+            self.addCleanup(s.close)
+            for _ in range(2):
+                page=s.render()
+                labels=[r["data"] for r in page["runs"] if r["kind"]=="text" and r["data"].strip()]
+                self.assertEqual(labels,["Sök","More","Visible"])
+            field,props=next(iter(page["controls"].items()))
+            target=next(r["target"] for r in page["runs"] if r["data"]=="Sök")
+            self.assertEqual(page["submitTargets"][str(props["form"])],target)
+            self.assertFalse(any(row[1]=="button" and row[3]==["Sök"] for row in s.tree.dom))
+        hit=base+"find?q=r%C3%B6da+hus"
+        with patch("browser.fetch",return_value=Reply("<p>Hit</p>",hit,"text/html","","","")) as send:
+            self.assertTrue(s.click(target,{field:"röda hus"})["navigated"])
+            self.assertEqual(send.call_args.args[0],hit)

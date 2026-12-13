@@ -56,3 +56,25 @@ def request(tree, form, clicked, address, values, *, allow_search_alias=False):
         return url,data.encode("ascii")
     p=urlsplit(url)
     return urlunsplit((p.scheme,p.netloc,p.path,data,p.fragment)),None
+
+
+def submit_label(attrs, children):
+    """Use the accessible name when the only content is an unpainted icon."""
+    name = attrs.get("aria-label", "").strip() or attrs.get("title", "").strip()
+    if not name:
+        return ""
+
+    def has_content(items):
+        for item in items:
+            if isinstance(item, str):
+                if item.strip():
+                    return True
+                continue
+            _, tag, attributes, nested = item
+            if tag in ("svg", "script", "style", "template", "canvas") or "hidden" in attributes:
+                continue
+            if tag in ("img", "input") or has_content(nested):
+                return True
+        return False
+
+    return "" if has_content(children) else " ".join(name.split())[:128]

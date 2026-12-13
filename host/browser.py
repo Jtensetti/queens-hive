@@ -10,7 +10,7 @@ import subprocess
 import sys
 from urllib.parse import urljoin, urlsplit
 
-from forms import form_index, submitter, action as form_action, request as form_request
+from forms import form_index, submit_label, submitter, action as form_action, request as form_request
 from session_cookies import Cookies, site_key
 from assets import IMAGES, assets
 import media
@@ -204,10 +204,23 @@ class Session:
     def render(self, preview=None):
         tree = self.tree
         sheets = self.resources(((v,v) for kind,v in tree.styles if kind=="url"), self.sheets, ("text/css",),10,1024*1024)
-        for i,(_,tag,attrs,_) in enumerate(tree.dom):
+        labels = {}
+        for i,(_,tag,attrs,kids) in enumerate(tree.dom):
             if submitter(tag,attrs) and form_index(tree,i) is not None:
                 tree.nodes[i]["listener"] = True
+                if tag == "button" and (label := submit_label(attrs,kids)):
+                    labels[i] = label
         model = tree.finish(sheets,self.width)
+        if labels:
+            # Give Bee a normal text run inside the control. Keep the DOM, form
+            # values and original atom list unchanged across repeated layouts.
+            atoms = []
+            for atom in model["atoms"]:
+                atoms.append(atom)
+                i = atom["node"]
+                if atom["kind"] == "open" and i in labels:
+                    atoms.append(dict(kind="text",node=i,data=labels[i]))
+            model["atoms"] = atoms
         meta = [attrs.get("content","") for _,tag,attrs,_ in tree.dom
                 if tag=="meta" and attrs.get("http-equiv","").strip().lower()=="content-security-policy"]
         videos = {} if self.local else media.candidates(tree,self.address,self.media_policies+meta)
