@@ -1,0 +1,47 @@
+name: Queen’s Hive iOS
+on:
+  push:
+    paths: ['ports/ios/**', '.github/workflows/ios.yml']
+  pull_request:
+    paths: ['ports/ios/**', '.github/workflows/ios.yml']
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  ios:
+    runs-on: macos-15
+    timeout-minutes: 15
+    env:
+      DEVELOPER_DIR: /Applications/Xcode_16.4.app/Contents/Developer
+    steps:
+      - uses: actions/checkout@v4
+      - name: Check text and link extraction
+        run: |
+          sdk=$(xcrun --sdk macosx --show-sdk-path)
+          swiftc -I "$sdk/usr/include/libxml2" -lxml2 ports/ios/{Reader,ReaderTest}.swift -o /tmp/readercheck
+          /tmp/readercheck
+      - name: Compile simulator and device
+        run: |
+          bash ports/ios/build.sh iphonesimulator
+          bash ports/ios/build.sh iphoneos
+          for sdk in iphonesimulator iphoneos; do
+            ditto -c -k --keepParent ".build/$sdk/QueensHive.app" ".build/QueensHive-$sdk.zip"
+          done
+      - uses: actions/upload-artifact@v4
+        with:
+          name: QueensHive-iOS
+          path: .build/QueensHive-*.zip
+      - name: Launch on iPhone and capture first screen
+        run: |
+          id=$(xcrun simctl create Hive com.apple.CoreSimulator.SimDeviceType.iPhone-16-Pro com.apple.CoreSimulator.SimRuntime.iOS-18-5)
+          xcrun simctl boot "$id"
+          xcrun simctl bootstatus "$id" -b
+          xcrun simctl install "$id" .build/iphonesimulator/QueensHive.app
+          xcrun simctl launch "$id" io.tensetti.hive.reader
+          sleep 5
+          xcrun simctl io "$id" screenshot .build/first.png
+          xcrun simctl terminate "$id" io.tensetti.hive.reader
+      - uses: actions/upload-artifact@v4
+        with:
+          name: first-screen
+          path: .build/first.png

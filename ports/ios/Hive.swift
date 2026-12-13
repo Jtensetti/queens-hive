@@ -1,0 +1,130 @@
+import SwiftUI
+
+struct Tab: Identifiable {
+    let id = UUID()
+    var history = [URL]()
+    var index = -1
+    var url: URL? { index < 0 ? nil : history[index] }
+    mutating func visit(_ url: URL) {
+        guard url != self.url else { return }
+        history.removeSubrange((index+1)...)
+        history.append(url)
+        if history.count > 100 { history.removeFirst() }
+        index = history.count - 1
+    }
+}
+
+@main struct Hive: App {
+    var body: some Scene { WindowGroup { Browser() } }
+}
+
+struct Browser: View {
+    @State private var tabs = [Tab()]
+    @State private var selected = 0
+    @State private var field = ""
+    @State private var rows = [Row]()
+    @State private var message = ""
+    @State private var loading = false
+    @State private var showTabs = false
+    @State private var invalid = false
+    @State private var ticket = UUID()
+    @FocusState private var typing: Bool
+    var current: Tab { tabs[selected] }
+
+    func show() {
+        typing = false
+        field = current.url?.absoluteString ?? ""
+        rows = []; message = ""; loading = current.url != nil
+        ticket = UUID()
+    }
+    func open(_ url: URL) { tabs[selected].visit(url); show() }
+    func submit() {
+        guard let url = address(field) else { invalid = true; return }
+        open(url)
+    }
+    func newTab() { tabs.append(Tab()); selected = tabs.count-1; showTabs = false; show(); typing = true }
+    func close(_ index: Int) {
+        tabs.remove(at:index)
+        if tabs.isEmpty { tabs = [Tab()] }
+        if selected > index { selected -= 1 }
+        selected = min(selected,tabs.count-1)
+        showTabs = false
+        show()
+    }
+    var body: some View {
+        VStack(spacing:8) {
+            HStack {
+                TextField("Webbadress",text:$field).textFieldStyle(.roundedBorder)
+                    .keyboardType(.URL).textInputAutocapitalization(.never).autocorrectionDisabled()
+                    .submitLabel(.go).onSubmit(submit).focused($typing).accessibilityLabel("Webbadress")
+                Button("Öppna",action:submit).buttonStyle(.borderedProminent).controlSize(.large)
+            }.padding(.horizontal)
+            if let host = current.url?.host { Text(host).font(.caption.bold()).lineLimit(1).truncationMode(.middle) }
+            ScrollView {
+                LazyVStack(alignment:.leading,spacing:14) {
+                    if current.url == nil {
+                        Text("Queen’s Hive").font(.headline)
+                        Text("Öppna en webbsida").font(.largeTitle.bold()).accessibilityAddTraits(.isHeader)
+                        Text("Skriv en webbadress i fältet ovan, till exempel example.org.")
+                        Text("Läsläget visar text och länkar. Bilder, formulär och JavaScript stöds ännu inte.").foregroundStyle(.secondary)
+                    } else if loading { ProgressView("Öppnar sidan…") }
+                    else {
+                        if !message.isEmpty { Text(message) }
+                        ForEach(rows) { row in
+                            if let url = row.link {
+                                Button { open(url) } label: { Text(row.text).underline().multilineTextAlignment(.leading).frame(minHeight:44) }
+                                    .accessibilityHint(url.host ?? "")
+                            } else { Text(row.text).font(row.heading ? .title2.bold() : .body).textSelection(.enabled) }
+                        }
+                        Button("Ladda om sidan",action:show).frame(minHeight:44)
+                    }
+                }.padding(20)
+            }.id(ticket)
+            Divider()
+            HStack {
+                Button("Bakåt") { tabs[selected].index -= 1; show() }.disabled(current.index<0)
+                Spacer()
+                Button("Framåt") { tabs[selected].index += 1; show() }.disabled(current.index+1>=current.history.count)
+                Spacer()
+                Button("Flikar (\(tabs.count))") { showTabs = true }
+                Spacer()
+                Button("Ny flik",action:newTab)
+            }.buttonStyle(.bordered).controlSize(.large).padding(.horizontal,8)
+        }.tint(.teal)
+        .alert("Kontrollera webbadressen",isPresented:$invalid) { Button("OK") {} } message: { Text("Skriv till exempel example.org. Bara HTTPS stöds.") }
+        .sheet(isPresented:$showTabs) {
+            NavigationStack {
+                List {
+                    ForEach(Array(tabs.enumerated()),id:\.element.id) { index, tab in
+                        Button { selected=index; showTabs=false; show() } label: {
+                            HStack {
+                                Text(tab.url?.absoluteString ?? "Ny flik").lineLimit(2)
+                                if index==selected { Image(systemName:"checkmark") }
+                            }.frame(minHeight:44)
+                        }
+                    }
+                    Button("Ny flik",action:newTab)
+                    Button("Stäng aktuell flik",role:.destructive) { close(selected) }
+                }.navigationTitle("Öppna flikar")
+                    .toolbar { Button("Klar") { showTabs=false } }
+            }
+        }
+        .task(id:ticket) {
+            guard let url=current.url else { return }
+            let id=ticket
+            do {
+                let (final,items) = try await readPage(url)
+                guard ticket==id, !Task.isCancelled else { return }
+                let index = current.index
+                tabs[selected].history[index] = final
+                if !typing { field=final.absoluteString }
+                rows=items
+                if rows.isEmpty { message="Ingen läsbar text. Sidan kan kräva JavaScript." }
+            } catch {
+                guard ticket==id, !Task.isCancelled else { return }
+                message="Sidan kunde inte öppnas. Kontrollera adressen. Läsläget stöder textsidor upp till 2 MB."
+            }
+            loading=false
+        }
+    }
+}

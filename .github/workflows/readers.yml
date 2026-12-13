@@ -1,9 +1,9 @@
 name: Queen’s Hive readers
 on:
   push:
-    paths: ['ports/**', '.github/workflows/readers.yml']
+    paths: ['ports/desktop/**', 'ports/shared/**', 'ports/android/**', '.github/workflows/readers.yml']
   pull_request:
-    paths: ['ports/**', '.github/workflows/readers.yml']
+    paths: ['ports/desktop/**', 'ports/shared/**', 'ports/android/**', '.github/workflows/readers.yml']
   workflow_dispatch:
 permissions:
   contents: read
