@@ -29,13 +29,26 @@ final class Probe {
             "target":-1,"tracks":[],"href":"","color":"inherit","size":"normal","anchor":"",
             "align":"start","family":"","image":"","indent":0,"bold":false,"italic":false,
             "mono":false,"pre":false]
-        for status in [403,429,202] {
-            let frame: [String:Any] = ["address":address,"httpStatus":status,"title":"Denied",
+        func checkSwitch(_ action: NSButton, sample: Tab) {
+            action.performClick(nil)
+            guard !palette.isHidden, palette.stringValue == query,
+                  let select = picker.action else { fail("Search query not restored") }
+            for name in [SearchProvider.qwant.rawValue, original] {
+                picker.selectItem(withTitle:name)
+                guard NSApp.sendAction(select,to:picker.target,from:picker), sample.address == address,
+                      sample.task == nil, !sample.loading, palette.stringValue == query else {
+                    fail("Switching providers sent a request or lost the question")
+                }
+            }
+        }
+        for status in [403,429,202,200] {
+            let frame: [String:Any] = ["address":address,"httpStatus":status,
+                "title":status == 200 ? "CAPTCHA – Human verification" : "Denied",
                 "interactive":false,"javascript":"blocked-http","scriptErrors":0,"security":"TLS",
-                "controls":[String:Any](),"cookies":[],"images":[String:String](),"runs":status == 202 ? [verification] : []]
+                "controls":[String:Any](),"cookies":[],"images":[String:String](),"runs":status < 400 ? [verification] : []]
             guard let data = try? JSONSerialization.data(withJSONObject:frame),
                   let page = try? JSONDecoder().decode(Page.self,from:data),
-                  (status == 202 ? page.verificationPrompt : page.accessNotice != nil) else { fail("Missing access notice") }
+                  (status < 400 ? page.verificationPrompt : page.accessNotice != nil) else { fail("Missing access notice") }
             browser.withTestPage(page) { sample in
                 guard !button.isHidden else { fail("Missing provider action") }
                 sample.visit("hive:home")
@@ -44,20 +57,38 @@ final class Probe {
                       sample.page == nil, !sample.loading, sample.task == nil else {
                     fail("History resubmitted a refused request")
                 }
-                button.performClick(nil)
-                guard !palette.isHidden, palette.stringValue == query,
-                      let select = picker.action else { fail("Search query not restored") }
-                for name in [SearchProvider.qwant.rawValue, original] {
-                    picker.selectItem(withTitle:name)
-                    guard NSApp.sendAction(select,to:picker.target,from:picker), sample.address == address,
-                          sample.task == nil, !sample.loading, palette.stringValue == query else {
-                        fail("Switching providers sent a request or lost the question")
-                    }
-                }
+                checkSwitch(button,sample:sample)
             }
             guard button.isHidden, palette.isHidden else { fail("Recovery UI leaked to another tab") }
         }
         print("PASS 403, 429 and 202 verification, edit query and switch provider without sending a request")
+        guard let root = palette.window?.contentView as? ChromeRoot else { fail("Missing search window") }
+        var text = verification
+        text["data"] = "Sökresultat"
+        for (url,script,available) in [(address,"blocked-csp",true),(address,"blocked-profile",true),
+                                      (address,"stopped",true),(address,"active",false),
+                                      (address+"&tracking=1","blocked-csp",false),
+                                      ("https://library.test/search?q=books","stopped",false)] {
+            let frame: [String:Any] = ["address":url,"httpStatus":200,"title":"Search",
+                "interactive":false,"javascript":script,"scriptErrors":0,"security":"TLS",
+                "controls":[String:Any](),"cookies":[],"images":[String:String](),"runs":[text]]
+            guard let data = try? JSONSerialization.data(withJSONObject:frame),
+                  let page = try? JSONDecoder().decode(Page.self,from:data) else { fail("Invalid search frame") }
+            browser.withTestPage(page) { sample in
+                guard button.isHidden, sample.error == nil else { fail("Mislabelled a page with limited scripts") }
+                root.move(CGPoint(x:root.bounds.midX,y:root.bounds.maxY-2))
+                root.layoutSubtreeIfNeeded()
+                let change = descendants(root).compactMap { $0 as? NSButton }.first {
+                    $0.identifier?.rawValue == "QueenHiveSwitchSearch" && !$0.isHiddenOrHasHiddenAncestor
+                }
+                guard (change != nil) == available else { fail("Incorrect manual provider choice") }
+                if let change {
+                    checkSwitch(change,sample:sample)
+                    guard change.isHiddenOrHasHiddenAncestor else { fail("Search toolbar stayed open") }
+                }
+            }
+        }
+        print("PASS 200 verification history and transient manual search change with limited scripts")
     }
 
     private func testFilters(in window: NSWindow) {

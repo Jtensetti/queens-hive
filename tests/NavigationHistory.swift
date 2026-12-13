@@ -3,9 +3,12 @@ import Foundation
 @main struct NavigationHistory {
     static func main() throws {
         let address = "https://library.test/search?q=books"
-        for code in [403,429,202,200] {
+        for (code,title,reload) in [(403,"Response",false), (429,"Response",false),
+                                    (202,"Captcha",false), (200,"Response",true),
+                                    (200,"  CAPTCHA  ",false), (200,"reCAPTCHA",false),
+                                    (200,"Captcha – Search results",true), (200,"How CAPTCHA works",true)] {
             let frame: [String:Any] = ["address":address,"httpStatus":code,
-                "title":code == 202 ? "Captcha" : "Response",
+                "title":title,
                 "interactive":false,"javascript":"none","scriptErrors":0,"security":"TLS",
                 "controls":[String:Any](),"cookies":[],"images":[String:String](),"runs":[]]
             let data = try JSONSerialization.data(withJSONObject:frame)
@@ -17,7 +20,7 @@ import Foundation
             tab.edits[1] = "draft"
             tab.index -= 1
             let shouldLoad = tab.beginLoad(restoring:true)
-            precondition(shouldLoad == (code == 200))
+            precondition(shouldLoad == reload)
             precondition(tab.loading == shouldLoad && (tab.error == nil) == shouldLoad)
             precondition(tab.task == nil && tab.page == nil && tab.edits.isEmpty)
             tab.index += 1

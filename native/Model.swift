@@ -70,8 +70,14 @@ struct SiteCookie: Codable {
 struct Page: Decodable {
     let httpStatus: Int?
     var verificationPrompt: Bool {
-        if title.localizedCaseInsensitiveContains("captcha") { return true }
-        guard httpStatus == 202 else { return false }
+        // A search or an article about CAPTCHA can mention it in the title.
+        // For a normal 200 response require a challenge title or corroborating text.
+        let heading = title.trimmingCharacters(in:.whitespacesAndNewlines).lowercased()
+        if ["captcha", "recaptcha", "hcaptcha", "captcha verification", "captcha required"].contains(heading) {
+            return true
+        }
+        if httpStatus == 202 && heading.contains("captcha") { return true }
+        guard httpStatus == 202 || (httpStatus == 200 && heading.contains("captcha")) else { return false }
         let phrases = ["verify you are human", "made by a human", "verify that you are",
                        "verifiera att du är", "bekräfta att du är"]
         return runs.prefix(80).contains { run in
@@ -129,7 +135,7 @@ final class Tab {
         didSet {
             if let page, page.provisional != true, page.address == address {
                 refusals[index] = page.accessNotice ?? (
-                    page.httpStatus == 202 && page.verificationPrompt ? "Webbplatsen kräver verifiering." : nil)
+                    page.verificationPrompt ? "Webbplatsen kräver verifiering." : nil)
             }
         }
     }

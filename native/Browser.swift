@@ -40,6 +40,7 @@ final class Browser: NSObject, NSApplicationDelegate, NSWindowDelegate, NSTextFi
     private let status = NSTextField(labelWithString: "")
     private lazy var connectionChoice = NSButton(title:"Välj anslutning för fliken…",target:self,action:#selector(chooseConnection))
     private lazy var changeSearch = NSButton(title:"Välj en annan sökmotor…",target:self,action:#selector(editSearch))
+    private lazy var switchSearch = NSButton(title:"Byt sökmotor…",target:self,action:#selector(editSearch))
     private let errorLabel = NSTextField(wrappingLabelWithString: "")
     private let pageNotice = NSTextField(labelWithString: "")
     private let palette = NSTextField()
@@ -228,7 +229,11 @@ final class Browser: NSObject, NSApplicationDelegate, NSWindowDelegate, NSTextFi
         status.font = .systemFont(ofSize: 11, weight: .regular); status.textColor = .secondaryLabelColor
         status.lineBreakMode = .byTruncatingTail
         let spring = NSView()
-        for v in [backButton!,forwardButton!,reload,origin,spring,list,open] { header.addArrangedSubview(v) }
+        switchSearch.identifier = NSUserInterfaceItemIdentifier("QueenHiveSwitchSearch")
+        switchSearch.controlSize = .small
+        switchSearch.isHidden = true
+        switchSearch.toolTip = "Behåll frågan och välj sökmotor. Tryck på retur för att söka."
+        for v in [backButton!,forwardButton!,reload,origin,spring,switchSearch,list,open] { header.addArrangedSubview(v) }
         spring.setContentHuggingPriority(.init(1), for: .horizontal)
         scroll.scrollerStyle = .overlay; scroll.autohidesScrollers = true; scroll.documentView = canvas
         scroll.hasVerticalScroller = NSScroller.preferredScrollerStyle == .overlay
@@ -485,8 +490,17 @@ final class Browser: NSObject, NSApplicationDelegate, NSWindowDelegate, NSTextFi
             }
         } ?? false
         let blockedSearch = tab.page?.accessNotice != nil || tab.page?.verificationPrompt == true
-        changeSearch.isHidden = tab.loading || !(blockedSearch || empty || tab.error != nil)
-            || editableSearch(tab.address,provider:spaces.active.searchProvider) == nil
+        let needsRecovery = blockedSearch || empty || tab.error != nil
+        // Script restrictions do not establish that a search failed. Only offer
+        // a neutral action in the transient toolbar, never overlay the results.
+        let limitedScripts = tab.page.map { page in
+            page.address == tab.address && page.httpStatus == 200 && page.provisional != true &&
+                ["blocked-csp", "blocked-profile", "stopped"].contains(page.javascript)
+        } ?? false
+        let canEdit = !tab.loading && (needsRecovery || limitedScripts)
+            && editableSearch(tab.address,provider:spaces.active.searchProvider) != nil
+        changeSearch.isHidden = !canEdit || !needsRecovery
+        switchSearch.isHidden = !canEdit || needsRecovery || !limitedScripts
         let emptyMessage = tab.page?.accessNotice ?? "Queen’s Hive kunde inte visa innehållet på den här sidan. Tryck ⌘R för att försöka igen eller ⌘L för att öppna en annan sida."
         errorLabel.stringValue = tab.error ?? (empty ? emptyMessage : "")
         errorLabel.isHidden = tab.loading || (tab.error == nil && !empty)
