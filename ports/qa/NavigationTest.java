@@ -30,6 +30,12 @@ public class NavigationTest {
                 || !new Rectangle(button.getParent().getSize()).contains(button.getBounds())
                 || button.getVisibleRect().height<button.getHeight()) throw new AssertionError("Clipped: "+name);
         }
+        JButton go=find(app.root,"Öppna");
+        if(!"Sök eller skriv en webbadress".equals(app.input.getAccessibleContext().getAccessibleName())
+            || !app.input.isShowing() || app.input.getVisibleRect().width<290 || app.input.getVisibleRect().height<30
+            || !app.engines.isShowing() || app.engines.getVisibleRect().width<app.engines.getPreferredSize().width
+            || !go.isShowing() || app.input.getParent()!=go.getParent() || app.input.getBounds().intersects(go.getBounds()))
+            throw new AssertionError("Search controls inaccessible at "+app.root.getSize());
         BufferedImage image=new BufferedImage(app.root.getWidth(),app.root.getHeight(),BufferedImage.TYPE_INT_RGB);
         Graphics2D g=image.createGraphics();
         app.root.printAll(g);g.dispose();
@@ -65,6 +71,12 @@ public class NavigationTest {
                 click(app,"Bakåt");click(app,"Framåt");click(app,"Bakåt");
                 app.window.setSize(620,430);
                 capture(app,"small");
+                app.input.setText("25% av 360 kronor");
+                app.input.postActionEvent();
+                if(!app.tab.current().equals("https://www.mojeek.com/search?q=25%25%20av%20360%20kronor")
+                    || app.input.isShowing() || app.engines.isShowing())throw new AssertionError("Search with Enter");
+                click(app,"Bakåt");
+                if(!app.input.isShowing())throw new AssertionError("Home after search");
             }catch(Exception e){throw new RuntimeException(e);}
             finally{
                 app.window.dispose();

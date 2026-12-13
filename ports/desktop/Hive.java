@@ -12,10 +12,29 @@ import java.util.prefs.Preferences;
 public final class Hive {
     final Color paper=new Color(0xfafaf9), ink=new Color(0x24211e), green=new Color(0x075952);
     final JFrame window=new JFrame("Queen’s Hive");
-    final JPanel root=new JPanel(new BorderLayout(8,8));
+    final JPanel root=new JPanel(new BorderLayout()){
+        @Override public void paint(Graphics g){
+            Graphics2D ctx=(Graphics2D)g.create();
+            ctx.setRenderingHint(RenderingHints.KEY_TEXT_ANTIALIASING,RenderingHints.VALUE_TEXT_ANTIALIAS_ON);
+            super.paint(ctx);
+            ctx.dispose();
+        }
+    };
     final JPanel body=new JPanel(new BorderLayout());
-    final JPanel bar=new JPanel(new BorderLayout(8,6));
-    final JTextField input=new JTextField();
+    final JPanel bar=new JPanel(new BorderLayout(0,10));
+    final JTextField input=new JTextField(){
+        @Override protected void paintComponent(Graphics g){
+            super.paintComponent(g);
+            if(getDocument().getLength()!=0)return;
+            Graphics2D ctx=(Graphics2D)g.create();
+            ctx.setColor(new Color(0x596760));
+            ctx.setFont(getFont());
+            FontMetrics m=ctx.getFontMetrics();
+            ctx.drawString(getAccessibleContext().getAccessibleName(),getInsets().left+2,
+                           (getHeight()-m.getHeight())/2+m.getAscent());
+            ctx.dispose();
+        }
+    };
     final JComboBox<Reader.SearchEngine> engines=new JComboBox<>(Reader.SearchEngine.values());
     final Preferences settings;
     final ArrayList<Reader.Tab> tabs=new ArrayList<>();
@@ -44,10 +63,10 @@ public final class Hive {
             }
         };
         b.setUI(new javax.swing.plaf.basic.BasicButtonUI());
-        b.setBackground(new Color(0xe4eeea));b.setForeground(green);
+        b.setBackground(paper);b.setForeground(green);
         b.setContentAreaFilled(false);b.setOpaque(false);b.setRolloverEnabled(true);
-        b.setBorder(new EmptyBorder(8,7,8,7));
-        b.setFont(new Font("SansSerif",Font.PLAIN,14));
+        b.setBorder(new EmptyBorder(8,9,8,9));
+        b.setFont(new Font("SansSerif",Font.PLAIN,13));
 
         b.addActionListener(e->action.run());
         return b;
@@ -65,19 +84,49 @@ public final class Hive {
         root.setBorder(new EmptyBorder(4,6,4,6));
         root.setBackground(paper); body.setBackground(paper);
         bar.setBackground(paper);bar.setBorder(new EmptyBorder(10,10,10,10));
-        JPanel nav=new JPanel(new FlowLayout(FlowLayout.LEFT,2,0)); nav.setOpaque(false);
+        JPanel nav=new JPanel(); nav.setOpaque(false);
+        nav.setLayout(new BoxLayout(nav,BoxLayout.X_AXIS));
         nav.add(back); nav.add(forward); nav.add(button("Ladda om",this::show));
+        nav.add(Box.createHorizontalGlue());
         nav.add(list); nav.add(button("Ny flik",this::newTab));
         nav.add(button("Stäng flik",this::close));
-        nav.add(button("Webbadress",this::editAddress));
+        JButton address=button("Webbadress",this::editAddress);
+        address.setBackground(new Color(0xe4eeea));
+        address.setToolTipText("Sök eller skriv en webbadress (Ctrl+L)");
+        nav.add(address);
         root.add(nav,BorderLayout.NORTH);
         input.getAccessibleContext().setAccessibleName("Sök eller skriv en webbadress");
         input.setFont(new Font("SansSerif",Font.PLAIN,17));
-        input.setBorder(BorderFactory.createCompoundBorder(BorderFactory.createLineBorder(new Color(0x9aaca7)),new EmptyBorder(9,12,9,12)));
+        input.setOpaque(false);
+        input.setBorder(new EmptyBorder(8,0,8,4));
+        input.setForeground(ink);input.setCaretColor(green);
         input.setToolTipText("Sök eller skriv en webbadress (Ctrl+L)");
         input.addActionListener(e->submit());
-        bar.add(input);
+        JPanel entry=new JPanel(new BorderLayout(8,0)){
+            @Override protected void paintComponent(Graphics g){
+                Graphics2D ctx=(Graphics2D)g.create();
+                ctx.setRenderingHint(RenderingHints.KEY_ANTIALIASING,RenderingHints.VALUE_ANTIALIAS_ON);
+                ctx.setColor(Color.WHITE);
+                ctx.fillRoundRect(2,2,getWidth()-4,getHeight()-4,32,32);
+                ctx.setColor(input.isFocusOwner()?green:new Color(0x91a7a1));
+                ctx.setStroke(new BasicStroke(input.isFocusOwner()?2:1));
+                ctx.drawRoundRect(2,2,getWidth()-5,getHeight()-5,32,32);
+                int y=getHeight()/2;
+                ctx.setColor(green);ctx.setStroke(new BasicStroke(2,BasicStroke.CAP_ROUND,BasicStroke.JOIN_ROUND));
+                ctx.drawOval(19,y-9,13,13);ctx.drawLine(31,y+3,36,y+8);
+                ctx.dispose();
+            }
+        };
+        entry.setOpaque(false);entry.setBorder(new EmptyBorder(7,46,7,7));
+        input.addFocusListener(new FocusAdapter(){
+            public void focusGained(FocusEvent e){entry.repaint();}
+            public void focusLost(FocusEvent e){entry.repaint();}
+        });
+        entry.add(input);
+        bar.add(entry);
         JButton go=button("Öppna",this::submit);
+        go.setBorder(new EmptyBorder(12,21,12,21));
+        go.setFont(new Font("SansSerif",Font.BOLD,14));
         input.getDocument().addDocumentListener(new javax.swing.event.DocumentListener(){
             void update(){go.setText(Reader.isQuery(input.getText())?"Sök":"Öppna");}
             public void changedUpdate(javax.swing.event.DocumentEvent e){update();}
@@ -86,7 +135,27 @@ public final class Hive {
         });
         JPanel settingsRow=new JPanel(new FlowLayout(FlowLayout.LEFT,4,0));
         settingsRow.setOpaque(false);
-        JLabel label=new JLabel("Sökmotor");
+        JLabel label=new JLabel("Sökmotor ");
+        label.setFont(new Font("SansSerif",Font.PLAIN,13));
+        engines.setFont(new Font("SansSerif",Font.PLAIN,13));
+        engines.setBackground(paper);engines.setForeground(ink);
+        engines.setUI(new javax.swing.plaf.basic.BasicComboBoxUI(){
+            @Override protected JButton createArrowButton(){
+                JButton arrow=new JButton(){
+                    @Override protected void paintComponent(Graphics g){
+                        Graphics2D ctx=(Graphics2D)g.create();
+                        ctx.setRenderingHint(RenderingHints.KEY_ANTIALIASING,RenderingHints.VALUE_ANTIALIAS_ON);
+                        ctx.setColor(green);ctx.setStroke(new BasicStroke(1.6f));
+                        int x=getWidth()/2,y=getHeight()/2;
+                        ctx.drawPolyline(new int[]{x-4,x,x+4},new int[]{y-2,y+2,y-2},3);
+                        ctx.dispose();
+                    }
+                };
+                arrow.setFocusable(false);arrow.setOpaque(false);arrow.setBorder(null);
+                return arrow;
+            }
+        });
+        engines.setBorder(new EmptyBorder(3,5,3,2));
         label.setLabelFor(engines);label.setForeground(green);settingsRow.add(label);
         engines.setSelectedItem(Reader.SearchEngine.fromSetting(settings.get("searchEngine","")));
         engines.addActionListener(e->{
@@ -94,13 +163,19 @@ public final class Hive {
             input.requestFocusInWindow();
         });
         settingsRow.add(engines);
-        bar.add(settingsRow,BorderLayout.SOUTH);
+        JPanel below=new JPanel(new BorderLayout());below.setOpaque(false);
+        below.setBorder(new EmptyBorder(0,9,0,12));
+        below.add(settingsRow,BorderLayout.WEST);
+        JLabel shortcut=new JLabel("Ctrl + L");
+        shortcut.setFont(new Font("SansSerif",Font.PLAIN,12));shortcut.setForeground(new Color(0x586660));
+        below.add(shortcut,BorderLayout.EAST);
+        bar.add(below,BorderLayout.SOUTH);
         go.setBackground(green); go.setForeground(Color.WHITE);
-        bar.add(go,BorderLayout.EAST);
+        entry.add(go,BorderLayout.EAST);
         JLayeredPane stage=new JLayeredPane(){
             @Override public void doLayout(){
                 body.setBounds(0,0,getWidth(),getHeight());
-                int width=Math.min(540,getWidth()-20), height=bar.getPreferredSize().height;
+                int width=Math.min(604,getWidth()-20), height=bar.getPreferredSize().height;
                 bar.setBounds((getWidth()-width)/2,(getHeight()-height)/2,width,height);
             }
         };
@@ -184,11 +259,26 @@ public final class Hive {
         window.setTitle("Queen’s Hive · Läsläge");
         if(url.isEmpty()){
             JPanel home=new JPanel(new GridBagLayout());home.setOpaque(false);
-            JLabel title=new JLabel("Queen’s Hive");
-            title.setFont(new Font("SansSerif",Font.BOLD,24));title.setForeground(ink);
-            GridBagConstraints c=new GridBagConstraints();c.gridy=0;c.insets=new Insets(0,0,146,0);
-            home.add(title,c);c.gridy=1;c.insets=new Insets(0,0,0,0);
-            home.add(new JLabel("Sök eller skriv en webbadress   ·   Ctrl + L"),c);
+            JLabel title=new JLabel("Queen’s Hive",new Icon(){
+                public int getIconWidth(){return 40;}
+                public int getIconHeight(){return 40;}
+                public void paintIcon(Component c,Graphics g,int x,int y){
+                    Graphics2D ctx=(Graphics2D)g.create();
+                    ctx.translate(x,y);
+                    ctx.setRenderingHint(RenderingHints.KEY_ANTIALIASING,RenderingHints.VALUE_ANTIALIAS_ON);
+                    ctx.setColor(green);
+                    ctx.fillPolygon(new int[]{20,37,37,20,3,3},new int[]{0,10,30,40,30,10},6);
+                    ctx.setColor(new Color(0xffda85));
+                    ctx.fillPolygon(new int[]{9,16,20,24,31,27,13},new int[]{14,18,11,18,14,24,24},7);
+                    ctx.fillRoundRect(13,26,14,2,2,2);
+                    ctx.dispose();
+                }
+            },SwingConstants.CENTER);
+            title.setIconTextGap(12);
+            title.setFont(new Font("SansSerif",Font.BOLD,26));title.setForeground(ink);
+            GridBagConstraints c=new GridBagConstraints();
+            c.insets=new Insets(0,0,bar.getPreferredSize().height+92,0);
+            home.add(title,c);
             display(home);
             input.requestFocusInWindow();return;
         }
