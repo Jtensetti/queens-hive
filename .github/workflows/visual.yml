@@ -1,0 +1,40 @@
+name: Crownboard visual comparison
+on:
+  workflow_dispatch:
+  push:
+    paths: ['tests/visual/**', '.github/workflows/visual.yml']
+permissions:
+  contents: read
+jobs:
+  compare:
+    runs-on: macos-15
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-go@v5
+        with:
+          go-version: '1.25.x'
+          cache: false
+      - uses: astral-sh/setup-uv@v6
+      - name: Build native snapshot test and isolated reference browsers
+        run: |
+          sh scripts/build-engine
+          swiftc -O native/{Model,Workspace,Canvas,Flow}.swift tests/visual/Snapshot.swift -o .build/snapshot
+          uv python install 3.15
+          uv venv --python 3.13
+          uv pip install playwright==1.56.0 numpy==2.3.4 pillow==12.0.0
+          .venv/bin/python -m playwright install webkit
+          test -d "/Applications/Google Chrome.app"
+      - name: Capture the fixed corpus
+        run: QH_PYTHON="$(uv python find --managed-python 3.15)" .venv/bin/python tests/visual/compare.py
+      - uses: actions/upload-artifact@v4
+        with:
+          name: visual-report
+          path: |
+            .build/visual/report.json
+            .build/visual/0.png
+            .build/visual/0-chrome.png
+            .build/visual/0-webkit.png
+          if-no-files-found: error

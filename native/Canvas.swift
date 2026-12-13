@@ -144,10 +144,13 @@ final class Canvas: NSView, NSTextFieldDelegate {
         let ratio=CGFloat(picture.width)/CGFloat(picture.height)
         let w=min(48*scale*ratio,width*0.42), h=w/ratio
         let box=CGRect(x:pad,y:top+max(0,(104*scale-h)/2),width:w,height:h)
-        imageBox(picture,box)
-        if !destination(logo).isEmpty { regions.append((destination(logo),box)) }
+
         let font=NSFont.systemFont(ofSize:15*scale,weight:.medium)
         let actions=items.filter { !$0.href.contains("#") || !$0.tracks.isEmpty }
+        let maxWidth=width-2*pad
+        guard actions.allSatisfy({ ($0.data.trimmingCharacters(in:.whitespacesAndNewlines) as NSString).size(withAttributes:[.font:font]).width+36*scale < maxWidth }) else { return nil }
+        imageBox(picture,box)
+        if !destination(logo).isEmpty { regions.append((destination(logo),box)) }
         var x=width-pad, bottom=max(box.maxY+20*scale,top+104*scale)
         var y=top+30*scale
         for item in actions.reversed() {

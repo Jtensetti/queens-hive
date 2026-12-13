@@ -1,0 +1,97 @@
+"""One fixed viewport, no login, no interactions. Reference browsers are test-only."""
+import asyncio
+import json
+import os
+from pathlib import Path
+import subprocess
+
+import numpy as np
+from PIL import Image
+from playwright.async_api import async_playwright
+
+OUT = Path(".build/visual")
+OUT.mkdir(exist_ok=True,parents=True)
+SITES = Path(__file__).with_name("sites.txt").read_text().splitlines()
+WIDTH,HEIGHT = 1280,800
+
+
+def paint(index,url):
+    name = str(index)
+    data = OUT/(name+".json")
+    request = json.dumps(dict(address=url,mode="compatible",width=WIDTH))+"\n"
+    try:
+        job = subprocess.run([os.environ["QH_PYTHON"],"host/browser.py",".build/hive-page"],
+                             input=request.encode(),capture_output=True,timeout=32,check=True)
+        page = json.loads(job.stdout)
+        if not any(r["kind"]=="image" and r["image"] or r["kind"]=="text" and r["data"].strip() for r in page["runs"]):
+            return "empty document"
+        data.write_bytes(job.stdout)
+        subprocess.run([".build/snapshot",str(WIDTH),name],check=True,capture_output=True,timeout=12)
+        return "ok"
+    except subprocess.CalledProcessError as e:
+        return e.stderr.decode(errors="replace").strip().splitlines()[-1][:160] if e.stderr else "process failed"
+    except Exception as e:
+        return type(e).__name__
+    finally:
+        data.unlink(missing_ok=True)
+
+
+async def capture(browser,url,path):
+    context = await browser.new_context(viewport={"width":WIDTH,"height":HEIGHT},locale="sv-SE",
+                                        device_scale_factor=1,accept_downloads=False)
+    try:
+        page = await context.new_page()
+        response = await page.goto(url,wait_until="domcontentloaded",timeout=16000)
+        if not response or response.status>=400:
+            return f"HTTP {response.status}" if response else "no response"
+        try:
+            await page.wait_for_load_state("load",timeout=3500)
+        except Exception:
+            pass
+        await page.screenshot(path=path,animations="disabled",timeout=5500)
+        return "ok"
+    except Exception as e:
+        return str(e).splitlines()[0][:130]
+    finally:
+        await context.close()
+
+
+def similarity(a,b):
+    def read(path):
+        with Image.open(path) as image:
+            assert image.size==(WIDTH,HEIGHT)
+            return np.asarray(image.convert("RGB"),dtype=np.int16)
+    x,y = read(a),read(b)
+    mask = (np.minimum(x,y)<245).any(axis=2)
+    if mask.sum()<512:
+        return None
+    diff = np.abs(x-y).max(axis=2)
+    return round(100*float((diff[mask]<=16).mean()),2)
+
+
+async def main():
+    assert len(SITES)==len(set(SITES))==100
+    loop=asyncio.get_running_loop()
+    limit=asyncio.Semaphore(4)
+    async with async_playwright() as pw:
+        engines={"chrome":await pw.chromium.launch(channel="chrome"),"webkit":await pw.webkit.launch()}
+        async def sample(i,site):
+            async with limit:
+                url="https://"+site
+                paths={name:OUT/f"{i}-{name}.png" for name in engines}
+                status=await asyncio.gather(loop.run_in_executor(None,paint,i,url),
+                    *(capture(browser,url,paths[key]) for key,browser in engines.items()))
+                row=dict(url=url,status=dict(zip(["crownboard",*engines],status)))
+                paths["crownboard"]=OUT/f"{i}.png"
+                for name in ("crownboard","webkit"):
+                    if row["status"][name]==row["status"]["chrome"]=="ok":
+                        row[name+"_vs_chrome"]=similarity(paths[name],paths["chrome"])
+                print(i,row,flush=True)
+                return row
+        results=await asyncio.gather(*(sample(i,s) for i,s in enumerate(SITES)))
+        for browser in engines.values():
+            await browser.close()
+    (OUT/"report.json").write_text(json.dumps(results,indent=2,ensure_ascii=False)+"\n")
+
+if __name__=="__main__":
+    asyncio.run(main())

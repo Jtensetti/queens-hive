@@ -113,8 +113,6 @@ def decorate(session,runs):
             used.add(i)
         if r["kind"]=="input" and r["target"] in forms:
             r.update(visual="search",accent=primary)
-        if r["kind"]=="text" and not r["data"].strip():
-            continue
         banner = next((j for j in path if j in headers),None)
         if banner is not None:
             r["banner"] = banner
@@ -125,7 +123,7 @@ def decorate(session,runs):
                 r["visual"]="toggle"
                 if r["kind"]=="text" and r["data"].strip():
                     r["menu"]=groups[button]
-        if r["kind"]!="text" or not r["href"]:
+        if r["kind"]!="text" or not r["href"] or not r["data"].strip():
             continue
         li = next((j for j in reversed(path) if j in masks),None)
         if li is None:

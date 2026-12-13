@@ -58,12 +58,16 @@ def run(binary, source, output):
     output.seek(0)
     commands = json.load(output)
     # Older tracks omit fixed widths and percentage contributions when absent.
+    full = hashlib.sha256(json.dumps(commands,sort_keys=True).encode()).hexdigest()
     for command in commands:
+        # Legacy Bee emitted paint commands without their source DOM index.
+        # Compare all common paint properties and separately verify the complete wire output.
+        command.pop("node",None)
         for track in command["tracks"]:
             for key in ("beforePixels","pixels","totalPixels","beforePercent","percent","totalPercent"):
                 track.setdefault(key,0)
     digest = hashlib.sha256(json.dumps(commands,sort_keys=True).encode()).hexdigest()
-    return elapsed,(usage.ru_utime+usage.ru_stime)*1000,peak,digest
+    return elapsed,(usage.ru_utime+usage.ru_stime)*1000,peak,digest,full
 
 
 def measure(name, model, binaries, repeats):
@@ -78,11 +82,11 @@ def measure(name, model, binaries, repeats):
                 if turn: samples[i].append(sample)
     results = []
     for path,rows in zip(binaries,samples):
-        wall,cpu,peak,digests=zip(*rows)
-        if len(set(digests)) != 1: raise RuntimeError("Nondeterministic render commands")
+        wall,cpu,peak,digests,raw=zip(*rows)
+        if len(set(raw)) != 1 or len(set(digests)) != 1: raise RuntimeError("Nondeterministic render commands")
         results.append(dict(binary=path,wall_ms=round(statistics.median(wall),3),
                             cpu_ms=round(statistics.median(cpu),3),peak_MiB=round(max(peak),3),
-                            render_sha256=digests[0]))
+                            render_sha256=digests[0],wire_sha256=raw[0]))
     same=len({r["render_sha256"] for r in results})==1
     report=dict(name=name,nodes=len(model["nodes"]),samples=repeats,input_sha256=hashlib.sha256(data).hexdigest(),
                 same_render=same,results=results)
