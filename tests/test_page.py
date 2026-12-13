@@ -42,6 +42,21 @@ class EngineTests(unittest.TestCase):
         self.assertEqual((a["data"], a["color"], a["bold"], a["href"]), ("A & B", "#120000", True, "../next"))
         self.assertEqual(c["color"], "green")
 
+    def test_indexed_selectors_preserve_cascade_and_document_order(self):
+        # More nodes than rules enables the bounded single-selector index.
+        css = ("*{color:black}p{color:grey}.alpha{color:red}.beta{color:blue}"
+               ".outer > section .beta{font-size:21px}.alpha.beta{font-weight:bold}"
+               "#chosen{color:purple}.hidden{display:none}")
+        markup = ('<main class="outer"><section>'
+                  '<p class="beta alpha beta">First</p>'
+                  '<p id="chosen" class="beta alpha">Second</p>'
+                  '<p class="alpha beta" style="color:green">Third</p>'
+                  '<p class="hidden">Omit</p></section></main>' + '<div></div>'*8)
+        text = [r for r in render(f"<style>{css}</style>"+markup) if r["kind"]=="text"]
+        self.assertEqual([(r["data"],r["color"]) for r in text],
+                         [("First","blue"),("Second","purple"),("Third","green")])
+        self.assertTrue(all(r["bold"] and r["size"]=="21px" for r in text))
+
     def test_inert_and_malformed(self):
         runs = render('<style>.off {display:none}</style><p>First<p><i>Second'
                       '<script>bad()</script><span class="off"><b>secret</b></span><br>Third')

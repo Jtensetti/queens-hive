@@ -3,11 +3,11 @@ set -eu
 cd "$(dirname "$0")/.."
 root=$PWD
 mkdir -p .build
-revision=d1deca2fa9d23661400fc7b8a7c1c0e52924102f
+revision=01813963b384b96652f0e5cf07e6346c2614b17c
 if [ -n "${BVM:-}" ]; then
     compiler=$BVM
 else
-    checkout=${BEE_SOURCE:-$root/.cache/bee}
+    checkout=${BEE_SOURCE:-$root/.cache/bee-$revision}
     if [ ! -d "$checkout/.git" ]; then
         mkdir -p "$checkout"
         git -C "$checkout" init -q

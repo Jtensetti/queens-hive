@@ -3,7 +3,6 @@ import argparse
 import hashlib
 import json
 import os
-import re
 from pathlib import Path
 import statistics
 import subprocess
@@ -42,7 +41,9 @@ def run(binary, source, output):
     start = time.perf_counter()
     # A small time(1) process launches the engine. A direct fork from this Python
     # process can charge our large parsed fixture to the child's peak RSS on Linux.
-    time_args=["/usr/bin/time","-l"] if sys.platform=="darwin" else ["/usr/bin/time","-f","%M"]
+    # Darwin reports bytes via wait4 directly. Its time -l wrapper may be
+    # unable to query kern.clockrate inside a sandbox even after a clean exit.
+    time_args=[] if sys.platform=="darwin" else ["/usr/bin/time","-f","%M"]
     with tempfile.TemporaryFile() as metrics, subprocess.Popen([*time_args,binary],stdin=source,stdout=output,stderr=metrics) as child:
         _,status,usage = os.wait4(child.pid,0)
         child.returncode = os.waitstatus_to_exitcode(status)
@@ -52,13 +53,14 @@ def run(binary, source, output):
         if child.returncode:
             raise RuntimeError(f"{binary} exited {child.returncode}: {usage_text}")
         if sys.platform=="darwin":
-            peak=int(re.search(r"(\d+)\s+maximum resident set size",usage_text)[1])/(1024*1024)
+            peak=usage.ru_maxrss/(1024*1024)
         else:
             peak=int(usage_text.strip().splitlines()[-1])/1024
     output.seek(0)
+    full = hashlib.sha256(output.read()).hexdigest()
+    output.seek(0)
     commands = json.load(output)
     # Older tracks omit fixed widths and percentage contributions when absent.
-    full = hashlib.sha256(json.dumps(commands,sort_keys=True).encode()).hexdigest()
     for command in commands:
         # Legacy Bee emitted paint commands without their source DOM index.
         # Compare all common paint properties and separately verify the complete wire output.
@@ -88,8 +90,9 @@ def measure(name, model, binaries, repeats):
                             cpu_ms=round(statistics.median(cpu),3),peak_MiB=round(max(peak),3),
                             render_sha256=digests[0],wire_sha256=raw[0]))
     same=len({r["render_sha256"] for r in results})==1
+    same_wire=len({r["wire_sha256"] for r in results})==1
     report=dict(name=name,nodes=len(model["nodes"]),samples=repeats,input_sha256=hashlib.sha256(data).hexdigest(),
-                same_render=same,results=results)
+                same_render=same,same_wire=same_wire,results=results)
     print(json.dumps(report),flush=True)
     return report
 
@@ -100,6 +103,7 @@ if __name__=="__main__":
     p.add_argument("--repeats",type=int,default=9)
     p.add_argument("--url",action="append",default=[])
     p.add_argument("--report",type=Path)
+    p.add_argument("--same-wire",action="store_true",help="Require identical output bytes across all engines and cases.")
     p.add_argument("--gate",action="store_true",help="Require the 0.4 layout target on the fixed feed.")
     opts=p.parse_args()
     if opts.repeats<1 or (opts.gate and len(opts.engines)!=2): p.error("Invalid repeats or baseline/candidate pair")
@@ -108,6 +112,9 @@ if __name__=="__main__":
         cases.append(measure(url,capture(url),opts.engines,opts.repeats))
     if opts.report: opts.report.write_text(json.dumps(cases,indent=2)+"\n")
     if not cases[0]["same_render"]: sys.exit("Feed render commands changed")
+    if opts.same_wire:
+        changed=[case["name"] for case in cases if not case["same_wire"]]
+        if changed: sys.exit("Wire output changed for " + ", ".join(changed))
     if opts.gate:
         old,new=cases[0]["results"]
         if new["wall_ms"]>old["wall_ms"]*0.75 or new["peak_MiB"]>old["peak_MiB"]*1.05:
