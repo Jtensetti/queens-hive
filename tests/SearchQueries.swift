@@ -59,7 +59,7 @@ struct SearchQueries {
         // A plausible search expression does not make the rest of a pasted URL safe.
         for value in ["https://user:pass@example.org", "user@example.org", "file:///Users/jane/secret",
                       "token=abc", "25% token=abc", "25% alice@company.test", "API:secret 3/4",
-                      "25% /private/data", "abc%20secret words", #"C:\Users\test"#, "kl. https://a.test",
+                      "25% /private/data", "abc%20secret words", "finns %20secret", "kl. abc%20secret", #"C:\Users\test"#, "kl. https://a.test",
                       "mailto:person@example.org", "example.org/path?key=private", "localhost:8080/a",
                       "https://example.org/a 3/4", "https://example.org/?q=25%25", "www. example.org"] {
             let choices = navigationChoices(value,tabs:[])

@@ -53,7 +53,7 @@ func navigationChoices(_ raw: String, tabs: [[String:String]], provider: SearchP
     guard !q.hasPrefix("#"), !q.hasPrefix("?"), !q.hasPrefix("~"), !q.contains("\\") else { return [] }
     let first = q.prefix { !$0.isWhitespace }
     let looksLikeAddress = q.contains("/") || q.contains("@") || q.contains(":") ||
-        first.contains(".") || first.contains("%") || first.lowercased() == "localhost"
+        first.contains(".") || q.contains("%") || first.lowercased() == "localhost"
     if looksLikeAddress && !isSearchPhrase(q) {
         var value = q
         if value.lowercased().hasPrefix("http://") { value = "https://" + String(value.dropFirst(7)) }

@@ -13,7 +13,11 @@ test "$(git -C "$qjs" rev-parse HEAD)" = "$revision"
 # Do not patch the upstream checkout shared with reference builds. Start
 # with the exact git tree, even when the checkout has local edits.
 checkout=$qjs
-qjs=".build/quickjs-$revision-$(git hash-object runtime/codegen.patch)"
+# Make does not track deployment targets in object timestamps. Never reuse
+# objects built for a newer host OS in a bundle targeting older systems.
+build_key=$(printf '%s\n' "$(uname -s)" "$(uname -m)" "${MACOSX_DEPLOYMENT_TARGET:-host}" \
+    "${CC:-cc}" "${CFLAGS:-}" "$(git hash-object runtime/codegen.patch)" | git hash-object --stdin)
+qjs=".build/quickjs-$revision-$build_key"
 if [ ! -d "$qjs" ]; then
     work=$(mktemp -d .build/quickjs.XXXXXX)
     trap 'rm -rf "$work"' EXIT
