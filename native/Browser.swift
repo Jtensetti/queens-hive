@@ -535,6 +535,12 @@ final class Browser: NSObject, NSApplicationDelegate, NSWindowDelegate, NSTextFi
             detail = "Det gick inte att bekräfta webbplatsens identitet. Kontrollera webbadressen."
         } else if message.contains("Invalid address") || message.contains("Enter an HTTPS") || message.contains("IDNA") {
             detail = "Välj Öppna webbsida och skriv en adress, till exempel example.org. Använd HTTPS och utelämna lösenord."
+        } else if message.contains("timed out") || message.contains("Tidsgränsen") {
+            detail = "Webbplatsen svarade inte i tid. Välj Ladda om sidan för att försöka igen."
+        } else if message.contains("Connection reset") || message.contains("Remote end closed") {
+            detail = "Anslutningen till webbplatsen bröts. Välj Ladda om sidan för att försöka igen."
+        } else if message.contains("nodename nor servname") || message.contains("Name or service not known") {
+            detail = "Det gick inte att hitta webbplatsen. Kontrollera stavningen i adressen."
         } else if message.contains("HTTP 404") {
             detail = "Sidan finns inte på den här adressen. Kontrollera länken eller välj Bakåt."
         } else if message.contains("Document exceeds") || message.contains("exceeds the size limit") || message.contains("Compressed response exceeds") {

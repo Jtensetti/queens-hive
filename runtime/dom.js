@@ -283,6 +283,49 @@
             set(_,p,v) { if(p==="cssText") node.setAttribute("style",v); else set(key(p),String(v)); return true; }
         });
     }
+    // HTML folds ASCII capitals only. Other letters in data-* names are significant.
+    const attributeName = key => String(key).replace(/[A-Z]/g,c=>c.toLowerCase());
+    function dataMap(node) {
+        const attrs = state(node).attrs;
+        const name = key => "data-" + key.replace(/[A-Z]/g,c=>"-"+c.toLowerCase());
+        const read = key => /-[a-z]/.test(key) ? undefined : attrs[name(key)];
+        function write(key,value) {
+            if (/-[a-z]/.test(key)) throw new DOMException("Use camelCase for dataset keys","SyntaxError");
+            if (/[\x00\t\n\f\r />=]/.test(key)) throw new DOMException("Invalid attribute name","InvalidCharacterError");
+            node.setAttribute(name(key),value);
+            return true;
+        }
+        // A live view of this element's attributes, including keys such as __proto__.
+        // Keep both the backing store and the proxy target free of inherited keys.
+        return new Proxy(Object.create(null),{
+            get(target,key) { return typeof key==="symbol" ? target[key] : read(key); },
+            has(target,key) { return typeof key==="symbol" ? key in target : read(key)!==undefined; },
+            set(target,key,value) {
+                return typeof key==="symbol" ? Reflect.set(target,key,value) : write(key,value);
+            },
+            deleteProperty(target,key) {
+                if (typeof key==="symbol") return Reflect.deleteProperty(target,key);
+                if (read(key)!==undefined) node.removeAttribute(name(key));
+                return true;
+            },
+            ownKeys(target) {
+                const keys = Object.keys(attrs).filter(k=>k.startsWith("data-"))
+                    .map(k=>k.slice(5).replace(/-([a-z])/g,(_,c)=>c.toUpperCase()));
+                return keys.concat(Object.getOwnPropertySymbols(target));
+            },
+            getOwnPropertyDescriptor(target,key) {
+                if (typeof key==="symbol") return Reflect.getOwnPropertyDescriptor(target,key);
+                const value = read(key);
+                if (value!==undefined) return {value,writable:true,enumerable:true,configurable:true};
+            },
+            defineProperty(target,key,descriptor) {
+                if (typeof key==="symbol") return Reflect.defineProperty(target,key,descriptor);
+                return descriptor.configurable!==false && "value" in descriptor && write(key,descriptor.value);
+            },
+            setPrototypeOf(_,proto) { return proto===null; },
+            preventExtensions() { return false; }
+        });
+    }
     class Element extends Node {
         constructor(tag,id=nextId++) {
             super(1); this.localName=String(tag).toLowerCase(); this.tagName=this.localName.toUpperCase();
@@ -290,10 +333,11 @@
             this.style=cssStyle(this);
         }
         get nodeName() { return this.tagName; }
-        getAttribute(k) { return state(this).attrs[String(k).toLowerCase()] ?? null; }
+        get dataset() { return state(this).dataset ??= dataMap(this); }
+        getAttribute(k) { return state(this).attrs[attributeName(k)] ?? null; }
         hasAttribute(k) { return this.getAttribute(k)!==null; }
         setAttribute(k,v) {
-            k=String(k).toLowerCase(); v=String(v);
+            k=attributeName(k); v=String(v);
             const s=state(this);
             if (k==="id" && s.connected) { indexId(this,s.attrs.id,false); indexId(this,v,true); }
             s.attrs[k]=v;
@@ -302,14 +346,14 @@
             }
         }
         removeAttribute(k) {
-            k=String(k).toLowerCase();
+            k=attributeName(k);
             const s=state(this);
             if (k==="id" && s.connected) indexId(this,s.attrs.id,false);
             delete s.attrs[k]; if(k==="onclick"||k==="onload") this[k]=null;
         }
         get onload() { return this.localName === "body" ? globalThis.onload : state(this).onload; }
         set onload(fn) { if (this.localName === "body") globalThis.onload = fn; else state(this).onload = fn; }
-        get value() { return state(this).value ?? this.getAttribute("value") ?? ""; }
+        get value() { return state(this).value ?? (this.localName==="textarea" ? this.textContent : this.getAttribute("value") ?? ""); }
         set value(v) { state(this).value = String(v); }
         get href() { return this.getAttribute("href") || ""; }
         set href(v) { this.setAttribute("href", v); }

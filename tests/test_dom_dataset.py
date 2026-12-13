@@ -1,0 +1,100 @@
+"""Exercise data-* properties across host parsing, JS execution and DOM snapshots."""
+import os
+from pathlib import Path
+import sys
+import unittest
+from unittest.mock import patch
+
+ROOT = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(ROOT / "host"))
+from browser import Session
+from transport import Reply
+
+ENGINE = Path(os.environ.get("HIVE_ENGINE", ROOT / ".build/hive-page"))
+
+
+class DatasetTests(unittest.TestCase):
+    def run_script(self, script):
+        source = '<p data-item-id="42" data-note--text="ok" title="sample"></p><script>' + script + '</script>'
+        reply = Reply(source, "https://example.test/", "text/html", "TLS", "group", "cipher")
+        with patch("browser.fetch", return_value=reply):
+            session = Session(reply.address, "strict", ENGINE)
+        self.addCleanup(session.close)
+        page = session.render()
+        self.assertEqual(page["javascript"], "active")
+        self.assertEqual(page["scriptErrors"], 0)
+        self.assertIn("passed", [r["data"] for r in page["runs"] if r["kind"] == "text"])
+        return next(attrs for _,tag,attrs,_ in session.tree.dom if tag=="p")
+
+    def test_live_mapping(self):
+        attrs = self.run_script("""
+            const p=document.querySelector('p'), d=p.dataset;
+            const checks=[d===p.dataset, d!==document.body.dataset, d.itemId==='42',
+                d['note-Text']==='ok', Object.keys(d).join(',')==='itemId,note-Text',
+                !('title' in d), !('item-id' in d), d.missing===undefined];
+            p.setAttribute('DATA-ITEM-ID','43');
+            checks.push(d.itemId==='43', Object.getOwnPropertyDescriptor(d,'itemId').value==='43');
+            p.removeAttribute('data-note--text');
+            checks.push(!('note-Text' in d));
+            d.someURL=123;
+            d.note=null;
+            d['row-2']='';
+            checks.push(p.getAttribute('data-some-u-r-l')==='123', d.note==='null',
+                        d['row-2']==='',Object.keys(d).includes('someURL'));
+            delete d.itemId;
+            checks.push(!p.hasAttribute('data-item-id'),delete d.noSuchKey);
+            p.textContent=checks.every(Boolean) ? 'passed' : JSON.stringify(checks);
+        """)
+        self.assertEqual(attrs, {"title":"sample","data-some-u-r-l":"123","data-note":"null","data-row-2":""})
+
+    def test_special_names_are_inert(self):
+        self.run_script("""
+            const p=document.querySelector('p'), d=p.dataset;
+            const checks=[d.constructor===undefined, d.__proto__===undefined];
+            d.__proto__={bad:true};
+            d.constructor='own';
+            checks.push(p.getAttribute('data-__proto__')==='[object Object]',d.constructor==='own',
+                ({}).bad===undefined, document.body.dataset.constructor===undefined,
+                !Reflect.setPrototypeOf(d,{bad:true}), d.bad===undefined);
+            delete d.__proto__;
+            checks.push(!('__proto__' in d));
+            for(const [key,expected,code] of [['bad-key','SyntaxError',12],['bad key','InvalidCharacterError',5]]){
+                try { d[key]='bad'; checks.push(false); }
+                catch (e) { checks.push(e instanceof DOMException, e.name===expected, e.code===code); }
+            }
+            checks.push(!p.hasAttribute('data-bad-key'),!p.hasAttribute('data-bad key'));
+            p.textContent=checks.every(Boolean) ? 'passed' : JSON.stringify(checks);
+        """)
+
+    def test_dom_exception_legacy_codes(self):
+        self.run_script("""
+            const p=document.querySelector('p'), e=new DOMException('retry','AbortError');
+            const checks=[e instanceof Error, e.message==='retry', String(e)==='AbortError: retry',
+                e.code===20, e.code===DOMException.ABORT_ERR, e.DATA_CLONE_ERR===25,
+                new DOMException().name==='Error', new DOMException().message==='',
+                new DOMException('','NotAllowedError').code===0, new DOMException('','__proto__').code===0,
+                new DOMException('','DOMStringSizeError').code===0, DOMException.DOMSTRING_SIZE_ERR===2,
+                Object.prototype.toString.call(e)==='[object DOMException]',
+                !Reflect.set(e,'name','changed'), !Reflect.set(DOMException,'SYNTAX_ERR',999)];
+            p.textContent=checks.every(Boolean) ? 'passed' : JSON.stringify(checks);
+        """)
+
+    def test_text_encoder_code_units_and_view_boundaries(self):
+        self.run_script(r"""
+            const p=document.querySelector('p'), e=new TextEncoder(), text='aå€🐝\ud800';
+            const bytes=e.encode(text);
+            const checks=[e.encoding==='utf-8', e.encode().length===0, bytes instanceof Uint8Array,
+                bytes.join(',')==='97,195,165,226,130,172,240,159,144,157,239,191,189',
+                e.encode('\udc00').join(',')==='239,191,189'];
+            const dest=new Uint8Array(18);
+            for (const [size,read,written] of [[0,0,0],[2,1,1],[5,2,3],[9,3,6],[10,5,10],[13,6,13]]){
+                dest.fill(255);
+                const result=e.encodeInto(text,dest.subarray(2,2+size));
+                checks.push(result.read===read, result.written===written,
+                    dest.every((byte,i)=>byte===(i>=2 && i<2+written ? bytes[i-2] : 255)));
+            }
+            for(const invalid of [{},new Int8Array(20),new Uint8ClampedArray(5),new ArrayBuffer(4)]){
+                try { e.encodeInto('x',invalid); checks.push(false); } catch(err){ checks.push(err instanceof TypeError); }
+            }
+            p.textContent=checks.every(Boolean) ? 'passed' : JSON.stringify(checks);
+        """)

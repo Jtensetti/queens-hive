@@ -2,7 +2,7 @@ name: Crownboard visual comparison
 on:
   workflow_dispatch:
   push:
-    paths: ['host/document.py', 'host/visuals.py', 'native/Canvas.swift', 'tests/visual/**', '.github/workflows/visual.yml']
+    paths: ['host/document.py', 'host/visuals.py', 'native/Canvas.swift', 'tests/visual/**', 'tests/wpt_params*', '.github/workflows/visual.yml']
 permissions:
   contents: read
 jobs:
@@ -27,9 +27,20 @@ jobs:
           uv pip install playwright==1.56.0 numpy==2.3.4 pillow==12.0.0
           .venv/bin/python -m playwright install webkit firefox chromium
           test -d "/Applications/Google Chrome.app"
+      - name: Compare locked WPT URLSearchParams cases
+        id: params
+        run: .venv/bin/python tests/visual/reference_params.py
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: reference-search-params
+          path: .build/wpt/references.json
+          if-no-files-found: error
       - name: Capture the fixed corpus
+        if: success() || failure()
         run: QH_PYTHON="$(uv python find --managed-python 3.15)" .venv/bin/python tests/visual/compare.py
       - uses: actions/upload-artifact@v4
+        if: always()
         with:
           name: visual-report
           path: |

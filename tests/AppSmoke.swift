@@ -41,6 +41,11 @@ final class Probe {
     func tick() {
         let app = NSApplication.shared
         let views = app.windows.compactMap(\.contentView).flatMap(descendants)
+        if let message = views.compactMap({$0 as? NSTextField}).first(where:{
+            !$0.isHidden && $0.stringValue.hasPrefix("Sidan kunde inte öppnas.")
+        }) {
+            fail("Navigation failed on public test page: " + (message.toolTip ?? message.stringValue))
+        }
         if Date() > deadline {
             let labels = views.compactMap { ($0 as? NSTextField)?.stringValue }.filter { !$0.isEmpty }
             fail("Timed out. Windows: \(app.windows.map(\.title)). Labels: \(labels)")

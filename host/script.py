@@ -55,7 +55,10 @@ class Realm:
         try:
             self.command({"op":"init","width":width, "tree":tree.dom[0][3], "base":tree.base,
                           "location":{"href":address, "protocol":parts.scheme + ":", "host":parts.netloc,
-                                      "hostname":parts.hostname or "", "pathname":parts.path,
+                                      "hostname":parts.hostname or "", "pathname":parts.path or "/",
+                                      "search":"?"+parts.query if parts.query else "",
+                                      "hash":"#"+parts.fragment if parts.fragment else "",
+                                      "port":str(parts.port) if parts.port and parts.port != 443 else "",
                                       "origin":parts.scheme + "://" + parts.netloc if parts.netloc else "null"}})
             for kind, source in sources:
                 reply = self.command(source, kind)
