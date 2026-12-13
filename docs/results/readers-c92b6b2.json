@@ -1,0 +1,58 @@
+{
+  "previous": "463879f",
+  "current": "c92b6b2",
+  "identicalTrees": {
+    "desktop": "ad2419bd024c4420d17057f94facef8d02e2c781",
+    "android": "73468bd07700a43a35819963c3ea1f243e56c4fb",
+    "qa": "abb9ec550b948d271663cc6e02e68b9ca540c780",
+    "shared": "540d5e0e8ada0e67cda56d26655663673ebf285d",
+    "ios": "0d111181af054403de7502d565039834ecd39d43",
+    "fdroid": "c6569dfa6fa0d3f7640fefd72ca632d8c13dcfde"
+  },
+  "linux": {
+    "toolchain": "Temurin 17.0.21.1+2 x86_64",
+    "build": "bash ports/desktop/build.sh",
+    "offlineTests": [
+      "jsoup.jar: OK",
+      "PASS HTTP 403/429 guidance, saved search and explicit retry",
+      "PASS explicit continuation, policy and back/forward",
+      "Mojeek 20/20 offline search submissions",
+      "Qwant 20/20 offline search submissions",
+      "DuckDuckGo 20/20 offline search submissions",
+      "Google 20/20 offline search submissions"
+    ],
+    "localUi": "Xvfb could not create display sockets. No new UI result in this environment."
+  },
+  "reviewedPriorScreenshots": [
+    {
+      "run": 49160415828,
+      "asset": 16694369870,
+      "os": "Linux",
+      "file": "small.png",
+      "dimensions": [
+        620,
+        430
+      ]
+    },
+    {
+      "run": 49160415828,
+      "asset": 16695835623,
+      "os": "Windows",
+      "file": "small.png",
+      "dimensions": [
+        604,
+        391
+      ]
+    },
+    {
+      "run": 49160415833,
+      "asset": 16696019830,
+      "os": "iOS Simulator",
+      "file": "first.png",
+      "dimensions": [
+        1206,
+        2622
+      ]
+    }
+  ]
+}

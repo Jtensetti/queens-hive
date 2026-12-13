@@ -47,17 +47,17 @@ Ett sparat svar från en sökträff för den första frågan hos DuckDuckGo åte
 
 ## Aktuella testbyggen
 
-Senast kontrollerade den 13 december 2026. Välj paket efter datorns processor eller telefonens system. GitHub kräver inloggning för hämtning och sparar paketen under begränsad tid.
+Mac-paketen kontrollerades den 14 december 2026. Välj paket efter datorns processor eller telefonens system. GitHub kräver inloggning för hämtning och sparar paketen under begränsad tid.
 
 | Plattform | Testpaket | Vad som har kontrollerats |
 | --- | --- | --- |
-| Mac med Apple Silicon | [Hämta Crownboard b8102d7](https://github.com/Jtensetti/queens-hive/actions/runs/49171352375/artifacts/16700745880) | [AppKit och 249 tester](https://github.com/Jtensetti/queens-hive/actions/runs/49171352375/job/151263675693), [bilder vid 1 024 punkter](https://github.com/Jtensetti/queens-hive/actions/runs/49171352375/artifacts/16700018509) |
-| Mac med Intel | [Hämta Crownboard b8102d7](https://github.com/Jtensetti/queens-hive/actions/runs/49171352375/artifacts/16700078623) | [AppKit och 249 tester](https://github.com/Jtensetti/queens-hive/actions/runs/49171352375/job/151263676172), [bilder vid 1 920 punkter](https://github.com/Jtensetti/queens-hive/actions/runs/49171352375/artifacts/16700975091) |
+| Mac med Apple Silicon | [Hämta Crownboard c92b6b2](https://github.com/Jtensetti/queens-hive/actions/runs/49177892743/artifacts/16703580906) | [AppKit och 292 tester](https://github.com/Jtensetti/queens-hive/actions/runs/49177892743/job/151286238146), [bilder vid 1 024 punkter](https://github.com/Jtensetti/queens-hive/actions/runs/49177892743/artifacts/16703486680) |
+| Mac med Intel | [Hämta Crownboard c92b6b2](https://github.com/Jtensetti/queens-hive/actions/runs/49177892743/artifacts/16702348680) | [AppKit och 292 tester](https://github.com/Jtensetti/queens-hive/actions/runs/49177892743/job/151284701945), [bilder vid 1 920 punkter](https://github.com/Jtensetti/queens-hive/actions/runs/49177892743/artifacts/16701944879) |
 | Windows och Linux | [Windows](https://github.com/Jtensetti/queens-hive/actions/runs/49160415828/artifacts/16694654256) och [Linux](https://github.com/Jtensetti/queens-hive/actions/runs/49160415828/artifacts/16695491612) i läsläge 463879f | [Nekad åtkomst, Bakåt och nytt försök](https://github.com/Jtensetti/queens-hive/actions/runs/49160415828) |
 | Android | [Läsläge 463879f](https://github.com/Jtensetti/queens-hive/actions/runs/49160415828/artifacts/16695522533) | Byggt debugpaket och osignerat paket. Enhetsprov och licensbeslut för F-Droid återstår. |
 | iOS | [Läsläge 463879f](https://github.com/Jtensetti/queens-hive/actions/runs/49160415833/artifacts/16695399581) | [Start på iPhone 16 Pro-simulator](https://github.com/Jtensetti/queens-hive/actions/runs/49160415833/artifacts/16696019830). Fysisk telefon kräver signering. |
 
-På båda Mac-datorerna gick det att söka på trelleborg.se, öppna en träff, gå tillbaka och öppna en annan artikel efter en ny sökning. Sidan fick hela fönsterbredden. Kontrollera gärna avståndet mellan sökträffarna. Bakgrunden är rättad men träffarna ligger fortfarande tätt. Se [delmål och mätresultat](../docs/MAL.md).
+På båda Mac-datorerna gick det att söka på trelleborg.se, öppna en träff, gå tillbaka och öppna en annan artikel efter en ny sökning. Sidan fick hela fönsterbredden. Träffarna har nu 16 pixlars mellanrum. Du kan klicka i kanten av en träff eller använda Tab och Retur för att öppna den. Se [delmål och mätresultat](../docs/MAL.md).
 
 ## Tidigare testbyggen
 

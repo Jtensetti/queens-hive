@@ -1,0 +1,89 @@
+{
+  "commit": "eb79da4",
+  "run": 49175769600,
+  "artifact": 16702047692,
+  "summary": {
+    "versions": {
+      "chrome": "158.0.8127.108",
+      "chromium": "141.0.7390.37",
+      "webkit": "26.0",
+      "firefox": "142.0.1"
+    },
+    "addresses": 100,
+    "captured": {
+      "crownboard": 88,
+      "chrome": 93,
+      "chromium": 87,
+      "webkit": 93,
+      "firefox": 93
+    },
+    "pairs": {
+      "chromium_vs_chrome": {
+        "count": 86,
+        "median": 99.84,
+        "at_least_98": 72
+      },
+      "crownboard_vs_chrome": {
+        "count": 86,
+        "median": 4.4,
+        "at_least_98": 0
+      },
+      "crownboard_vs_chromium": {
+        "count": 82,
+        "median": 4.425,
+        "at_least_98": 0
+      },
+      "crownboard_vs_firefox": {
+        "count": 85,
+        "median": 3.95,
+        "at_least_98": 0
+      },
+      "crownboard_vs_webkit": {
+        "count": 85,
+        "median": 4.01,
+        "at_least_98": 0
+      },
+      "firefox_vs_chrome": {
+        "count": 91,
+        "median": 89.32,
+        "at_least_98": 8
+      },
+      "webkit_vs_chrome": {
+        "count": 90,
+        "median": 87.92,
+        "at_least_98": 4
+      }
+    }
+  },
+  "first": {
+    "url": "https://trelleborg.se",
+    "status": {
+      "crownboard": "ok",
+      "chrome": "ok",
+      "chromium": "ok",
+      "webkit": "ok",
+      "firefox": "ok"
+    },
+    "crownboard_vs_chrome": 32.81,
+    "crownboard_vs_chromium": 32.84,
+    "chromium_vs_chrome": 90.48,
+    "crownboard_vs_webkit": 34.55,
+    "webkit_vs_chrome": 74.23,
+    "crownboard_vs_firefox": 33.59,
+    "firefox_vs_chrome": 83.2
+  },
+  "missed": [
+    "https://malmo.se",
+    "https://www.skane.se",
+    "https://sverigesradio.se",
+    "https://www.uu.se",
+    "https://www.w3.org/TR/css-flexbox-1/",
+    "https://www.w3.org/TR/css-color-4/",
+    "https://html.spec.whatwg.org",
+    "https://dom.spec.whatwg.org",
+    "https://www.youtube.com",
+    "https://stackoverflow.com",
+    "https://www.fsf.org",
+    "https://www.oecd.org"
+  ]
+}

@@ -1,0 +1,988 @@
+{
+  "reference": "Chromium 158.0.8127.0",
+  "method": "All permutations of two local four-rule sets. Compare presence of visible text, computed font size and RGB color in isolated markup, with identical Crownboard engine and old or revised CSS preparation. No network. An absent link is null. 48 text cases include an inline override in half and 24 cases test visibility. No menu, external styles or unbounded inputs.",
+  "scores": {
+    "660af9a": {
+      "all": 53,
+      "hiddenOrVisible": 18
+    },
+    "c92b6b2": {
+      "all": 72,
+      "hiddenOrVisible": 24
+    }
+  },
+  "cases": [
+    {
+      "html": "<style>.a{color:#ff0000;font-size:17px}.b{color:#0000ff;font-size:19px}.a{font-weight:bold;font-size:21px}.b{font-style:italic}</style><p id=\"one\" class=\"b a\">Title</p>",
+      "660af9a": [
+        "19px",
+        "#0000ff"
+      ],
+      "c92b6b2": [
+        "21px",
+        "#0000ff"
+      ],
+      "reference": [
+        "21px",
+        "#0000ff"
+      ]
+    },
+    {
+      "html": "<style>.a{color:#ff0000;font-size:17px}.b{color:#0000ff;font-size:19px}.a{font-weight:bold;font-size:21px}.b{font-style:italic}</style><p id=\"one\" class=\"b a\" style=\"font-size:23px\">Title</p>",
+      "660af9a": [
+        "23px",
+        "#0000ff"
+      ],
+      "c92b6b2": [
+        "23px",
+        "#0000ff"
+      ],
+      "reference": [
+        "23px",
+        "#0000ff"
+      ]
+    },
+    {
+      "html": "<style>.a{color:#ff0000;font-size:17px}.b{color:#0000ff;font-size:19px}.b{font-style:italic}.a{font-weight:bold;font-size:21px}</style><p id=\"one\" class=\"b a\">Title</p>",
+      "660af9a": [
+        "21px",
+        "#ff0000"
+      ],
+      "c92b6b2": [
+        "21px",
+        "#0000ff"
+      ],
+      "reference": [
+        "21px",
+        "#0000ff"
+      ]
+    },
+    {
+      "html": "<style>.a{color:#ff0000;font-size:17px}.b{color:#0000ff;font-size:19px}.b{font-style:italic}.a{font-weight:bold;font-size:21px}</style><p id=\"one\" class=\"b a\" style=\"font-size:23px\">Title</p>",
+      "660af9a": [
+        "23px",
+        "#ff0000"
+      ],
+      "c92b6b2": [
+        "23px",
+        "#0000ff"
+      ],
+      "reference": [
+        "23px",
+        "#0000ff"
+      ]
+    },
+    {
+      "html": "<style>.a{color:#ff0000;font-size:17px}.a{font-weight:bold;font-size:21px}.b{color:#0000ff;font-size:19px}.b{font-style:italic}</style><p id=\"one\" class=\"b a\">Title</p>",
+      "660af9a": [
+        "19px",
+        "#0000ff"
+      ],
+      "c92b6b2": [
+        "19px",
+        "#0000ff"
+      ],
+      "reference": [
+        "19px",
+        "#0000ff"
+      ]
+    },
+    {
+      "html": "<style>.a{color:#ff0000;font-size:17px}.a{font-weight:bold;font-size:21px}.b{color:#0000ff;font-size:19px}.b{font-style:italic}</style><p id=\"one\" class=\"b a\" style=\"font-size:23px\">Title</p>",
+      "660af9a": [
+        "23px",
+        "#0000ff"
+      ],
+      "c92b6b2": [
+        "23px",
+        "#0000ff"
+      ],
+      "reference": [
+        "23px",
+        "#0000ff"
+      ]
+    },
+    {
+      "html": "<style>.a{color:#ff0000;font-size:17px}.a{font-weight:bold;font-size:21px}.b{font-style:italic}.b{color:#0000ff;font-size:19px}</style><p id=\"one\" class=\"b a\">Title</p>",
+      "660af9a": [
+        "19px",
+        "#0000ff"
+      ],
+      "c92b6b2": [
+        "19px",
+        "#0000ff"
+      ],
+      "reference": [
+        "19px",
+        "#0000ff"
+      ]
+    },
+    {
+      "html": "<style>.a{color:#ff0000;font-size:17px}.a{font-weight:bold;font-size:21px}.b{font-style:italic}.b{color:#0000ff;font-size:19px}</style><p id=\"one\" class=\"b a\" style=\"font-size:23px\">Title</p>",
+      "660af9a": [
+        "23px",
+        "#0000ff"
+      ],
+      "c92b6b2": [
+        "23px",
+        "#0000ff"
+      ],
+      "reference": [
+        "23px",
+        "#0000ff"
+      ]
+    },
+    {
+      "html": "<style>.a{color:#ff0000;font-size:17px}.b{font-style:italic}.b{color:#0000ff;font-size:19px}.a{font-weight:bold;font-size:21px}</style><p id=\"one\" class=\"b a\">Title</p>",
+      "660af9a": [
+        "21px",
+        "#ff0000"
+      ],
+      "c92b6b2": [
+        "21px",
+        "#0000ff"
+      ],
+      "reference": [
+        "21px",
+        "#0000ff"
+      ]
+    },
+    {
+      "html": "<style>.a{color:#ff0000;font-size:17px}.b{font-style:italic}.b{color:#0000ff;font-size:19px}.a{font-weight:bold;font-size:21px}</style><p id=\"one\" class=\"b a\" style=\"font-size:23px\">Title</p>",
+      "660af9a": [
+        "23px",
+        "#ff0000"
+      ],
+      "c92b6b2": [
+        "23px",
+        "#0000ff"
+      ],
+      "reference": [
+        "23px",
+        "#0000ff"
+      ]
+    },
+    {
+      "html": "<style>.a{color:#ff0000;font-size:17px}.b{font-style:italic}.a{font-weight:bold;font-size:21px}.b{color:#0000ff;font-size:19px}</style><p id=\"one\" class=\"b a\">Title</p>",
+      "660af9a": [
+        "19px",
+        "#0000ff"
+      ],
+      "c92b6b2": [
+        "19px",
+        "#0000ff"
+      ],
+      "reference": [
+        "19px",
+        "#0000ff"
+      ]
+    },
+    {
+      "html": "<style>.a{color:#ff0000;font-size:17px}.b{font-style:italic}.a{font-weight:bold;font-size:21px}.b{color:#0000ff;font-size:19px}</style><p id=\"one\" class=\"b a\" style=\"font-size:23px\">Title</p>",
+      "660af9a": [
+        "23px",
+        "#0000ff"
+      ],
+      "c92b6b2": [
+        "23px",
+        "#0000ff"
+      ],
+      "reference": [
+        "23px",
+        "#0000ff"
+      ]
+    },
+    {
+      "html": "<style>.b{color:#0000ff;font-size:19px}.a{color:#ff0000;font-size:17px}.a{font-weight:bold;font-size:21px}.b{font-style:italic}</style><p id=\"one\" class=\"b a\">Title</p>",
+      "660af9a": [
+        "19px",
+        "#0000ff"
+      ],
+      "c92b6b2": [
+        "21px",
+        "#ff0000"
+      ],
+      "reference": [
+        "21px",
+        "#ff0000"
+      ]
+    },
+    {
+      "html": "<style>.b{color:#0000ff;font-size:19px}.a{color:#ff0000;font-size:17px}.a{font-weight:bold;font-size:21px}.b{font-style:italic}</style><p id=\"one\" class=\"b a\" style=\"font-size:23px\">Title</p>",
+      "660af9a": [
+        "23px",
+        "#0000ff"
+      ],
+      "c92b6b2": [
+        "23px",
+        "#ff0000"
+      ],
+      "reference": [
+        "23px",
+        "#ff0000"
+      ]
+    },
+    {
+      "html": "<style>.b{color:#0000ff;font-size:19px}.a{color:#ff0000;font-size:17px}.b{font-style:italic}.a{font-weight:bold;font-size:21px}</style><p id=\"one\" class=\"b a\">Title</p>",
+      "660af9a": [
+        "21px",
+        "#ff0000"
+      ],
+      "c92b6b2": [
+        "21px",
+        "#ff0000"
+      ],
+      "reference": [
+        "21px",
+        "#ff0000"
+      ]
+    },
+    {
+      "html": "<style>.b{color:#0000ff;font-size:19px}.a{color:#ff0000;font-size:17px}.b{font-style:italic}.a{font-weight:bold;font-size:21px}</style><p id=\"one\" class=\"b a\" style=\"font-size:23px\">Title</p>",
+      "660af9a": [
+        "23px",
+        "#ff0000"
+      ],
+      "c92b6b2": [
+        "23px",
+        "#ff0000"
+      ],
+      "reference": [
+        "23px",
+        "#ff0000"
+      ]
+    },
+    {
+      "html": "<style>.b{color:#0000ff;font-size:19px}.a{font-weight:bold;font-size:21px}.a{color:#ff0000;font-size:17px}.b{font-style:italic}</style><p id=\"one\" class=\"b a\">Title</p>",
+      "660af9a": [
+        "19px",
+        "#0000ff"
+      ],
+      "c92b6b2": [
+        "17px",
+        "#ff0000"
+      ],
+      "reference": [
+        "17px",
+        "#ff0000"
+      ]
+    },
+    {
+      "html": "<style>.b{color:#0000ff;font-size:19px}.a{font-weight:bold;font-size:21px}.a{color:#ff0000;font-size:17px}.b{font-style:italic}</style><p id=\"one\" class=\"b a\" style=\"font-size:23px\">Title</p>",
+      "660af9a": [
+        "23px",
+        "#0000ff"
+      ],
+      "c92b6b2": [
+        "23px",
+        "#ff0000"
+      ],
+      "reference": [
+        "23px",
+        "#ff0000"
+      ]
+    },
+    {
+      "html": "<style>.b{color:#0000ff;font-size:19px}.a{font-weight:bold;font-size:21px}.b{font-style:italic}.a{color:#ff0000;font-size:17px}</style><p id=\"one\" class=\"b a\">Title</p>",
+      "660af9a": [
+        "17px",
+        "#ff0000"
+      ],
+      "c92b6b2": [
+        "17px",
+        "#ff0000"
+      ],
+      "reference": [
+        "17px",
+        "#ff0000"
+      ]
+    },
+    {
+      "html": "<style>.b{color:#0000ff;font-size:19px}.a{font-weight:bold;font-size:21px}.b{font-style:italic}.a{color:#ff0000;font-size:17px}</style><p id=\"one\" class=\"b a\" style=\"font-size:23px\">Title</p>",
+      "660af9a": [
+        "23px",
+        "#ff0000"
+      ],
+      "c92b6b2": [
+        "23px",
+        "#ff0000"
+      ],
+      "reference": [
+        "23px",
+        "#ff0000"
+      ]
+    },
+    {
+      "html": "<style>.b{color:#0000ff;font-size:19px}.b{font-style:italic}.a{color:#ff0000;font-size:17px}.a{font-weight:bold;font-size:21px}</style><p id=\"one\" class=\"b a\">Title</p>",
+      "660af9a": [
+        "21px",
+        "#ff0000"
+      ],
+      "c92b6b2": [
+        "21px",
+        "#ff0000"
+      ],
+      "reference": [
+        "21px",
+        "#ff0000"
+      ]
+    },
+    {
+      "html": "<style>.b{color:#0000ff;font-size:19px}.b{font-style:italic}.a{color:#ff0000;font-size:17px}.a{font-weight:bold;font-size:21px}</style><p id=\"one\" class=\"b a\" style=\"font-size:23px\">Title</p>",
+      "660af9a": [
+        "23px",
+        "#ff0000"
+      ],
+      "c92b6b2": [
+        "23px",
+        "#ff0000"
+      ],
+      "reference": [
+        "23px",
+        "#ff0000"
+      ]
+    },
+    {
+      "html": "<style>.b{color:#0000ff;font-size:19px}.b{font-style:italic}.a{font-weight:bold;font-size:21px}.a{color:#ff0000;font-size:17px}</style><p id=\"one\" class=\"b a\">Title</p>",
+      "660af9a": [
+        "17px",
+        "#ff0000"
+      ],
+      "c92b6b2": [
+        "17px",
+        "#ff0000"
+      ],
+      "reference": [
+        "17px",
+        "#ff0000"
+      ]
+    },
+    {
+      "html": "<style>.b{color:#0000ff;font-size:19px}.b{font-style:italic}.a{font-weight:bold;font-size:21px}.a{color:#ff0000;font-size:17px}</style><p id=\"one\" class=\"b a\" style=\"font-size:23px\">Title</p>",
+      "660af9a": [
+        "23px",
+        "#ff0000"
+      ],
+      "c92b6b2": [
+        "23px",
+        "#ff0000"
+      ],
+      "reference": [
+        "23px",
+        "#ff0000"
+      ]
+    },
+    {
+      "html": "<style>.a{font-weight:bold;font-size:21px}.a{color:#ff0000;font-size:17px}.b{color:#0000ff;font-size:19px}.b{font-style:italic}</style><p id=\"one\" class=\"b a\">Title</p>",
+      "660af9a": [
+        "19px",
+        "#0000ff"
+      ],
+      "c92b6b2": [
+        "19px",
+        "#0000ff"
+      ],
+      "reference": [
+        "19px",
+        "#0000ff"
+      ]
+    },
+    {
+      "html": "<style>.a{font-weight:bold;font-size:21px}.a{color:#ff0000;font-size:17px}.b{color:#0000ff;font-size:19px}.b{font-style:italic}</style><p id=\"one\" class=\"b a\" style=\"font-size:23px\">Title</p>",
+      "660af9a": [
+        "23px",
+        "#0000ff"
+      ],
+      "c92b6b2": [
+        "23px",
+        "#0000ff"
+      ],
+      "reference": [
+        "23px",
+        "#0000ff"
+      ]
+    },
+    {
+      "html": "<style>.a{font-weight:bold;font-size:21px}.a{color:#ff0000;font-size:17px}.b{font-style:italic}.b{color:#0000ff;font-size:19px}</style><p id=\"one\" class=\"b a\">Title</p>",
+      "660af9a": [
+        "19px",
+        "#0000ff"
+      ],
+      "c92b6b2": [
+        "19px",
+        "#0000ff"
+      ],
+      "reference": [
+        "19px",
+        "#0000ff"
+      ]
+    },
+    {
+      "html": "<style>.a{font-weight:bold;font-size:21px}.a{color:#ff0000;font-size:17px}.b{font-style:italic}.b{color:#0000ff;font-size:19px}</style><p id=\"one\" class=\"b a\" style=\"font-size:23px\">Title</p>",
+      "660af9a": [
+        "23px",
+        "#0000ff"
+      ],
+      "c92b6b2": [
+        "23px",
+        "#0000ff"
+      ],
+      "reference": [
+        "23px",
+        "#0000ff"
+      ]
+    },
+    {
+      "html": "<style>.a{font-weight:bold;font-size:21px}.b{color:#0000ff;font-size:19px}.a{color:#ff0000;font-size:17px}.b{font-style:italic}</style><p id=\"one\" class=\"b a\">Title</p>",
+      "660af9a": [
+        "19px",
+        "#0000ff"
+      ],
+      "c92b6b2": [
+        "17px",
+        "#ff0000"
+      ],
+      "reference": [
+        "17px",
+        "#ff0000"
+      ]
+    },
+    {
+      "html": "<style>.a{font-weight:bold;font-size:21px}.b{color:#0000ff;font-size:19px}.a{color:#ff0000;font-size:17px}.b{font-style:italic}</style><p id=\"one\" class=\"b a\" style=\"font-size:23px\">Title</p>",
+      "660af9a": [
+        "23px",
+        "#0000ff"
+      ],
+      "c92b6b2": [
+        "23px",
+        "#ff0000"
+      ],
+      "reference": [
+        "23px",
+        "#ff0000"
+      ]
+    },
+    {
+      "html": "<style>.a{font-weight:bold;font-size:21px}.b{color:#0000ff;font-size:19px}.b{font-style:italic}.a{color:#ff0000;font-size:17px}</style><p id=\"one\" class=\"b a\">Title</p>",
+      "660af9a": [
+        "17px",
+        "#ff0000"
+      ],
+      "c92b6b2": [
+        "17px",
+        "#ff0000"
+      ],
+      "reference": [
+        "17px",
+        "#ff0000"
+      ]
+    },
+    {
+      "html": "<style>.a{font-weight:bold;font-size:21px}.b{color:#0000ff;font-size:19px}.b{font-style:italic}.a{color:#ff0000;font-size:17px}</style><p id=\"one\" class=\"b a\" style=\"font-size:23px\">Title</p>",
+      "660af9a": [
+        "23px",
+        "#ff0000"
+      ],
+      "c92b6b2": [
+        "23px",
+        "#ff0000"
+      ],
+      "reference": [
+        "23px",
+        "#ff0000"
+      ]
+    },
+    {
+      "html": "<style>.a{font-weight:bold;font-size:21px}.b{font-style:italic}.a{color:#ff0000;font-size:17px}.b{color:#0000ff;font-size:19px}</style><p id=\"one\" class=\"b a\">Title</p>",
+      "660af9a": [
+        "19px",
+        "#0000ff"
+      ],
+      "c92b6b2": [
+        "19px",
+        "#0000ff"
+      ],
+      "reference": [
+        "19px",
+        "#0000ff"
+      ]
+    },
+    {
+      "html": "<style>.a{font-weight:bold;font-size:21px}.b{font-style:italic}.a{color:#ff0000;font-size:17px}.b{color:#0000ff;font-size:19px}</style><p id=\"one\" class=\"b a\" style=\"font-size:23px\">Title</p>",
+      "660af9a": [
+        "23px",
+        "#0000ff"
+      ],
+      "c92b6b2": [
+        "23px",
+        "#0000ff"
+      ],
+      "reference": [
+        "23px",
+        "#0000ff"
+      ]
+    },
+    {
+      "html": "<style>.a{font-weight:bold;font-size:21px}.b{font-style:italic}.b{color:#0000ff;font-size:19px}.a{color:#ff0000;font-size:17px}</style><p id=\"one\" class=\"b a\">Title</p>",
+      "660af9a": [
+        "17px",
+        "#ff0000"
+      ],
+      "c92b6b2": [
+        "17px",
+        "#ff0000"
+      ],
+      "reference": [
+        "17px",
+        "#ff0000"
+      ]
+    },
+    {
+      "html": "<style>.a{font-weight:bold;font-size:21px}.b{font-style:italic}.b{color:#0000ff;font-size:19px}.a{color:#ff0000;font-size:17px}</style><p id=\"one\" class=\"b a\" style=\"font-size:23px\">Title</p>",
+      "660af9a": [
+        "23px",
+        "#ff0000"
+      ],
+      "c92b6b2": [
+        "23px",
+        "#ff0000"
+      ],
+      "reference": [
+        "23px",
+        "#ff0000"
+      ]
+    },
+    {
+      "html": "<style>.b{font-style:italic}.a{color:#ff0000;font-size:17px}.b{color:#0000ff;font-size:19px}.a{font-weight:bold;font-size:21px}</style><p id=\"one\" class=\"b a\">Title</p>",
+      "660af9a": [
+        "21px",
+        "#ff0000"
+      ],
+      "c92b6b2": [
+        "21px",
+        "#0000ff"
+      ],
+      "reference": [
+        "21px",
+        "#0000ff"
+      ]
+    },
+    {
+      "html": "<style>.b{font-style:italic}.a{color:#ff0000;font-size:17px}.b{color:#0000ff;font-size:19px}.a{font-weight:bold;font-size:21px}</style><p id=\"one\" class=\"b a\" style=\"font-size:23px\">Title</p>",
+      "660af9a": [
+        "23px",
+        "#ff0000"
+      ],
+      "c92b6b2": [
+        "23px",
+        "#0000ff"
+      ],
+      "reference": [
+        "23px",
+        "#0000ff"
+      ]
+    },
+    {
+      "html": "<style>.b{font-style:italic}.a{color:#ff0000;font-size:17px}.a{font-weight:bold;font-size:21px}.b{color:#0000ff;font-size:19px}</style><p id=\"one\" class=\"b a\">Title</p>",
+      "660af9a": [
+        "19px",
+        "#0000ff"
+      ],
+      "c92b6b2": [
+        "19px",
+        "#0000ff"
+      ],
+      "reference": [
+        "19px",
+        "#0000ff"
+      ]
+    },
+    {
+      "html": "<style>.b{font-style:italic}.a{color:#ff0000;font-size:17px}.a{font-weight:bold;font-size:21px}.b{color:#0000ff;font-size:19px}</style><p id=\"one\" class=\"b a\" style=\"font-size:23px\">Title</p>",
+      "660af9a": [
+        "23px",
+        "#0000ff"
+      ],
+      "c92b6b2": [
+        "23px",
+        "#0000ff"
+      ],
+      "reference": [
+        "23px",
+        "#0000ff"
+      ]
+    },
+    {
+      "html": "<style>.b{font-style:italic}.b{color:#0000ff;font-size:19px}.a{color:#ff0000;font-size:17px}.a{font-weight:bold;font-size:21px}</style><p id=\"one\" class=\"b a\">Title</p>",
+      "660af9a": [
+        "21px",
+        "#ff0000"
+      ],
+      "c92b6b2": [
+        "21px",
+        "#ff0000"
+      ],
+      "reference": [
+        "21px",
+        "#ff0000"
+      ]
+    },
+    {
+      "html": "<style>.b{font-style:italic}.b{color:#0000ff;font-size:19px}.a{color:#ff0000;font-size:17px}.a{font-weight:bold;font-size:21px}</style><p id=\"one\" class=\"b a\" style=\"font-size:23px\">Title</p>",
+      "660af9a": [
+        "23px",
+        "#ff0000"
+      ],
+      "c92b6b2": [
+        "23px",
+        "#ff0000"
+      ],
+      "reference": [
+        "23px",
+        "#ff0000"
+      ]
+    },
+    {
+      "html": "<style>.b{font-style:italic}.b{color:#0000ff;font-size:19px}.a{font-weight:bold;font-size:21px}.a{color:#ff0000;font-size:17px}</style><p id=\"one\" class=\"b a\">Title</p>",
+      "660af9a": [
+        "17px",
+        "#ff0000"
+      ],
+      "c92b6b2": [
+        "17px",
+        "#ff0000"
+      ],
+      "reference": [
+        "17px",
+        "#ff0000"
+      ]
+    },
+    {
+      "html": "<style>.b{font-style:italic}.b{color:#0000ff;font-size:19px}.a{font-weight:bold;font-size:21px}.a{color:#ff0000;font-size:17px}</style><p id=\"one\" class=\"b a\" style=\"font-size:23px\">Title</p>",
+      "660af9a": [
+        "23px",
+        "#ff0000"
+      ],
+      "c92b6b2": [
+        "23px",
+        "#ff0000"
+      ],
+      "reference": [
+        "23px",
+        "#ff0000"
+      ]
+    },
+    {
+      "html": "<style>.b{font-style:italic}.a{font-weight:bold;font-size:21px}.a{color:#ff0000;font-size:17px}.b{color:#0000ff;font-size:19px}</style><p id=\"one\" class=\"b a\">Title</p>",
+      "660af9a": [
+        "19px",
+        "#0000ff"
+      ],
+      "c92b6b2": [
+        "19px",
+        "#0000ff"
+      ],
+      "reference": [
+        "19px",
+        "#0000ff"
+      ]
+    },
+    {
+      "html": "<style>.b{font-style:italic}.a{font-weight:bold;font-size:21px}.a{color:#ff0000;font-size:17px}.b{color:#0000ff;font-size:19px}</style><p id=\"one\" class=\"b a\" style=\"font-size:23px\">Title</p>",
+      "660af9a": [
+        "23px",
+        "#0000ff"
+      ],
+      "c92b6b2": [
+        "23px",
+        "#0000ff"
+      ],
+      "reference": [
+        "23px",
+        "#0000ff"
+      ]
+    },
+    {
+      "html": "<style>.b{font-style:italic}.a{font-weight:bold;font-size:21px}.b{color:#0000ff;font-size:19px}.a{color:#ff0000;font-size:17px}</style><p id=\"one\" class=\"b a\">Title</p>",
+      "660af9a": [
+        "17px",
+        "#ff0000"
+      ],
+      "c92b6b2": [
+        "17px",
+        "#ff0000"
+      ],
+      "reference": [
+        "17px",
+        "#ff0000"
+      ]
+    },
+    {
+      "html": "<style>.b{font-style:italic}.a{font-weight:bold;font-size:21px}.b{color:#0000ff;font-size:19px}.a{color:#ff0000;font-size:17px}</style><p id=\"one\" class=\"b a\" style=\"font-size:23px\">Title</p>",
+      "660af9a": [
+        "23px",
+        "#ff0000"
+      ],
+      "c92b6b2": [
+        "23px",
+        "#ff0000"
+      ],
+      "reference": [
+        "23px",
+        "#ff0000"
+      ]
+    },
+    {
+      "html": "<style>.a{display:block}.b{display:none}.a{font-size:21px}.b{color:#0000ff}</style><a href=\"/news\" id=\"one\" class=\"a b\">Title</a>",
+      "660af9a": null,
+      "c92b6b2": null,
+      "reference": null
+    },
+    {
+      "html": "<style>.a{display:block}.b{display:none}.b{color:#0000ff}.a{font-size:21px}</style><a href=\"/news\" id=\"one\" class=\"a b\">Title</a>",
+      "660af9a": [
+        "21px",
+        "#0000ff"
+      ],
+      "c92b6b2": null,
+      "reference": null
+    },
+    {
+      "html": "<style>.a{display:block}.a{font-size:21px}.b{display:none}.b{color:#0000ff}</style><a href=\"/news\" id=\"one\" class=\"a b\">Title</a>",
+      "660af9a": null,
+      "c92b6b2": null,
+      "reference": null
+    },
+    {
+      "html": "<style>.a{display:block}.a{font-size:21px}.b{color:#0000ff}.b{display:none}</style><a href=\"/news\" id=\"one\" class=\"a b\">Title</a>",
+      "660af9a": null,
+      "c92b6b2": null,
+      "reference": null
+    },
+    {
+      "html": "<style>.a{display:block}.b{color:#0000ff}.b{display:none}.a{font-size:21px}</style><a href=\"/news\" id=\"one\" class=\"a b\">Title</a>",
+      "660af9a": [
+        "21px",
+        "#0000ff"
+      ],
+      "c92b6b2": null,
+      "reference": null
+    },
+    {
+      "html": "<style>.a{display:block}.b{color:#0000ff}.a{font-size:21px}.b{display:none}</style><a href=\"/news\" id=\"one\" class=\"a b\">Title</a>",
+      "660af9a": null,
+      "c92b6b2": null,
+      "reference": null
+    },
+    {
+      "html": "<style>.b{display:none}.a{display:block}.a{font-size:21px}.b{color:#0000ff}</style><a href=\"/news\" id=\"one\" class=\"a b\">Title</a>",
+      "660af9a": null,
+      "c92b6b2": [
+        "21px",
+        "#0000ff"
+      ],
+      "reference": [
+        "21px",
+        "#0000ff"
+      ]
+    },
+    {
+      "html": "<style>.b{display:none}.a{display:block}.b{color:#0000ff}.a{font-size:21px}</style><a href=\"/news\" id=\"one\" class=\"a b\">Title</a>",
+      "660af9a": [
+        "21px",
+        "#0000ff"
+      ],
+      "c92b6b2": [
+        "21px",
+        "#0000ff"
+      ],
+      "reference": [
+        "21px",
+        "#0000ff"
+      ]
+    },
+    {
+      "html": "<style>.b{display:none}.a{font-size:21px}.a{display:block}.b{color:#0000ff}</style><a href=\"/news\" id=\"one\" class=\"a b\">Title</a>",
+      "660af9a": null,
+      "c92b6b2": [
+        "21px",
+        "#0000ff"
+      ],
+      "reference": [
+        "21px",
+        "#0000ff"
+      ]
+    },
+    {
+      "html": "<style>.b{display:none}.a{font-size:21px}.b{color:#0000ff}.a{display:block}</style><a href=\"/news\" id=\"one\" class=\"a b\">Title</a>",
+      "660af9a": [
+        "21px",
+        "#0000ff"
+      ],
+      "c92b6b2": [
+        "21px",
+        "#0000ff"
+      ],
+      "reference": [
+        "21px",
+        "#0000ff"
+      ]
+    },
+    {
+      "html": "<style>.b{display:none}.b{color:#0000ff}.a{display:block}.a{font-size:21px}</style><a href=\"/news\" id=\"one\" class=\"a b\">Title</a>",
+      "660af9a": [
+        "21px",
+        "#0000ff"
+      ],
+      "c92b6b2": [
+        "21px",
+        "#0000ff"
+      ],
+      "reference": [
+        "21px",
+        "#0000ff"
+      ]
+    },
+    {
+      "html": "<style>.b{display:none}.b{color:#0000ff}.a{font-size:21px}.a{display:block}</style><a href=\"/news\" id=\"one\" class=\"a b\">Title</a>",
+      "660af9a": [
+        "21px",
+        "#0000ff"
+      ],
+      "c92b6b2": [
+        "21px",
+        "#0000ff"
+      ],
+      "reference": [
+        "21px",
+        "#0000ff"
+      ]
+    },
+    {
+      "html": "<style>.a{font-size:21px}.a{display:block}.b{display:none}.b{color:#0000ff}</style><a href=\"/news\" id=\"one\" class=\"a b\">Title</a>",
+      "660af9a": null,
+      "c92b6b2": null,
+      "reference": null
+    },
+    {
+      "html": "<style>.a{font-size:21px}.a{display:block}.b{color:#0000ff}.b{display:none}</style><a href=\"/news\" id=\"one\" class=\"a b\">Title</a>",
+      "660af9a": null,
+      "c92b6b2": null,
+      "reference": null
+    },
+    {
+      "html": "<style>.a{font-size:21px}.b{display:none}.a{display:block}.b{color:#0000ff}</style><a href=\"/news\" id=\"one\" class=\"a b\">Title</a>",
+      "660af9a": null,
+      "c92b6b2": [
+        "21px",
+        "#0000ff"
+      ],
+      "reference": [
+        "21px",
+        "#0000ff"
+      ]
+    },
+    {
+      "html": "<style>.a{font-size:21px}.b{display:none}.b{color:#0000ff}.a{display:block}</style><a href=\"/news\" id=\"one\" class=\"a b\">Title</a>",
+      "660af9a": [
+        "21px",
+        "#0000ff"
+      ],
+      "c92b6b2": [
+        "21px",
+        "#0000ff"
+      ],
+      "reference": [
+        "21px",
+        "#0000ff"
+      ]
+    },
+    {
+      "html": "<style>.a{font-size:21px}.b{color:#0000ff}.a{display:block}.b{display:none}</style><a href=\"/news\" id=\"one\" class=\"a b\">Title</a>",
+      "660af9a": null,
+      "c92b6b2": null,
+      "reference": null
+    },
+    {
+      "html": "<style>.a{font-size:21px}.b{color:#0000ff}.b{display:none}.a{display:block}</style><a href=\"/news\" id=\"one\" class=\"a b\">Title</a>",
+      "660af9a": [
+        "21px",
+        "#0000ff"
+      ],
+      "c92b6b2": [
+        "21px",
+        "#0000ff"
+      ],
+      "reference": [
+        "21px",
+        "#0000ff"
+      ]
+    },
+    {
+      "html": "<style>.b{color:#0000ff}.a{display:block}.b{display:none}.a{font-size:21px}</style><a href=\"/news\" id=\"one\" class=\"a b\">Title</a>",
+      "660af9a": [
+        "21px",
+        "#0000ff"
+      ],
+      "c92b6b2": null,
+      "reference": null
+    },
+    {
+      "html": "<style>.b{color:#0000ff}.a{display:block}.a{font-size:21px}.b{display:none}</style><a href=\"/news\" id=\"one\" class=\"a b\">Title</a>",
+      "660af9a": null,
+      "c92b6b2": null,
+      "reference": null
+    },
+    {
+      "html": "<style>.b{color:#0000ff}.b{display:none}.a{display:block}.a{font-size:21px}</style><a href=\"/news\" id=\"one\" class=\"a b\">Title</a>",
+      "660af9a": [
+        "21px",
+        "#0000ff"
+      ],
+      "c92b6b2": [
+        "21px",
+        "#0000ff"
+      ],
+      "reference": [
+        "21px",
+        "#0000ff"
+      ]
+    },
+    {
+      "html": "<style>.b{color:#0000ff}.b{display:none}.a{font-size:21px}.a{display:block}</style><a href=\"/news\" id=\"one\" class=\"a b\">Title</a>",
+      "660af9a": [
+        "21px",
+        "#0000ff"
+      ],
+      "c92b6b2": [
+        "21px",
+        "#0000ff"
+      ],
+      "reference": [
+        "21px",
+        "#0000ff"
+      ]
+    },
+    {
+      "html": "<style>.b{color:#0000ff}.a{font-size:21px}.a{display:block}.b{display:none}</style><a href=\"/news\" id=\"one\" class=\"a b\">Title</a>",
+      "660af9a": null,
+      "c92b6b2": null,
+      "reference": null
+    },
+    {
+      "html": "<style>.b{color:#0000ff}.a{font-size:21px}.b{display:none}.a{display:block}</style><a href=\"/news\" id=\"one\" class=\"a b\">Title</a>",
+      "660af9a": [
+        "21px",
+        "#0000ff"
+      ],
+      "c92b6b2": [
+        "21px",
+        "#0000ff"
+      ],
+      "reference": [
+        "21px",
+        "#0000ff"
+      ]
+    }
+  ]
+}
