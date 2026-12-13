@@ -28,6 +28,19 @@ public class ReaderTest {
         assert p.rows.get(0).heading;
         assert p.rows.get(2).link.equals("https://example.org/a");
         assert p.rows.size()==5 && p.rows.get(4).link.isEmpty();
+        String list="<form method='post'><h1>Träffar</h1><input value='draft'><textarea>draft</textarea>"
+            +"<button>Send</button><select><option>draft</option></select><output>draft</output>"
+            +"<template><base href='/other/'><a href='x'>Hidden</a></template>"
+            +"<a href='book'>Bibliotek</a><a href='?page=2'>Nästa</a>"
+            +"<a href='javascript:submit()'>Script</a></form>";
+        Reader.Page results=Reader.parse(list,"https://library.test/result/page");
+        assert results.rows.size()==4;
+        assert results.rows.get(0).heading && results.rows.get(0).text.equals("Träffar");
+        assert results.rows.get(1).text.equals("Bibliotek") && results.rows.get(1).link.equals("https://library.test/result/book");
+        assert results.rows.get(2).link.equals("https://library.test/result/page?page=2");
+        assert results.rows.get(3).link.isEmpty();
+        Reader.Page activeBase=Reader.parse("<base href='/correct/'>"+list,"https://library.test/result/page");
+        assert activeBase.rows.get(1).link.equals("https://library.test/correct/book");
         Reader.Tab t=new Reader.Tab();
         t.submit("bibliotek",Reader.SearchEngine.Mojeek);
         assert t.query().equals("bibliotek");

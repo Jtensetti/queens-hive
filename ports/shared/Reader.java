@@ -133,7 +133,16 @@ public final class Reader {
 
     static Page parse(String html,String url) {
         Document doc=Jsoup.parse(html,url);
-        doc.select("script,style,template,iframe,form,object,svg,[hidden]").remove();
+        // A form can wrap the entire results page. Keep ordinary links and headings,
+        // never render fields or submit controls, and never submit the form.
+        doc.select("script,style,template,iframe,object,svg,[hidden],input,textarea,select,button,datalist,output").remove();
+        // jsoup can select a base URL from a template before its removal.
+        doc.setBaseUri(url);
+        Element base=doc.selectFirst("base[href]");
+        if(base!=null) {
+            String resolved=base.absUrl("href");
+            if(!resolved.isEmpty()) doc.setBaseUri(resolved);
+        }
         String title=doc.title();
         Page page=new Page(url,title.isEmpty()?URI.create(url).getHost():title.substring(0,Math.min(title.length(),96)));
         doc.body().traverse(new NodeVisitor(){

@@ -99,9 +99,11 @@ func parse(_ data: Data, base: URL) -> [Row] {
             }
             guard node.pointee.type == XML_ELEMENT_NODE, let name = node.pointee.name else { continue }
             let tag = String(cString:name).lowercased()
-            if ["head","script","style","form","template","iframe","svg","object"].contains(tag) || xmlHasProp(node,"hidden") != nil { continue }
+            // Keep static results inside forms without exposing controls or enabling submission.
+            if ["head","script","style","template","iframe","svg","object",
+                "input","textarea","select","button","datalist","output"].contains(tag) || xmlHasProp(node,"hidden") != nil { continue }
             let title = ["h1","h2","h3","h4","h5","h6"].contains(tag)
-            let block = title || ["a","br","div","section","article","p","li","tr","pre","header","footer"].contains(tag)
+            let block = title || ["a","form","br","div","section","article","p","li","tr","pre","header","footer"].contains(tag)
             if block { flush(link,heading) }
             var destination = link
             if tag == "a", let href = xmlGetProp(node,"href") {

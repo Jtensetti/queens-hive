@@ -17,6 +17,8 @@ Datorpaketen innehåller en Java-miljö. Vid ombyggnad behöver du flytta undan 
 
 ## Begränsningar
 
+Träfflistor och vanliga länkar går att läsa även när de ligger inuti ett formulär. Läsaren döljer formulärfält och skickar inga formulär. En webbplats som skapar träffar med JavaScript behöver fortfarande motorstöd.
+
 Det här är försöksversioner för att läsa offentliga HTTPS-sidor. Använd dem inte för känsliga uppgifter. De visar text och länkar från HTML eller ren text, högst 2 MB och 500 textavsnitt i HTML. Sidor laddas om när du byter flik. Historiken finns bara i minnet. JavaScript, inloggningar, bilder, CSS-layout, lösenordsvalv och profilhantering ingår inte. Anslutningarna följer plattformens TLS-stöd. De har inte Mac-appens valbara krav på nyckelutbyte.
 
 Windows, Linux och Android använder samma Java-kod för historik och sidläsning samt [jsoup](https://jsoup.org/license) för HTML-tolkning. På iOS används SwiftUI och systemets libxml2. Den fullständiga Crownboard-motorn används i [Mac-appen](../README.md).

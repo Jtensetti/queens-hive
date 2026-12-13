@@ -31,6 +31,18 @@ import Foundation
         precondition(tab.query=="bibliotek")
         tab.visit(base)
         precondition(tab.query==nil)
+        let list = """
+        <form method='post'><h1>Träffar</h1><input value='draft'><textarea>draft</textarea>
+        <button>Send</button><select><option>draft</option></select><output>draft</output>
+        <template><base href='/other/'><a href='x'>Hidden</a></template>
+        <a href='book'>Bibliotek</a><a href='?page=2'>Nästa</a>
+        <a href='javascript:submit()'>Script</a></form>
+        """
+        let results=parse(Data(list.utf8),base:address("https://library.test/result/page")!)
+        precondition(results.count==4 && results[0].heading && results[0].text=="Träffar")
+        precondition(results[1].text=="Bibliotek" && results[1].link?.absoluteString=="https://library.test/result/book")
+        precondition(results[2].link?.absoluteString=="https://library.test/result/page?page=2")
+        precondition(results[3].link==nil)
         let rows=parse(Data("<h1>Hej</h1><a href='/test'>Sida</a><script>hidden</script><a href='javascript:x'>B</a>".utf8),base:base)
         precondition(rows.count==3 && rows[0].heading && rows[1].link?.absoluteString=="https://example.org/test" && rows[2].link==nil)
     }
