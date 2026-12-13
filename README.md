@@ -1,8 +1,14 @@
 # Queen’s Hive
 
-På en ny flik kan du börja skriva direkt. Tryck på retur för att öppna en webbadress eller söka med DuckDuckGo. Sökord skickas först när du bekräftar sökningen. **⌘L** visar fältet mitt i fönstret även när du läser en sida. Tryck på **Esc** för att stänga det.
+På en ny flik kan du börja skriva direkt. Tryck på retur för att öppna en webbadress eller söka med Mojeek. Välj Qwant, DuckDuckGo eller Google i adressfältet eller under **Navigering → Välj sökmotor**. Varje Mac-profil sparar sitt val. Sökord skickas först när du bekräftar sökningen. **⌘L** visar fältet mitt i fönstret även när du läser en sida. Tryck på **Esc** för att stänga det.
 
 [Windows, Linux, Android och iOS](ports/README.md) har separata försöksversioner för att läsa text och följa länkar. Mac-appen använder Crownboard och har fler funktioner.
+
+[Queens Hive ska vara bäst – delmål, mätningar och återstående arbete](docs/MAL.md)
+
+**Video på Mac**
+
+Öppna en direkt HTTPS-adress till en MP4-fil eller välj **Spela video i helskärm** vid en video som stöds. Mellanslag pausar och startar, vänster- och högerpil hoppar tio sekunder, M växlar ljud och Esc stänger. Videon hämtas först när du väljer den. Filen måste vara högst 32 MiB och hämtas anonymt från samma ursprung. Inbäddade filmer med begränsande mediepolicy hoppas över. Den tillfälliga filen tas bort när du stänger spelaren normalt. Prova [MDN:s film](https://mdn.github.io/shared-assets/videos/flower.mp4) genom att skriva adressen i appen.
 
 ![Ny flik i Queen’s Hive](docs/start.png)
 
@@ -54,7 +60,7 @@ Bee 0.38 beräknar CSS-kaskaden, arv, synlighet, länkträffarnas mål och hur e
 
 QuickJS körs med minnes-, stack- och tidsgränser i en separat process med macOS-sandlåda eller Linux seccomp. Dokument som anger Content Security Policy öppnas med skripten avstängda tills Crownboard kan tolka direktiven. Skript med integritetskrav hoppas över. [QuickJS](https://bellard.org/quickjs/)
 
-För bredare vardagsbruk återstår bland annat federerad inloggning, beständiga sessionscookies, filer och flerdelade formulär, hämtning över ursprungsgränser, timers, modulimport, HTML-standardens felåterhämtning, CSS-boxmodellen, fler mediefrågor, fullständig flex/grid, ljud och video. På MDN:s inköpslista går det att lägga till och ta bort varor. MDN:s superhjältesida kan hämta sin JSON-fil och skapa tre kort i DOM.
+För bredare vardagsbruk återstår bland annat federerad inloggning, beständiga sessionscookies, filer och flerdelade formulär, hämtning över ursprungsgränser, timers, modulimport, HTML-standardens felåterhämtning, CSS-boxmodellen, fler mediefrågor, fullständig flex/grid, strömmad video och undertexter. På MDN:s inköpslista går det att lägga till och ta bort varor. MDN:s superhjältesida kan hämta sin JSON-fil och skapa tre kort i DOM.
 
 ## TLS
 
@@ -82,4 +88,4 @@ De deterministiska testerna använder Bee, QuickJS och en lokal TLS-server. Sajt
 
 Mac-testet öppnar trelleborg.se, växlar till helskärm och jämför skärmens bredd med fönstrets, rullningsvyns och sidans bredd. Det kontrollerar även sökfältets placering och att sidan går att rulla. En webbplats kan själv begränsa bredden på enskilda delar.
 
-Arbetsflödet `visual.yml` jämför 100 adresser vid 1280 × 800 mot Chrome och WebKit. Referensmotorerna används bara i tester. En synlig sida kan fortfarande sakna funktioner. Mac-vyn tolkar vissa återkommande sidstrukturer, men saknar full CSS-layout och stöd för många JavaScript-komponenter. Ett enkelt GET-formulär kan exempelvis skicka en sökning även när resultatsidan kräver skript som motorn inte klarar.
+Arbetsflödet `visual.yml` jämför 100 adresser vid 1280 × 800 mot Chrome, Chromium, Firefox och WebKit. Referensmotorerna används bara i tester. En synlig sida kan fortfarande sakna funktioner. Mac-vyn tolkar vissa återkommande sidstrukturer, men saknar full CSS-layout och stöd för många JavaScript-komponenter. Ett enkelt GET-formulär kan exempelvis skicka en sökning även när resultatsidan kräver skript som motorn inte klarar.

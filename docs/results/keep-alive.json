@@ -1,0 +1,78 @@
+{
+  "baseline": [
+    {
+      "connections": 12,
+      "wall_ms": 18.906
+    },
+    {
+      "connections": 12,
+      "wall_ms": 20.794
+    },
+    {
+      "connections": 12,
+      "wall_ms": 20.082
+    },
+    {
+      "connections": 12,
+      "wall_ms": 20.389
+    },
+    {
+      "connections": 12,
+      "wall_ms": 18.742
+    },
+    {
+      "connections": 12,
+      "wall_ms": 20.676
+    },
+    {
+      "connections": 12,
+      "wall_ms": 22.008
+    },
+    {
+      "connections": 12,
+      "wall_ms": 21.727
+    },
+    {
+      "connections": 12,
+      "wall_ms": 20.554
+    }
+  ],
+  "pool": [
+    {
+      "connections": 4,
+      "wall_ms": 9.645
+    },
+    {
+      "connections": 4,
+      "wall_ms": 7.964
+    },
+    {
+      "connections": 4,
+      "wall_ms": 7.869
+    },
+    {
+      "connections": 4,
+      "wall_ms": 8.261
+    },
+    {
+      "connections": 4,
+      "wall_ms": 7.464
+    },
+    {
+      "connections": 4,
+      "wall_ms": 8.997
+    },
+    {
+      "connections": 4,
+      "wall_ms": 7.56
+    },
+    {
+      "connections": 4,
+      "wall_ms": 8.755
+    },
+    {
+      "connections": 4,
+      "wall_ms": 8.464
+    }
+  ]
+}

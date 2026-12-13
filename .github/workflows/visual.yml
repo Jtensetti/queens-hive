@@ -8,7 +8,7 @@ permissions:
 jobs:
   compare:
     runs-on: macos-15
-    timeout-minutes: 30
+    timeout-minutes: 45
     steps:
       - uses: actions/checkout@v4
         with:
@@ -25,7 +25,7 @@ jobs:
           uv python install 3.15
           uv venv --python 3.13
           uv pip install playwright==1.56.0 numpy==2.3.4 pillow==12.0.0
-          .venv/bin/python -m playwright install webkit
+          .venv/bin/python -m playwright install webkit firefox chromium
           test -d "/Applications/Google Chrome.app"
       - name: Capture the fixed corpus
         run: QH_PYTHON="$(uv python find --managed-python 3.15)" .venv/bin/python tests/visual/compare.py
@@ -33,8 +33,11 @@ jobs:
         with:
           name: visual-report
           path: |
+            .build/visual/summary.json
             .build/visual/report.json
             .build/visual/0.png
             .build/visual/0-chrome.png
             .build/visual/0-webkit.png
+            .build/visual/0-firefox.png
+            .build/visual/0-chromium.png
           if-no-files-found: error

@@ -1,0 +1,162 @@
+[
+  {
+    "url": "https://trelleborg.se/",
+    "build": "2b7cb64",
+    "round": 0,
+    "ms": 4816.2,
+    "images": 20,
+    "runs": 1747,
+    "digest": "d20d12cbe7621309d3b59388e029ac68976da23d3b0520a54b33e76298bf3b26",
+    "error": null
+  },
+  {
+    "url": "https://trelleborg.se/",
+    "build": "918283d",
+    "round": 0,
+    "ms": 5928.8,
+    "images": 19,
+    "runs": 1747,
+    "digest": "c0695cf81772f6564a469e48922e2da018f75b6185faf408fc3ea2a7d9545f73",
+    "error": null
+  },
+  {
+    "url": "https://trelleborg.se/",
+    "build": "918283d",
+    "round": 1,
+    "ms": 2402.1,
+    "images": 20,
+    "runs": 1747,
+    "digest": "09bd53573219533e24e80ade5bdd2b3299ee8a85534fadc6daccb5d03050d62f",
+    "error": null
+  },
+  {
+    "url": "https://trelleborg.se/",
+    "build": "2b7cb64",
+    "round": 1,
+    "ms": 1778.1,
+    "images": 20,
+    "runs": 1747,
+    "digest": "09bd53573219533e24e80ade5bdd2b3299ee8a85534fadc6daccb5d03050d62f",
+    "error": null
+  },
+  {
+    "url": "https://trelleborg.se/",
+    "build": "2b7cb64",
+    "round": 2,
+    "ms": 1748.2,
+    "images": 20,
+    "runs": 1747,
+    "digest": "09bd53573219533e24e80ade5bdd2b3299ee8a85534fadc6daccb5d03050d62f",
+    "error": null
+  },
+  {
+    "url": "https://trelleborg.se/",
+    "build": "918283d",
+    "round": 2,
+    "ms": 1311.2,
+    "images": 20,
+    "runs": 1747,
+    "digest": "09bd53573219533e24e80ade5bdd2b3299ee8a85534fadc6daccb5d03050d62f",
+    "error": null
+  },
+  {
+    "url": "https://trelleborg.se/",
+    "build": "918283d",
+    "round": 3,
+    "ms": 1303.6,
+    "images": 20,
+    "runs": 1747,
+    "digest": "09bd53573219533e24e80ade5bdd2b3299ee8a85534fadc6daccb5d03050d62f",
+    "error": null
+  },
+  {
+    "url": "https://trelleborg.se/",
+    "build": "2b7cb64",
+    "round": 3,
+    "ms": 1578.8,
+    "images": 20,
+    "runs": 1747,
+    "digest": "09bd53573219533e24e80ade5bdd2b3299ee8a85534fadc6daccb5d03050d62f",
+    "error": null
+  },
+  {
+    "url": "https://www.iana.org/help/example-domains",
+    "build": "2b7cb64",
+    "round": 0,
+    "ms": 1225.3,
+    "images": 0,
+    "runs": 128,
+    "digest": "4b142290e6d8d19c3fddeac27372c021d93fd6575c2aaea8b076717dc113659e",
+    "error": null
+  },
+  {
+    "url": "https://www.iana.org/help/example-domains",
+    "build": "918283d",
+    "round": 0,
+    "ms": 644.1,
+    "images": 0,
+    "runs": 128,
+    "digest": "4b142290e6d8d19c3fddeac27372c021d93fd6575c2aaea8b076717dc113659e",
+    "error": null
+  },
+  {
+    "url": "https://www.iana.org/help/example-domains",
+    "build": "918283d",
+    "round": 1,
+    "ms": 548.5,
+    "images": 0,
+    "runs": 128,
+    "digest": "4b142290e6d8d19c3fddeac27372c021d93fd6575c2aaea8b076717dc113659e",
+    "error": null
+  },
+  {
+    "url": "https://www.iana.org/help/example-domains",
+    "build": "2b7cb64",
+    "round": 1,
+    "ms": 601.1,
+    "images": 0,
+    "runs": 128,
+    "digest": "4b142290e6d8d19c3fddeac27372c021d93fd6575c2aaea8b076717dc113659e",
+    "error": null
+  },
+  {
+    "url": "https://www.iana.org/help/example-domains",
+    "build": "2b7cb64",
+    "round": 2,
+    "ms": 749.9,
+    "images": 0,
+    "runs": 128,
+    "digest": "4b142290e6d8d19c3fddeac27372c021d93fd6575c2aaea8b076717dc113659e",
+    "error": null
+  },
+  {
+    "url": "https://www.iana.org/help/example-domains",
+    "build": "918283d",
+    "round": 2,
+    "ms": 478.6,
+    "images": 0,
+    "runs": 128,
+    "digest": "4b142290e6d8d19c3fddeac27372c021d93fd6575c2aaea8b076717dc113659e",
+    "error": null
+  },
+  {
+    "url": "https://www.iana.org/help/example-domains",
+    "build": "918283d",
+    "round": 3,
+    "ms": 641.4,
+    "images": 0,
+    "runs": 128,
+    "digest": "4b142290e6d8d19c3fddeac27372c021d93fd6575c2aaea8b076717dc113659e",
+    "error": null
+  },
+  {
+    "url": "https://www.iana.org/help/example-domains",
+    "build": "2b7cb64",
+    "round": 3,
+    "ms": 755.0,
+    "images": 0,
+    "runs": 128,
+    "digest": "4b142290e6d8d19c3fddeac27372c021d93fd6575c2aaea8b076717dc113659e",
+    "error": null
+  }
+]

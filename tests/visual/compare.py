@@ -4,6 +4,7 @@ import json
 import os
 from pathlib import Path
 import subprocess
+from statistics import median
 
 import numpy as np
 from PIL import Image
@@ -79,9 +80,13 @@ def similarity(a,b):
 async def main():
     assert len(SITES)==len(set(SITES))==100
     loop=asyncio.get_running_loop()
-    limit=asyncio.Semaphore(4)
+    limit=asyncio.Semaphore(2)
     async with async_playwright() as pw:
-        engines={"chrome":await pw.chromium.launch(channel="chrome"),"webkit":await pw.webkit.launch()}
+        engines={"chrome":await pw.chromium.launch(channel="chrome"),
+                 "chromium":await pw.chromium.launch(),
+                 "webkit":await pw.webkit.launch(),
+                 "firefox":await pw.firefox.launch()}
+        versions = {key:browser.version for key,browser in engines.items()}
         async def sample(i,site):
             async with limit:
                 url="https://"+site
@@ -90,14 +95,25 @@ async def main():
                     *(capture(browser,url,paths[key]) for key,browser in engines.items()))
                 row=dict(url=url,status=dict(zip(["crownboard",*engines],status)))
                 paths["crownboard"]=OUT/f"{i}.png"
-                for name in ("crownboard","webkit"):
-                    if row["status"][name]==row["status"]["chrome"]=="ok":
-                        row[name+"_vs_chrome"]=similarity(paths[name],paths["chrome"])
+                for name in engines:
+                    if row["status"]["crownboard"] == row["status"][name] == "ok":
+                        row["crownboard_vs_"+name] = similarity(paths["crownboard"],paths[name])
+                    if name != "chrome" and row["status"][name] == row["status"]["chrome"] == "ok":
+                        row[name+"_vs_chrome"] = similarity(paths[name],paths["chrome"])
                 print(i,row,flush=True)
                 return row
         results=await asyncio.gather(*(sample(i,s) for i,s in enumerate(SITES)))
         for browser in engines.values():
             await browser.close()
+    summary = {"versions":versions, "addresses":len(results),
+               "captured":{name:sum(r["status"][name]=="ok" for r in results)
+                           for name in ("crownboard",*engines)}, "pairs":{}}
+    for key in sorted({k for row in results for k in row if "_vs_" in k}):
+        matched = [r[key] for r in results if r.get(key) is not None]
+        summary["pairs"][key] = dict(count=len(matched), median=median(matched) if matched else None,
+                                      at_least_98=sum(score >= 98 for score in matched))
+    (OUT/"summary.json").write_text(json.dumps(summary,indent=2)+"\n")
+    print(summary)
     (OUT/"report.json").write_text(json.dumps(results,indent=2,ensure_ascii=False)+"\n")
 
 if __name__=="__main__":
