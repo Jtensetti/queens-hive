@@ -1,0 +1,59 @@
+{
+  "date": "2026-12-13",
+  "device": "macOS arm64, Python 3.15.2, Bee 0181396",
+  "scope": "Fixed 453-node feed in tests/bench_layout.py. One warmup, alternating order. No network or native drawing.",
+  "reference": "5a42772",
+  "with_text_lines": {
+    "name": "feed",
+    "nodes": 453,
+    "samples": 21,
+    "input_sha256": "fc6f0fccda1acc25353aac2c37f600e11b4f11467f7c33df094443f3fa2bf29e",
+    "same_render": true,
+    "same_wire": false,
+    "results": [
+      {
+        "binary": ".build/search-repro/page-5a42772",
+        "wall_ms": 43.024,
+        "cpu_ms": 38.027,
+        "peak_MiB": 13.484,
+        "render_sha256": "7cd477c371d5aa8c004b0668881547d788c301202a19ad426b269f2c6691de53",
+        "wire_sha256": "2ed4f7aec2ed687caee70abfcb67eb6b24ac87e59cb7d0d9fa40223649c2cb98"
+      },
+      {
+        "binary": ".build/search-repro/page-lines",
+        "wall_ms": 43.344,
+        "cpu_ms": 37.478,
+        "peak_MiB": 13.328,
+        "render_sha256": "7cd477c371d5aa8c004b0668881547d788c301202a19ad426b269f2c6691de53",
+        "wire_sha256": "7661af1c3eaf54bd20de16310e2f75d54dd6c8c60d922b79fb6ef9b30ce0acf6"
+      }
+    ]
+  },
+  "with_text_lines_and_weight_500_3bace28": {
+    "name": "feed",
+    "nodes": 453,
+    "samples": 31,
+    "input_sha256": "fc6f0fccda1acc25353aac2c37f600e11b4f11467f7c33df094443f3fa2bf29e",
+    "same_render": true,
+    "same_wire": false,
+    "results": [
+      {
+        "binary": ".build/search-repro/page-5a42772",
+        "wall_ms": 32.357,
+        "cpu_ms": 32.177,
+        "peak_MiB": 13.281,
+        "render_sha256": "2987224ca5e7f34b28a15bc085c653586dee241e01ddb1896b6b8c72b2344847",
+        "wire_sha256": "2ed4f7aec2ed687caee70abfcb67eb6b24ac87e59cb7d0d9fa40223649c2cb98"
+      },
+      {
+        "binary": ".build/search-repro/page-styles",
+        "wall_ms": 32.476,
+        "cpu_ms": 33.089,
+        "peak_MiB": 13.484,
+        "render_sha256": "2987224ca5e7f34b28a15bc085c653586dee241e01ddb1896b6b8c72b2344847",
+        "wire_sha256": "f58fdbb2018d6db8dbe28bd19cda5b0e00c730b6bbf450e82153794ee92a7271"
+      }
+    ]
+  },
+  "note": "Different measurement windows. Compare only within pairs. Raw output gains explicit fields. Legacy paint assumes underlined links and no medium weight. Full wire digests are retained."
+}
