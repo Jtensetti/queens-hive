@@ -1,0 +1,32 @@
+{
+  "method": "Identical input and identical pair of Bee binaries in both comparisons. No change to benchmark cases, limits or wire bytes. Normalize only the empty linkBox field as absent, retaining real boundaries.",
+  "reference": "1806188",
+  "beforeRevision": "660af9a",
+  "afterRevision": "eb1eb3b",
+  "before": {
+    "reference": {
+      "wire": "a6ed92d911e7ff10038fd15d7bddee58c1de8a085d072e1580d8f26c51bf56f8",
+      "normalized": "ea4cfafae0d83f1cad59e581c5929b809896f6122f1bb667d63f17a82f58d07d"
+    },
+    "measured": {
+      "wire": "7201fd1a37f2aabd3ba52d5f6d6f62965d6549a3c1df89bd1d05921b46dc947a",
+      "normalized": "dc45bb204504ed65693cbc5d7efb38b3655ab0014f113e8b0cd0831532f9d640"
+    },
+    "commands": 752,
+    "changes": 752,
+    "input": "29742835b4d0e8b4fccc95f288969c20ab640046c60a7ac063f33d36e432f744"
+  },
+  "after": {
+    "reference": {
+      "wire": "a6ed92d911e7ff10038fd15d7bddee58c1de8a085d072e1580d8f26c51bf56f8",
+      "normalized": "ea4cfafae0d83f1cad59e581c5929b809896f6122f1bb667d63f17a82f58d07d"
+    },
+    "measured": {
+      "wire": "7201fd1a37f2aabd3ba52d5f6d6f62965d6549a3c1df89bd1d05921b46dc947a",
+      "normalized": "ea4cfafae0d83f1cad59e581c5929b809896f6122f1bb667d63f17a82f58d07d"
+    },
+    "commands": 752,
+    "changes": 0,
+    "input": "29742835b4d0e8b4fccc95f288969c20ab640046c60a7ac063f33d36e432f744"
+  }
+}
