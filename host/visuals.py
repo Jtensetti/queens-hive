@@ -103,7 +103,8 @@ def decorate(session,runs):
             if links:
                 groups[j] = links
     for r in runs:
-        i = r.pop("node")
+        # Scrolling and link hit testing still need the DOM mapping after decoration.
+        i = r["node"]
         path = nodes[i]["path"]
         if r["kind"]=="image":
             refs[str(i)] = tree.images.get(str(i),"")

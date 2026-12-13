@@ -106,7 +106,7 @@ class Nonces(unittest.TestCase):
             assets.assert_not_called()
 
     def test_component_to_result_with_policy(self):
-        html="""<catalog-search class="group" data-url="/find">
+        html="""<header>Catalogue</header><catalog-search class="group" data-url="/find">
            <form><input type="search" name="s" value="bibliotek"></form>
            <section class="hidden group-[:state(loaded)]:block"><template><a><span></span></a></template></section>
            </catalog-search><script nonce="Y29kZQ==" src="/widget.js"></script>"""
@@ -139,4 +139,6 @@ class Nonces(unittest.TestCase):
             self.assertEqual(network.call_args.kwargs["body"],b"data=%7B%22s%22%3A%22bibliotek%22%7D")
             self.assertIn(("Bibliotek",SITE+"library"),[(r["data"],r["href"]) for r in page["runs"]])
             self.assertIsInstance(page["scrollIndex"],int)
+            section=next(i for i,(_,tag,_,_) in enumerate(s.tree.dom) if tag=="section")
+            self.assertIn(section,s.tree.nodes[page["runs"][page["scrollIndex"]]["node"]]["path"])
             self.assertIsNone(s.render()["scrollIndex"])

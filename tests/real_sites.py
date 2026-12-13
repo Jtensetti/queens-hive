@@ -96,9 +96,9 @@ def search_probe():
     try:
         engine = Path(os.environ.get("HIVE_ENGINE",ROOT / ".build/hive-page"))
         s = Session(url,"compatible",engine)
-        page = s.render()
         result.update(script=page["javascript"],errors=page["scriptErrors"],requests=s.fetch_count,
                       sent=s.fetch_upload_bytes,received=s.fetch_bytes,components=len(s.tree.component_states))
+        page = s.render()
         # Count only visible links inside the results region, not menus or footer links.
         regions = {i for i,(_,_,attrs,_) in enumerate(s.tree.dom)
                    if "results" in attrs.get("part","").split()}
@@ -119,7 +119,9 @@ def search_probe():
                 any("bibliotek" in r["data"].lower() for r in opened["runs"] if r["kind"]=="text"))
             break
     except Exception as exc:
-        result["error"] = type(exc).__name__
+        import traceback
+        frame=traceback.extract_tb(exc.__traceback__)[-1]
+        result.update(error=type(exc).__name__,source=Path(frame.filename).name,line=frame.lineno)
     finally:
         if s: s.close()
         if dest: dest.close()
