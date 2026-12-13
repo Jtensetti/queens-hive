@@ -3,7 +3,7 @@ import re
 
 PROPERTIES = set("""display grid-template-columns gap row-gap column-gap grid-gap grid-column-gap
 grid-row-gap flex-direction flex-wrap flex flex-grow font-family font-weight font-style font-size
-white-space text-align color""".split())
+white-space text-align text-decoration text-decoration-line color""".split())
 NUM = r"(?:\d{1,5}(?:\.\d{1,4})?|\.\d{1,4})"
 LENGTH = re.compile(rf"({NUM})(px|rem|em)")
 VAR = re.compile(r"var\(\s*(--[\w-]+)\s*(?:,\s*([^()]*))?\)")
@@ -66,6 +66,8 @@ def properties(text, variables, width):
         key = key.strip().lower()
         if key not in PROPERTIES or len(val)>512:
             continue
+        if key=="text-decoration":
+            key="text-decoration-line"
         val = val.replace("!important","").strip()
         for _ in range(3):
             if "var(" not in val:

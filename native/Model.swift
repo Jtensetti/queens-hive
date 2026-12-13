@@ -41,6 +41,8 @@ struct Run: Decodable {
     let visual, accent: String?
     let menu: [PageLink]?
     let target: Int
+    let textLines: Int?
+    let medium: Bool?
     let tracks: [Track]
     let kind, data, href, color, size, anchor, align, family, image: String
     let indent: Int

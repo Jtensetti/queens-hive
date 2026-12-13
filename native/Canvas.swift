@@ -243,7 +243,7 @@ final class Canvas: NSView, NSTextFieldDelegate {
     private func attributes(_ r: Run) -> [NSAttributedString.Key: Any] {
         let px = r.size.hasSuffix("px") ? Double(r.size.dropLast(2)) : nil
         let size = CGFloat(min(96, max(9, px ?? 16))) * scale
-        let weight: NSFont.Weight = r.bold ? .bold : .regular
+        let weight: NSFont.Weight = r.bold ? .bold : (r.medium == true ? .medium : .regular)
         var font = r.mono ? NSFont.monospacedSystemFont(ofSize: size, weight: weight)
                           : NSFont.systemFont(ofSize: size, weight: weight)
         if !r.mono && r.family == "serif", let descriptor = font.fontDescriptor.withDesign(.serif) {
@@ -253,10 +253,12 @@ final class Canvas: NSView, NSTextFieldDelegate {
         let action = destination(r)
         let color = cssColor(r.color) ?? (action.isEmpty ? ink : amber)
         var a: [NSAttributedString.Key: Any] = [.font: font, .foregroundColor: color]
-        if !action.isEmpty {
-            if !home && r.visual != "description" { a[.underlineStyle] = NSUnderlineStyle.single.rawValue }
-            a[destinationKey] = action
+        let lines = r.textLines ?? (action.isEmpty ? 0 : 1)
+        if !home && r.visual != "description" && lines & 1 != 0 {
+            a[.underlineStyle] = NSUnderlineStyle.single.rawValue
         }
+        if lines & 2 != 0 { a[.strikethroughStyle] = NSUnderlineStyle.single.rawValue }
+        if !action.isEmpty { a[destinationKey] = action }
         return a
     }
 

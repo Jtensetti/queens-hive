@@ -9,12 +9,12 @@ record Rule { keys: List[Text], selectors: List[Selector], props: Dict[Text, Tex
 record Match { rank: Int, props: Dict[Text, Text] }
 record Track { owner: Int, child: Int, row: Int, column: Int, cols: Int, offset: Int, weight: Int, units: Int, beforePixels: Int, pixels: Int, totalPixels: Int, beforePercent: Int, percent: Int, totalPercent: Int, gap: Text, rowgap: Text }
 record Tracks { order: Dict[Text, Int], fractionEnds: List[Int], pixelEnds: List[Int], percentEnds: List[Int], gap: Text, rowgap: Text }
-record Style { editable: Bool, tag: Text, display: Text, color: Text, weight: Text, slant: Text, size: Text, href: Text, family: Text, whitespace: Text, align: Text, ordinal: Int, hidden: Bool, ident: Text, ref: Int, listener: Bool, columns: Text, direction: Text, gap: Text, rowgap: Text, grow: Text }
-record Run { node: Int, kind: Text, data: Text, href: Text, color: Text, size: Text, bold: Bool, italic: Bool, mono: Bool, pre: Bool, anchor: Text, indent: Int, align: Text, family: Text, image: Text, target: Int, tracks: List[Track] }
+record Style { editable: Bool, tag: Text, display: Text, color: Text, weight: Text, slant: Text, lines: Int, size: Text, href: Text, family: Text, whitespace: Text, align: Text, ordinal: Int, hidden: Bool, ident: Text, ref: Int, listener: Bool, columns: Text, direction: Text, gap: Text, rowgap: Text, grow: Text }
+record Run { node: Int, kind: Text, data: Text, href: Text, color: Text, size: Text, bold: Bool, medium: Bool, italic: Bool, textLines: Int, mono: Bool, pre: Bool, anchor: Text, indent: Int, align: Text, family: Text, image: Text, target: Int, tracks: List[Track] }
 
 fn prop_name(d: Text) -> Text =
     let key = quiet(strip(cut_text(d, ":")[0] ?? ""))
-    if key == "grid-gap" then "gap" else if key == "grid-row-gap" then "row-gap" else if key == "grid-column-gap" then "column-gap" else key
+    if key == "text-decoration" then "text-decoration-line" else if key == "grid-gap" then "gap" else if key == "grid-row-gap" then "row-gap" else if key == "grid-column-gap" then "column-gap" else key
 fn declarations(src: Text) -> Dict[Text, Text] =
     {prop_name(d): strip(cut_text(d, ":")[1] ?? "") for d in cut_text(src, ";") where has_text(d, ":")}
 
@@ -98,6 +98,17 @@ fn invisible(t: Text) -> Bool =
 fn heading_size(t: Text) -> Text =
     if t == "h1" then "38px" else if t == "h2" then "28px" else if t == "h3" then "22px" else if t in ["h4","h5","h6"] then "18px" else ""
 
+fn declared_lines(value: Text) -> Int =
+    let words = layout.words(quiet(value))
+    let under = if "underline" in words then 1 else 0
+    let strike = if "line-through" in words then 2 else 0
+    under + strike
+
+fn decoration(e: Element, value: Text) -> Int =
+    if value != "" then declared_lines(value)
+    else if e.tag in ["u","ins"] or (e.tag == "a" and e.href != "") then 1
+    else if e.tag in ["s","del","strike"] then 2 else 0
+
 fn styled(e: Element, ms: List[Match], inline: Dict[Text, Text]) -> Style =
     let declared = inline["display"] ?? property(ms, "display", inline["-qh-display"] ?? (if block(e.tag) then "block" else "inline"))
     let wrap = if declared == "flex" then inline["flex-wrap"] ?? property(ms, "flex-wrap", "nowrap") else "nowrap"
@@ -105,6 +116,7 @@ fn styled(e: Element, ms: List[Match], inline: Dict[Text, Text]) -> Style =
     let size = inline["font-size"] ?? property(ms, "font-size", heading_size(e.tag))
     let weight = inline["font-weight"] ?? property(ms, "font-weight", if heading_size(e.tag) != "" or e.tag in ["b","strong","th"] then "bold" else "")
     let slant = inline["font-style"] ?? property(ms, "font-style", if e.tag in ["i","em","cite"] then "italic" else "")
+    let lines = decoration(e, inline["text-decoration-line"] ?? property(ms, "text-decoration-line", ""))
     let color = inline["color"] ?? property(ms, "color", "")
     let space = inline["white-space"] ?? property(ms, "white-space", if e.tag == "pre" then "pre" else "")
     let family = inline["font-family"] ?? property(ms, "font-family", if e.tag in ["pre","code","kbd","samp"] then "monospace" else "")
@@ -115,9 +127,9 @@ fn styled(e: Element, ms: List[Match], inline: Dict[Text, Text]) -> Style =
     let rowgap = inline["row-gap"] ?? property(ms, "row-gap", gaps[0] ?? "0")
     let colgap = inline["column-gap"] ?? property(ms, "column-gap", gaps[1] ?? (gaps[0] ?? "0"))
     let grow = inline["flex-grow"] ?? (inline["flex"] ?? property(ms, "flex-grow", property(ms, "flex", "1")))
-    Style(editable: e.editable, tag: e.tag, display: quiet(display), color: color, weight: quiet(weight), slant: quiet(slant), size: size, href: if e.tag == "a" then e.href else "", family: quiet(family), whitespace: quiet(space), align: quiet(align), ordinal: e.ordinal, hidden: e.hidden or invisible(e.tag) or quiet(display) == "none", ident: e.ident, ref: e.ref, listener: e.listener, columns: columns, direction: direction, gap: colgap, rowgap: rowgap, grow: grow)
+    Style(editable: e.editable, tag: e.tag, display: quiet(display), color: color, weight: quiet(weight), slant: quiet(slant), lines: lines, size: size, href: if e.tag == "a" then e.href else "", family: quiet(family), whitespace: quiet(space), align: quiet(align), ordinal: e.ordinal, hidden: e.hidden or invisible(e.tag) or quiet(display) == "none", ident: e.ident, ref: e.ref, listener: e.listener, columns: columns, direction: direction, gap: colgap, rowgap: rowgap, grow: grow)
 
-fn empty_style() -> Style = Style(editable: false, tag: "", display: "inline", color: "", weight: "", slant: "", size: "", href: "", family: "", whitespace: "", align: "", ordinal: 0, hidden: false, ident: "", ref: -1, listener: false, columns: "", direction: "", gap: "0", rowgap: "0", grow: "1")
+fn empty_style() -> Style = Style(editable: false, tag: "", display: "inline", color: "", weight: "", slant: "", lines: 0, size: "", href: "", family: "", whitespace: "", align: "", ordinal: 0, hidden: false, ident: "", ref: -1, listener: false, columns: "", direction: "", gap: "0", rowgap: "0", grow: "1")
 
 let empty = empty_style()
 let plain = Element(editable: false, tag:"", ident:"", classes:[], style:"", href:"", hidden:false, ordinal:0, ref:0, listener:false, parent:-1, children:[], path:[])
@@ -147,7 +159,7 @@ fn compute(e: Element) -> Style =
         else [match_rule(r,e) for r in rules where "*" in r.keys or e.tag in r.keys or id in r.keys or tally([c for c in classes where c in r.keys]) > 0]
     let ms = [m for m in matches where m.rank >= 0]
     let base = defaults[e.tag] ?? empty
-    if tally(ms) == 0 and e.style == "" then base with {editable: e.editable, href: if e.tag == "a" then e.href else "", hidden: base.hidden or e.hidden, ident: e.ident, ref: e.ref, ordinal: e.ordinal, listener: e.listener}
+    if tally(ms) == 0 and e.style == "" then base with {lines: if e.tag == "a" and e.href != "" then 1 else base.lines, editable: e.editable, href: if e.tag == "a" then e.href else "", hidden: base.hidden or e.hidden, ident: e.ident, ref: e.ref, ordinal: e.ordinal, listener: e.listener}
     else styled(e, ms, declarations(e.style))
 
 fn kind(a: Atom, current: Style) -> Text =
@@ -209,7 +221,9 @@ fn paint(idx: Int) -> Run =
     let indent = pick_low(10, tally(lists) + tally([true for s in branch where s.tag == "blockquote"]))
     let alignment = last([s.align for s in branch where s.align != ""], "start")
     let target = if current.editable or tally([true for s in branch where s.listener]) > 0 then current.ref else -1
-    Run(node: idx, target: target, tracks: [t for t in slotpath where t.owner >= 0], kind: k, data: marker, href: last([s.href for s in branch where s.href != ""], ""), color: last([s.color for s in branch where s.color != ""], ""), size: last([s.size for s in branch where s.size != ""], "16px"), bold: w in ["bold","bolder","600","700","800","900"], italic: slant in ["italic","oblique"], mono: has_text(family, "monospace"), pre: last([s.whitespace for s in branch where s.whitespace != ""], "normal") in ["pre","pre-wrap"], indent: indent, align: alignment, family: family, image: if current.tag == "img" then spell_value(idx) else "", anchor: current.ident)
+    let lines = [s.lines for s in branch where s.lines != 0]
+    let marks = if tally(lines) < 2 then lines[0] ?? 0 else if 3 in lines or (1 in lines and 2 in lines) then 3 else lines[0] ?? 0
+    Run(node: idx, textLines: marks, target: target, tracks: [t for t in slotpath where t.owner >= 0], kind: k, data: marker, href: last([s.href for s in branch where s.href != ""], ""), color: last([s.color for s in branch where s.color != ""], ""), size: last([s.size for s in branch where s.size != ""], "16px"), medium: w == "500", bold: w in ["bold","bolder","600","700","800","900"], italic: slant in ["italic","oblique"], mono: has_text(family, "monospace"), pre: last([s.whitespace for s in branch where s.whitespace != ""], "normal") in ["pre","pre-wrap"], indent: indent, align: alignment, family: family, image: if current.tag == "img" then spell_value(idx) else "", anchor: current.ident)
 
 let paints = [paint(i) for i in steps(tally(styles))]
 let fallback_paint = paint(0)

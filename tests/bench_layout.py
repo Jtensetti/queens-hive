@@ -65,6 +65,10 @@ def run(binary, source, output):
         # Legacy Bee emitted paint commands without their source DOM index.
         # Compare all common paint properties and separately verify the complete wire output.
         command.pop("node",None)
+        # Legacy native paint underlined links. Compare that default with the
+        # new explicit line flags, retaining every changed decoration in the diff.
+        command.setdefault("textLines",int(bool(command["href"])))
+        command.setdefault("medium",False)
         for track in command["tracks"]:
             for key in ("beforePixels","pixels","totalPixels","beforePercent","percent","totalPercent"):
                 track.setdefault(key,0)
