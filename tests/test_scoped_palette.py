@@ -88,3 +88,41 @@ class ScopedPalette(unittest.TestCase):
         """, """<body><p id="local" class="high card">Selected</p>
                 <p class="card">Other</p></body>""")
         self.check_palette(markup,[("Selected","#aabbcc","#123456"),("Other","#051383","#28201e")])
+
+    def test_absent_utility_classes_do_not_spend_the_result_palette_budget(self):
+        # The sheet has 32 unused utilities. Only the result card needs paint.
+        variables = "".join(f"--x{i}:red;" for i in range(32))
+        utilities = "".join(f".unused{i}{{background:var(--x{i})}}" for i in range(32))
+        markup = (f"<style>.theme{{{variables}}}"+utilities+
+                  ":root{--surface:#051383}.theme{--surface:#e5edf0}.card{background:var(--surface)}"
+                  '</style><body class="theme">'+"<b></b>"*511+
+                  '<p class="card" id="card">Result</p></body>')
+        self.check_palette(markup,[("Result","#e5edf0","")])
+
+    def test_unrelated_dimensions_do_not_exhaust_color_scopes(self):
+        dimensions = "".join(f".v{i}{{--unrelated:{i}px}}" for i in range(128))
+        siblings = "".join(f'<b class="v{i}"></b>' for i in range(128))
+        markup = ("<style>:root{--surface:#051383}.theme{--surface:#e5edf0}.card{background:var(--surface)}"+
+                  dimensions+'</style><body class="theme">'+siblings+
+                  '<p class="card" id="card">Result</p></body>')
+        self.check_palette(markup,[("Result","#e5edf0","")])
+
+    def test_scoped_channels_in_rgb_and_local_alias(self):
+        markup = page("""
+            :root { --channels:5 19 131 }
+            .theme { --channels:var(--card-rgb); --card-rgb:229 237 240 }
+            .card { background:rgb(var(--channels) / 1) }
+        """,'<body class="theme"><p class="card">Results</p></body>')
+        self.check_palette(markup,[("Results","#e5edf0","#28201e")])
+
+    def test_long_list_reuses_one_palette(self):
+        from test_page import Document
+        tree=Document("https://library.test/")
+        tree.feed(page("""body { --surface:#fff; --ink:#111; --highlight:#fed }
+                        .highlight { background:var(--highlight) }""",
+                       '<body>'+'<b></b>'*5500+'<p class="card">Books</p>'
+                       '<p class="highlight">Open</p></body>'))
+        palette=tree.finish()["palette"]
+        self.assertEqual(len(palette),4)
+        self.assertEqual(len(set(palette["scopes"].values())),1)
+        self.assertTrue(all(len(v)==2 for k,v in palette.items() if k!="scopes"))

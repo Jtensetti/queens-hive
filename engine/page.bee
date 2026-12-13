@@ -124,13 +124,15 @@ fn list_type(t: Text, value: Text) -> Text =
     else if value in ["inherit","unset"] then ""
     else if t == "ol" then "decimal" else if t == "ul" then "disc" else ""
 
-let has_palette = tally(labels(doc.palette)) > 0
+let palette_scopes = doc.palette["scopes"] ?? {}
+let has_palette = "scopes" in doc.palette
 
 fn palette_entry(e: Element, colors: Dict[Text,Text]) -> Text =
-    colors[spell_value(e.path[tally(e.path)-1] ?? 0)] ?? (colors["base"] ?? "")
+    let scope = palette_scopes[spell_value(e.path[tally(e.path)-1] ?? 0)] ?? "base"
+    colors[scope] ?? (colors["base"] ?? "")
 
 fn paint_color(e: Element, value: Text) -> Text =
-    if has_palette and value in doc.palette then palette_entry(e, doc.palette[value] ?? {}) else value
+    if has_palette and value != "" and value != "scopes" and value in doc.palette then palette_entry(e, doc.palette[value] ?? {}) else value
 
 fn styled(e: Element, ms: List[Match], inline: Dict[Text, Text]) -> Style =
     let declared = inline["display"] ?? property(ms, "display", inline["-qh-display"] ?? (if block(e.tag) then "block" else "inline"))

@@ -58,4 +58,21 @@ for root in ("transparent","#00aaff"):
             closing(Session(address,"compatible",bundle/"hive-page")) as session:
         frames.append(session.render())
 
+# A dynamic result inherits its local surface. The root fallback would
+# leave almost-black text on navy even though clicking the link works.
+cards = """<html><head><style>
+    :root{--fallback:#051383;--paper:#e5edf0}
+    .catalogue{--surface:var(--paper);--ink:#111}
+    .hit{display:flex;color:var(--ink);background:var(--surface,var(--fallback))}
+    </style></head><body class="catalogue"><main></main><script>
+        const link=document.createElement("a");
+        link.className="hit";
+        link.href="/books";
+        link.textContent="Books";
+        document.querySelector("main").append(link);
+    </script></body></html>"""
+with patch("browser.fetch",return_value=Reply(cards,address,"text/html","","","")), \
+        closing(Session(address,"compatible",bundle/"hive-page")) as session:
+    frames.append(session.render())
+
 print(json.dumps(frames))

@@ -64,7 +64,7 @@ final class Probe {
         let path = URL(fileURLWithPath:".build/filter-frames.json")
         guard let data = try? Data(contentsOf:path),
               let frames = try? JSONDecoder().decode([Page].self,from:data),
-              frames.count == 10 else { fail("Missing packaged search controls") }
+              frames.count == 11 else { fail("Missing packaged search controls") }
         let scroll = NSScrollView(frame:NSRect(x:0,y:0,width:390,height:190))
         let preview = Canvas()
         scroll.documentView = preview
@@ -165,6 +165,14 @@ final class Probe {
             sampleColor(preview.bounds.midX,line.midY,red,green,blue,word)
         }
         print("PASS nested CSS block backgrounds and following white paragraph")
+        preview.show(frames[10].runs,images:[:],scale:1)
+        guard preview.find("Books"), let hitLine = preview.matchBounds,
+              hitLine.maxX < preview.bounds.midX-2,
+              frames[10].runs.contains(where: {
+                  $0.data == "Books" && $0.color == "#111111" && $0.href.hasSuffix("/books")
+              }) else { fail("Missing dynamic result, color or link") }
+        sampleColor(preview.bounds.midX,hitLine.midY,229,237,240,"scoped result")
+        print("PASS scoped background and text on dynamic result link")
     }
 
     private func testProgressiveInput(in window: NSWindow) {
