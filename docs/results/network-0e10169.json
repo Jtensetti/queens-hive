@@ -1,0 +1,355 @@
+{
+  "utc": "2026-12-13T21:27:04.097338+00:00",
+  "results": [
+    {
+      "name": "MDN superheroes",
+      "mode": "compatible",
+      "scriptErrors": 0,
+      "passed": true,
+      "fetch_observations": [
+        {
+          "id": 1,
+          "ms": 26.9,
+          "status": 200
+        }
+      ],
+      "seconds": 0.19
+    },
+    {
+      "name": "MDN shopping list",
+      "mode": "compatible",
+      "scriptErrors": 0,
+      "passed": true,
+      "fetch_observations": [],
+      "seconds": 4.14
+    },
+    {
+      "name": "MDN CSS Grid",
+      "mode": "compatible",
+      "scriptErrors": 0,
+      "passed": true,
+      "fetch_observations": [],
+      "seconds": 0.09
+    },
+    {
+      "name": "Hacker News",
+      "mode": "compatible",
+      "scriptErrors": 0,
+      "passed": true,
+      "fetch_observations": [],
+      "seconds": 0.98
+    },
+    {
+      "name": "Trelleborg utan www",
+      "mode": "compatible",
+      "scriptErrors": 0,
+      "passed": true,
+      "fetch_observations": [],
+      "seconds": 3.93
+    },
+    {
+      "name": "Trelleborgs kommun",
+      "mode": "compatible",
+      "scriptErrors": 3,
+      "passed": true,
+      "fetch_observations": [],
+      "seconds": 5.05
+    },
+    {
+      "name": "Svenska Wikipedia",
+      "mode": "compatible",
+      "scriptErrors": 0,
+      "passed": true,
+      "fetch_observations": [],
+      "seconds": 0.76
+    },
+    {
+      "name": "IANA",
+      "mode": "compatible",
+      "scriptErrors": 0,
+      "passed": true,
+      "fetch_observations": [],
+      "seconds": 0.39
+    },
+    {
+      "name": "MDN superheroes",
+      "mode": "hybrid",
+      "scriptErrors": 0,
+      "passed": true,
+      "fetch_observations": [
+        {
+          "id": 1,
+          "ms": 11.7,
+          "status": 200
+        }
+      ],
+      "seconds": 0.1
+    },
+    {
+      "name": "MDN shopping list",
+      "mode": "hybrid",
+      "scriptErrors": 0,
+      "passed": true,
+      "fetch_observations": [],
+      "seconds": 0.2
+    },
+    {
+      "name": "MDN CSS Grid",
+      "mode": "hybrid",
+      "scriptErrors": 0,
+      "passed": true,
+      "fetch_observations": [],
+      "seconds": 0.07
+    },
+    {
+      "name": "Hacker News",
+      "mode": "hybrid",
+      "scriptErrors": 0,
+      "passed": true,
+      "fetch_observations": [],
+      "seconds": 1.26
+    },
+    {
+      "name": "Trelleborg utan www",
+      "mode": "hybrid",
+      "passed": false,
+      "error": "SSLError: [SSL: SSLV3_ALERT_HANDSHAKE_FAILURE] ssl/tls alert handshake failure (_ssl.c:1148)",
+      "seconds": 0.22
+    },
+    {
+      "name": "Trelleborgs kommun",
+      "mode": "hybrid",
+      "passed": false,
+      "error": "SSLError: [SSL: SSLV3_ALERT_HANDSHAKE_FAILURE] ssl/tls alert handshake failure (_ssl.c:1148)",
+      "seconds": 0.19
+    },
+    {
+      "name": "Svenska Wikipedia",
+      "mode": "hybrid",
+      "scriptErrors": 0,
+      "passed": true,
+      "fetch_observations": [],
+      "seconds": 0.59
+    },
+    {
+      "name": "IANA",
+      "mode": "hybrid",
+      "scriptErrors": 0,
+      "passed": true,
+      "fetch_observations": [],
+      "seconds": 0.19
+    },
+    {
+      "name": "MDN superheroes",
+      "mode": "strict",
+      "passed": false,
+      "error": "SSLError: [SSL: SSLV3_ALERT_HANDSHAKE_FAILURE] ssl/tls alert handshake failure (_ssl.c:1148)",
+      "seconds": 0.01
+    },
+    {
+      "name": "MDN shopping list",
+      "mode": "strict",
+      "passed": false,
+      "error": "SSLError: [SSL: SSLV3_ALERT_HANDSHAKE_FAILURE] ssl/tls alert handshake failure (_ssl.c:1148)",
+      "seconds": 0.02
+    },
+    {
+      "name": "MDN CSS Grid",
+      "mode": "strict",
+      "passed": false,
+      "error": "SSLError: [SSL: SSLV3_ALERT_HANDSHAKE_FAILURE] ssl/tls alert handshake failure (_ssl.c:1148)",
+      "seconds": 0.01
+    },
+    {
+      "name": "Hacker News",
+      "mode": "strict",
+      "passed": false,
+      "error": "SSLError: [SSL: SSLV3_ALERT_HANDSHAKE_FAILURE] ssl/tls alert handshake failure (_ssl.c:1148)",
+      "seconds": 0.18
+    },
+    {
+      "name": "Trelleborg utan www",
+      "mode": "strict",
+      "passed": false,
+      "error": "SSLError: [SSL: SSLV3_ALERT_HANDSHAKE_FAILURE] ssl/tls alert handshake failure (_ssl.c:1148)",
+      "seconds": 0.2
+    },
+    {
+      "name": "Trelleborgs kommun",
+      "mode": "strict",
+      "passed": false,
+      "error": "SSLError: [SSL: SSLV3_ALERT_HANDSHAKE_FAILURE] ssl/tls alert handshake failure (_ssl.c:1148)",
+      "seconds": 0.21
+    },
+    {
+      "name": "Svenska Wikipedia",
+      "mode": "strict",
+      "passed": false,
+      "error": "SSLError: [SSL: SSLV3_ALERT_HANDSHAKE_FAILURE] ssl/tls alert handshake failure (_ssl.c:1148)",
+      "seconds": 0.02
+    },
+    {
+      "name": "IANA",
+      "mode": "strict",
+      "passed": false,
+      "error": "SSLError: [SSL: SSLV3_ALERT_HANDSHAKE_FAILURE] ssl/tls alert handshake failure (_ssl.c:1148)",
+      "seconds": 0.02
+    }
+  ],
+  "municipal_search": {
+    "query": "bibliotek",
+    "opened": true,
+    "stages_ms": {
+      "first_results": 6406.8,
+      "first_article": 4192.6,
+      "back": 5971.9,
+      "second_results": 1747.7,
+      "second_article": 3900.3
+    },
+    "fetch_observations": [
+      {
+        "id": 1,
+        "ms": 924.5,
+        "status": 200
+      },
+      {
+        "id": 2,
+        "ms": 970.7,
+        "status": 200
+      }
+    ],
+    "script": "active",
+    "errors": 3,
+    "listener_errors": 0,
+    "failed_sources": [
+      2,
+      7,
+      17
+    ],
+    "requests": 2,
+    "sent": 224,
+    "received": 34944,
+    "components": 2,
+    "matches": 24,
+    "restored_errors": 3,
+    "restored": true,
+    "second": {
+      "query": "bygglov",
+      "fetch_observations": [
+        {
+          "id": 3,
+          "ms": 762.1,
+          "status": 200
+        },
+        {
+          "id": 4,
+          "ms": 727.5,
+          "status": 200
+        }
+      ],
+      "address_updated": true,
+      "errors": 3,
+      "listener_errors": 0,
+      "failed_sources": [
+        2,
+        7,
+        17
+      ],
+      "navigated": false,
+      "matches": 24,
+      "opened": true,
+      "distinct": true
+    }
+  },
+  "municipal_forms": {
+    "https://malmo.se/": {
+      "query": "bibliotek",
+      "opened": false,
+      "stages_ms": {
+        "home": 10133.0
+      },
+      "failed_stage": "home",
+      "network_phase": "connect",
+      "error": "TimeoutError",
+      "source": "socket.py",
+      "line": 872
+    },
+    "https://lund.se/": {
+      "query": "bibliotek",
+      "opened": false,
+      "stages_ms": {
+        "home": 2278.5,
+        "first_results": 2250.8,
+        "first_article": 0.5
+      },
+      "fetch_observations": [],
+      "address_updated": true,
+      "script": "active",
+      "errors": 0,
+      "listener_errors": 0,
+      "failed_sources": [],
+      "requests": 0,
+      "sent": 0,
+      "received": 0,
+      "components": 0,
+      "matches": 0
+    },
+    "https://helsingborg.se/": {
+      "query": "bibliotek",
+      "opened": false,
+      "stages_ms": {
+        "home": 1178.1,
+        "first_results": 1293.8,
+        "first_article": 0.3
+      },
+      "fetch_observations": [],
+      "address_updated": true,
+      "script": "blocked-csp",
+      "errors": 0,
+      "listener_errors": 0,
+      "failed_sources": [],
+      "requests": 0,
+      "sent": 0,
+      "received": 0,
+      "components": 0,
+      "matches": 0
+    },
+    "https://ystad.se/": {
+      "query": "bibliotek",
+      "opened": true,
+      "stages_ms": {
+        "home": 3053.8,
+        "first_results": 2059.8,
+        "first_article": 2305.4,
+        "back": 2561.7,
+        "second_results": 2465.1,
+        "second_article": 2414.6
+      },
+      "fetch_observations": [],
+      "address_updated": true,
+      "script": "blocked-csp",
+      "errors": 0,
+      "listener_errors": 0,
+      "failed_sources": [],
+      "requests": 0,
+      "sent": 0,
+      "received": 0,
+      "components": 0,
+      "matches": 5,
+      "restored_errors": 0,
+      "restored": true,
+      "second": {
+        "query": "bygglov",
+        "fetch_observations": [],
+        "address_updated": true,
+        "errors": 0,
+        "listener_errors": 0,
+        "failed_sources": [],
+        "navigated": true,
+        "matches": 10,
+        "opened": true,
+        "distinct": true
+      }
+    }
+  }
+}

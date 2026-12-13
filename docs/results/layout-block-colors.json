@@ -1,0 +1,80 @@
+[
+  {
+    "name": "feed",
+    "nodes": 453,
+    "samples": 31,
+    "input_sha256": "fc6f0fccda1acc25353aac2c37f600e11b4f11467f7c33df094443f3fa2bf29e",
+    "same_render": true,
+    "same_wire": false,
+    "results": [
+      {
+        "binary": ".build/hive-page-pre-bg",
+        "wall_ms": 34.545,
+        "cpu_ms": 43.022,
+        "peak_MiB": 11.52,
+        "render_sha256": "ea4cfafae0d83f1cad59e581c5929b809896f6122f1bb667d63f17a82f58d07d",
+        "wire_sha256": "f58fdbb2018d6db8dbe28bd19cda5b0e00c730b6bbf450e82153794ee92a7271"
+      },
+      {
+        "binary": ".build/hive-page",
+        "wall_ms": 33.941,
+        "cpu_ms": 43.217,
+        "peak_MiB": 11.645,
+        "render_sha256": "ea4cfafae0d83f1cad59e581c5929b809896f6122f1bb667d63f17a82f58d07d",
+        "wire_sha256": "ab6602ab92412ee3d90f53924d317d4ffa721bde3f9c0c58e9aa25749be8f543"
+      }
+    ]
+  },
+  {
+    "name": "town, inline styles only",
+    "nodes": 693,
+    "samples": 31,
+    "input_sha256": "742917ae9142c43ce27933e0dd08e210eb52d6d340aa31f0ecf4026c4010df4d",
+    "same_render": false,
+    "same_wire": false,
+    "results": [
+      {
+        "binary": ".build/hive-page-pre-bg",
+        "wall_ms": 64.861,
+        "cpu_ms": 91.735,
+        "peak_MiB": 16.895,
+        "render_sha256": "af68b6571b3825d2b4bc857978ec3b2f45e6eb1f78d527b411d25875f26b5efc",
+        "wire_sha256": "5795f497504270bb6b579153742e11612f17ecb4a7cc4639e99145647e53aae5"
+      },
+      {
+        "binary": ".build/hive-page",
+        "wall_ms": 65.266,
+        "cpu_ms": 93.49,
+        "peak_MiB": 17.145,
+        "render_sha256": "16c4a99c6ab6e01c36771a4f8ef4735bbfc4d88369d0386bde457129e80d9184",
+        "wire_sha256": "77b274821b69df3ac57e05fac73ad3e5f07fae4dc8bf145b98a155751f0998d7"
+      }
+    ]
+  },
+  {
+    "name": "nested 300",
+    "nodes": 602,
+    "samples": 31,
+    "input_sha256": "f4832be17ad50054dc9fb5aac8b67a575472cd5800bd05bd42e7185e7bc03df6",
+    "same_render": false,
+    "same_wire": false,
+    "results": [
+      {
+        "binary": ".build/hive-page-pre-bg",
+        "wall_ms": 58.279,
+        "cpu_ms": 74.604,
+        "peak_MiB": 12.895,
+        "render_sha256": "b046a301eb7de33af59a26cbf71fcda97533900b85225be70b32622120e0d93f",
+        "wire_sha256": "b5f3c45f4ded3032ce6a5664d922f14312af67a8caf9216f547d9da0913dc5fd"
+      },
+      {
+        "binary": ".build/hive-page",
+        "wall_ms": 62.088,
+        "cpu_ms": 79.835,
+        "peak_MiB": 13.145,
+        "render_sha256": "4924bd47b1daae5223a6acbb25625b97ba777ac88d4dca662209cdddb93dd49b",
+        "wire_sha256": "78a7abd170f28e622fe35bbbd59705e22412dd6ea5918e58ddd5cb00977aef98"
+      }
+    ]
+  }
+]

@@ -72,3 +72,12 @@ De sparade publika svaren för ”bibliotek i Trelleborg” gav i båda läsarna
 | [iOS för enhet och simulator](https://github.com/Jtensetti/queens-hive/actions/runs/49160415833/artifacts/16695399581) | 463879f. [Bygge och start](https://github.com/Jtensetti/queens-hive/actions/runs/49160415833) på iPhone 16 Pro-simulator. [Startbild](https://github.com/Jtensetti/queens-hive/actions/runs/49160415833/artifacts/16696019830) med Mojeek valt. |
 
 Windows, Linux, Android och iOS kör fortsatt läsläget. Provet på Apple Silicon gäller Crownboard. Se [delmål och mätningar](../docs/MAL.md) för begränsningar och senare motorändringar.
+
+### Sökfält på omslagsbilden, 13 december 2026
+
+| Testbygge 0e10169 | Verifiering |
+| --- | --- |
+| [Mac med Apple Silicon](https://github.com/Jtensetti/queens-hive/actions/runs/49165898320/artifacts/16698227204) | [AppKit vid 1 024 punkter](https://github.com/Jtensetti/queens-hive/actions/runs/49165898320/job/151246335309) och [skärmbilder](https://github.com/Jtensetti/queens-hive/actions/runs/49165898320/artifacts/16698346486) |
+| [Mac med Intel](https://github.com/Jtensetti/queens-hive/actions/runs/49165898320/artifacts/16698590695) | [AppKit vid 1 920 punkter](https://github.com/Jtensetti/queens-hive/actions/runs/49165898320/job/151246335829) och [skärmbilder](https://github.com/Jtensetti/queens-hive/actions/runs/49165898320/artifacts/16697384424) |
+
+Båda testbyggena klarade 205 projekttester. I fönstret bekräftades sökning, artikel, Bakåt, ändrad fråga och en annan artikel på trelleborg.se. Båda använder hela bredden och har sökfältet centrerat på bilden. Filter vid 390 punkter, tangentbordsfokus, byte av söktjänst utan att skicka frågan, nekad åtkomst och offentlig MP4 fungerade. Den gula bakgrunden för driftmeddelandet saknas i den här versionen.
