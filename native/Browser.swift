@@ -190,8 +190,11 @@ final class Browser: NSObject, NSApplicationDelegate, NSWindowDelegate, NSTextFi
         }
         root.move = { [weak self,weak root] point in
             guard let self, let root else { return }
-            self.shelfHot = point.map { $0.x <= (self.shelf.isHidden ? 12 : self.shelfWidth.constant + 20) } ?? false
-            self.toolbarHot = point.map { root.bounds.height - $0.y <= (self.toolbar.isHidden ? 8 : 62) } ?? false
+            guard let point, root.bounds.contains(point) else { self.hideTransientControls(); return }
+            // Leave the corners free. The floating shelf starts 8 points from each end.
+            self.shelfHot = point.y >= 8 && point.y <= root.bounds.height - 8 &&
+                point.x <= (self.shelf.isHidden ? 12 : self.shelfWidth.constant + 20)
+            self.toolbarHot = root.bounds.height - point.y <= (self.toolbar.isHidden ? 8 : 62)
             self.refreshChrome()
         }
         let railScroll = NSScrollView()
@@ -465,7 +468,7 @@ final class Browser: NSObject, NSApplicationDelegate, NSWindowDelegate, NSTextFi
     }
 
     private func load(_ t: Tab, startScript: String? = nil) {
-        if t === tab { stopVideo() }
+        if t === tab { stopVideo(); hideTransientControls() }
         t.stop()
         t.edits = [:]; t.page = nil; t.error = nil; t.loading = true
         if t.address == "hive:home", spaces.active.tools[t.address] == nil,
@@ -608,7 +611,7 @@ final class Browser: NSObject, NSApplicationDelegate, NSWindowDelegate, NSTextFi
         let login = t.pendingLogin
         t.pendingLogin = nil
         if page.navigated == true {
-            if t === tab { stopVideo() }
+            if t === tab { stopVideo(); hideTransientControls() }
             t.visit(page.address); t.edits = [:]
         }
         t.waiting = false; t.loading = false
@@ -656,6 +659,7 @@ final class Browser: NSObject, NSApplicationDelegate, NSWindowDelegate, NSTextFi
 
     private func click(_ node: Int) {
         guard tab.page?.interactive == true else { return }
+        hideTransientControls()
         if tab.page?.provisional == true {
             if tab.page?.pendingSearchTargets?.contains(node) != true {
                 showPageNotice("Sidan laddas. Försök igen om en stund.", in:tab)
@@ -836,8 +840,8 @@ final class Browser: NSObject, NSApplicationDelegate, NSWindowDelegate, NSTextFi
     private func dismiss() {
         revision += 1; pendingMatch?.cancel()
         addressBox.isHidden = true; palette.isHidden = true; suggestions.isHidden = true; pageNotice.isHidden = true
-        toolbarHot = false; shelfHot = false
-        refreshChrome(); window.makeFirstResponder(canvas)
+        hideTransientControls()
+        window.makeFirstResponder(canvas)
     }
     func controlTextDidChange(_ notification: Notification) {
         if !finding && !palette.isHidden { pageNotice.isHidden = true; refreshChoices() }
@@ -971,6 +975,12 @@ final class Browser: NSObject, NSApplicationDelegate, NSWindowDelegate, NSTextFi
 }
 
 extension Browser {
+    private func hideTransientControls() {
+        shelfHot = false
+        toolbarHot = false
+        refreshChrome()
+    }
+
     private func refreshChrome() {
         let pinned = spaces.active.pinned && !window.styleMask.contains(.fullScreen)
         shelf.isHidden = !(pinned || shelfHot)

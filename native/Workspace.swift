@@ -175,7 +175,8 @@ final class ChromeRoot: NSView {
         addTrackingArea(current); area = current
     }
     override func mouseMoved(with event: NSEvent) { move(convert(event.locationInWindow,from:nil)) }
-    override func mouseEntered(with event: NSEvent) { mouseMoved(with:event) }
+    // AppKit sends entry events when it rebuilds tracking areas under a stationary
+    // pointer. Only real movement should reopen controls after navigation.
     override func mouseExited(with event: NSEvent) { move(nil) }
 }
 

@@ -192,6 +192,8 @@ final class Probe {
             guard scroll.autohidesScrollers && abs(scroll.contentSize.width-root.bounds.width)<1 else {
                 fail("Scroll bar reserves width. Viewport \(scroll.contentSize.width), window \(root.bounds.width), style \(scroll.scrollerStyle.rawValue)")
             }
+            root.move(.zero)
+            guard shelf.isHidden else { fail("Lower corner activated the tab shelf") }
             root.move(CGPoint(x:3,y:root.bounds.midY))
             guard shelf.isHidden == false else { fail("Shelf did not reveal at the edge") }
             root.move(nil)
@@ -357,10 +359,15 @@ final class Probe {
             guard scroll.contentView.bounds.minY > 0 else { fail("Scrolling failed") }
             canvas.scroll(NSPoint.zero)
             print("PASS public trelleborg.se from bare hostname in full-width viewport")
+            chrome.move(CGPoint(x:3,y:root.bounds.midY))
+            guard !shelf.isHidden else { fail("Cannot reopen tabs before keyboard submission") }
             submitSearch("bibliotek", in:field)
+            guard shelf.isHidden else { fail("Keyboard submission left tabs over the page") }
         case 17, 20:
             guard let page = browser.settledPage, !canvas.waitingForImages, palette.isHidden,
                   let root = canvas.window?.contentView else { return }
+            guard let shelf = root.subviews.first(where: { $0.identifier?.rawValue == "QueenHiveTabShelf" }),
+                  shelf.isHidden else { fail("Tab shelf obscures search results") }
             let query = step == 17 ? "bibliotek" : "bygglov"
             if step == 17, let rep = root.bitmapImageRepForCachingDisplay(in:root.bounds) {
                 root.cacheDisplay(in:root.bounds,to:rep)
