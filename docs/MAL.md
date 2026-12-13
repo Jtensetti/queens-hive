@@ -52,3 +52,15 @@ Säkerhetsfel som kan röra privata uppgifter blockerar release oavsett priorite
 **Sökfält.** Den första låsta gruppen består av 98 fall i 11 oförändrade filer för URLSearchParams i [WPT](https://github.com/web-platform-tests/wpt/tree/58cc52bbd79d7894a8783f5d7a11aab962d5c208/url). `python3 tests/wpt_params.py` kontrollerar hashvärden och kör varje fil med uppströms testharness i en ny isolerad Crownboard-process. CI sparar resultat per fall. `--unit` kör ett separat komponentprov i fristående QuickJS. Det gav 98 av 98. Referenserna kör samma filer i egna fönster med Playwright. Denna lilla grupp tillkommer utöver HTML-, DOM-, CSS- och Fetch-grupperna i delmål 4.
 
 JavaScript kan nu läsa query och fragment, arbeta med data-attribut, URLSearchParams, enkla URL-objekt, textfält i FormData och UTF-8. URL-objekten saknar bland annat full IDNA- och IPv6-hantering. Uppladdning av filer saknas. Öppning av webbadresser och nätåtkomst prövas fortfarande av värdprocessen. För att få fram kommunens verkliga sökresultat återstår bland annat stöd för webbkomponenter, ursprungsbundna POST-anrop via Fetch och en tillräckligt fullständig hantering av dokumentets CSP för tillåtna skript. Verifieringskrav hos söktjänster får inte kringgås.
+
+### Kontroll med isolerad motor och fyra referenser
+
+[WPT-resultatet för d194fcf](results/wpt-d194fcf.json) bygger på [motorkörningen](https://github.com/Jtensetti/queens-hive/actions/runs/49132588696) och [referenskörningen](https://github.com/Jtensetti/queens-hive/actions/runs/49132588663). Filnamn, ordningsföljd och namn på alla 98 fall kontrollerades. Crownboard i isolerad process och Playwright WebKit fick 98 av 98. Chrome, Chromium och Firefox fick 96 av 98. De två avvikelserna gällde avslutande blanksteg i opaka sökvägar. Det är ett delprov av sökparametrar. Fil- och nätåtkomst testas separat. I provet mot levande sidor öppnades åtta av åtta i kompatibelt läge, sex i hybridläget och ingen i strikt läge. Intel klarade alla 72 projekttest men överskred 30 sekunder i fönsterprovet mot trelleborg.se. Apple Silicon klarade samma prov.
+
+### Väntetid i Mac-fönstret
+
+[Separat mätning av mottagningen](results/frames.csv) med `tests/FrameBench.swift`. En sparad sida med 3 238 187 byte lästes i bitar om 4096 byte på samma Mac, tre varv i växlande ordning med optimerad Swift. Medianen var 3378 ms med omläsning av varje växande buffert och 9,3 ms med läsning av nya byte. Båda läsarna kontrollerades mot originalet i varje varv. Mätningen omfattar enbart uppdelning i meddelanden. Nät, JSON-avkodning och målning tillkommer. Behåll 30 sekunders tidsgräns i appen och kontrollera båda Mac-arkitekturerna på nytt.
+
+### Dubbletter och responsiv CSS
+
+Ett sparat dokument med dess stilmallar gav samma nyhetsrubrik två gånger vid 520, 1024, 1280 och 2048 punkter. Den avsedda regeln använde en klass inuti `:is()` och en överordnad klass som avgränsar området. Efter ändringen visas rubriken en gång vid varje bredd. Bildkort som döljs av sidans CSS ska inte hämtas i onödan. Återstår bland annat sammansatta funktionsselektorer, behållarfrågor och placering av kolumner över flera spår.

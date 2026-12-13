@@ -1,5 +1,29 @@
 import Foundation
 
+/// Newline-delimited UTF-8 messages from the document process. Scan each
+/// incoming chunk once. A pending frame can span thousands of pipe reads.
+struct PageFrames {
+    private let limit: Int
+    private var pending = Data()
+
+    init(limit: Int = 32 * 1024 * 1024) { self.limit = limit }
+
+    mutating func append(_ chunk: Data) -> [Data]? {
+        var frames: [Data] = []
+        var start = chunk.startIndex
+        while start < chunk.endIndex {
+            let end = chunk[start...].firstIndex(of: 10) ?? chunk.endIndex
+            guard end - start <= limit - pending.count else { return nil }
+            pending.append(chunk[start..<end])
+            if end == chunk.endIndex { break }
+            frames.append(pending)
+            pending = Data()
+            start = end + 1
+        }
+        return frames
+    }
+}
+
 struct Track: Decodable, Equatable {
     let owner, child, row, column, cols, offset, weight, units: Int
     let beforePixels, pixels, totalPixels: Int

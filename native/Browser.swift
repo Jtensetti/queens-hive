@@ -486,15 +486,18 @@ final class Browser: NSObject, NSApplicationDelegate, NSWindowDelegate, NSTextFi
         t.input = input.fileHandleForWriting
         DispatchQueue.global(qos: .userInitiated).async {
             let reader = output.fileHandleForReading
-            var buffer = Data()
+            var stream = PageFrames()
             while true {
                 let chunk = reader.availableData
                 if chunk.isEmpty { break }
-                buffer.append(chunk)
-                if buffer.count > 32 * 1024 * 1024 { break }
-                while let end = buffer.firstIndex(of: 10) {
-                    let line = Data(buffer[..<end])
-                    buffer.removeSubrange(...end)
+                guard let frames = stream.append(chunk) else {
+                    DispatchQueue.main.async {
+                        guard t.sequence == generation else { return }
+                        self.failed("Document exceeds the size limit.", in:t)
+                    }
+                    break
+                }
+                for line in frames {
                     let page = try? JSONDecoder().decode(Page.self, from: line)
                     let error = page == nil ? (try? JSONSerialization.jsonObject(with: line) as? [String:Any])?["error"] as? String : nil
                     DispatchQueue.main.async {

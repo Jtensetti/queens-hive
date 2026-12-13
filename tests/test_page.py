@@ -82,6 +82,23 @@ class EngineTests(unittest.TestCase):
         self.assertEqual(model["nodes"][ref]["path"][-1],ref)
         self.assertTrue(all("path" not in a for a in model["atoms"]))
 
+    def test_scoped_is_utility_and_selector_lists(self):
+        html = """<style>
+          .list .item{display:flex}
+          .scope :is(.hidden){display:none}
+          .scope :is(.x,.unrelated,.z){display:none}
+          .scope > :is( #active ){color:blue}
+          @media (max-width: 600px){.scope :is(.hidden){display:block}}
+          </style>
+          <div class="scope list"><div class="item hidden">Duplicate</div><b id="active">Shown</b></div>
+          <b class="hidden">Other scope</b><i class="unrelated">Unrelated</i>"""
+        for width,duplicate in [(520, True), (1280, False)]:
+            text = {r["data"]:r for r in render(html,width) if r["kind"]=="text" and r["data"].strip()}
+            self.assertEqual("Duplicate" in text, duplicate)
+            self.assertIn("Unrelated", text)
+            self.assertIn("Other scope", text)
+            self.assertEqual(text["Shown"]["color"],"blue")
+
     def test_responsive_utilities(self):
         html = r"""<style>@layer utilities {
           :root { --spacing: 1rem } .grid {display:grid;gap:var(--spacing)}

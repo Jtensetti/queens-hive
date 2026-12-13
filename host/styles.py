@@ -86,6 +86,41 @@ def properties(text, variables, width):
     return result
 
 
+# A single class/id inside :is() has the same specificity as the
+# unwrapped compound. Keep its original ancestor/child constraint.
+IS_SIMPLE = re.compile(r"(?<![\\:]):is\(\s*([.#][\w-]+)\s*\)", re.I)
+
+
+def selector_list(header):
+    if ":is(" in header.lower():
+        header = IS_SIMPLE.sub(r"\1",header)
+    if "(" not in header and "[" not in header:
+        yield from header.split(",")
+        return
+    # Never promote one argument of a complex selector to a global rule.
+    start = depth = 0
+    quote = None
+    escaped = False
+    for i, char in enumerate(header):
+        if escaped:
+            escaped = False
+        elif char=="\\":
+            escaped = True
+        elif quote:
+            if char==quote:
+                quote = None
+        elif char in "'\"":
+            quote = char
+        elif char in "([":
+            depth += 1
+        elif char in ")]":
+            depth -= 1
+        elif char=="," and depth==0:
+            yield header[start:i]
+            start = i+1
+    yield header[start:]
+
+
 def prepare(css, nodes, width):
     css = css[:2_000_000]
     css = re.sub(r"/\*.*?\*/","",css,flags=re.S)
@@ -105,7 +140,7 @@ def prepare(css, nodes, width):
         props = properties(body,variables,width)
         if not props:
             continue
-        for part in header.split(","):
+        for part in selector_list(header):
             sel = part.strip().replace(r"\:",":").replace(r"\/", "/")
             if len(sel)>256 or not sel:
                 continue

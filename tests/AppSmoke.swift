@@ -95,6 +95,14 @@ final class Probe {
         case 0:
             guard text.contains("Ny flik"), palette.isHidden else { return }
             guard let window = canvas.window else { fail("Missing main window") }
+            var stream = PageFrames(limit:4)
+            let first = Data("åä".utf8)
+            guard stream.append(first.prefix(1)) == [],
+                  stream.append(first.dropFirst()) == [],
+                  stream.append(Data("\nxyz\nx".utf8)) == [first, Data("xyz".utf8)],
+                  stream.append(Data("1234".utf8)) == nil else {
+                fail("Split UTF-8, multiple frames or per-message byte limit")
+            }
             testProgressiveInput(in:window)
             let example = Tab()
             example.recordFailure("CERTIFICATE_VERIFY_FAILED",description:"certificate")
