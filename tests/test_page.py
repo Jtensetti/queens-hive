@@ -79,6 +79,34 @@ class EngineTests(unittest.TestCase):
             self.assertEqual([r["data"] for r in runs if r["kind"]=="text"],["A","B"])
             self.assertEqual(next(r for r in runs if r["data"]=="A")["tracks"][0]["cols"],count)
 
+    def test_implicit_end_tags_preserve_sibling_order(self):
+        for wrapper,markup,tags in [
+            ("table","<tr><th>A<th>B<tr><td>C<td>D",["tr","tr"]),
+            ("dl","<dt>A<dd>B",["dt","dd"]),
+            ("select","<option>A<option>B",["option","option"])]:
+            doc = Document("https://example.test/")
+            doc.feed(f"<{wrapper}>" + markup*100 + f"</{wrapper}>")
+            nodes = doc.finish()["nodes"]
+            self.assertEqual([nodes[j]["tag"] for j in nodes[1]["children"]],tags*100)
+            if wrapper == "table":
+                self.assertEqual(len(nodes[2]["children"]),2)
+
+    def test_long_flat_document_and_upper_bound(self):
+        doc = Document("https://example.test/")
+        doc.feed("<p>Text</p>" * 8200)
+        self.assertEqual(len(doc.finish()["nodes"]),8201)
+        with self.assertRaises(PageTooLarge):
+            doc.feed("<hr>" * 2000)
+
+    def test_grid_breakpoints_without_stylesheet_and_explicit_override(self):
+        html = '<main class="grid lg:grid-cols-4 grid-cols-1 md:grid-cols-2"><p>A</p><p>B</p></main>'
+        for width,cols in [(375,1),(767,1),(768,2),(1024,4)]:
+            row = next(r for r in render(html,width) if r["data"]=="B")
+            self.assertEqual(row["tracks"][0]["cols"],cols)
+        css = "<style>main{grid-template-columns:repeat(3,1fr)}</style>"
+        row = next(r for r in render(css+html) if r["data"]=="B")
+        self.assertEqual(row["tracks"][0]["cols"],3)
+
     def test_depth_budget(self):
         with self.assertRaises(PageTooLarge):
             render("<div>" * 80)

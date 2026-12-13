@@ -8,6 +8,10 @@ VOID = frozenset("area base br col embed hr img input link meta param source tra
 P_END = frozenset("address article aside blockquote div dl fieldset footer form h1 h2 h3 h4 h5 h6 header hr main nav ol p pre section table ul".split())
 
 
+BREAKPOINTS = {"":0, "sm":640, "md":768, "lg":1024, "xl":1280, "2xl":1536}
+GRID_UTILITY = re.compile(r"(?:(sm|md|lg|xl|2xl):)?grid-cols-([1-9]|1[0-2])")
+
+
 class PageTooLarge(ValueError):
     pass
 
@@ -31,7 +35,7 @@ class Document(HTMLParser):
         self.start("document", {})
 
     def start(self, tag, attrs, ref=None, listener=False, value=None):
-        if len(self.nodes) >= 5000 or len(self.stack) >= 64:
+        if len(self.nodes) >= 10_000 or len(self.stack) >= 64:
             raise PageTooLarge("Document exceeds the element or nesting limit.")
         self.cost += len(self.stack) + 1
         if self.cost > 100_000:
@@ -78,7 +82,7 @@ class Document(HTMLParser):
             return default
 
     def atom(self, kind, data=""):
-        if len(self.atoms) >= 16000:
+        if len(self.atoms) >= 36_000:
             raise PageTooLarge("Document exceeds the rendering budget.")
         self.atoms.append(dict(kind=kind, data=data, node=self.stack[-1]))
 
@@ -102,6 +106,19 @@ class Document(HTMLParser):
             self.close_nearest({"p"}, {"table", "body"})
         if tag == "li":
             self.close_nearest({"li"}, {"ol", "ul"})
+        # Optional end tags must not turn adjacent cells or definitions into nested trees.
+        if tag in ("dt","dd"):
+            self.close_nearest({"dt","dd"}, {"dl"})
+        elif tag in ("td","th"):
+            self.close_nearest({"td","th"}, {"tr","table"})
+        elif tag == "tr":
+            self.close_nearest({"tr"}, {"table","thead","tbody","tfoot"})
+        elif tag in ("thead","tbody","tfoot"):
+            self.close_nearest({"thead","tbody","tfoot"}, {"table"})
+        elif tag in ("option","optgroup"):
+            self.close_nearest({"option"}, {"select","datalist","optgroup"})
+            if tag == "optgroup":
+                self.close_nearest({"optgroup"}, {"select"})
         if tag == "body":
             self.close_nearest({"head"}, {"html"})
         self.note(tag, attrs)
@@ -185,11 +202,20 @@ class Document(HTMLParser):
             # when framework sheets are absent or exceed the document budget.
             columns = ""
             if "grid" in node["classes"]:
+                priority = -1
                 for token in node["classes"]:
+                    utility = GRID_UTILITY.fullmatch(token)
+                    if utility:
+                        threshold = BREAKPOINTS[utility[1] or ""]
+                        self.responsive |= threshold > 0
+                        if priority <= threshold <= width:
+                            priority = threshold
+                            columns = f"repeat({utility[2]},1fr)"
+                        continue
                     spec = token.removeprefix("grid-cols-[").removesuffix("]")
-                    if AUTO.fullmatch(spec):
+                    if priority <= 0 and AUTO.fullmatch(spec):
                         columns = properties("grid-template-columns:"+spec,{},max(240,width-80))["grid-template-columns"]
-                        break
+                        priority = 0
             if node["tag"] == "ul" and len(node["children"])>1 and (
                     attrs.get("role") in ("menu","menubar") or
                     any(self.nodes[n]["tag"] in ("nav","header","footer") for n in node["path"])):

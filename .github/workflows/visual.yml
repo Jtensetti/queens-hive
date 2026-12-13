@@ -2,7 +2,7 @@ name: Crownboard visual comparison
 on:
   workflow_dispatch:
   push:
-    paths: ['tests/visual/**', '.github/workflows/visual.yml']
+    paths: ['host/document.py', 'host/visuals.py', 'native/Canvas.swift', 'tests/visual/**', '.github/workflows/visual.yml']
 permissions:
   contents: read
 jobs:

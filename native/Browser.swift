@@ -146,7 +146,11 @@ final class Browser: NSObject, NSApplicationDelegate, NSWindowDelegate, NSTextFi
     }
 
     func windowWillEnterFullScreen(_ notification: Notification) { scroll.hasVerticalScroller = false }
-    func windowDidEnterFullScreen(_ notification: Notification) { updateViewport() }
+    func windowDidEnterFullScreen(_ notification: Notification) {
+        shelfHot = false
+        toolbarHot = false
+        updateViewport()
+    }
     func windowDidExitFullScreen(_ notification: Notification) { updateViewport() }
     func windowDidChangeScreen(_ notification: Notification) { updateViewport() }
 
@@ -399,7 +403,19 @@ final class Browser: NSObject, NSApplicationDelegate, NSWindowDelegate, NSTextFi
         window.title = (tab.address.hasPrefix("hive:") ? "Queen’s Hive" : origin.stringValue) + "   ·   " + spaces.active.name
         connectionChoice.isHidden = !tab.canChooseConnection
         errorLabel.toolTip = tab.errorDetail
-        errorLabel.stringValue = tab.error ?? ""; errorLabel.isHidden = tab.error == nil
+        let empty = tab.page.map { page in
+            !page.runs.contains { run in
+                run.kind == "input" || (run.kind == "image" && !run.image.isEmpty) ||
+                (run.kind == "text" && !run.data.trimmingCharacters(in:.whitespacesAndNewlines).isEmpty)
+            }
+        } ?? false
+        errorLabel.stringValue = tab.error ?? (empty ? "Queen’s Hive kunde inte visa innehållet på den här sidan. Tryck ⌘R för att försöka igen eller ⌘L för att öppna en annan sida." : "")
+        errorLabel.isHidden = tab.error == nil && !empty
+        if tab.loading {
+            pageNotice.stringValue = "Öppnar " + origin.stringValue + "…"
+            pageNotice.toolTip = pageNotice.stringValue
+            pageNotice.isHidden = false
+        }
         canvas.show(tab.page?.runs ?? [], images:tab.page?.images ?? [:], scale:tab.zoom, edits:tab.edits, controls:tab.page?.controls ?? [:], home:tab.address == "hive:home", tint:spaces.active.tint)
         canvas.scroll(NSPoint(x:0,y:tab.y))
         scheduleLayout()
@@ -486,6 +502,12 @@ final class Browser: NSObject, NSApplicationDelegate, NSWindowDelegate, NSTextFi
             detail = "Välj Öppna webbsida och skriv en adress, till exempel example.org. Använd HTTPS och utelämna lösenord."
         } else if message.contains("HTTP 404") {
             detail = "Sidan finns inte på den här adressen. Kontrollera länken eller välj Bakåt."
+        } else if message.contains("Document exceeds") || message.contains("exceeds the size limit") || message.contains("Compressed response exceeds") {
+            detail = "Sidan är för stor eller för komplex för den här versionen av Queen’s Hive."
+        } else if message.contains("HTTP 403") {
+            detail = "Webbplatsen nekade åtkomst till sidan."
+        } else if message.contains("Server returned HTTP 5") {
+            detail = "Webbplatsens server svarade med ett fel. Försök igen senare."
         } else if message.contains("Unsupported content type") {
             detail = "Queen’s Hive kan ännu inte visa den här filtypen."
         } else {

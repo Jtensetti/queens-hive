@@ -198,6 +198,12 @@ final class Probe {
             print("Screen, window, root, scroll, canvas:",width, window.frame.width, root.bounds.width,scroll.contentSize.width,canvas.bounds.width)
             guard [window.frame.width, root.bounds.width,scroll.contentSize.width,canvas.bounds.width].allSatisfy({abs($0-width)<2}),
                   abs(window.frame.minX-screen.frame.minX)<2 else { fail("Fullscreen letterboxing") }
+            guard let chrome = root as? ChromeRoot,
+                  let shelf = root.subviews.first(where: { $0.identifier?.rawValue == "QueenHiveTabShelf" }) else { fail("Missing fullscreen controls") }
+            chrome.move(CGPoint(x:3,y:root.bounds.midY))
+            guard !shelf.isHidden else { fail("Fullscreen tabs unavailable") }
+            chrome.move(CGPoint(x:width/2,y:root.bounds.midY))
+            guard shelf.isHidden else { fail("Tabs cover the fullscreen page") }
             if !FileManager.default.fileExists(atPath:".build/fullscreen.png") {
                 if let rep = root.bitmapImageRepForCachingDisplay(in:root.bounds) {
                     root.cacheDisplay(in:root.bounds,to:rep)
