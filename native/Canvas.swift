@@ -130,6 +130,28 @@ final class Canvas: NSView, NSTextFieldDelegate {
         let contentWidth = max(1, width - 2 * outer)
         var margin = outer, measure = contentWidth
         var flow = Flow()
+        // A flex header can contain a whole drawer alongside one short button.
+        // Stack those containers and let the drawer use the viewport for its own grid.
+        var painted = [Int:Set<Int>]()
+        var nested = Set<Int>()
+        if !home {
+            for run in source where run.kind == "input" || run.kind == "image" ||
+                (run.kind == "text" && !run.data.trimmingCharacters(in:.whitespacesAndNewlines).isEmpty) {
+                for track in run.tracks { painted[track.owner,default:[]].insert(track.child) }
+                if let inner = run.tracks.last, inner.cols > 1 {
+                    for outerTrack in run.tracks.dropLast() where outerTrack.cols * inner.cols > Int(contentWidth / (150 * scale)) {
+                        nested.insert(outerTrack.owner)
+                    }
+                }
+            }
+        }
+        func usableTracks(_ tracks: [Track]) -> [Track] {
+            if home { return tracks }
+            return tracks.filter { t in
+                !nested.contains(t.owner) && (painted[t.owner]?.count ?? 0) > 1 &&
+                    (t.cols <= 1 || CGFloat(t.cols) * 112 * scale <= contentWidth)
+            }
+        }
         var path: [Track] = []
         var y: CGFloat = home ? homeTop + 56 : 12
         var paragraph = NSMutableAttributedString(string: "")
@@ -184,10 +206,11 @@ final class Canvas: NSView, NSTextFieldDelegate {
         }
 
         for r in source {
-            if path != r.tracks {
+            let tracks = usableTracks(r.tracks)
+            if path != tracks {
                 flush()
-                (margin, measure) = flow.move(to: r.tracks, y: &y, left: outer, width: contentWidth, scale: scale)
-                path = r.tracks
+                (margin, measure) = flow.move(to: tracks, y: &y, left: outer, width: contentWidth, scale: scale)
+                path = tracks
             }
             if !r.anchor.isEmpty && anchors[r.anchor] == nil { anchors[r.anchor] = y }
             switch r.kind {

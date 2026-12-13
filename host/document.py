@@ -1,6 +1,7 @@
 """Turn HTML tokens into a bounded element tree and ordered events for Bee."""
 from html.parser import HTMLParser
 import re
+from styles import prepare, properties, AUTO
 from urllib.parse import urljoin
 
 VOID = frozenset("area base br col embed hr img input link meta param source track wbr".split())
@@ -170,16 +171,35 @@ class Document(HTMLParser):
             add(row)
         return doc
 
-    def finish(self, sheets=None):
+    def finish(self, sheets=None, width=1280):
         self.close()
         while len(self.stack) > 1:
             self.pop()
         sheets = sheets or {}
         parts = [v if kind == "text" else sheets.get(v, "") for kind, v in self.styles]
-        css = re.sub(r"/\*.*?\*/", "", "\n".join(parts), flags=re.S)
-        # Complete rules up to the style budget. A large sheet can still yield a readable document.
-        max_rules = min(512, 60_000 // max(1, len(self.nodes)))
-        css = "}".join(css[:65536].split("}")[:-1][:max_rules])
-        if css:
-            css += "}"
-        return dict(nodes=self.nodes, atoms=self.atoms, css=css)
+        css, self.responsive = prepare("\n".join(parts),self.nodes,width)
+        nodes = self.nodes.copy()
+        for i,node in enumerate(self.nodes):
+            attrs = self.dom[i][2]
+            # Provide readable fallback tracks for navigation lists and utility grids
+            # when framework sheets are absent or exceed the document budget.
+            columns = ""
+            if "grid" in node["classes"]:
+                for token in node["classes"]:
+                    spec = token.removeprefix("grid-cols-[").removesuffix("]")
+                    if AUTO.fullmatch(spec):
+                        columns = properties("grid-template-columns:"+spec,{},width)["grid-template-columns"]
+                        break
+            if node["tag"] == "ul" and len(node["children"])>1 and (
+                    attrs.get("role") in ("menu","menubar") or
+                    any(self.nodes[n]["tag"] in ("nav","header","footer") for n in node["path"])):
+                count = min(8,len(node["children"]),max(1,width//180))
+                columns = columns or f"repeat({count},1fr)"
+            if columns and "display" not in node["style"] and "grid-template-columns" not in node["style"]:
+                self.responsive = True
+                nodes[i] = dict(node,style=f"-qh-display:grid;-qh-columns:{columns};-qh-gap:12px;"+node["style"])
+                for child in node["children"]:
+                    item = nodes[child]
+                    if item["tag"]=="li" and "display" not in item["style"]:
+                        nodes[child] = dict(item,style="-qh-display:inline;"+item["style"])
+        return dict(nodes=nodes, atoms=self.atoms, css=css)

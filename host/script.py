@@ -46,14 +46,14 @@ def scripts(tree, address, mode, cafile, jar=None):
 
 
 class Realm:
-    def __init__(self, engine, address, tree, sources):
+    def __init__(self, engine, address, tree, sources, width=1280):
         self.process = subprocess.Popen([Path(engine).with_name("crownboard-js")], stdin=subprocess.PIPE,
                                         stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, env={})
         self.errors = 0
         self.last_snapshot = None
         parts = urlsplit(address)
         try:
-            self.command({"op":"init", "tree":tree.dom[0][3], "base":tree.base,
+            self.command({"op":"init","width":width, "tree":tree.dom[0][3], "base":tree.base,
                           "location":{"href":address, "protocol":parts.scheme + ":", "host":parts.netloc,
                                       "hostname":parts.hostname or "", "pathname":parts.path,
                                       "origin":parts.scheme + "://" + parts.netloc if parts.netloc else "null"}})

@@ -24,6 +24,15 @@ class Crownboard(unittest.TestCase):
         self.addCleanup(session.close)
         return session
 
+    def test_responsive_window(self):
+        s=self.open("""<p>ready</p><script>
+            const q=matchMedia('screen and (min-width: 48rem)');
+            q.addEventListener('change',e=>document.querySelector('p').textContent=String(e.matches));
+            window.addEventListener('resize',()=>document.querySelector('p').textContent+=' '+innerWidth+' '+document.documentElement.clientWidth);
+        </script>""")
+        run_with(s.resize(390),"false 390 390")
+        run_with(s.resize(1080),"true 1080 1080")
+
     def test_connected_id_index_and_fragment(self):
         s = self.open("""<main><i id=x>A</i><i id=x>B</i></main><p></p><script>
             const main=document.querySelector('main'), [a,b]=main.children;

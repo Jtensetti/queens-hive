@@ -21,7 +21,8 @@ LOCAL = {"hive:home":"home.html", "hive:keys":"keys.html", "hive:engine":"engine
 
 
 class Session:
-    def __init__(self, address, mode, engine, resources=RESOURCES, *, cafile=None, jar=None, body=None, custom=None, block_js=False):
+    def __init__(self, address, mode, engine, resources=RESOURCES, *, cafile=None, jar=None, body=None, custom=None, block_js=False, width=1280):
+        self.width = max(240,min(8192,int(width)))
         self.block_js = block_js
         self.jar = jar
         self.layout_cache = None
@@ -63,7 +64,7 @@ class Session:
         sources, handlers = scripts(self.tree, address, mode, cafile, jar=jar)
         if sources or handlers or self.custom.get("js"):
             try:
-                self.realm = Realm(engine, address, self.tree, sources)
+                self.realm = Realm(engine, address, self.tree, sources,self.width)
                 if self.custom.get("js"):
                     self.evaluate(self.custom["js"])
                 self.update()
@@ -88,7 +89,7 @@ class Session:
         if len(source.encode())>64*1024:
             raise ValueError("Skriptet är för stort.")
         if self.realm is None:
-            self.realm = Realm(self.engine,self.address,self.tree,[])
+            self.realm = Realm(self.engine,self.address,self.tree,[],self.width)
         try:
             result = self.realm.command(source,"s")
         except (ValueError,OSError) as exc:
@@ -167,13 +168,21 @@ class Session:
             cache.update(found)
         return {key:cache[url] for key,url in by_key.items() if url in cache}
 
+    def resize(self, width):
+        self.width = max(240,min(8192,int(width)))
+        self.layout_cache = None
+        if self.realm:
+            self.realm.command({"op":"resize","width":self.width})
+            self.update()
+        return self.render()
+
     def render(self):
         tree = self.tree
-        sheets = self.resources(((v,v) for kind,v in tree.styles if kind=="url"), self.sheets, ("text/css",),4,48*1024)
+        sheets = self.resources(((v,v) for kind,v in tree.styles if kind=="url"), self.sheets, ("text/css",),10,768*1024)
         for i,(_,tag,attrs,_) in enumerate(tree.dom):
             if submitter(tag,attrs) and form_index(tree,i) is not None:
                 tree.nodes[i]["listener"] = True
-        model = tree.finish(sheets)
+        model = tree.finish(sheets,self.width)
         model["css"] += self.custom.get("css","")[:32768]
         css = model["css"]
         if self.realm is not None and self.layout_cache is not None and self.layout_cache[0] == css:
@@ -233,7 +242,7 @@ class Session:
         submit_targets = {}
         for node, button in self.form_buttons.items():
             submit_targets.setdefault(str(form_index(tree,button)),node)
-        return dict(submitTargets=submit_targets,address=self.address,title=title or urlsplit(self.address).hostname or self.address,
+        return dict(responsive=tree.responsive or self.realm is not None,submitTargets=submit_targets,address=self.address,title=title or urlsplit(self.address).hostname or self.address,
                     security=self.security,runs=runs,images=images,interactive=self.realm is not None or bool(self.form_buttons), controls=controls,
                     cookies=self.jar.drain() if self.jar else [],
                     javascript=self.status,scriptErrors=(self.realm.errors if self.realm else 0) + self.listener_errors)
@@ -272,7 +281,7 @@ class Session:
                         return self.render()
                     values = {str(ref):v for ref,v in self.tree.form_values.items()}
                 url, body = form_request(self.tree,form,i,self.address,values)
-                other = Session(url,*self.options,cafile=self.cafile,jar=self.jar,body=body,custom=self.custom,block_js=self.block_js)
+                other = Session(url,*self.options,cafile=self.cafile,jar=self.jar,body=body,custom=self.custom,block_js=self.block_js,width=self.width)
                 self.close()
                 self.__dict__.update(other.__dict__)
                 page = self.render()
@@ -297,14 +306,16 @@ def navigate(address, mode, engine, resources=RESOURCES, *, cafile=None):
 def main():
     job = json.loads(sys.stdin.buffer.readline(1024*1024))
     jar = Cookies(job.get("cookies",[]), job.get("initiator",""))
-    session = Session(job["address"],job["mode"],Path(sys.argv[1]).resolve(),jar=jar,custom=job.get("custom"),block_js=job.get("blockJS") is True)
+    session = Session(job["address"],job["mode"],Path(sys.argv[1]).resolve(),jar=jar,custom=job.get("custom"),block_js=job.get("blockJS") is True,width=job.get("width",1280))
     try:
         print(json.dumps(session.render()),flush=True)
         if job.get("live"):
             for line in sys.stdin.buffer:
                 event = json.loads(line)
                 try:
-                    if event.get("op")=="script" and isinstance(event.get("source"),str):
+                    if event.get("op")=="resize":
+                        page = session.resize(event["width"])
+                    elif event.get("op")=="script" and isinstance(event.get("source"),str):
                         ok = session.evaluate(event["source"])
                         session.update()
                         page = session.render()

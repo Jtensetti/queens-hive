@@ -13,10 +13,10 @@ import subprocess
 ENGINE = Path(os.environ.get("HIVE_ENGINE", ROOT / ".build/hive-page"))
 
 
-def render(markup):
+def render(markup, width=1280):
     doc = Document("https://example.test/a")
     doc.feed(markup)
-    raw = json.dumps(doc.finish())
+    raw = json.dumps(doc.finish(width=width))
     result = subprocess.run([ENGINE], input=raw, text=True, capture_output=True, timeout=15)
     assert result.returncode == 0, result.stderr
     return json.loads(result.stdout)
@@ -60,6 +60,24 @@ class EngineTests(unittest.TestCase):
         ref = next(a["node"] for a in model["atoms"] if a["kind"]=="text")
         self.assertEqual(model["nodes"][ref]["path"][-1],ref)
         self.assertTrue(all("path" not in a for a in model["atoms"]))
+
+    def test_responsive_utilities(self):
+        html = r"""<style>@layer utilities {
+          :root { --spacing: 1rem } .grid {display:grid;gap:var(--spacing)}
+          .grid-cols-1{grid-template-columns:1fr}
+          @media (width >= 48rem) {.md\:grid-cols-3{grid-template-columns:repeat(3,minmax(0,1fr))}}
+          @media print { .grid {display:none} }
+        }</style><main class="grid grid-cols-1 md:grid-cols-3"><p>A</p><p>B</p><p>C</p></main>"""
+        for width,cols in [(375,1),(768,3),(1400,3)]:
+            run = next(r for r in render(html,width) if r["data"]=="B")
+            self.assertEqual((run["tracks"][0]["cols"],run["tracks"][0]["gap"]),(cols,"16px"))
+
+    def test_menu_fallback_respects_hidden_and_resizes(self):
+        html = '<style>.closed{display:none}</style><nav><ul class="closed"><li>X<li>Y</ul><ul><li>A<li>B</ul></nav>'
+        for width,count in [(320,1),(900,2)]:
+            runs = render(html,width)
+            self.assertEqual([r["data"] for r in runs if r["kind"]=="text"],["A","B"])
+            self.assertEqual(next(r for r in runs if r["data"]=="A")["tracks"][0]["cols"],count)
 
     def test_depth_budget(self):
         with self.assertRaises(PageTooLarge):

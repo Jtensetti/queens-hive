@@ -1,6 +1,6 @@
 # Queen’s Hive
 
-Välj **Öppna en webbsida** på Mac, skriv en adress och tryck på returtangenten. Med **Visa öppna flikar** hittar du tillbaka till en annan sida. **Öppna ny flik** lämnar den första sidan öppen.
+På en ny flik kan du börja skriva direkt. Tryck på retur för att öppna en webbadress eller söka med DuckDuckGo. Sökord skickas först när du bekräftar sökningen. **⌘L** visar fältet mitt i fönstret även när du läser en sida. Tryck på **Esc** för att stänga det.
 
 [Windows, Linux, Android och iOS](ports/README.md) har separata försöksversioner för att läsa text och följa länkar. Mac-appen använder Crownboard och har fler funktioner.
 
@@ -46,23 +46,23 @@ Bee 0.38 beräknar CSS-kaskaden, arv, synlighet, länkträffarnas mål och hur e
 | Fungerar i 0.5 | Omfattning |
 | --- | --- |
 | JavaScript | Klassiska inline-skript, skript från samma ursprung, fristående moduler samt Promise-jobb. Efter HTML-inläsningen körs vanliga skript först och därefter uppskjutna skript före DOMContentLoaded. `fetch` med GET till sidans eget HTTPS-ursprung kan läsa text och JSON, följa omdirigeringar inom ursprunget och välja bort cookies. Gränsen är 16 anrop per dokument, 256 KiB per svar och 1 MiB sammanlagt. |
-| DOM och interaktion | Indexerade id-uppslag, `DocumentFragment`, infogning, flytt och ersättning av noder. `querySelector`, `matches` och `closest` förstår bland annat attribut, selektorlistor, barn, ättlingar och `:scope`. Skript kan ändra text, attribut, klasser och stil. Klick med händelsebubbling, fångstfas och avbruten länknavigering. Ändringar i text- och sökfält lämnas till sidan vid nästa aktivering av ett klickmål. |
-| CSS | Tagg-, klass-, id- och universalselektorer, sammansatta selektorer och kedjor med upp till åtta led med mellanslag eller barnkombinator. Begränsat stöd för textstil, synlighet och blockflöde. |
+| DOM och interaktion | `innerWidth`, `matchMedia` för breddvillkor och händelser för storleksändring. Indexerade id-uppslag, `DocumentFragment`, infogning, flytt och ersättning av noder. `querySelector`, `matches` och `closest` förstår bland annat attribut, selektorlistor, barn, ättlingar och `:scope`. Skript kan ändra text, attribut, klasser och stil. Klick med händelsebubbling, fångstfas och avbruten länknavigering. Ändringar i text- och sökfält lämnas till sidan vid nästa aktivering av ett klickmål. |
+| CSS | Tagg-, klass-, id- och universalselektorer, sammansatta selektorer och kedjor med upp till åtta led med mellanslag eller barnkombinator. Enkla breddvillkor i `@media`, regler inuti `@layer` i källordning, enkla rotvariabler och vissa kompilerade Tailwind-klasser. Begränsat stöd för textstil, synlighet och blockflöde. |
 | Grid och flex | Spår i hela procent och fasta spår i `px` kan blandas med `fr`, `minmax(0, Nfr)` och fast repetition av ett spårmönster med `repeat`. Spårbredderna använder heltal. Flexrad med positiva heltalsvikter eller lika breda kolumner, samt flexkolumn. Nästlade layouter och mellanrum i px. |
 | Dokument och resurser | HTTPS, omdirigeringar, text, länkar, rubriker, listor och PNG/JPEG/GIF/WebP. Upp till 1 MiB per dokument. Externa stilmallar, bilder och skript hämtas från sidans eget HTTPS-ursprung under flikens TLS-profil. |
 | Flikar | Separat historik, zoom och TLS-läge i minnet. Varje navigation skapar ett nytt dokument. |
 
 QuickJS körs med minnes-, stack- och tidsgränser i en separat process med macOS-sandlåda eller Linux seccomp. Dokument som anger Content Security Policy öppnas med skripten avstängda tills Crownboard kan tolka direktiven. Skript med integritetskrav hoppas över. [QuickJS](https://bellard.org/quickjs/)
 
-För bredare vardagsbruk återstår bland annat federerad inloggning, beständiga sessionscookies, filer och flerdelade formulär, hämtning över ursprungsgränser, timers, modulimport, HTML-standardens felåterhämtning, CSS-boxmodellen, mediefrågor, fullständig flex/grid, ljud och video. På MDN:s inköpslista går det att lägga till och ta bort varor. MDN:s superhjältesida kan hämta sin JSON-fil och skapa tre kort i DOM.
+För bredare vardagsbruk återstår bland annat federerad inloggning, beständiga sessionscookies, filer och flerdelade formulär, hämtning över ursprungsgränser, timers, modulimport, HTML-standardens felåterhämtning, CSS-boxmodellen, fler mediefrågor, fullständig flex/grid, ljud och video. På MDN:s inköpslista går det att lägga till och ta bort varor. MDN:s superhjältesida kan hämta sin JSON-fil och skapa tre kort i DOM.
 
 ## TLS
 
 | Flikläge | Tillåtna nyckelutbyten |
 | --- | --- |
-| Strikt, förvalt | Endast SecP384r1MLKEM1024, med TLS_AES_256_GCM_SHA384 |
+| Strikt | Endast SecP384r1MLKEM1024, med TLS_AES_256_GCM_SHA384 |
 | Hybrid | Även X25519MLKEM768 |
-| Kompatibelt | Även X25519 och secp256r1 |
+| Kompatibelt, förvalt på Mac | Även X25519 och secp256r1. Tillåter också TLS 1.2 med ECDHE och AEAD. |
 
 Vid misslyckad förhandling kan du välja **Välj anslutning för fliken** och sedan prova ett annat läge. Knappen visas inte vid certifikatfel. Menyn **Anslutning** byter läge för den aktuella fliken. Under **Arbetsyta → Ändra utseende** kan varje profil välja läge för nya flikar. Ett misslyckat försök ändrar aldrig läget automatiskt. Varje omdirigering kräver HTTPS, certifikatkedja, rätt värdnamn och samma valda profil. PQ-egenskapen gäller nyckelutbytet. Certifikatens signaturer kan vara klassiska. [OpenSSL-grupper](https://docs.openssl.org/3.5/man3/SSL_CTX_set1_curves/) · [Python ssl](https://docs.python.org/3.15/library/ssl.html)
 

@@ -448,18 +448,54 @@
         globalThis[k]=EventTarget.prototype[k].bind(globalThis);
     Object.assign(globalThis,{window:globalThis,self:globalThis,Node,Element,HTMLElement:Element,Document,DocumentFragment,Event,EventTarget,Request,Response,fetch,
         console:{log(){},warn(){},error(){},info(){},debug(){}},navigator:{userAgent:"QueensHive/0.4",language:"sv-SE"}});
+    let viewport = 1280;
+    const queries = new Set();
+    function matchesWidth(media) {
+        return media.toLowerCase().split(",").some(q => q.trim().split(/\s+and\s+/).every(term => {
+            if (["screen","only screen","all",""].includes(term)) return true;
+            const m = /^\(\s*(min-width:|max-width:|width>=|width<=|width>|width<|width:)([\d.]+)(px|rem|em)\)$/.exec(term.replace(/\s/g,""));
+            if (!m) return false;
+            const n = Number(m[2])*(m[3]==="px"?1:16);
+            return ({"min-width:":viewport>=n,"max-width:":viewport<=n,"width>=":viewport>=n,
+                "width<=":viewport<=n,"width>":viewport>n,"width<":viewport<n,"width:":viewport===n})[m[1]];
+        }));
+    }
+    class MediaQueryList extends EventTarget {
+        constructor(media) { super(); this.media=String(media); this.previous=this.matches; }
+        get matches() { return matchesWidth(this.media); }
+        addListener(fn) { this.addEventListener("change",fn); }
+        removeListener(fn) { this.removeEventListener("change",fn); }
+    }
+    Object.defineProperty(globalThis,"innerWidth",{get:()=>viewport});
+    globalThis.matchMedia = media => {
+        const query = new MediaQueryList(media);
+        if (queries.size<512) queries.add(query);
+        return query;
+    };
     return message => {
         switch(message.op) {
         case "init": {
+            viewport = message.width || 1280;
             document = new Document(); globalThis.document=document;
             baseURL=message.base; loadURL=Object.freeze(message.location); globalThis.location=loadURL; document.location=loadURL;
             for (const k of message.tree) document.appendChild(unpack(k));
             let html=document.documentElement;
             if (!html) { html=new Element("html"); const old=document.childNodes; document.appendChild(html); html.append(...old); }
+            Object.defineProperty(html,"clientWidth",{get:()=>viewport});
             if (!document.head) { const head=new Element("head"); const old=html.childNodes; html.replaceChildren(head,...old); }
             if (!document.body) { const body=new Element("body"); const old=html.childNodes.filter(n=>n!==document.head); html.appendChild(body); body.append(...old); }
             return true;
         }
+        case "resize":
+            if (viewport === message.width) return true;
+            viewport=message.width;
+            for (const q of Array.from(queries)) {
+                if (q.previous===q.matches) continue;
+                q.previous=q.matches;
+                q.dispatchEvent(Object.assign(new Event("change"),{media:q.media,matches:q.matches}));
+            }
+            globalThis.dispatchEvent(new Event("resize"));
+            return true;
         case "requests": return outgoing.splice(0);
         case "response": {
             const p=pending.get(message.id);

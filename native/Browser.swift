@@ -226,6 +226,7 @@ final class Browser: NSObject, NSApplicationDelegate, NSWindowDelegate, NSTextFi
         palette.placeholderString = "Öppna webbadress…"
         addressBox.material = .popover; addressBox.state = .active
         addressBox.blendingMode = .withinWindow; addressBox.wantsLayer = true
+        addressBox.layer?.backgroundColor = NSColor.windowBackgroundColor.withAlphaComponent(0.98).cgColor
         addressBox.layer?.cornerRadius = 18; addressBox.layer?.masksToBounds = true
         addressBox.layer?.borderWidth = 1; addressBox.layer?.borderColor = NSColor.separatorColor.cgColor
         addressBox.isHidden = true
@@ -300,6 +301,26 @@ final class Browser: NSObject, NSApplicationDelegate, NSWindowDelegate, NSTextFi
         guard lastWidth != scroll.contentSize.width || tab.address == "hive:home" else { return }
         lastWidth = scroll.contentSize.width
         canvas.reflow()
+        scheduleLayout()
+    }
+
+    private var resizeWork: DispatchWorkItem?
+    private func viewport(_ t: Tab) -> Int {
+        max(240,min(8192,Int(scroll.contentSize.width / t.zoom)))
+    }
+
+    private func scheduleLayout() {
+        resizeWork?.cancel()
+        let t = tab
+        guard t.page?.responsive == true, !t.waiting, viewport(t) != t.layoutWidth else { return }
+        let generation = t.sequence
+        let work = DispatchWorkItem { [weak self, weak t] in
+            guard let self, let t, t === self.tab, generation == t.sequence, !t.waiting else { return }
+            t.layoutWidth = self.viewport(t)
+            self.send(["op":"resize","width":t.layoutWidth],to:t)
+        }
+        resizeWork = work
+        DispatchQueue.main.asyncAfter(deadline:.now()+0.18,execute:work)
     }
 
     private func refreshRail() {
@@ -356,6 +377,7 @@ final class Browser: NSObject, NSApplicationDelegate, NSWindowDelegate, NSTextFi
         errorLabel.stringValue = tab.error ?? ""; errorLabel.isHidden = tab.error == nil
         canvas.show(tab.page?.runs ?? [], images:tab.page?.images ?? [:], scale:tab.zoom, edits:tab.edits, controls:tab.page?.controls ?? [:], home:tab.address == "hive:home", tint:spaces.active.tint)
         canvas.scroll(NSPoint(x:0,y:tab.y))
+        scheduleLayout()
     }
 
     private func load(_ t: Tab, startScript: String? = nil) {
@@ -417,7 +439,8 @@ final class Browser: NSObject, NSApplicationDelegate, NSWindowDelegate, NSTextFi
         let site = Workspaces.site(t.address) ?? ""
         let config = spaces.active.tools[site] ?? SiteTools()
         let seed = cookieSeed(site)
-        send(["address":t.address, "mode":t.mode.rawValue, "live":true, "initiator":t.initiator,
+        t.layoutWidth = viewport(t)
+        send(["address":t.address,"width":t.layoutWidth, "mode":t.mode.rawValue, "live":true, "initiator":t.initiator,
               "blockJS":spaces.active.blockJS == true, "cookies":seed, "custom":["site":site, "css":config.css, "js":startScript ?? config.js]], to:t)
     }
 

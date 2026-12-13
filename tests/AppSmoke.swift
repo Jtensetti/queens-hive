@@ -171,9 +171,18 @@ final class Probe {
             palette.stringValue = "https://mdn.github.io/learning-area/javascript/oojs/json/heroes-finished.html"
             guard let submit = palette.action else { fail("Missing navigation action") }
             _ = app.sendAction(submit, to:palette.target, from:palette)
-        default:
+        case 14:
             guard ["Super Hero Squad","Molecule Man","Madame Uppercut","Eternal Flame"].allSatisfy(text.contains) else { return }
             print("PASS public MDN: asynchronous JSON, three DOM cards and native paint")
+            click("Öppna webbsida…")
+            palette.stringValue = "trelleborg.se"
+            guard let submit = palette.action else { fail("Missing navigation action") }
+            _ = app.sendAction(submit,to:palette.target,from:palette)
+        default:
+            guard text.contains("Barn och utbildning"), text.contains("Trafik och resor") else { return }
+            guard palette.isHidden, let root = canvas.window?.contentView,
+                  canvas.bounds.width >= root.bounds.width * 0.97 else { fail("Narrow website viewport") }
+            print("PASS public trelleborg.se from bare hostname in full-width viewport")
             exit(0)
         }
         FileHandle.standardError.write(Data(("Passed UI step " + String(step) + "\n").utf8))

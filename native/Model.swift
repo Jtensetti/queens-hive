@@ -28,6 +28,7 @@ struct SiteCookie: Codable {
 }
 
 struct Page: Decodable {
+    let responsive: Bool?
     let controls: [String:Control]
     let cookies: [SiteCookie]
     let submitTargets: [String:Int]?
@@ -57,6 +58,7 @@ final class Tab {
     var history = ["hive:home"]
     var index = 0
     var address: String { history[index] }
+    var layoutWidth = 0
     var page: Page?
     var error: String? { didSet { canChooseConnection = false; errorDetail = nil } }
     private(set) var errorDetail: String?
