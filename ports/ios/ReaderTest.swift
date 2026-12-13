@@ -6,6 +6,73 @@ import Foundation
         let queries: [String]
     }
 
+    static func checkContinuation() {
+        let page=URL(string:"https://search.test/link/out")!
+        let target=URL(string:"https://library.test/books/?first=1&last=2")!
+        let refresh="<meta http-equiv='Refresh' content='0; URL=https://library.test/books/?first=1&amp;last=2'>"
+        func show(_ markup:String, _ policy:String?=nil) -> [Row] {
+            parse(Data(markup.utf8),base:page,policy:policy)
+        }
+        let markup="<head><title>Vidare till sidan</title></head><body><script>throw 1</script><noscript>"+refresh+"</noscript></body>"
+        let rows=show(markup,"default-src 'none'; script-src 'none', DEFAULT-SRC 'self'; base-uri 'none'")
+        precondition(rows.count==2 && rows[0].heading && rows[0].text=="Vidare till sidan")
+        precondition(rows[0].link==nil && !rows[0].continuation)
+        precondition(rows[1].continuation && rows[1].link==target && rows[1].text=="Fortsätt till library.test")
+        precondition(show(refresh).first?.link==target)
+        let quoted=#"<meta http-equiv=refresh content="00.0 ; uRl = 'https://other.test:8443/path'">"#
+        precondition(show(quoted).first?.text=="Fortsätt till other.test:8443")
+        for invalid in ["", " ", ";;", "sandbox", "navigate-to *", "default-src *, sandbox",
+                        "script-src 'none'; SCRIPT-src 'self'", "report-to a,", ",img-src *",
+                        "script-src *\n", "default-src å", "script-src *; unknown-directive *"] {
+            precondition(show(refresh,invalid).isEmpty)
+        }
+        for content in ["1;URL=https://other.test/", "0.01; URL=https://other.test/", "0",
+                        "0;URL=//other.test/", "0;URL=/relative", "0;URL=http://other.test/",
+                        "0;URL=javascript:alert(1)", "0;URL=https://user:pass@other.test/",
+                        "0;URL=https://other.test:0/", "0;URL=https://other.test:65536/",
+                        "0;URL=https://bad host/", "0;URL=https://oth%65r.test/", "0;URL=https://other.test/\\a",
+                        "0;URL=https://search.test/link/out#part", "0;URL=https://SEARCH.test:443/link/out",
+                        "0;URL=https://other.test/;URL=https://a.test/", "0;URL=https://other.test/%ZZ",
+                        "0;URL=&quot;https://other.test/", "0;URL=https://other.test/"+String(repeating:"x",count:4096)] {
+            precondition(show("<meta http-equiv=refresh content='\(content)'>").isEmpty,content)
+        }
+        for extra in [refresh, "<form></form>", "<input>", "<img src='a'>", "<iframe></iframe>",
+                      "<template></template>", "<svg></svg>", "<button></button>", "<style>body{}</style>",
+                      "<div class='captcha'></div>", "<script src='/app.js'></script>",
+                      "<meta http-equiv='content-security-policy' content='sandbox'>"] {
+            precondition(!show(refresh+extra).contains(where:{ $0.continuation }),extra)
+        }
+        for duplicate in ["content='0;URL=https://other.test/'", "http-equiv='other'"] {
+            precondition(show(String(refresh.dropLast())+" "+duplicate+">").isEmpty)
+        }
+        precondition(show("<template>"+refresh+"</template>").isEmpty)
+        precondition(show("<title>Are you human?</title>"+refresh).isEmpty)
+        precondition(show("<noscript hidden>"+refresh+"</noscript>").isEmpty)
+        precondition(show("<title>Verifiera att du är människa</title>"+refresh).isEmpty)
+        precondition(show("<script>location.replace('https://library.test/')</script>").isEmpty)
+        let content=show(refresh+"<p>Verify</p><a href='/next'>Continue</a>")
+        precondition(content.count==2 && content[0].text=="Verify" && !content[1].continuation)
+        var tab=Tab()
+        let search=SearchEngine.mojeek.destination("bibliotek")!
+        tab.visit(search,query:"bibliotek")
+        tab.follow(page,continuation:false)
+        tab.visit(URL(string:"https://discard.test/")!)
+        tab.index -= 1
+        tab.follow(target,continuation:true)
+        precondition(tab.index==1 && tab.history.count==2 && tab.url==target && tab.query==nil)
+        tab.index -= 1
+        precondition(tab.url==search && tab.query=="bibliotek")
+        tab.index += 1
+        precondition(tab.url==target && tab.query==nil)
+        var empty=Tab()
+        empty.follow(target,continuation:true)
+        precondition(empty.index==0 && empty.url==target && empty.history.count==1)
+        empty.visit(search,query:"bibliotek")
+        empty.follow(target,continuation:true)
+        precondition(empty.index==1 && empty.url==target && empty.query==nil)
+        print("PASS iOS reader explicit continuation, policy and back/forward")
+    }
+
     static func main() throws {
         let data = try Data(contentsOf:URL(fileURLWithPath:"tests/search-queries.sv.json"))
         let suite = try JSONDecoder().decode(Suite.self,from:data)
@@ -120,6 +187,7 @@ import Foundation
         let later=parse(Data(("<a href='book'>First</a>"+localBase+"<a href='https://dest.test/'>Next</a>").utf8),base:page)
         precondition(later[0].link?.absoluteString==correct && later[1].link?.absoluteString=="https://dest.test/")
         print("PASS iOS reader base URLs and CSP")
+        checkContinuation()
         let rows=parse(Data("<h1>Hej</h1><a href='/test'>Sida</a><script>hidden</script><a href='javascript:x'>B</a>".utf8),base:base)
         precondition(rows.count==3 && rows[0].heading && rows[1].link?.absoluteString=="https://example.org/test" && rows[2].link==nil)
     }

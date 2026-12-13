@@ -17,6 +17,12 @@ struct Tab: Identifiable {
         if history.count > 100 { history.removeFirst() }
         index = history.count - 1
     }
+
+    mutating func follow(_ url: URL, continuation: Bool) {
+        guard continuation, history.indices.contains(index) else { visit(url); return }
+        history.removeSubrange((index+1)...)
+        history[index]=(url,nil)
+    }
 }
 
 struct Row: Identifiable {
@@ -24,6 +30,7 @@ struct Row: Identifiable {
     let text: String
     let link: URL?
     let heading: Bool
+    var continuation = false
 }
 
 func secure(_ url: URL?) -> URL? {
@@ -152,11 +159,115 @@ private func linkBase(_ root: xmlNodePtr?, page: URL, policy: String?) -> URL {
     return resolved
 }
 
+// Keep in step with host/csp.py allows_link_offer. This is a user-clicked
+// link, never an automatic redirect, subresource request or form submission.
+private func allowsLinkOffer(_ header: String?) -> Bool {
+    guard let header else { return true }
+    let known: Set<String> = [
+        "default-src","script-src","script-src-elem","script-src-attr","connect-src","img-src",
+        "style-src","style-src-elem","style-src-attr","base-uri","form-action","font-src",
+        "frame-src","child-src","object-src","worker-src","media-src","manifest-src","frame-ancestors",
+        "upgrade-insecure-requests","block-all-mixed-content","report-to","report-uri"
+    ]
+    guard header.utf8.allSatisfy({ $0==9 || (32...126).contains($0) }) else { return false }
+    for policy in header.split(separator:",",omittingEmptySubsequences:false) {
+        var seen=Set<String>()
+        for directive in policy.split(separator:";") {
+            guard let token=directive.split(whereSeparator:{ $0.isWhitespace }).first else { continue }
+            let name=token.lowercased()
+            guard known.contains(name), seen.insert(name).inserted else { return false }
+        }
+        guard !seen.isEmpty else { return false }
+    }
+    return true
+}
+
+private func immediateHTTPS(_ content: String, from page: URL) -> URL? {
+    let source=content.trimmingCharacters(in:.whitespacesAndNewlines)
+    guard let start=source.range(of:#"^0+(?:\.0+)?\s*;\s*url\s*=\s*"#,options:[.regularExpression,.caseInsensitive]) else { return nil }
+    var raw=String(source[start.upperBound...])
+    if let quote=raw.first, quote=="'" || quote=="\"" {
+        guard raw.count>1, raw.last==quote else { return nil }
+        raw=String(raw.dropFirst().dropLast())
+    }
+    guard raw.utf8.count<=4096, raw.lowercased().hasPrefix("https://"),
+          !raw.contains(where:{ $0.isWhitespace || "'\"\\".contains($0) }),
+          raw.range(of:#"[;,]url="#,options:[.regularExpression,.caseInsensitive])==nil,
+          let url=secure(URL(string:raw)), url.absoluteString==raw,
+          let host=url.host, host.utf8.allSatisfy({ $0<128 }) else { return nil }
+    let authority=raw.dropFirst(8).prefix { !"/?#".contains($0) }
+    guard authority==host+(url.port.map { ":\($0)" } ?? "") else { return nil }
+    func key(_ url: URL) -> String? {
+        guard var parts=URLComponents(url:url.standardized,resolvingAgainstBaseURL:true) else { return nil }
+        parts.fragment=nil
+        parts.host=parts.host?.lowercased()
+        parts.scheme=parts.scheme?.lowercased()
+        if parts.port==443 { parts.port=nil }
+        if parts.path.isEmpty { parts.path="/" }
+        return parts.string
+    }
+    guard let target=key(url), let current=key(page), target != current else { return nil }
+    return url
+}
+
+// Only the empty document shell qualifies. Forms, images, verification
+// widgets, templates and CSS-only content must not become a substitute link.
+private func continuationRows(_ root: xmlNodePtr?, page: URL, policy: String?) -> [Row] {
+    guard allowsLinkOffer(policy) else { return [] }
+    var target: URL?, title: String?
+    func inspect(_ start: xmlNodePtr?, depth: Int) -> Bool {
+        guard depth<16 else { return false }
+        var cursor=start
+        while let node=cursor {
+            cursor=node.pointee.next
+            if node.pointee.type==XML_COMMENT_NODE { continue }
+            if node.pointee.type==XML_TEXT_NODE, let text=node.pointee.content,
+               String(cString:text).allSatisfy({ $0.isWhitespace }) { continue }
+            guard node.pointee.type==XML_ELEMENT_NODE, let name=node.pointee.name,
+                  xmlHasProp(node,"hidden")==nil else { return false }
+            switch String(cString:name).lowercased() {
+            case "html","head","body","noscript":
+                guard inspect(node.pointee.children,depth:depth+1) else { return false }
+            case "script":
+                // Scripts are inert here. Never infer destinations from their text.
+                if xmlHasProp(node,"src") != nil { return false }
+            case "title":
+                guard title==nil, let value=xmlNodeGetContent(node) else { return false }
+                defer { xmlFree(value) }
+                let text=String(cString:value).split(whereSeparator:{ $0.isWhitespace }).joined(separator:" ")
+                guard text.range(of:#"captcha|verif|challenge|robot|human|människa|just a moment|security check|säkerhetskontroll"#,
+                                 options:[.regularExpression,.caseInsensitive])==nil else { return false }
+                title=String(text.prefix(256))
+            case "meta":
+                guard let equiv=xmlGetProp(node,"http-equiv") else { continue }
+                defer { xmlFree(equiv) }
+                let kind=String(cString:equiv).trimmingCharacters(in:.whitespacesAndNewlines).lowercased()
+                if kind=="content-type" { continue }
+                // Decline meta CSP and unsupported header equivalents.
+                guard kind=="refresh", target==nil, let content=xmlGetProp(node,"content") else { return false }
+                defer { xmlFree(content) }
+                guard let url=immediateHTTPS(String(cString:content),from:page) else { return false }
+                target=url
+            default: return false
+            }
+        }
+        return true
+    }
+    guard inspect(root,depth:0), let target, let host=target.host else { return [] }
+    var rows=[Row]()
+    if let title, !title.isEmpty { rows.append(Row(id:0,text:title,link:nil,heading:true)) }
+    let authority=host+(target.port.map { ":\($0)" } ?? "")
+    rows.append(Row(id:rows.count,text:"Fortsätt till "+authority,link:target,heading:false,continuation:true))
+    return rows
+}
+
 func parse(_ data: Data, base: URL, policy: String? = nil) -> [Row] {
     guard !data.isEmpty, data.count <= 2_000_000 else { return [] }
     let flags = HTML_PARSE_NONET.rawValue | HTML_PARSE_NOERROR.rawValue | HTML_PARSE_NOWARNING.rawValue
+    guard let context=htmlNewParserCtxt() else { return [] }
+    defer { htmlFreeParserCtxt(context) }
     guard let doc = data.withUnsafeBytes({ buf in
-        htmlReadMemory(buf.baseAddress!.assumingMemoryBound(to:CChar.self), Int32(data.count), nil, "UTF-8", Int32(flags))
+        htmlCtxtReadMemory(context,buf.baseAddress!.assumingMemoryBound(to:CChar.self), Int32(data.count), nil, "UTF-8", Int32(flags))
     }) else { return [] }
     defer { xmlFreeDoc(doc) }
     let targetBase=linkBase(xmlDocGetRootElement(doc),page:base,policy:policy)
@@ -194,6 +305,11 @@ func parse(_ data: Data, base: URL, policy: String? = nil) -> [Row] {
     }
     walk(xmlDocGetRootElement(doc),nil,false,0)
     flush(nil,false)
+    // libxml2 repairs malformed tags and discards duplicate attributes.
+    // Keep reading ordinary content, but never offer an ambiguous target.
+    if rows.isEmpty && context.pointee.wellFormed==1 {
+        return continuationRows(xmlDocGetRootElement(doc),page:base,policy:policy)
+    }
     return rows
 }
 

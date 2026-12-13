@@ -26,7 +26,11 @@ struct Browser: View {
         rows = []; message = ""; loading = current.url != nil
         ticket = UUID()
     }
-    func open(_ url: URL) { tabs[selected].visit(url); show() }
+    func open(_ url: URL, row: Row, page: UUID) {
+        guard ticket == page else { return }
+        tabs[selected].follow(url, continuation:row.continuation)
+        show()
+    }
     func submit() {
         guard let url = engine.destination(field) else { invalid = true; return }
         tabs[selected].visit(url,query:SearchEngine.isQuery(field) ? field : nil)
@@ -42,6 +46,7 @@ struct Browser: View {
         show()
     }
     var body: some View {
+        let page = ticket
         VStack(spacing:8) {
             if let host = current.url?.host {
                 Button { field = current.url?.absoluteString ?? ""; editing = true; typing = true } label: {
@@ -61,7 +66,7 @@ struct Browser: View {
                         if !message.isEmpty { Text(message) }
                         ForEach(rows) { row in
                             if let url = row.link {
-                                Button { open(url) } label: { Text(row.text).underline().multilineTextAlignment(.leading).frame(minHeight:44) }
+                                Button { open(url, row:row, page:page) } label: { Text(row.text).underline().multilineTextAlignment(.leading).frame(minHeight:44) }
                                     .accessibilityHint(url.host ?? "")
                             } else { Text(row.text).font(row.heading ? .title2.bold() : .body).textSelection(.enabled) }
                         }
