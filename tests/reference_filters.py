@@ -14,12 +14,29 @@ def compare(browser):
     # page loader and the act of submitting a form are browser-specific.
     class Reference(CheckedState):
         def run_page(self, markup):
-            page = browser.new_page(offline=True, service_workers="block")
+            # WebKit rejects navigation in offline mode before Playwright can
+            # fulfill it. Intercept the whole context before the first page
+            # opens. Only the two synthetic GETs below ever receive a response.
+            context = browser.new_context(service_workers="block")
+            self.addCleanup(context.close)
+            context.route("**/*", self.route(markup))
+            page = context.new_page()
             self.addCleanup(page.close)
             page.set_default_timeout(5000)
             errors = self.record["errors"]
             page.on("pageerror", lambda exc: errors.append(str(exc)))
 
+            page.goto(URL)
+            self.record["output"] = page.locator("#out").text_content()
+            # A failed check() prevents the final output assignment. Keep the
+            # actual selection and the GET below even when the script threw.
+            self.record["entries"] = page.locator("form#filters").evaluate(
+                "form => String(new URLSearchParams(new FormData(form)))")
+            self.assertEqual(self.record["submissions"], [])
+            return page
+
+        def route(self, markup):
+            errors = self.record["errors"]
             def respond(route):
                 request = route.request
                 if request.method == "GET" and request.url == URL:
@@ -31,15 +48,7 @@ def compare(browser):
                     errors.append("Unexpected request")
                     route.abort()
 
-            page.route("**/*", respond)
-            page.goto(URL)
-            self.record["output"] = page.locator("#out").text_content()
-            # A failed check() prevents the final output assignment. Keep the
-            # actual selection and the GET below even when the script threw.
-            self.record["entries"] = page.locator("form#filters").evaluate(
-                "form => String(new URLSearchParams(new FormData(form)))")
-            self.assertEqual(self.record["submissions"], [])
-            return page
+            return respond
 
         def assert_submission(self, page, expected):
             self.record["expected"] = expected
@@ -60,7 +69,7 @@ def compare(browser):
                                  "entries" in case.record and case.record["entries"]==case.record["output"])
         for _, details in result.failures + result.errors:
             lines = details.strip().splitlines()
-            case.record["errors"].append(next((s for s in lines if s.startswith("AssertionError:")), lines[-1]))
+            case.record["errors"].append(next((s for s in lines if "Error:" in s), lines[-1]))
         results[test.removeprefix("test_")] = case.record
     return results
 

@@ -26,9 +26,11 @@ jobs:
       - name: Record reference differences on the same offline form fixtures
         run: |
           mkdir -p .build/filters
+          failed=0
           for engine in chromium webkit firefox; do
-            python tests/reference_filters.py --browser "$engine" --report ".build/filters/$engine.json" --measure
+            python tests/reference_filters.py --browser "$engine" --report ".build/filters/$engine.json" --measure || failed=1
           done
+          exit "$failed"
       - uses: actions/upload-artifact@v4
         if: always()
         with:
