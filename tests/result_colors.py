@@ -2,7 +2,7 @@
 from itertools import islice
 import re
 
-from styles import blocks, selector_list, solid_color
+from styles import _declarations, blocks, selector_list, solid_color
 
 
 def hit_colors(session,page,hit):
@@ -29,12 +29,20 @@ def hit_colors(session,page,hit):
     for order,(header,body) in enumerate(islice(rules,24001)):
         if not any(s.strip() in selectors for s in selector_list(header)):
             continue
-        for match in re.finditer(r"(?:^|;)\s*(background(?:-color)?|--[a-zA-Z-]{1,60})\s*:\s*"
-                                 r"(#[a-fA-F0-9]{3,6}|var\(\s*--[a-zA-Z-]{1,60}\s*\))\s*(?=;|$)",body):
-            declarations.append((order,*match.groups()))
-    names = {"background","background-color"}
+        for part in _declarations(body):
+            key,_,value = part.partition(":")
+            key = key.strip()
+            if key not in ("background","background-color","color") and not re.fullmatch(r"--[a-zA-Z-]{1,60}",key):
+                continue
+            if len(value)>256:
+                continue
+            # Include references in nested fallbacks without copying arbitrary
+            # property values, URL arguments or fallback strings.
+            refs = re.findall(r"var\(\s*(--[a-zA-Z-]{1,60})\s*[,)]",value)
+            if refs or solid_color(value):
+                declarations.append((order,key,refs or [solid_color(value)]))
+    names = {"background","background-color","color"}
     for _ in range(4):
-        names.update(value[4:-1].strip() for _,name,value in declarations
-                     if name in names and value.startswith("var("))
+        names.update(ref for _,name,refs in declarations if name in names for ref in refs)
     report["palette_candidates"] = [d for d in declarations if d[1] in names][:48]
     return report

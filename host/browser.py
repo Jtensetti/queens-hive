@@ -405,8 +405,8 @@ class Session:
         if self.realm is None:
             inactive_search(tree,model)
         model["css"] += self.custom.get("css","")[:32768]
-        css = model["css"]
-        if self.realm is not None and self.layout_cache is not None and self.layout_cache[0] == css:
+        style_key = (model["css"],model["palette"])
+        if self.realm is not None and self.layout_cache is not None and self.layout_cache[0] == style_key:
             wire = self.layout_cache[1]
         else:
             process = subprocess.run([self.engine],input=json.dumps(model,ensure_ascii=False),capture_output=True,
@@ -414,7 +414,7 @@ class Session:
             if process.returncode:
                 raise ValueError("Bee kunde inte rendera dokumentet. " + process.stderr[:200])
             wire = process.stdout
-            self.layout_cache = (css,wire) if self.realm is not None and len(wire)<=1024*1024 else None
+            self.layout_cache = (style_key,wire) if self.realm is not None and len(wire)<=1024*1024 else None
         # Native href, image and form annotations are rebuilt for each response.
         runs = json.loads(wire)
         if self.http_status >= 400:

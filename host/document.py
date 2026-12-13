@@ -330,7 +330,8 @@ class Document(HTMLParser):
             self.pop()
         sheets = sheets or {}
         parts = [v if kind == "text" else sheets.get(v, "") for kind, v in self.styles]
-        css, self.responsive = prepare("\n".join(parts),self.nodes,width)
+        palette = {}
+        css, self.responsive = prepare("\n".join(parts),self.nodes,width,palette)
         nodes = self.nodes.copy()
         for i,node in enumerate(self.nodes):
             attrs = self.dom[i][2]
@@ -376,4 +377,4 @@ class Document(HTMLParser):
                     nodes[i] = dict(nodes[i],style=style)
         if self.component_states:
             css = state_displays(nodes,self.component_states,css)
-        return dict(nodes=nodes, atoms=self.atoms, css=css)
+        return dict(nodes=nodes, atoms=self.atoms, css=css, palette=palette)

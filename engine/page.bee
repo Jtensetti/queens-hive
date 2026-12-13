@@ -2,7 +2,7 @@ import "layout.bee" as layout
 
 record Element { editable: Bool, tag: Text, ident: Text, classes: List[Text], style: Text, href: Text, hidden: Bool, ordinal: Int, ref: Int, listener: Bool, parent: Int, children: List[Int], path: List[Int] }
 record Atom { kind: Text, data: Text, node: Int }
-record Document { nodes: List[Element], atoms: List[Atom], css: Text }
+record Document { nodes: List[Element], atoms: List[Atom], css: Text, palette: Dict[Text, Dict[Text,Text]] }
 record Step { parts: List[Text], direct: Bool }
 record Selector { right: List[Text], left: List[Text], kind: Text, chain: List[Step], rank: Int }
 record Rule { keys: List[Text], selectors: List[Selector], props: Dict[Text, Text] }
@@ -124,6 +124,14 @@ fn list_type(t: Text, value: Text) -> Text =
     else if value in ["inherit","unset"] then ""
     else if t == "ol" then "decimal" else if t == "ul" then "disc" else ""
 
+let has_palette = tally(labels(doc.palette)) > 0
+
+fn palette_entry(e: Element, colors: Dict[Text,Text]) -> Text =
+    colors[spell_value(e.path[tally(e.path)-1] ?? 0)] ?? (colors["base"] ?? "")
+
+fn paint_color(e: Element, value: Text) -> Text =
+    if has_palette and value in doc.palette then palette_entry(e, doc.palette[value] ?? {}) else value
+
 fn styled(e: Element, ms: List[Match], inline: Dict[Text, Text]) -> Style =
     let declared = inline["display"] ?? property(ms, "display", inline["-qh-display"] ?? (if block(e.tag) then "block" else "inline"))
     let wrap = if declared == "flex" then inline["flex-wrap"] ?? property(ms, "flex-wrap", "nowrap") else "nowrap"
@@ -132,8 +140,8 @@ fn styled(e: Element, ms: List[Match], inline: Dict[Text, Text]) -> Style =
     let weight = inline["font-weight"] ?? property(ms, "font-weight", if heading_size(e.tag) != "" or e.tag in ["b","strong","th"] then "bold" else "")
     let slant = inline["font-style"] ?? property(ms, "font-style", if e.tag in ["i","em","cite"] then "italic" else "")
     let lines = decoration(e, inline["text-decoration-line"] ?? property(ms, "text-decoration-line", ""))
-    let background = inline["background-color"] ?? property(ms, "background-color", "")
-    let raw_color = inline["color"] ?? property(ms, "color", "")
+    let background = paint_color(e, inline["background-color"] ?? property(ms, "background-color", ""))
+    let raw_color = paint_color(e, inline["color"] ?? property(ms, "color", ""))
     let color = if raw_color != "" and quiet(raw_color) in ["currentcolor","inherit","unset"] then (if e.tag == "a" then "inherit" else "") else raw_color
     let marker = if has_list_items then list_type(e.tag, quiet(inline["list-style-type"] ?? property(ms, "list-style-type", ""))) else ""
     let space = inline["white-space"] ?? property(ms, "white-space", if e.tag == "pre" then "pre" else "")

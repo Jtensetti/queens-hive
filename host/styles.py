@@ -311,7 +311,7 @@ def _resolve(text, variables):
         return ""
 
 
-def properties(text, variables, width, resolved=None):
+def properties(text, variables, width, resolved=None, paint=None):
     result = {}
     for pair in _declarations(text):
         key, _, val = pair.partition(":")
@@ -323,6 +323,7 @@ def properties(text, variables, width, resolved=None):
         background = key in ("background","background-color")
         if not background:
             val = val.replace("!important","").strip()
+        expression = val
         if "var(" in val.lower():
             # A utility sheet often uses the same palette in many rules.
             # Cache only within this document and active media selection.
@@ -336,6 +337,8 @@ def properties(text, variables, width, resolved=None):
         if background:
             val = _background(key,val)
             key = "background-color"
+        if paint and (background or key=="color") and expression.strip().lower().startswith("var("):
+            val = paint(key,expression,val)
         if key in ("list-style","list-style-type"):
             val = val.strip().lower()
             if val not in LIST_TYPES:
@@ -416,7 +419,135 @@ def _root_variables(rules):
     return values
 
 
-def prepare(css, nodes, width):
+# Keep the custom property cascade separate from the cascade of properties
+# that use it. A descendant inherits an alias computed at its defining node.
+_SCOPE = re.compile(r"([a-zA-Z][\w-]*)?([.#][\w-]+)?")
+_COLOR_USE = re.compile(r"(?:^|;)\s*(?:background(?:-color)?|color)\s*:\s*var\(",re.I)
+_COLOR_VARIABLE = re.compile(r"var\(\s*(--[\w-]+)",re.I)
+
+
+def _local_colors(rules, nodes, root, palette):
+    """Compile bounded, per-node color tables for the Bee cascade."""
+    if not any(_COLOR_USE.search(body) for _,body in rules):
+        return None
+    # Retain short, simple scopes. Never promote a partial selector match.
+    by_selector = {}
+    for order,(header,body) in enumerate(rules):
+        if "--" not in body or not re.search(r"(?:^|;)\s*--",body):
+            continue
+        declarations = {}
+        for item in _declarations(body):
+            key, colon, val = item.partition(":")
+            key = key.strip()
+            if colon and len(val)<=128 and CUSTOM_NAME.fullmatch(key):
+                important = IMPORTANT.search(val)
+                if important or key not in declarations or not declarations[key][0]:
+                    declarations[key] = (bool(important),(val[:important.start()] if important else val).strip())
+        if not declarations:
+            continue
+        for selector in selector_list(header):
+            sel = selector.strip()
+            match = _SCOPE.fullmatch(sel)
+            if not match or not sel or sel.lower()=="html" or len(sel)>256:
+                continue
+            tag = (match[1] or "").lower()
+            extra = match[2] or ""
+            rank = int(bool(tag)) + (100 if extra.startswith("#") else 10 if extra else 0)
+            by_selector.setdefault(tag+extra,[]).append((rank,order,declarations))
+    if not by_selector:
+        return None
+
+    # Group equal scopes, cap both matching and expanded values. Fall back
+    # to the root-only behavior if the document exceeds these bounds.
+    scopes = []
+    changed = set()
+    members = {}
+    computed = {}
+    cost = 0
+    for i,node in enumerate(nodes):
+        parent = scopes[node["parent"]] if node["parent"]>=0 else 0
+        tag = node["tag"]
+        keys = ["."+c for c in node["classes"]]
+        if node["ident"]:
+            keys.append("#"+node["ident"])
+        matches = {}
+        for selector in (tag,*keys,*(tag+k for k in keys)):
+            for rank,order,decls in by_selector.get(selector,()):
+                cost += len(decls)
+                if cost>32768:
+                    return None
+                for name,(important,value) in decls.items():
+                    priority = (important,rank,order)
+                    if name not in matches or priority>matches[name][0]:
+                        matches[name] = priority,value
+        scope = parent
+        if matches:
+            changed.update(matches)
+            identity = (parent,tuple(sorted((k,v[1]) for k,v in matches.items())))
+            if identity not in computed:
+                if len(computed)>=128:
+                    return None
+                computed[identity] = len(computed)+1
+            scope = computed[identity]
+        scopes.append(scope)
+        if scope:
+            members.setdefault(scope,[]).append(str(i))
+    if not members:
+        return None
+    # Resolve inherited names lazily, so a large root palette is never
+    # duplicated across the document.
+    class Values:
+        def __init__(self,parent,local):
+            self.local = local
+            self.parent = parent
+            self.cache = {}
+
+        def get(self,name):
+            if name in self.local:
+                return self.local[name]
+            if self.parent is not None:
+                return self.parent.get(name)
+            if name not in self.cache:
+                self.cache[name] = _resolve("var("+name+")",root) or None
+            return self.cache[name]
+
+    environments = [Values(None,{})]
+    for (parent,items) in computed:
+        inherited = environments[parent]
+        local = {k:v for k,v in items if v.lower() not in ("inherit","unset")}
+        env = Values(inherited,local)
+        values = {k:_resolve("var("+k+")",env) or None for k in local}
+        environments.append(Values(inherited,values))
+
+    compiled = {}
+    remaining = 16384
+
+    def token(key,expression,base):
+        nonlocal remaining
+        if (key,expression) in compiled:
+            return compiled[key,expression]
+        if (len(compiled)>=64 or remaining<=0 or
+                not any(name in changed for name in _COLOR_VARIABLE.findall(expression))):
+            return base
+        colors = {"base":base}
+        for scope,indices in members.items():
+            value = _resolve(expression,environments[scope])
+            color = (_background(key,value) or "transparent") if key!="color" else (solid_color(value) or "inherit")
+            if color!=base:
+                remaining -= len(indices)
+                if remaining<0:
+                    return base
+                colors.update(dict.fromkeys(indices,color))
+        result = base
+        if len(colors)>1:
+            result = "-qh-paint-"+str(len(palette))
+            palette[result] = colors
+        compiled[key,expression] = result
+        return result
+    return token
+
+
+def prepare(css, nodes, width, palette=None):
     css = css[:2_000_000]
     css = re.sub(r"/\*.*?\*/","",css,flags=re.S)
     classes = {name for node in nodes for name in node["classes"]}
@@ -425,13 +556,16 @@ def prepare(css, nodes, width):
     variables, merged, backgrounds = {}, {}, {}
     responsive = ("@media" in css or "auto-fit" in css or "auto-fill" in css or
                   re.search(r"[0-9][vV][wW]\b",css) is not None)
+    paint = None
     rules = islice(blocks(css,width),24001)
     if "var(" in css.lower():
         rules = list(rules)
         variables = _root_variables(rules)
+        if palette is not None:
+            paint = _local_colors(rules,nodes,variables,palette)
     resolved = {}
     for index,(header,body) in enumerate(rules):
-        props = properties(body,variables,width,resolved)
+        props = properties(body,variables,width,resolved,paint)
         if not props:
             continue
         background = props.pop("background-color","")
