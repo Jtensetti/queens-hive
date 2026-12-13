@@ -1,6 +1,6 @@
 # Queen’s Hive i läsläge
 
-Skriv **www.iana.org/help/example-domains** i fältet **Webbadress** och välj **Öppna**. Följ en länk. Välj **Bakåt** för att gå tillbaka. **Ny flik** öppnar en tom sida och **Flikar** visar dina öppna sidor.
+Skriv **www.iana.org/help/example-domains** i fältet **Webbadress** och välj **Öppna**. Fältet försvinner när du öppnar sidan. Välj **Webbadress** eller Ctrl+L på datorn, **Adress** på Android eller sidans namn överst på iPhone för att visa fältet igen. På Android finns **Ny flik** under **Flikar**. Följ en länk. Välj **Bakåt** för att gå tillbaka. **Ny flik** öppnar en tom sida och **Flikar** visar dina öppna sidor.
 
 | Plattform | Starta testversionen | Bygg från repots rot |
 | --- | --- | --- |

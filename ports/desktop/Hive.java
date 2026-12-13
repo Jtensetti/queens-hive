@@ -9,10 +9,11 @@ import java.net.URI;
 import java.util.ArrayList;
 
 public final class Hive {
-    final Color paper=new Color(0xf7f4ed), ink=new Color(0x24211e), green=new Color(0x075952);
+    final Color paper=new Color(0xfafaf9), ink=new Color(0x24211e), green=new Color(0x075952);
     final JFrame window=new JFrame("Queen’s Hive");
     final JPanel root=new JPanel(new BorderLayout(8,8));
     final JPanel body=new JPanel(new BorderLayout());
+    final JPanel bar=new JPanel(new BorderLayout(8,6));
     final JTextField input=new JTextField();
     final ArrayList<Reader.Tab> tabs=new ArrayList<>();
     final JButton back=button("Bakåt",()->move(-1)), forward=button("Framåt",()->move(1));
@@ -42,8 +43,8 @@ public final class Hive {
         b.setUI(new javax.swing.plaf.basic.BasicButtonUI());
         b.setBackground(new Color(0xe4eeea));b.setForeground(green);
         b.setContentAreaFilled(false);b.setOpaque(false);b.setRolloverEnabled(true);
-        b.setBorder(new EmptyBorder(11,10,11,10));
-        b.setFont(new Font("SansSerif",Font.BOLD,14));
+        b.setBorder(new EmptyBorder(8,7,8,7));
+        b.setFont(new Font("SansSerif",Font.PLAIN,14));
 
         b.addActionListener(e->action.run());
         return b;
@@ -56,14 +57,15 @@ public final class Hive {
         window.setDefaultCloseOperation(JFrame.EXIT_ON_CLOSE);
         window.setMinimumSize(new Dimension(620,430));
         window.setSize(1000,720);
-        root.setBorder(new EmptyBorder(12,16,12,16));
+        root.setBorder(new EmptyBorder(4,6,4,6));
         root.setBackground(paper); body.setBackground(paper);
-        JPanel bar=new JPanel(new BorderLayout(8,6)); bar.setOpaque(false);
+        bar.setBackground(paper);bar.setBorder(new EmptyBorder(10,10,10,10));
         JPanel nav=new JPanel(new FlowLayout(FlowLayout.LEFT,2,0)); nav.setOpaque(false);
         nav.add(back); nav.add(forward); nav.add(button("Ladda om",this::show));
         nav.add(list); nav.add(button("Ny flik",this::newTab));
         nav.add(button("Stäng flik",this::close));
-        bar.add(nav,BorderLayout.NORTH);
+        nav.add(button("Webbadress",this::editAddress));
+        root.add(nav,BorderLayout.NORTH);
         input.getAccessibleContext().setAccessibleName("Webbadress");
         input.setFont(new Font("SansSerif",Font.PLAIN,17));
         input.setBorder(BorderFactory.createCompoundBorder(BorderFactory.createLineBorder(new Color(0x9aaca7)),new EmptyBorder(9,12,9,12)));
@@ -73,12 +75,26 @@ public final class Hive {
         JButton go=button("Öppna",()->open(input.getText()));
         go.setBackground(green); go.setForeground(Color.WHITE);
         bar.add(go,BorderLayout.EAST);
-        root.add(bar,BorderLayout.NORTH); root.add(body);
-        bind("control L",()->{input.requestFocusInWindow();input.selectAll();});
+        JLayeredPane stage=new JLayeredPane(){
+            @Override public void doLayout(){
+                body.setBounds(0,0,getWidth(),getHeight());
+                int width=Math.min(540,getWidth()-20), height=bar.getPreferredSize().height;
+                bar.setBounds((getWidth()-width)/2,(getHeight()-height)/2,width,height);
+            }
+        };
+        stage.add(body,JLayeredPane.DEFAULT_LAYER);
+        stage.add(bar,JLayeredPane.PALETTE_LAYER);
+        root.add(stage);
+        bind("control L",this::editAddress);
+        bind("ESCAPE",()->{if(!tab.current().isEmpty())bar.setVisible(false);});
         bind("control T",this::newTab); bind("control W",this::close);
         bind("alt LEFT",()->move(-1)); bind("alt RIGHT",()->move(1));
         window.setContentPane(root); window.setLocationRelativeTo(null);
         window.setVisible(true); newTab();
+    }
+    void editAddress(){
+        input.setText(tab.current());bar.setVisible(true);
+        input.requestFocusInWindow();input.selectAll();
     }
     void newTab(){tab=new Reader.Tab(); tabs.add(tab); show();}
     void close(){
@@ -120,11 +136,18 @@ public final class Hive {
         long ticket=++serial;
         if(job!=null) job.cancel(true);
         String url=tab.current();
+        bar.setVisible(url.isEmpty());
         input.setText(url); back.setEnabled(tab.position>=0);forward.setEnabled(tab.position+1<tab.history.size());
         list.setText("Flikar ("+tabs.size()+")");
         window.setTitle("Queen’s Hive · Läsläge");
         if(url.isEmpty()){
-            message("Öppna en webbsida","Skriv en webbadress i fältet ovan, till exempel example.org.");
+            JPanel home=new JPanel(new GridBagLayout());home.setOpaque(false);
+            JLabel title=new JLabel("Queen’s Hive");
+            title.setFont(new Font("SansSerif",Font.BOLD,24));title.setForeground(ink);
+            GridBagConstraints c=new GridBagConstraints();c.gridy=0;c.insets=new Insets(0,0,108,0);
+            home.add(title,c);c.gridy=1;c.insets=new Insets(0,0,0,0);
+            home.add(new JLabel("Skriv en webbadress, till exempel example.org   ·   Ctrl + L"),c);
+            display(home);
             input.requestFocusInWindow();return;
         }
         message("Öppnar sidan…",URI.create(url).getHost());
@@ -134,7 +157,7 @@ public final class Hive {
                 if(ticket!=serial)return;
                 try{
                     Reader.Page page=get();
-                    tab.history.set(tab.position,page.url);input.setText(page.url);
+                    tab.history.set(tab.position,page.url);if(!bar.isVisible())input.setText(page.url);
                     window.setTitle(URI.create(page.url).getHost()+" · Queen’s Hive");
                     render(page);
                 }catch(Exception e){message("Sidan kunde inte öppnas","Kontrollera adressen eller välj Ladda om. Läsläget stöder HTTPS och text.");}
@@ -145,7 +168,7 @@ public final class Hive {
     void render(Reader.Page p) throws BadLocationException {
         if(p.rows.isEmpty()){message("Ingen läsbar text","Sidan kan kräva JavaScript.");return;}
         JTextPane text=new JTextPane(); text.setEditable(false);text.setBackground(paper);
-        text.setMargin(new Insets(30,48,30,48));
+        text.setMargin(new Insets(12,8,12,8));
         StyledDocument doc=text.getStyledDocument();
         for(Reader.Row row:p.rows){
             SimpleAttributeSet attrs=new SimpleAttributeSet();

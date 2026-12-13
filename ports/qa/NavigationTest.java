@@ -43,6 +43,9 @@ public class NavigationTest {
                 app.input.setText("example.org");
                 click(app,"Öppna");
                 if(!app.tab.current().equals("https://example.org"))throw new AssertionError("URL");
+                if(app.input.isShowing())throw new AssertionError("Address remains visible");
+                click(app,"Webbadress");
+                if(!app.input.isShowing())throw new AssertionError("Missing address field");
                 click(app,"Ny flik");
                 if(app.tabs.size()!=2 || !app.input.getText().isEmpty())throw new AssertionError("New tab");
                 click(app,"Stäng flik");

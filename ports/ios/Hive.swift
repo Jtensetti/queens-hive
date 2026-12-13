@@ -27,13 +27,14 @@ struct Browser: View {
     @State private var message = ""
     @State private var loading = false
     @State private var showTabs = false
+    @State private var editing = false
     @State private var invalid = false
     @State private var ticket = UUID()
     @FocusState private var typing: Bool
     var current: Tab { tabs[selected] }
 
     func show() {
-        typing = false
+        editing = false; typing = false
         field = current.url?.absoluteString ?? ""
         rows = []; message = ""; loading = current.url != nil
         ticket = UUID()
@@ -54,20 +55,16 @@ struct Browser: View {
     }
     var body: some View {
         VStack(spacing:8) {
-            HStack {
-                TextField("Webbadress",text:$field).textFieldStyle(.roundedBorder)
-                    .keyboardType(.URL).textInputAutocapitalization(.never).autocorrectionDisabled()
-                    .submitLabel(.go).onSubmit(submit).focused($typing).accessibilityLabel("Webbadress")
-                Button("Öppna",action:submit).buttonStyle(.borderedProminent).controlSize(.large)
-            }.padding(.horizontal)
-            if let host = current.url?.host { Text(host).font(.caption.bold()).lineLimit(1).truncationMode(.middle) }
+            if let host = current.url?.host {
+                Button { field = current.url?.absoluteString ?? ""; editing = true; typing = true } label: {
+                    Label(host,systemImage:"magnifyingglass").font(.subheadline)
+                        .lineLimit(1).truncationMode(.middle).frame(minHeight:44)
+                }.accessibilityLabel("Ändra webbadress, "+host)
+            }
             ScrollView {
                 LazyVStack(alignment:.leading,spacing:14) {
                     if current.url == nil {
-                        Text("Queen’s Hive").font(.headline)
-                        Text("Öppna en webbsida").font(.largeTitle.bold()).accessibilityAddTraits(.isHeader)
-                        Text("Skriv en webbadress i fältet ovan, till exempel example.org.")
-                        Text("Läsläget visar text och länkar. Bilder, formulär och JavaScript stöds ännu inte.").foregroundStyle(.primary.opacity(0.75))
+                        Color.clear.frame(height:1)
                     } else if loading { ProgressView("Öppnar sidan…") }
                     else {
                         if !message.isEmpty { Text(message) }
@@ -79,8 +76,28 @@ struct Browser: View {
                         }
                         Button("Ladda om sidan",action:show).frame(minHeight:44)
                     }
-                }.padding(20)
+                }.padding(12)
             }.id(ticket)
+            .overlay {
+                if current.url == nil || editing {
+                    ZStack {
+                        if editing {
+                            Color.black.opacity(0.18).onTapGesture { editing=false; typing=false }
+                        }
+                        VStack(spacing:16) {
+                            if current.url == nil { Text("Queen’s Hive").font(.title2.bold()) }
+                            HStack {
+                                TextField("Webbadress",text:$field).textFieldStyle(.roundedBorder)
+                                    .keyboardType(.URL).textInputAutocapitalization(.never).autocorrectionDisabled()
+                                    .submitLabel(.go).onSubmit(submit).focused($typing).accessibilityLabel("Webbadress")
+                                Button("Öppna",action:submit).buttonStyle(.borderedProminent).controlSize(.large)
+                            }.padding(.horizontal)
+                            if editing { Button("Avbryt") { editing=false; typing=false } }
+                            else { Text("Läsläge för text och länkar").font(.footnote).foregroundStyle(.secondary) }
+                        }.padding(.vertical).frame(maxWidth:560).background(.regularMaterial,in:RoundedRectangle(cornerRadius:20)).padding(8)
+                    }
+                }
+            }
             Divider()
             HStack {
                 Button("Bakåt") { tabs[selected].index -= 1; show() }.disabled(current.index<0)
@@ -90,7 +107,7 @@ struct Browser: View {
                 Button("Flikar (\(tabs.count))") { showTabs = true }
                 Spacer()
                 Button("Ny flik",action:newTab)
-            }.buttonStyle(.bordered).controlSize(.regular).padding(.horizontal,8).frame(minHeight:48)
+            }.buttonStyle(.plain).foregroundStyle(.tint).controlSize(.regular).padding(.horizontal,8).frame(minHeight:48)
         }.tint(colorScheme == .dark ? Color.mint : Color(red:0.03,green:0.35,blue:0.32))
         .alert("Kontrollera webbadressen",isPresented:$invalid) { Button("OK") {} } message: { Text("Skriv till exempel example.org. Bara HTTPS stöds.") }
         .sheet(isPresented:$showTabs) {

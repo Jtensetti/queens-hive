@@ -12,13 +12,13 @@ import java.util.ArrayList;
 import java.util.concurrent.*;
 
 public final class Hive extends Activity {
-    private static final int PAPER=0xfff7f4ed,INK=0xff24211e,GREEN=0xff075952;
+    private static final int PAPER=0xfffafaf9,INK=0xff24211e,GREEN=0xff075952;
     final ArrayList<Reader.Tab> tabs=new ArrayList<>();
     final ExecutorService pool=Executors.newFixedThreadPool(3);
     Reader.Tab tab;
     Future<?> job;
     long serial;
-    LinearLayout body;
+    LinearLayout body,bar;
     ScrollView scroll;
     EditText input;
     Button back,forward,list;
@@ -52,19 +52,25 @@ public final class Hive extends Activity {
             v.setPadding(dp(12)+i.getSystemWindowInsetLeft(),dp(12)+i.getSystemWindowInsetTop(),
                 dp(12)+i.getSystemWindowInsetRight(),dp(12)+i.getSystemWindowInsetBottom());return i;
         });
-        LinearLayout bar=stack(true); input=new EditText(this);
+        bar=stack(true);bar.setBackgroundColor(PAPER); input=new EditText(this);
         input.setHint("Webbadress");input.setTextSize(17);input.setSingleLine(true);input.setSelectAllOnFocus(true);
         input.setInputType(InputType.TYPE_CLASS_TEXT|InputType.TYPE_TEXT_VARIATION_URI);
         input.setImeOptions(EditorInfo.IME_ACTION_GO);input.setMinHeight(dp(48));
         input.setOnEditorActionListener((v,i,e)->{open(input.getText().toString());return true;});
         bar.addView(input,new LinearLayout.LayoutParams(0,-2,1));
-        bar.addView(button("Öppna",true,()->open(input.getText().toString())));root.addView(bar);
-        scroll=new ScrollView(this);body=stack(false);body.setPadding(dp(8),dp(18),dp(8),dp(20));scroll.addView(body);
-        root.addView(scroll,new LinearLayout.LayoutParams(-1,0,1));
+        bar.addView(button("Öppna",true,()->open(input.getText().toString())));
+        scroll=new ScrollView(this);body=stack(false);body.setPadding(0,dp(8),0,dp(10));scroll.addView(body);
+        FrameLayout stage=new FrameLayout(this);
+        stage.addView(scroll);
+        stage.addView(bar,new FrameLayout.LayoutParams(-1,-2,Gravity.CENTER));
+        root.addView(stage,new LinearLayout.LayoutParams(-1,0,1));
         LinearLayout nav=stack(true);
         back=button("Bakåt",false,()->move(-1));forward=button("Framåt",false,()->move(1));
         list=button("Flikar",false,this::list);
-        for(Button b:new Button[]{back,forward,list,button("Ny flik",false,this::newTab)}){
+        for(Button b:new Button[]{back,forward,button("Adress",false,()->{
+            input.setText(tab.current());bar.setVisibility(View.VISIBLE);input.requestFocus();input.selectAll();
+            getSystemService(InputMethodManager.class).showSoftInput(input,InputMethodManager.SHOW_IMPLICIT);
+        }),list}){
             LinearLayout.LayoutParams lp=new LinearLayout.LayoutParams(0,-2,1);
             lp.setMargins(dp(2),0,dp(2),0);nav.addView(b,lp);
         }
@@ -95,9 +101,10 @@ public final class Hive extends Activity {
         for(Button b:new Button[]{back,forward})b.setAlpha(b.isEnabled()?1f:0.45f);
         list.setText("Flikar ("+tabs.size()+")");
         body.removeAllViews();scroll.scrollTo(0,0);
+        bar.setVisibility(url.isEmpty()?View.VISIBLE:View.GONE);
         if(url.isEmpty()){
-            text("Queen’s Hive",18);text("Öppna en webbsida",34);
-            text("Skriv en webbadress i fältet ovan, till exempel example.org.",18);
+            text("Queen’s Hive",24);
+            text("Skriv en webbadress i mitten, till exempel example.org.",18);
             text("Läsläget visar text och länkar. Bilder, formulär och JavaScript stöds ännu inte.",15);return;
         }
         text("Öppnar sidan…",20);
@@ -106,7 +113,7 @@ public final class Hive extends Activity {
                 Reader.Page p=Reader.load(url);
                 runOnUiThread(()->{
                     if(ticket!=serial)return;
-                    tab.history.set(tab.position,p.url);input.setText(p.url);body.removeAllViews();
+                    tab.history.set(tab.position,p.url);if(!input.hasFocus())input.setText(p.url);body.removeAllViews();
                     if(p.rows.isEmpty())text("Ingen läsbar text. Sidan kan kräva JavaScript.",18);
                     for(Reader.Row row:p.rows){
                         if(row.link.isEmpty())text(row.text,row.heading?25:17);
@@ -127,6 +134,6 @@ public final class Hive extends Activity {
             });}
         });
     }
-    @Override public void onBackPressed(){if(tab.position>=0)move(-1);else super.onBackPressed();}
+    @Override public void onBackPressed(){if(bar.isShown()&&!tab.current().isEmpty())bar.setVisibility(View.GONE);else if(tab.position>=0)move(-1);else super.onBackPressed();}
     @Override protected void onDestroy(){serial++;pool.shutdownNow();super.onDestroy();}
 }
