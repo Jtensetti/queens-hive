@@ -6,7 +6,7 @@ import base64
 import re
 import html
 from http.client import HTTPException
-from time import monotonic, sleep
+from time import monotonic, monotonic_ns, sleep, time_ns
 import json
 from pathlib import Path
 import subprocess
@@ -101,6 +101,7 @@ def _scroll_position(value):
 
 class Session:
     def __init__(self, address, mode, engine, resources=RESOURCES, *, cafile=None, jar=None, body=None, custom=None, block_js=False, width=1280, height=800, storage=None, form_origin=None):
+        self.navigation_start = (time_ns()//1_000_000, monotonic_ns())
         self.height = _viewport_height(height)
         self.storage = storage
         self.submitted_storage = None
@@ -200,7 +201,8 @@ class Session:
         if sources or handlers or self.custom.get("js"):
             try:
                 self.realm = Realm(engine, address, self.tree, sources,self.width,restricted=self.has_csp,
-                                   height=self.height,storage=self.storage_seed(),defer_ready=True)
+                                   height=self.height,storage=self.storage_seed(),defer_ready=True,
+                                   navigation_start=self.navigation_start)
                 self._prepare_ready_styles(startup)
                 startup.close()
                 self.realm.command({"op":"ready"})
@@ -256,7 +258,8 @@ class Session:
         if len(source.encode())>64*1024:
             raise ValueError("Skriptet är för stort.")
         if self.realm is None:
-            self.realm = Realm(self.engine,self.address,self.tree,[],self.width,height=self.height,storage=self.storage_seed())
+            self.realm = Realm(self.engine,self.address,self.tree,[],self.width,height=self.height,
+                               storage=self.storage_seed(),navigation_start=self.navigation_start)
         try:
             self._sync_layout_styles()
             self.sync_scroll(scroll_y)

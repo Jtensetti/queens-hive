@@ -76,6 +76,33 @@ static double now(void) {
 }
 static int interrupted(JSRuntime *rt, void *unused) { (void)rt; (void)unused; return now() > deadline; }
 
+/* Elapsed document time includes waits. It is independent of CPU metering
+   and wall clock corrections, and exposes only whole milliseconds. */
+static int64_t tick_origin;
+static int64_t ticks(void) {
+    struct timespec t;
+    if (clock_gettime(CLOCK_MONOTONIC, &t) != 0) return -1;
+    return (int64_t)t.tv_sec * 1000 + t.tv_nsec / 1000000;
+}
+
+static JSValue read_clock(JSContext *ctx, JSValueConst self, int argc, JSValueConst *argv) {
+    (void)self; (void)argc; (void)argv;
+    int64_t current = ticks();
+    if (current < tick_origin) return JS_ThrowInternalError(ctx, "Document clock unavailable");
+    return JS_NewInt64(ctx, current - tick_origin);
+}
+
+static int install_clock(JSContext *ctx) {
+    tick_origin = ticks();
+    if (tick_origin < 0) return -1;
+    JSValue global = JS_GetGlobalObject(ctx);
+    JSValue fn = JS_NewCFunction(ctx, read_clock, "__qhClock", 0);
+    int result = JS_IsException(fn) ? -1 :
+        JS_DefinePropertyValueStr(ctx, global, "__qhClock", fn, JS_PROP_CONFIGURABLE);
+    JS_FreeValue(ctx, global);
+    return result;
+}
+
 static int command_is(JSContext *ctx, JSValueConst command, const char *expected) {
     JSValue op = JS_GetPropertyStr(ctx,command,"op");
     size_t n = 0;
@@ -509,6 +536,7 @@ int main(int argc, char **argv) {
     JS_SetModuleLoaderFunc2(rt,resolve_module,load_module,module_attributes,&table);
     JS_SetInterruptHandler(rt,interrupted,NULL);
     deadline = now()+1;
+    if (install_clock(ctx) <= 0) return 3;
     JSValue driver = JS_Eval(ctx,dom,sizeof(dom)-1,"<Crownboard DOM>",JS_EVAL_TYPE_GLOBAL);
     if (!JS_IsFunction(ctx,driver)) return 3;
     char *line=NULL;

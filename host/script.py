@@ -7,7 +7,7 @@ from pathlib import Path
 import re
 import subprocess
 import sys
-from time import monotonic
+from time import monotonic, monotonic_ns
 from urllib.parse import urljoin, urlsplit
 
 from transport import origin
@@ -507,7 +507,7 @@ def scripts(tree, address, mode, cafile, jar=None, *, policy=None, observations=
 
 class Realm:
     def __init__(self, engine, address, tree, sources, width=1280, *, restricted=False,
-                 storage=None, height=800, defer_ready=False):
+                 storage=None, height=800, defer_ready=False, navigation_start=None):
         command = [Path(engine).with_name("crownboard-js")]
         if restricted:
             command.append("--restrict-codegen")
@@ -533,6 +533,11 @@ class Realm:
                                       "hash":"#"+parts.fragment if parts.fragment else "",
                                       "port":str(parts.port) if parts.port and parts.port != 443 else "",
                                       "origin":parts.scheme + "://" + parts.netloc if parts.netloc else "null"}})
+            if navigation_start is not None:
+                # Sample after DOM transfer and before the first script. Only
+                # share an epoch and a coarse age, never the host clock value.
+                epoch, start = navigation_start
+                self.command({"op":"timing", "epoch":epoch, "age":(monotonic_ns()-start)//1_000_000})
             # Register only modules that passed all tag, policy, integrity and
             # size checks. Register before executing so either tag order works.
             paths = getattr(sources,"module_paths",{})

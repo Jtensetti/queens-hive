@@ -2437,8 +2437,42 @@
     // rendering opportunities, including callbacks posted by fetch responses.
     // Remaining callbacks wait for a later input or resize in this same realm.
     const frames=Object.create(null), frameKeys=Object.keys, invoke=Reflect.apply;
-    const clock=Date.now, originTime=clock(), takeRequests=outgoing.splice.bind(outgoing,0);
+    // The isolated process installs a private monotonic clock before
+    // bootstrap. Only the standalone source-only unit harness lacks it.
+    const clock=globalThis.__qhClock ?? Date.now, takeRequests=outgoing.splice.bind(outgoing,0);
+    delete globalThis.__qhClock;
+    let originTime=clock(), epoch=Date.now();
     let nextFrame=0, frameCount=0, frameTime=0, framesLeft=2;
+    class Performance extends EventTarget {
+        constructor() { throw new TypeError("Illegal constructor"); }
+        get timeOrigin() {
+            if (this!==timeline) throw new TypeError("Illegal invocation");
+            return epoch;
+        }
+        now() {
+            if (this!==timeline) throw new TypeError("Illegal invocation");
+            const elapsed=clock()-originTime;
+            // Two synthetic frames can run in one clock tick. A callback
+            // must never observe a time earlier than its frame timestamp.
+            return elapsed<frameTime ? frameTime : elapsed;
+        }
+        toJSON() {
+            if (this!==timeline) throw new TypeError("Illegal invocation");
+            return {timeOrigin:epoch};
+        }
+    }
+    const timeline=Object.create(Performance.prototype);
+    for (const key of ["timeOrigin","now","toJSON"])
+        Object.defineProperty(Performance.prototype,key,{enumerable:true});
+    Object.defineProperty(Performance.prototype,Symbol.toStringTag,{value:"Performance",configurable:true});
+    Object.defineProperties(globalThis,{
+        Performance:{value:Performance,writable:true,configurable:true},
+        performance:{
+            configurable:true,enumerable:true,
+            get(){return timeline;},
+            set(value){defineData(dataGlobal,"performance",{__proto__:null,value,writable:true,configurable:true,enumerable:true});}
+        }
+    });
     function requestAnimationFrame(callback) {
         if (typeof callback!=="function") throw new TypeError("Expected a callback");
         if (frameCount>=128 || nextFrame>=0xffffffff)
@@ -2687,6 +2721,10 @@
                     writable:true,enumerable:true,configurable:false});
             return true;
         }
+        case "timing":
+            epoch=message.epoch;
+            originTime=clock()-message.age;
+            return true;
         case "init": {
             restrictedScripts=message.restricted===true;
             viewport = message.width || 1280;
