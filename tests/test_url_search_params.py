@@ -109,6 +109,8 @@ CASES = {
         check(new URL(String.raw`aaa:/b\\c`).href === String.raw`aaa:/b\\c`);
         u.host="other:99";
         check(u.href === "aaa://other:99/b" && u.origin === "null");
+        u.pathname=String.raw`/b\\c`;
+        check(u.href === String.raw`aaa://other:99/b\\c`);
         check(new URL("aaa:b").pathname === "b" && !URL.canParse("/x","aaa:b"));
     """,
     "invalid": r"""

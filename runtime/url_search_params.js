@@ -337,7 +337,9 @@
             return "null";
         }
         get pathname() { return this.#parts.pathname; }
-        set pathname(value) { if (!this.#parts.opaque) this.#parts.pathname = pathText(clean(value)); }
+        set pathname(value) {
+            if (!this.#parts.opaque) this.#parts.pathname = pathText(clean(value),!this.#parts.nonSpecial);
+        }
         get hash() { return this.#parts.hash === "#" ? "" : this.#parts.hash; }
         set hash(value) {
             value = clean(value);
