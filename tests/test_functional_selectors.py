@@ -67,3 +67,49 @@ class FunctionalSelectors(unittest.TestCase):
                 check(error?.name==='SyntaxError');
             }
         """)
+
+    def test_exact_class_tokens_use_html_spaces_across_queries_and_mutations(self):
+        self.execute(r"""
+            one.className='cards card-extra discard';
+            check(!one.matches('[class~="cards card-extra discard"]'));
+            check(document.getElementsByClassName('  ').length===0);
+            one.className='cards sm:flex .card';
+            check(document.getElementsByClassName('sm:flex .card')[0]===one);
+            const selected=()=>Array.from(document.querySelectorAll('.card'),n=>n.id).join();
+            check(selected()==='two,four');
+            one.className='a\u00a0card\u00a0b';
+            check(document.getElementsByClassName('a\u00a0card\u00a0b')[0]===one);
+            check(!one.classList.contains('card') && !one.matches('.card'));
+            check(!one.matches('[class~=card]') && selected()==='two,four');
+            for (const sep of [' ', '\t', '\f', '\r', '\n']) {
+                one.className='cards'+sep+'card'+sep+'last';
+                check(one.classList.contains('card') && one.matches('a.card[class~=card]'));
+                check(document.querySelector('.card')===one && selected()==='one,two,four');
+            }
+            const list=document.querySelectorAll('.card');
+            const detached=document.createDocumentFragment();
+            detached.appendChild(one);
+            check(selected()==='two,four' && list[0]===one && list.length===3);
+            check(detached.querySelector('.card')===one);
+            box.appendChild(one);
+            check(selected()==='two,four,one');
+            one.classList.remove('card');
+            check(selected()==='two,four');
+        """)
+
+    def test_query_order_scope_and_exclusion_of_root(self):
+        self.execute("""
+            const a=document.createElement('a');
+            a.id='nested'; a.className='card'; one.appendChild(a);
+            const ids=(root,q)=>Array.from(root.querySelectorAll(q),n=>n.id).join();
+            check(ids(one,'.card')==='nested');
+            check(ids(document,'.card,#one,section > a')==='one,nested,two,three,four');
+            check(ids(box,':scope > section a.card')==='one,nested,two');
+            check(document.querySelector('section a, #four')===one);
+            check(ids(box,'[hidden],a[id]')==='one,nested,two,three,four');
+            check(ids(box,'[missing]')==='' && box.querySelector('.missing')===null);
+            const other=document.implementation.createHTMLDocument();
+            other.body.appendChild(one);
+            check(ids(other,'.card')==='one,nested');
+            check(ids(document,'.card')==='two,four');
+        """)

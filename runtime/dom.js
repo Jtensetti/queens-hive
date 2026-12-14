@@ -233,6 +233,12 @@
         selectorCache.set(source,plan);
         return plan;
     }
+    // HTML tokens are separated by ASCII whitespace. In particular NBSP is
+    // part of the class name. Avoid splitting every class on every miss.
+    const tokenSpaces=/[\t\n\f\r ]+/;
+    function hasToken(value,want) {
+        return value===want || !!value && value.includes(want) && value.split(tokenSpaces).includes(want);
+    }
     function attributeMatches(value,op,want,insensitive) {
         if (value==null) return false;
         if (!op) return true;
@@ -243,7 +249,7 @@
         if (op==="=") return value===want;
         if (op==="|=") return value===want || value.startsWith(want+"-");
         if (!want) return false;
-        if (op==="~=") return value.split(/\s+/).includes(want);
+        if (op==="~=") return !tokenSpaces.test(want) && hasToken(value,want);
         if (op==="^=") return value.startsWith(want);
         if (op==="$=") return value.endsWith(want);
         return value.includes(want);
@@ -253,7 +259,7 @@
         for (const [kind,key,op,value,flag] of tests) {
             if (kind==="tag" && key!=="*" && n.localName!==key) return false;
             if (kind==="#" && attrs.id!==key) return false;
-            if (kind==="." && !(attrs.class || "").split(/\s+/).includes(key)) return false;
+            if (kind==="." && !hasToken(attrs.class,key)) return false;
             if (kind==="attr" && !attributeMatches(attrs[key],op,value,flag)) return false;
             if (kind==="list" && lists.get(key)(n)===op) return false;
             if (kind===":") {
@@ -283,7 +289,17 @@
                     if (kind==="list") lists.set(list,tester(list,scope));
         }
         const groups=plan.groups.map(group=>{
-            if (group.length===1) return n=>compoundMatches(n,group[0].tests,scope,lists);
+            if (group.length===1) {
+                const tests=group[0].tests;
+                // Bind a single predicate once. Always read live attributes.
+                if (tests.length===1) {
+                    const [kind,key,op,value,flag]=tests[0];
+                    if (kind===".") return n=>hasToken(state(n).attrs.class,key);
+                    if (kind==="tag") return n=>key==="*" || n.localName===key;
+                    if (kind==="attr") return n=>attributeMatches(state(n).attrs[key],op,value,flag);
+                }
+                return n=>compoundMatches(n,tests,scope,lists);
+            }
             // Share ancestor matches within this traversal, then discard them on return.
             const memo=group.map(()=>new WeakMap());
             function fits(n,i) {
@@ -302,7 +318,7 @@
             }
             return n=>fits(n,group.length-1);
         });
-        return n=>groups.some(match=>match(n));
+        return groups.length===1 ? groups[0] : n=>groups.some(match=>match(n));
     }
     function select(root,selector,first) {
         const plan=compileSelector(selector);
@@ -313,8 +329,31 @@
                 return first ? child : child ? [child] : [];
             }
         }
-        const match=tester(plan,root), found=[];
-        for (const node of walk(root)) if (match(node)) { if (first) return node; found.push(node); }
+        return descendants(root,tester(plan,root),first);
+    }
+    function descendants(root,match,first) {
+        // Iterative preorder avoids suspending a generator at every ancestor.
+        // Keep only this traversal's path. No document index can go stale.
+        const found=[], path=[];
+        let kids=children(root), i=0;
+        for (;;) {
+            if (i>=kids.length) {
+                if (!path.length) break;
+                i=path.pop(); kids=path.pop();
+                continue;
+            }
+            const node=kids[i++];
+            if (!element(node)) continue;
+            if (match(node)) {
+                if (first) return node;
+                found.push(node);
+            }
+            const nested=children(node);
+            if (nested.length) {
+                path.push(kids,i);
+                kids=nested; i=0;
+            }
+        }
         return first ? null : found;
     }
     class Event {
@@ -746,7 +785,14 @@
         querySelectorAll(selector) { return select(this,selector,false); }
         querySelector(selector) { return select(this,selector,true); }
         getElementsByTagName(tag) { return this.querySelectorAll(tag); }
-        getElementsByClassName(names) { return this.querySelectorAll("." + String(names).trim().split(/\s+/).join(".")); }
+        getElementsByClassName(names) {
+            const tokens=String(names).split(tokenSpaces).filter(Boolean);
+            if (!tokens.length) return [];
+            return descendants(this,n=>{
+                const value=state(n).attrs.class;
+                return tokens.every(name=>hasToken(value,name));
+            },false);
+        }
     }
     class TextNode extends Node {
         constructor(value) { super(3); state(this).data=String(value); }
@@ -974,7 +1020,7 @@
         get inert() { return this.hasAttribute("inert"); }
         set inert(v) { if (v) this.setAttribute("inert",""); else this.removeAttribute("inert"); }
         get classList() {
-            const get=()=>new Set(this.className.split(/\s+/).filter(Boolean));
+            const get=()=>new Set(this.className.split(tokenSpaces).filter(Boolean));
             const save=s=>{this.className=[...s].join(" ");};
             return {contains:c=>get().has(c), add:(...cs)=>{const s=get(); cs.forEach(c=>s.add(c)); save(s);},
                 remove:(...cs)=>{const s=get(); cs.forEach(c=>s.delete(c)); save(s);},
