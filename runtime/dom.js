@@ -522,6 +522,136 @@
         }
         return null;
     }
+    // Per-document registrations. Nothing is serialized or sent to the host.
+    const observers=new WeakMap(), pendingObservers=new Set(), recordKey={};
+    let observing=false, scheduled=false, rounds=0, queuedRecords=0;
+    function observerOptions(o) {
+        const attrs=o?.attributes, chars=o?.characterData, filter=o?.attributeFilter;
+        const old=o?.attributeOldValue, previous=o?.characterDataOldValue;
+        const attributes=attrs===undefined ? filter!==undefined || old!==undefined : !!attrs;
+        const characterData=chars===undefined ? previous!==undefined : !!chars;
+        const childList=!!o?.childList;
+        if (!(attributes || characterData || childList) || (!attributes && (old || filter!==undefined)) ||
+                (!characterData && previous)) throw new TypeError("Invalid observer options");
+        let names;
+        if (filter!==undefined) {
+            if (filter===null || !["object","function"].includes(typeof filter))
+                throw new TypeError("Expected a sequence of attribute names");
+            names=new Set();
+            for (const name of filter) names.add(`${name}`);
+        }
+        return {attributes,characterData,childList,subtree:!!o.subtree,names,
+                attributeOldValue:!!old,characterDataOldValue:!!previous};
+    }
+    function drain(data) {
+        const rows=data.records;
+        queuedRecords-=rows.length;
+        data.records=[];
+        return rows;
+    }
+    class MutationObserver {
+        constructor(callback) {
+            if (typeof callback!=="function") throw new TypeError("Expected a callback");
+            observers.set(this,{callback,targets:new Set(),records:[]});
+        }
+        observe(node,options) {
+            const s=state(node), {targets}=observers.get(this);
+            if (!s) throw new TypeError("Expected a Node");
+            const settings=observerOptions(options);
+            const registrations=s.observers ??= new Map();
+            if (!targets.has(node) && (targets.size>=512 || registrations.size>=128))
+                throw new DOMException("Observer registration limit reached","QuotaExceededError");
+            targets.add(node);
+            registrations.set(this,settings);
+            observing=true;
+        }
+        takeRecords() { return drain(observers.get(this)); }
+        disconnect() {
+            const data=observers.get(this);
+            for (const node of data.targets) state(node).observers.delete(this);
+            data.targets.clear();
+            drain(data);
+            pendingObservers.delete(this);
+        }
+    }
+    function nodeList(items) {
+        Object.defineProperty(items,"item",{value:index=>items[index>>>0] ?? null});
+        return Object.freeze(items);
+    }
+    class MutationRecord {
+        constructor(key,fields) {
+            if (key!==recordKey) throw new TypeError("Illegal constructor");
+            Object.assign(this,fields);
+            Object.freeze(this);
+        }
+    }
+    for (const ctor of [MutationObserver,MutationRecord]) {
+        Object.defineProperty(ctor.prototype,Symbol.toStringTag,{value:ctor.name,configurable:true});
+        Object.defineProperty(globalThis,ctor.name,{value:ctor,configurable:true,writable:true});
+    }
+    async function deliverMutations() {
+        scheduled=true;
+        await 0; // A single QuickJS microtask for all observers in this batch.
+        scheduled=false;
+        const current=[...pendingObservers];
+        pendingObservers.clear();
+        // Stop feedback loops well before exhausting the realm's job budget.
+        if (++rounds>128) {
+            for (const observer of current) drain(observers.get(observer));
+            listenerErrors++;
+        } else for (const observer of current) {
+            const data=observers.get(observer), rows=drain(data);
+            if (rows.length) {
+                try { invoke(data.callback,observer,[rows,observer]); }
+                catch (_) { listenerErrors++; }
+            }
+        }
+        if (!scheduled) rounds=0;
+    }
+    function mutation(target,type,attributeName=null,oldValue=null,change=null) {
+        if (!observing) return;
+        let interested;
+        for (let n=target; n; n=state(n).parent) {
+            const registrations=state(n).observers;
+            if (!registrations) continue;
+            for (const [observer,o] of registrations) {
+                if (!o[type] || (n!==target && !o.subtree) ||
+                    (attributeName!==null && o.names && !o.names.has(attributeName))) continue;
+                interested ??= new Map();
+                const keep=type==="attributes" ? o.attributeOldValue : o.characterDataOldValue;
+                if (keep || !interested.has(observer)) interested.set(observer,keep ? oldValue : null);
+            }
+        }
+        if (!interested) return;
+        const addedNodes=nodeList(change?.added ?? []), removedNodes=nodeList(change?.removed ?? []);
+        for (const [observer,value] of interested) {
+            if (queuedRecords>=4096) { listenerErrors++; break; }
+            observers.get(observer).records.push(new MutationRecord(recordKey,{
+                target,type,attributeName,attributeNamespace:null,oldValue:value,addedNodes,removedNodes,
+                previousSibling:change?.previous ?? null,nextSibling:change?.next ?? null
+            }));
+            queuedRecords++;
+            pendingObservers.add(observer);
+            if (!scheduled) deliverMutations();
+        }
+    }
+    // Compound operations expose one static list, including fragment removal.
+    function childBatch(target,previous,next,apply) {
+        const s=state(target);
+        if (!observing || s.batch) return apply();
+        const group=s.batch={previous,next,added:[],removed:[]};
+        try { return apply(); }
+        finally {
+            s.batch=null;
+            if (group.added.length || group.removed.length) mutation(target,"childList",null,null,group);
+        }
+    }
+    function childChange(target,node,key,index) {
+        const s=state(target);
+        if (s.batch) { s.batch[key].push(node); return; }
+        mutation(target,"childList",null,null,{[key]:[node],previous:s.kids[index-1],
+            next:s.kids[index+(key==="added" ? 1 : 0)]});
+    }
     class Node extends EventTarget {
         constructor(type) { super(); nodes.set(this,{type,kids:[],parent:null,connected:type === 9,owner:type===9 ? this : document}); }
         cloneNode(deep=false) {
@@ -567,13 +697,18 @@
             if (ref != null && ref.parentNode !== this) throw new Error("NotFoundError");
             if (node === ref) return node;
             if (node.nodeType === 11) {
-                for (const child of node.childNodes) this.insertBefore(child,ref);
+                const previous=ref==null ? this.lastChild : ref.previousSibling;
+                childBatch(this,previous,ref,()=>childBatch(node,null,null,()=>{
+                    for (const child of node.childNodes) this.insertBefore(child,ref);
+                }));
                 return node;
             }
             node.remove();
             const kids = children(this);
-            if (ref == null) kids.push(node); else kids.splice(kids.indexOf(ref),0,node);
+            const index=ref==null ? kids.length : kids.indexOf(ref);
+            if (ref == null) kids.push(node); else kids.splice(index,0,node);
             state(node).parent = this;
+            if (observing) childChange(this,node,"added",index);
             controlsRevision++;
             const parent=state(this);
             if (parent.connected || parent.owner!==state(node).owner) connect(node,parent.connected,parent.owner);
@@ -585,27 +720,42 @@
         }
         replaceChild(node, old) {
             if (old.parentNode !== this) throw new Error("NotFoundError");
-            if (node !== old) { this.insertBefore(node,old); this.removeChild(old); }
+            if (node !== old) childBatch(this,old.previousSibling,old.nextSibling,()=>{
+                this.insertBefore(node,old); this.removeChild(old);
+            });
             return old;
         }
-        append(...items) { for (const x of items) this.appendChild(x instanceof Node ? x : new TextNode(String(x))); }
+        append(...items) {
+            const apply=()=>{ for (const x of items) this.appendChild(x instanceof Node ? x : new TextNode(String(x))); };
+            if (observing && items.length>1) childBatch(this,this.lastChild,null,apply);
+            else apply();
+        }
         removeChild(node) {
             const i = children(this).indexOf(node);
             if (i < 0) throw new Error("NotFoundError");
             children(this).splice(i,1); state(node).parent = null;
+            if (observing) childChange(this,node,"removed",i);
             controlsRevision++;
             if (state(node).connected) connect(node,false,state(node).owner);
             return node;
         }
         remove() { if (this.parentNode) this.parentNode.removeChild(this); }
-        replaceChildren(...items) { for (const c of this.childNodes) c.remove(); this.append(...items); }
+        replaceChildren(...items) {
+            childBatch(this,null,null,()=>{ for (const c of this.childNodes) c.remove(); this.append(...items); });
+        }
         querySelectorAll(selector) { return select(this,selector,false); }
         querySelector(selector) { return select(this,selector,true); }
         getElementsByTagName(tag) { return this.querySelectorAll(tag); }
         getElementsByClassName(names) { return this.querySelectorAll("." + String(names).trim().split(/\s+/).join(".")); }
     }
     class TextNode extends Node {
-        constructor(value) { super(3); this.data = String(value); }
+        constructor(value) { super(3); state(this).data=String(value); }
+        get data() { return state(this).data; }
+        set data(value) {
+            const next=String(value), s=state(this), old=s.data;
+            s.data=next;
+            mutation(this,"characterData",null,old);
+        }
         get textContent() { return this.data; }
         set textContent(value) { this.data = String(value); }
         get nodeName() { return "#text"; }
@@ -788,6 +938,7 @@
             if (k==="id" && s.connected) { indexId(this,s.attrs.id,false); indexId(this,v,true); }
             const old=s.attrs[k] ?? null;
             s.attrs[k]=v;
+            if (observing) mutation(this,"attributes",k,old);
             if (!restrictedScripts && s.owner===document && ["onclick","onload"].includes(k)) {
                 try { this[k]=Function("event",String(v)); } catch (_) { this[k]=null; }
             }
@@ -799,7 +950,10 @@
             if (k==="id" && s.connected) indexId(this,s.attrs.id,false);
             const old=s.attrs[k];
             delete s.attrs[k]; if(k==="onclick"||k==="onload") this[k]=null;
-            if (old!==undefined) changed(this,k,old,null);
+            if (old!==undefined) {
+                if (observing) mutation(this,"attributes",k,old);
+                changed(this,k,old,null);
+            }
         }
         get onload() { return this.localName === "body" && state(this).owner===document ? globalThis.onload : state(this).onload; }
         set onload(fn) { if (this.localName === "body" && state(this).owner===document) globalThis.onload = fn; else state(this).onload = fn; }
