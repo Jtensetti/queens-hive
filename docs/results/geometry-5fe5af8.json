@@ -1,0 +1,311 @@
+{
+  "baseline": "acc0e59e997123e1bc68c89cf88da7582468925a",
+  "class_index": "4328fa9e6873ad626344c4256fd59cf97efb8284",
+  "candidate": "5fe5af8ebe5443c5d7c48f0505d1f9606aa782e8",
+  "environment": "Linux x86_64 AMD EPYC 9V74, Python 3.15.2, local Crownboard script subprocess. Development probes, no candidate or whole-page speed claim.",
+  "binaries_sha256": [
+    "da9c1b8f1186ce35c3dcd90492b29b7031f1b283d82c62b77395eb938c4b6bd1",
+    "19c0cc38894068c44f371215ded910c91574eb62b244867cc47f09130adae845"
+  ],
+  "protocol": "Two warm-up pairs then 30 alternating AB/BA pairs starting with AB. New realm per sample. Wall time via perf_counter_ns around host exchange, p95 nearest rank, no trimming.",
+  "ready": {
+    "test": "tests/test_geometry_sheets.py MeasurementSheets.test_ready_names_are_bounded_and_do_not_displace_original_classes",
+    "scope": "Realm.exchange for op=ready. CPU from child /proc/PID/schedstat, peak from /proc/PID/status VmHWM immediately after reply. Only the script process. Tests assert width 93 and name count 512.",
+    "probe": "Separate run counts split calls on strings longer than 4000 characters between reading and returning box.offsetWidth in DOMContentLoaded. Returns width, count before and count after.",
+    "width_before_after_counts": [
+      [93, 1, 513],
+      [93, 1, 2]
+    ],
+    "columns": [
+      "wall_ms",
+      "cpu_ms",
+      "peak_kib"
+    ],
+    "summaries": {
+      "before": [
+        {
+          "median": 230.396,
+          "p95": 281.603
+        },
+        {
+          "median": 229.951,
+          "p95": 269.699
+        },
+        {
+          "median": 4356,
+          "p95": 4360
+        }
+      ],
+      "after": [
+        {
+          "median": 11.9695,
+          "p95": 18.91
+        },
+        {
+          "median": 11.8715,
+          "p95": 18.823
+        },
+        {
+          "median": 3948,
+          "p95": 3956
+        }
+      ]
+    },
+    "samples": {
+      "before": [
+        [203.613, 203.412, 4356],
+        [202.833, 202.493, 4356],
+        [223.092, 222.965, 4356],
+        [214.91, 214.782, 4356],
+        [214.276, 214.124, 4360],
+        [228.946, 228.828, 4352],
+        [212.751, 212.141, 4356],
+        [210.16, 209.805, 4352],
+        [196.109, 195.998, 4356],
+        [254.458, 254.211, 4368],
+        [270.329, 269.699, 4356],
+        [221.866, 221.763, 4356],
+        [265.057, 259.55, 4356],
+        [199.274, 199.152, 4356],
+        [226.314, 226.193, 4356],
+        [230.204, 229.826, 4360],
+        [230.588, 230.076, 4352],
+        [249.406, 249.214, 4352],
+        [315.455, 304.242, 4356],
+        [267.733, 267.37, 4356],
+        [225.393, 225.256, 4356],
+        [236.516, 236.369, 4356],
+        [213.944, 213.69, 4356],
+        [281.603, 264.441, 4356],
+        [241.864, 241.744, 4356],
+        [232.124, 231.927, 4348],
+        [244.259, 244.109, 4356],
+        [243.878, 243.749, 4356],
+        [240.544, 240.413, 4356],
+        [278.676, 261.555, 4360]
+      ],
+      "after": [
+        [11.985, 11.927, 3876],
+        [10.795, 10.734, 3948],
+        [10.216, 10.126, 3872],
+        [12.076, 12.008, 3952],
+        [10.542, 10.138, 3880],
+        [12.228, 12.142, 3948],
+        [11.469, 11.407, 3952],
+        [10.574, 10.513, 3952],
+        [11.382, 11.323, 3884],
+        [11.954, 11.843, 3956],
+        [23.621, 23.545, 3956],
+        [16.291, 16.171, 3956],
+        [11.27, 11.183, 3896],
+        [10.721, 10.658, 3880],
+        [11.088, 10.981, 3952],
+        [10.501, 10.419, 3956],
+        [11.996, 11.9, 3948],
+        [11.717, 11.63, 3952],
+        [18.91, 18.823, 3900],
+        [12.194, 12.11, 3952],
+        [16.407, 16.245, 3952],
+        [10.751, 10.645, 3952],
+        [10.782, 10.707, 3956],
+        [10.773, 10.695, 3884],
+        [13.553, 13.474, 3952],
+        [12.383, 12.294, 3948],
+        [12.194, 12.112, 3948],
+        [16.678, 16.572, 3880],
+        [12.382, 12.271, 3872],
+        [13.154, 13.074, 3888]
+      ]
+    }
+  },
+  "create_element": {
+    "scope": "Wall time in ms around realm.command(source, \"s\") for 1000 detached elements in a fresh restricted realm after initial ready. Verify title 2500 after timing.",
+    "summaries": {
+      "before": {
+        "median": 4.8965,
+        "p95": 7.681
+      },
+      "after": {
+        "median": 5.264,
+        "p95": 6.885
+      }
+    },
+    "samples": {
+      "before": [
+        4.499,
+        4.485,
+        4.695,
+        5.879,
+        5.189,
+        4.21,
+        4.499,
+        4.768,
+        5.788,
+        4.663,
+        4.438,
+        4.72,
+        34.769,
+        4.503,
+        4.975,
+        7.681,
+        5.379,
+        5.943,
+        4.331,
+        5.883,
+        4.885,
+        4.753,
+        4.908,
+        6.387,
+        5.607,
+        4.5,
+        6.117,
+        7.531,
+        4.846,
+        4.951
+      ],
+      "after": [
+        5.503,
+        5.285,
+        4.67,
+        5.569,
+        4.796,
+        4.897,
+        4.996,
+        5.506,
+        5.21,
+        5.133,
+        5.376,
+        5.162,
+        5.797,
+        5.182,
+        4.599,
+        5.138,
+        5.599,
+        4.833,
+        5.768,
+        5.38,
+        4.77,
+        6.27,
+        6.347,
+        7.356,
+        5.536,
+        6.819,
+        4.61,
+        6.885,
+        4.804,
+        5.243
+      ],
+      "js": "(function(){let sum=0; for(let i=0;i<1000;i++)sum+=document.createElement(i%2?\"li\":\"DIV\").tagName.length;document.title=String(sum)})()"
+    }
+  },
+  "fixtures": {
+    "engines": [
+      "Chromium 158.0.8127.0",
+      "Firefox 153.0",
+      "WebKit 26.5"
+    ],
+    "method": "Playwright, network disabled, scripts from tests/test_geometry_sheets.py and tests/test_element_name.py",
+    "widths_px": [
+      93,
+      45,
+      20,
+      501,
+      93,
+      502
+    ],
+    "dot_prefixed_name": "InvalidCharacterError",
+    "name_values_equal": 26,
+    "limit": "Detached element construction. The host still checks names in attached snapshots separately."
+  },
+  "local": {
+    "unit_passed": 598,
+    "url_passed": 115,
+    "jquery": "3.7.1 passed",
+    "selector_diagnostic": {
+      "revision": "58cc52bbd79d7894a8783f5d7a11aab962d5c208",
+      "passed": 144,
+      "failed": 11,
+      "registered": 155,
+      "incomplete": [
+        "ParentNode-querySelector-namespace-tagname-attribute.html",
+        "ParentNode-querySelectorAll-namespace.html",
+        "ParentNode-querySelectorAll-removed-elements.html",
+        "ParentNode-querySelectors-namespaces.html"
+      ],
+      "excluded": {
+        "ParentNode-querySelector-All.html": "requires helpers and a child frame",
+        "ParentNode-querySelector-All-content.html": "frame fixture without tests"
+      }
+    }
+  },
+  "baseline_ci": {
+    "run": 49353675253,
+    "linux": "passed",
+    "arm64": "passed",
+    "intel": "failed in MeasurementSheets startup, stopped instead of active. The error does not identify a specific timeout.",
+    "live_artifact": 16791713365,
+    "utc": "2026-12-14T17:57:40.162222+00:00",
+    "sites": {
+      "https://www.trelleborg.se/": {
+        "flow": "municipal_tabs",
+        "first_results_ms": 6147.1,
+        "opened": true,
+        "restored": true,
+        "second_distinct": true,
+        "second_opened": true,
+        "requests": 1,
+        "errors": 0,
+        "error": null
+      },
+      "https://malmo.se/": {
+        "flow": "municipal_forms",
+        "first_results_ms": null,
+        "opened": false,
+        "restored": null,
+        "second_distinct": null,
+        "second_opened": null,
+        "requests": null,
+        "errors": null,
+        "error": "TimeoutError"
+      },
+      "https://lund.se/": {
+        "flow": "municipal_forms",
+        "first_results_ms": 7312.2,
+        "opened": false,
+        "restored": null,
+        "second_distinct": null,
+        "second_opened": null,
+        "requests": 0,
+        "errors": 2,
+        "error": null
+      },
+      "https://helsingborg.se/": {
+        "flow": "municipal_tabs",
+        "first_results_ms": 7437,
+        "opened": true,
+        "restored": true,
+        "second_distinct": true,
+        "second_opened": true,
+        "requests": 1,
+        "errors": 2,
+        "error": null
+      },
+      "https://ystad.se/": {
+        "flow": "municipal_tabs",
+        "first_results_ms": 7045.1,
+        "opened": true,
+        "restored": true,
+        "second_distinct": true,
+        "second_opened": true,
+        "requests": 0,
+        "errors": 3,
+        "error": null
+      }
+    },
+    "id_lookup_ns": {
+      "Crownboard": 279.6,
+      "Google Chrome 158.0.8127.88": 55.2
+    },
+    "screenshots_arm64": 16794650280
+  }
+}
