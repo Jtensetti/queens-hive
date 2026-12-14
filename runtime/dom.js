@@ -998,7 +998,7 @@
                 s.type===11 ? new DocumentFragment() : makeElement(this.localName);
             state(copy).owner=s.owner;
             if (s.type===1) {
-                for (const [k,v] of Object.entries(s.attrs)) copy.setAttribute(k,v);
+                for (const [k,v] of Object.entries(s.attrs)) writeAttribute(copy,k,v);
                 if (s.value!==undefined) state(copy).value=s.value;
                 if (this instanceof HTMLInputElement)
                     Object.assign(state(copy),{checked:s.checked,dirtyChecked:s.dirtyChecked,indeterminate:s.indeterminate});
@@ -1154,7 +1154,7 @@
                 return true;
             },
             ownKeys(target) {
-                const keys = Object.keys(attrs).filter(k=>k.startsWith("data-"))
+                const keys = Object.keys(attrs).filter(k=>k.startsWith("data-") && !/[A-Z]/.test(k))
                     .map(k=>k.slice(5).replace(/-([a-z])/g,(_,c)=>c.toUpperCase()));
                 return keys.concat(Object.getOwnPropertySymbols(target));
             },
@@ -1242,6 +1242,36 @@
             return markup && allowed ? "<"+name+">"+text+"</"+name+">" : text;
         }).join("");
     }
+    // Namespace-aware operations preserve case. Both entry points must
+    // notify the same indexes, listeners and observers, even on clones.
+    function writeAttribute(node,k,v) {
+        const s=state(node);
+        if (k==="id" && s.connected) { indexId(node,s.attrs.id,false); indexId(node,v,true); }
+        const old=s.attrs[k] ?? null;
+        s.attrs[k]=v;
+        if (!initializing && (k==="id" || k==="class")) s.changedNames=true;
+        if (observing) mutation(node,"attributes",k,old);
+        if (!restrictedScripts && s.owner===document && ["onclick","onload"].includes(k)) {
+            try { node[k]=Function("event",String(v)); } catch (_) { node[k]=null; }
+        }
+        changed(node,k,old,v);
+    }
+    function deleteAttribute(node,k) {
+        const s=state(node);
+        if (k==="id" && s.connected) indexId(node,s.attrs.id,false);
+        const old=s.attrs[k];
+        delete s.attrs[k]; if(k==="onclick"||k==="onload") node[k]=null;
+        if (old!==undefined) {
+            if (observing) mutation(node,"attributes",k,old);
+            changed(node,k,old,null);
+        }
+    }
+    function exactAttribute(node,args,count) {
+        if (!state(node)?.attrs || args.length<count)
+            throw new TypeError("Expected an element and attribute arguments");
+        const ns=args[0]==null ? "" : tokenString(args[0]);
+        return [ns,tokenString(args[1])];
+    }
     let pendingScroll;
     class Element extends Node {
         constructor(tag,id) {
@@ -1308,29 +1338,31 @@
             }
             return wanted;
         }
-        setAttribute(k,v) {
-            k=attributeName(k); v=String(v);
-            const s=state(this);
-            if (k==="id" && s.connected) { indexId(this,s.attrs.id,false); indexId(this,v,true); }
-            const old=s.attrs[k] ?? null;
-            s.attrs[k]=v;
-            if (!initializing && (k==="id" || k==="class")) s.changedNames=true;
-            if (observing) mutation(this,"attributes",k,old);
-            if (!restrictedScripts && s.owner===document && ["onclick","onload"].includes(k)) {
-                try { this[k]=Function("event",String(v)); } catch (_) { this[k]=null; }
-            }
-            changed(this,k,old,v);
+        setAttribute(k,v) { writeAttribute(this,attributeName(k),String(v)); }
+        removeAttribute(k) { deleteAttribute(this,attributeName(k)); }
+        getAttributeNS(namespace,name) {
+            const [ns,key]=exactAttribute(this,arguments,2);
+            return ns ? null : state(this).attrs[key] ?? null;
         }
-        removeAttribute(k) {
-            k=attributeName(k);
-            const s=state(this);
-            if (k==="id" && s.connected) indexId(this,s.attrs.id,false);
-            const old=s.attrs[k];
-            delete s.attrs[k]; if(k==="onclick"||k==="onload") this[k]=null;
-            if (old!==undefined) {
-                if (observing) mutation(this,"attributes",k,old);
-                changed(this,k,old,null);
-            }
+        hasAttributeNS(namespace,name) {
+            const [ns,key]=exactAttribute(this,arguments,2);
+            return !ns && state(this).attrs[key]!==undefined;
+        }
+        removeAttributeNS(namespace,name) {
+            const [ns,key]=exactAttribute(this,arguments,2);
+            if (!ns) deleteAttribute(this,key);
+        }
+        setAttributeNS(namespace,name,value) {
+            const [ns,key]=exactAttribute(this,arguments,3);
+            const text=tokenString(value);
+            if (!key || invalidAttributeChars.test(key) || key.startsWith(":") || key.endsWith(":"))
+                throw new DOMException("Invalid attribute name","InvalidCharacterError");
+            // Never project a foreign name into the ordinary attributes
+            // used for navigation, events and layout.
+            if (ns) throw new DOMException("Foreign attributes unavailable","NotSupportedError");
+            if (key.includes(":") || key==="xmlns")
+                throw new DOMException("Missing attribute namespace","NamespaceError");
+            writeAttribute(this,key,text);
         }
         get onload() { return this.localName === "body" && state(this).owner===document ? globalThis.onload : state(this).onload; }
         set onload(fn) { if (this.localName === "body" && state(this).owner===document) globalThis.onload = fn; else state(this).onload = fn; }
