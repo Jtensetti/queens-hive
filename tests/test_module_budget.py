@@ -221,6 +221,60 @@ class ModuleBudget(unittest.TestCase):
         self.assertEqual(deadlines[0],deadlines[1])
         self.assertLessEqual(deadlines[0]-__import__("time").monotonic(),4)
 
+    def overflow(self, roots, slots, *, children=None, slow=None, extra=""):
+        import time
+        markup = "".join(module(body,path) for path,body in roots.items())+extra
+        filler = 24-len(roots)-slots-int(bool(extra))
+        markup += "".join(tag(sri(CODE),f"/f{i}.js") for i in range(filler))
+        bodies = {**roots,**(children or {})}
+        calls = []
+        def deliver(key,pool,target,*args):
+            calls.append(target)
+            if target == slow:
+                time.sleep(0.01)
+            return stream(bodies.get(target,CODE),known=True)
+        plan,obs = self.plan(markup,deliver)
+        self.assertEqual(len(obs),24)
+        self.assertEqual(len(set(calls)),len(calls))
+        self.assertEqual(list(plan.module_paths.values()),list(roots))
+        return [path for path,_ in plan.module_sources if path not in roots]
+
+    def test_overflow_fits_shared_dependencies_regardless_of_response_order(self):
+        roots = {"/wide.js":b'import "./x"; import "./y"; import "./shared";',
+                 "/one.js":b'import "./shared";',
+                 "/two.js":b'import "./z"; import "./shared";'}
+        for slow in ("/wide.js","/two.js"):
+            self.assertEqual(self.overflow(roots,2,slow=slow),["/shared","/z"])
+
+    def test_overflow_exchanges_one_group_for_two_only_on_strict_improvement(self):
+        roots = {"/wide.js":b'import "./x"; import "./y";',
+                 "/small.js":b'import "./a";'}
+        self.assertEqual(self.overflow(roots,2),["/x","/y"])
+        roots["/other.js"] = b'import "./b";'
+        self.assertEqual(self.overflow(roots,2),["/a","/b"])
+
+    def test_overflow_counts_shared_groups_and_uses_original_order_for_ties(self):
+        roots = {"/one.js":b'import "./x"; import "./y";',
+                 "/two.js":b'import "./x"; import "./y";',
+                 "/three.js":b'import "./z";'}
+        self.assertEqual(self.overflow(roots,2),["/x","/y"])
+        self.assertEqual(self.overflow(roots,3),["/x","/y","/z"])
+        roots = {"/a.js":b'import "./x"; import "./y";',
+                 "/b.js":b'import "./second";',"/c.js":b'import "./third";'}
+        self.assertEqual(self.overflow(roots,1),["/second"])
+
+    def test_overflow_does_not_count_unsupported_or_rejected_edges_as_satisfied(self):
+        for blocked,extra in [(b'import "bare";',""),
+                              (b'import "./bad";',module(b"wrong","/bad"))]:
+            roots = {"/a.js":blocked+b'import "./waste";',"/b.js":b'import "./usable";'}
+            self.assertEqual(self.overflow(roots,1,extra=extra),["/usable"])
+
+    def test_overflow_counts_transitive_requirements_per_root_in_a_cycle(self):
+        roots = {"/one.js":b'import "./a"; import "./b";',"/two.js":b'import "./c";'}
+        children = {"/a":b'import "./one.js"; import "./x";',"/b":b'import "./y";',
+                    "/c":b'import "./z";'}
+        self.assertEqual(self.overflow(roots,4,children=children),["/a","/b","/c","/z"])
+
     def test_bfs_order_shared_dependency_and_cycle_are_deduplicated(self):
         bodies={
             "/root.js":b'import "./a.js"; import "./b.js";',

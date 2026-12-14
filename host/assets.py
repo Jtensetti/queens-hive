@@ -378,7 +378,12 @@ def assets(refs, base, page, mode, cafile, *, media, count, size, jar=None, prev
             found.update(batch)
             if expand is None:
                 break
-            discovered = expand(batch,deadline)
+            # All workers are joined. Count unsuccessful URLs too, and only
+            # slots that can still reserve a full share in this same batch.
+            slots = count-len(urls)
+            if resource_budget is not None:
+                slots = min(slots,resource_budget.spare//size)
+            discovered = expand(batch,deadline,frozenset(urls),slots)
             pending = []
             for key, href in discovered or ():
                 try:

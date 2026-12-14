@@ -255,11 +255,55 @@ def scripts(tree, address, mode, cafile, jar=None, *, policy=None, observations=
     known_paths = set()
     dependency_keys = set()
     first_round = True
+    closure_roots = []
+    unresolved = set()
 
-    def expand_modules(batch,deadline):
+    def prioritize(discovered,slots):
+        # Only the last, overflowing BFS frontier can change. A root needs
+        # every known branch, including imports shared with another root.
+        # Unknown descendants and response sizes cannot be predicted here.
+        if not 0 < slots < len(discovered):
+            return discovered
+        paths = [key[1] for key,_ in discovered]
+        pending = set(paths)
+        groups = []
+        for root in closure_roots:
+            missing = set()
+            seen = {root}
+            parents = [root]
+            for path in parents:
+                if path in unresolved or path in invalid_paths or path not in closure_edges:
+                    break
+                for child in closure_edges[path]:
+                    if child in pending:
+                        missing.add(child)
+                    elif child not in seen:
+                        seen.add(child)
+                        parents.append(child)
+            else:
+                if 0 < len(missing) <= slots:
+                    groups.append(missing)
+        # Try the fewest outstanding imports first, stable ties in root order.
+        # Keep BFS unless the candidate covers strictly more known roots.
+        prefix = set(paths[:slots])
+        selected = set()
+        while len(selected)<slots:
+            extra = min((group-selected for group in groups if not group <= selected),
+                        key=len,default=None)
+            if not extra or len(selected)+len(extra)>slots:
+                break
+            selected.update(extra)
+        for path in paths:
+            if len(selected)==slots:
+                break
+            selected.add(path)
+        if sum(group <= selected for group in groups) <= sum(group <= prefix for group in groups):
+            return discovered
+        return sorted(discovered,key=lambda item:item[0][1] not in selected)
+
+    def expand_modules(batch,deadline,attempted,slots):
         nonlocal first_round
         keys = root_module_keys if first_round else [key for key in batch if key in dependency_keys]
-        first_round = False
         level = []
         for key in keys:
             source = _decoded_source(key,batch.get(key),integrity)
@@ -279,6 +323,9 @@ def scripts(tree, address, mode, cafile, jar=None, *, policy=None, observations=
             closure_order.append(path)
             known_paths.add(path)
             level.append(path)
+        if first_round:
+            closure_roots.extend(level)
+            first_round = False
         discovered = []
         for path in level:
             if path in invalid_paths:
@@ -291,18 +338,23 @@ def scripts(tree, address, mode, cafile, jar=None, *, policy=None, observations=
             for specifier in specifiers:
                 resolved = _module_dependency(url,specifier,address)
                 if resolved is None:
+                    unresolved.add(path)
                     continue
                 target, target_path = resolved
                 edges.append(target_path)
                 if target_path in known_paths or target_path in invalid_paths:
                     continue
                 if policy is not None and policy.permits_script_url(address,target) is not True:
+                    unresolved.add(path)
                     continue
                 known_paths.add(target_path)
+                if target in attempted:
+                    # Preserve path deduplication even for a rejected URL.
+                    continue
                 key = ("module",target_path)
                 dependency_keys.add(key)
                 discovered.append((key,target))
-        return discovered
+        return prioritize(discovered,slots)
 
     if policy is not None and (source_refs or closure_enabled):
         options["url_policy"] = lambda url: policy.permits_script_url(address,url)
