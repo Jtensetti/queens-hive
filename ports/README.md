@@ -4,6 +4,8 @@ Skriv **trelleborg.se** i fältet mitt på skärmen och välj **Öppna**. Skriv 
 
 En sökning skickas först när du väljer **Sök** eller trycker på retur. Vissa sökmotorer kräver JavaScript eller en verifiering som läsläget saknar. Välj då **Byt sökmotor**, välj en annan tjänst och tryck på **Sök** igen. Appen behåller den inskrivna sökningen i flikens tillfälliga historik. Ett byte av sökmotor skickar ingen ny sökning.
 
+Välj **Visa sidans paneler** för att läsa text och följa länkar i stängda menyer som använder HTML-attributet `popover`. Välj **Dölj sidans paneler** för att återgå till artikeln. Du kan fälla ut och stänga panelerna utan att ladda om sidan eller skicka det du skrivit i sökfältet. Läsläget samlar panelerna under samma knapp och prioriterar artikeln när sidan innehåller fler än 500 rader.
+
 När läsläget känner igen en begäran om verifiering visas webbplatsens läsbara instruktioner. **Bakåt** och flikbyte visar därefter ett besked utan att skicka frågan igen. **Försök igen** skickar din ursprungliga sökning på nytt.
 
 Ibland leder en sökträff till en tom mellansida. Om den innehåller en entydig HTTPS-adress för omedelbar vidarebefordran kan du välja **Fortsätt till** följt av webbplatsens namn. Kontrollera namnet innan du väljer. **Bakåt** tar dig direkt till träfflistan.

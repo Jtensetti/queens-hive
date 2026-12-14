@@ -218,10 +218,92 @@ import Foundation
         print("PASS iOS site search, UTF-8 GET, origin, policy, verification and Back")
     }
 
+    static func checkPanels() throws {
+        let url=URL(string:"https://site.test/start/")!
+        func read(_ markup:String, status:Int=200, search:Bool=false, policy:String?=nil) throws -> ReaderPage {
+            try checkedPage(Data(markup.utf8),base:url,policy:policy,status:status,search:search)
+        }
+        let field="<input type=search name=q>"
+        let form="<form action='/secret'>"+field+"</form>"
+        let languages="<div popover><p>Språk</p>"+form+"<a href='/en'>English</a></div>"
+        let page=try read(languages+"<p>Hem</p>")
+        precondition(page.rows.map(\.text)==["Hem"] && page.siteSearch==nil)
+        precondition(page.panels.map(\.text)==["Språk","English"])
+        precondition(page.panels[1].link?.absoluteString=="https://site.test/en")
+        precondition(!page.panels.contains(where:{ $0.continuation }))
+        var tab=Tab()
+        tab.visit(url)
+        _=tab.loaded(page)
+        tab.follow(page.panels[1].link!,continuation:page.panels[1].continuation)
+        precondition(tab.history.count==2 && tab.url==page.panels[1].link)
+        tab.index -= 1
+        precondition(tab.url==url)
+
+        let inline=try read("""
+            <h1><a href='book'>Bi<span popover='manual'>Meny</span>bliotek</a></h1>
+            <a popover='hint' href='help'>Hjälp</a>
+            <section popover='auto'><h2>Val</h2><a href='javascript:go()'>Av</a></section>
+            """)
+        precondition(inline.rows.count==1 && inline.rows[0].text=="Bibliotek")
+        precondition(inline.rows[0].link?.absoluteString=="https://site.test/start/book")
+        precondition(inline.panels.map(\.text)==["Meny","Hjälp","Val","Av"])
+        precondition(!inline.panels[0].heading && inline.panels[0].link==nil)
+        precondition(inline.panels[1].link?.absoluteString=="https://site.test/start/help")
+        precondition(inline.panels[2].heading && inline.panels[3].link==nil)
+        let nested=try read("<div popover>A<span popover>B</span>C</div>")
+        precondition(nested.rows.isEmpty && nested.panels.map(\.text)==["A","B","C"])
+        let hidden=try read("""
+            <div hidden>\(languages)</div><div popover hidden>Nej</div>
+            <script popover>bad()</script><button popover>Knapp</button><template>\(languages)</template>
+            <div popover><p hidden>Nej</p><p inert>Nej</p><span aria-hidden='true'>Nej</span>
+            <script>bad()</script><textarea>Privat</textarea><input value='privat'>
+            <aside style='display: none !important'>Nej</aside><math>Nej</math></div>
+            """)
+        precondition(hidden.rows.isEmpty && hidden.panels.isEmpty && hidden.siteSearch==nil)
+        for attr in ["inert","aria-hidden=true","style='visibility:hidden'","style='color:red; DISPLAY:none'"] {
+            let suppressed=try read("<div "+attr+"><p>Text</p>"+languages+"</div>")
+            precondition(suppressed.rows.map(\.text)==["Text"] && suppressed.panels.isEmpty && suppressed.siteSearch==nil)
+        }
+        let unclosed=try read("<div popover><main>Artikel</main>")
+        precondition(unclosed.rows.first?.text=="Artikel" && unclosed.panels.isEmpty)
+        let implicit=try read("<div popover><div>Artikel</div>")
+        precondition(implicit.rows.first?.text=="Artikel" && implicit.panels.isEmpty)
+        for html in ["<form popover>"+field+"</form>","<form><span popover>"+field+"</span></form>",
+                     "<form><input type=search name=q popover></form>",
+                     "<form>"+field+"<button popovertarget='box'>Visa</button></form>"] {
+            let blocked=try read(html)
+            precondition(blocked.siteSearch==nil)
+        }
+        let visible=try read(languages+"<form action='/find'>"+field+"</form>")
+        precondition(visible.siteSearch?.destination("bok")?.path=="/find")
+        let shell=try read("<meta http-equiv=refresh content='0; URL=https://other.test/'><body popover></body>")
+        precondition(shell.rows.isEmpty && shell.panels.isEmpty)
+        let base=try read("<div popover><base href='https://other.test/'><a href='next'>Next</a></div>")
+        precondition(base.panels.first?.link?.host=="site.test")
+
+        let many="<div popover>"+String(repeating:"<p>Val</p>",count:510)+"</div>"
+        let full=try read(many+"<p>Hem</p><p>Kontakt</p>")
+        precondition(full.rows.map(\.text)==["Hem","Kontakt"] && full.panels.count==498)
+        precondition(Set((full.rows+full.panels).map(\.id)).count==500)
+        let prompt="<div popover><p>Verify you are human</p><a href='/go'>Gå</a></div>"
+        for status in [200,202] {
+            let title=status==200 ? "<title>Search CAPTCHA</title>" : "<title>Search</title>"
+            let refused=try read(title+prompt+form+String(repeating:"<p>Text</p>",count:500),
+                                 status:status,search:true)
+            precondition(refused.refusal == .verification && refused.panels.isEmpty && refused.siteSearch==nil)
+        }
+        let article=try read("<title>Search results</title><p>Artikel</p><div popover>How to verify you are human</div>"+form,search:true)
+        precondition(article.refusal==nil && article.panels.count==1 && article.siteSearch==nil)
+        let gate=try read("<title>CAPTCHA</title>"+languages,search:true)
+        precondition(gate.refusal == .verification && gate.panels.isEmpty)
+        print("PASS iOS closed panels, inline links, access checks and shared row limit")
+    }
+
     static func main() throws {
         checkRefusals()
         try checkVerification()
         try checkSiteSearch()
+        try checkPanels()
         let data = try Data(contentsOf:URL(fileURLWithPath:"tests/search-queries.sv.json"))
         let suite = try JSONDecoder().decode(Suite.self,from:data)
         let digest = SHA256.hash(data:data).map { String(format:"%02x",$0) }.joined()

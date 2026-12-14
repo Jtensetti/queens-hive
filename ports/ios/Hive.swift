@@ -37,6 +37,8 @@ struct Browser: View {
     @State private var field = ""
     @State private var documentURL: URL?
     @State private var rows = [Row]()
+    @State private var panels = [Row]()
+    @State private var showPanels = false
     @State private var siteSearch: SiteSearch?
     @State private var message = ""
     @State private var loading = false
@@ -52,6 +54,8 @@ struct Browser: View {
         documentURL = current.url
         field = current.url?.absoluteString ?? ""
         rows = []
+        panels = []
+        showPanels = false
         siteSearch = nil
         message = current.refusal?.advice(search:current.query != nil) ?? ""
         loading = current.url != nil && current.refusal == nil
@@ -102,7 +106,17 @@ struct Browser: View {
                                 show()
                             }
                         }
-                        ForEach(rows) { row in
+                        if !panels.isEmpty {
+                            Button {
+                                guard page == ticket else { return }
+                                showPanels.toggle()
+                            } label: {
+                                Label(showPanels ? "Dölj sidans paneler" : "Visa sidans paneler",
+                                      systemImage:showPanels ? "chevron.up" : "chevron.down")
+                                    .frame(minHeight:44)
+                            }.accessibilityValue(showPanels ? "Utökad" : "Hopfälld")
+                        }
+                        ForEach(showPanels ? panels + rows : rows) { row in
                             if let url = row.link {
                                 Button { open(url, row:row, page:page) } label: { Text(row.text).underline().multilineTextAlignment(.leading).frame(minHeight:44) }
                                     .accessibilityHint(url.host ?? "")
@@ -186,9 +200,10 @@ struct Browser: View {
                 documentURL = displayed
                 if !editing { field = displayed.absoluteString }
                 rows=result.rows
+                panels=result.panels
                 siteSearch=result.siteSearch
                 if let refusal=result.refusal { message=refusal.advice(search:current.query != nil) }
-                else if rows.isEmpty && siteSearch==nil { message="Ingen läsbar text. Sidan kan kräva JavaScript." }
+                else if rows.isEmpty && panels.isEmpty && siteSearch==nil { message="Ingen läsbar text. Sidan kan kräva JavaScript." }
             } catch {
                 guard ticket==id, !Task.isCancelled else { return }
                 if let refusal = error as? AccessRefused {

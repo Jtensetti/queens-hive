@@ -65,6 +65,7 @@ struct Row: Identifiable {
 struct ReaderPage {
     let url: URL
     let rows: [Row]
+    var panels = [Row]()
     var refusal: AccessRefused? = nil
     var siteSearch: SiteSearch? = nil
 }
@@ -212,7 +213,7 @@ private func linkBase(_ root: xmlNodePtr?, page: URL, policy: String?) -> URL {
                 }
             default: break
             }
-            let skip=hidden || xmlHasProp(node,"hidden") != nil
+            let skip=hidden || xmlHasProp(node,"hidden") != nil || xmlHasProp(node,"popover") != nil
             if tag=="base", !skip, first==nil, xmlHasProp(node,"href") != nil {
                 first=attribute(node,"href") ?? ""
             }
@@ -265,7 +266,7 @@ private func siteSearch(_ root: xmlNodePtr?, page: URL, policy: String?) -> Site
         names.contains { xmlHasProp(node,$0) != nil }
     }
     func blocked(_ node: xmlNodePtr) -> Bool {
-        has(node,["hidden","inert","disabled","style"]) || attribute(node,"aria-hidden")?.lowercased()=="true"
+        has(node,["hidden","inert","disabled","style","popover","popovertarget","popovertargetaction"]) || attribute(node,"aria-hidden")?.lowercased()=="true"
             || attribute(node,"aria-disabled")?.lowercased()=="true"
     }
     func hasOverride(_ node: xmlNodePtr) -> Bool {
@@ -388,7 +389,7 @@ private func continuationRows(_ root: xmlNodePtr?, page: URL, policy: String?) -
             if node.pointee.type==XML_TEXT_NODE, let text=node.pointee.content,
                String(cString:text).allSatisfy({ $0.isWhitespace }) { continue }
             guard node.pointee.type==XML_ELEMENT_NODE, let name=node.pointee.name,
-                  xmlHasProp(node,"hidden")==nil else { return false }
+                  xmlHasProp(node,"hidden")==nil, xmlHasProp(node,"popover")==nil else { return false }
             switch String(cString:name).lowercased() {
             case "html","head","body","noscript":
                 guard inspect(node.pointee.children,depth:depth+1) else { return false }
@@ -440,17 +441,46 @@ private func documentTitle(_ root: xmlNodePtr?) -> String {
     return String(cString:value)
 }
 
-private func parseDocument(_ data: Data, base: URL, policy: String?) -> (title:String,rows:[Row],siteSearch:SiteSearch?) {
-    guard !data.isEmpty, data.count <= 2_000_000 else { return ("",[],nil) }
+private func parseDocument(_ data: Data, base: URL, policy: String?) -> (title:String,rows:[Row],panels:[Row],siteSearch:SiteSearch?,panelPrompt:Bool) {
+    guard !data.isEmpty, data.count <= 2_000_000 else { return ("",[],[],nil,false) }
     let flags = HTML_PARSE_NONET.rawValue | HTML_PARSE_NOERROR.rawValue | HTML_PARSE_NOWARNING.rawValue
-    guard let context=htmlNewParserCtxt() else { return ("",[],nil) }
+    guard let context=htmlNewParserCtxt() else { return ("",[],[],nil,false) }
     defer { htmlFreeParserCtxt(context) }
     // Older HTML parsers flag even <main> and <nav> as unknown tags.
     // Observe *all* errors on this parser, not just the last one: an HTML5
     // tag after a duplicate action must not turn a rejected form back on.
-    struct Diagnostics { var tolerated=false, malformed=false }
+    struct Diagnostics {
+        var tolerated=false, malformed=false
+        var end: endElementSAXFunc?
+        var lastEnd = -1
+        var closed = Set<xmlNodePtr>()
+    }
     var diagnostics=Diagnostics()
     context.pointee.sax.pointee.initialized=XML_SAX2_MAGIC
+    // libxml2 also ends open elements implicitly at EOF. Require an actual
+    // closing token before moving the subtree away from the article.
+    diagnostics.end=context.pointee.sax.pointee.endElement
+    context.pointee.sax.pointee.endElement={ opaque,name in
+        guard let parser=opaque?.assumingMemoryBound(to:xmlParserCtxt.self),
+              let result=parser.pointee._private?.assumingMemoryBound(to:Diagnostics.self) else { return }
+        defer { result.pointee.end?(opaque,name) }
+        guard let name, let node=parser.pointee.node, let input=parser.pointee.input?.pointee,
+              let start=input.base, let end=input.cur else { return }
+        let offset=end-start
+        guard offset != result.pointee.lastEnd else { return }
+        result.pointee.lastEnd=offset
+        guard offset>=4, xmlHasProp(node,"popover") != nil else { return }
+        let consumed=UnsafeBufferPointer(start:start,count:offset)
+        guard consumed.last==62 else { return } // >
+        var i=offset-1
+        while i>0 && [9,10,12,13,32].contains(consumed[i-1]) { i-=1 }
+        let tag=String(cString:name).lowercased()
+        let first=i-tag.utf8.count
+        guard first>=2, consumed[first-2]==60, consumed[first-1]==47 else { return } // </
+        if String(decoding:consumed[first..<i],as:UTF8.self).lowercased()==tag {
+            result.pointee.closed.insert(node)
+        }
+    }
     context.pointee.sax.pointee.serror={ opaque,error in
         guard let error, let parser=opaque?.assumingMemoryBound(to:xmlParserCtxt.self),
               let result=parser.pointee._private?.assumingMemoryBound(to:Diagnostics.self) else { return }
@@ -472,19 +502,32 @@ private func parseDocument(_ data: Data, base: URL, policy: String?) -> (title:S
             defer { context.pointee._private=nil }
             return htmlCtxtReadMemory(context,buf.baseAddress!.assumingMemoryBound(to:CChar.self), Int32(data.count), nil, "UTF-8", Int32(flags))
         }
-    }) else { return ("",[],nil) }
+    }) else { return ("",[],[],nil,false) }
     defer { xmlFreeDoc(doc) }
     let targetBase=linkBase(xmlDocGetRootElement(doc),page:base,policy:policy)
-    var rows = [Row](), buffer = "", hasForm=false
-    func flush(_ link: URL?, _ heading: Bool) {
+    var rows = [Row](), panels = [Row](), buffer = "", hasForm=false
+    var panelRowsSeen=0, panelPrompt=false
+    let hiddenStyle=#"(?:^|;)\s*(?:display\s*:\s*none|visibility\s*:\s*(?:hidden|collapse))\s*(?:!\s*important)?\s*(?:;|$)"#
+    func flush(_ link: URL?, _ heading: Bool, _ panel: Bool) {
         let value = buffer.split(whereSeparator: { $0.isWhitespace }).joined(separator:" ")
         buffer = ""
-        if !value.isEmpty && rows.count < 500 { rows.append(Row(id:rows.count,text:value,link:link,heading:heading)) }
+        guard !value.isEmpty else { return }
+        if panel {
+            // Check before later article rows can displace an instruction.
+            if panelRowsSeen<80 && link==nil && verificationText(value) { panelPrompt=true }
+            panelRowsSeen+=1
+            if rows.count+panels.count < 500 {
+                panels.append(Row(id:500+panels.count,text:value,link:link,heading:heading))
+            }
+        } else if rows.count < 500 {
+            if rows.count+panels.count==500 { panels.removeLast() }
+            rows.append(Row(id:rows.count,text:value,link:link,heading:heading))
+        }
     }
-    func walk(_ start: xmlNodePtr?, _ link: URL?, _ heading: Bool, _ depth: Int) {
+    func walk(_ start: xmlNodePtr?, _ link: URL?, _ heading: Bool, _ depth: Int, _ panel: Bool, _ inactive: Bool) {
         guard depth < 128 else { return }
         var cursor = start
-        while let node = cursor, rows.count < 500 {
+        while let node = cursor, rows.count < 500, !panel || panels.count < 500 {
             cursor = node.pointee.next
             if node.pointee.type == XML_TEXT_NODE, let text = node.pointee.content {
                 buffer += String(cString:text)
@@ -495,29 +538,41 @@ private func parseDocument(_ data: Data, base: URL, policy: String?) -> (title:S
             if tag=="form" { hasForm=true }
             // Keep static results inside forms. Never turn arbitrary controls into text.
             if ["head","script","style","template","iframe","svg","object",
-                "input","textarea","select","button","datalist","output"].contains(tag) || xmlHasProp(node,"hidden") != nil { continue }
+                "input","textarea","select","button","datalist","output"].contains(tag) ||
+                xmlHasProp(node,"hidden") != nil { continue }
+            let popover = tag != "body" && tag != "html" && diagnostics.closed.contains(node)
+            let skip = inactive || (!diagnostics.closed.isEmpty && (tag=="math" || xmlHasProp(node,"inert") != nil ||
+                attribute(node,"aria-hidden")?.lowercased()=="true" ||
+                attribute(node,"style")?.range(of:hiddenStyle,options:[.regularExpression,.caseInsensitive]) != nil))
+            if skip && (popover || panel) { continue }
             let title = ["h1","h2","h3","h4","h5","h6"].contains(tag)
             let block = title || ["a","form","br","div","section","article","p","li","tr","pre","header","footer"].contains(tag)
-            if block { flush(link,heading) }
-            var destination = link
+            // A closed inline panel must not split an outer word, inherit
+            // its anchor or turn a surrounding heading into a panel title.
+            if (popover ? panel : block) { flush(link,heading,panel) }
+            let saved = popover ? buffer : ""
+            if popover { buffer = "" }
+            var destination = popover ? nil : link
             if tag == "a", let href = xmlGetProp(node,"href") {
                 destination = secure(URL(string:String(cString:href),relativeTo:targetBase))
                 xmlFree(href)
             }
-            walk(node.pointee.children,destination,heading || title,depth+1)
-            if block { flush(destination,heading || title) }
+            let isHeading = title || (!popover && heading)
+            walk(node.pointee.children,destination,isHeading,depth+1,panel || popover,skip)
+            if block || popover { flush(destination,isHeading,panel || popover) }
+            if popover { buffer = saved }
         }
     }
-    walk(xmlDocGetRootElement(doc),nil,false,0)
-    flush(nil,false)
+    walk(xmlDocGetRootElement(doc),nil,false,0,false,false)
+    flush(nil,false,false)
     // libxml2 repairs malformed tags and discards duplicate attributes.
     // Keep reading ordinary content, but never offer an ambiguous target.
-    if rows.isEmpty && context.pointee.wellFormed==1 {
+    if rows.isEmpty && panels.isEmpty && context.pointee.wellFormed==1 {
         rows=continuationRows(xmlDocGetRootElement(doc),page:base,policy:policy)
     }
     let unambiguous = !diagnostics.malformed && (context.pointee.wellFormed==1 || diagnostics.tolerated)
     let search=hasForm && unambiguous ? siteSearch(xmlDocGetRootElement(doc),page:base,policy:policy) : nil
-    return (documentTitle(xmlDocGetRootElement(doc)),rows,search)
+    return (documentTitle(xmlDocGetRootElement(doc)),rows,panels,search,panelPrompt)
 }
 
 func parse(_ data: Data, base: URL, policy: String? = nil) -> [Row] {
@@ -526,7 +581,13 @@ func parse(_ data: Data, base: URL, policy: String? = nil) -> [Row] {
 
 // Keep in sync with native/Model.swift. Search links and unrelated blocks
 // must not combine into a verification request.
-private func verificationPrompt(_ title: String, rows: [Row], status: Int) -> Bool {
+private func verificationText(_ value: String) -> Bool {
+    let phrases=["verify you are human","made by a human","verify that you are",
+                 "verifiera att du är","bekräfta att du är"]
+    return phrases.contains(where:{ value.localizedCaseInsensitiveContains($0) })
+}
+
+private func verificationPrompt(_ title: String, rows: [Row], status: Int, panelPrompt: Bool) -> Bool {
     let heading=title.lowercased().split(whereSeparator:{ $0.isWhitespace }).joined(separator:" ")
     if ["captcha","recaptcha","hcaptcha","captcha verification","captcha required",
         "verify you are human","please verify you are human","verify that you are human",
@@ -534,21 +595,21 @@ private func verificationPrompt(_ title: String, rows: [Row], status: Int) -> Bo
         "bekräfta att du är människa","bekräfta att du är en människa"].contains(heading) { return true }
     if status==202 && heading.contains("captcha") { return true }
     guard status==202 || heading.contains("captcha") else { return false }
-    let phrases=["verify you are human","made by a human","verify that you are",
-                 "verifiera att du är","bekräfta att du är"]
-    return rows.prefix(80).contains { row in
-        row.link == nil && phrases.contains(where:{ row.text.localizedCaseInsensitiveContains($0) })
-    }
+    return panelPrompt || rows.prefix(80).contains { $0.link == nil && verificationText($0.text) }
 }
 
 func checkedPage(_ data: Data, base: URL, policy: String? = nil, status: Int, search: Bool) throws -> ReaderPage {
     let doc=parseDocument(data,base:base,policy:policy)
-    if search && (status==200 || status==202) && verificationPrompt(doc.title,rows:doc.rows,status:status) {
+    func challenge(_ status: Int) -> Bool {
+        verificationPrompt(doc.title,rows:doc.rows,status:status,panelPrompt:doc.panelPrompt)
+    }
+    if search && (status==200 || status==202) && challenge(status) {
         return ReaderPage(url:base,rows:doc.rows,refusal:.verification)
     }
     guard status==200 else { throw URLError(.badServerResponse) }
-    let offer=doc.siteSearch != nil && !verificationPrompt(doc.title,rows:doc.rows,status:202) ? doc.siteSearch : nil
-    return ReaderPage(url:base,rows:doc.rows,siteSearch:offer)
+    let offer=doc.siteSearch != nil && !challenge(202) ? doc.siteSearch : nil
+    let panels=doc.panels.isEmpty || challenge(status) ? [] : doc.panels
+    return ReaderPage(url:base,rows:doc.rows,panels:panels,siteSearch:offer)
 }
 
 final class Redirects: NSObject, URLSessionTaskDelegate {
