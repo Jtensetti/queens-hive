@@ -1191,7 +1191,11 @@
             return n>0 && n<=0x10ffff && !(n>=0xd800 && n<=0xdfff) ? String.fromCodePoint(n) : "\ufffd";
         });
     }
-    function textFragment(source, markup, inert=false, context="") {
+    // A separate document may also describe the structure of a results page.
+    // Never enable these extra tags or link attributes on innerHTML sinks.
+    const parsedContainers=new Set(["html","head","title","body","main","nav","header","footer",
+        "article","aside","p","h1","h2","h3","h4","h5","h6","a","small","time"]);
+    function textFragment(source, markup, inert=false, context="", parsing=false) {
         if (source.length>65536) throw new RangeError("Fragment too large");
         if (markup && source) {
             if (rawText(context)) return new TextNode(source);
@@ -1208,8 +1212,8 @@
         const literal=()=>new TextNode(decodeText(source));
         // Most snippets only contain formatting. Finish plain tags in the
         // same scan and allocate attribute storage only if a name follows.
-        const tag=/<(\/?)([a-zA-Z]+)(?:[\t\n\f\r ]*(\/?)>)?/y;
-        const attribute=/[\t\n\f\r ]+(id|class)[\t\n\f\r ]*=[\t\n\f\r ]*(?:"([^"<\0]*)"|'([^'<\0]*)')/iy;
+        const tag=/<(\/?)([a-zA-Z][a-zA-Z0-9]*)(?:[\t\n\f\r ]*(\/?)>)?/y;
+        const attribute=/[\t\n\f\r ]+(id|class|href|lang)[\t\n\f\r ]*=[\t\n\f\r ]*(?:"([^"<\0]*)"|'([^'<\0]*)')/iy;
         const end=/[\t\n\f\r ]*(\/?)>/y;
         while (pos<source.length) {
             let at=source.indexOf(markup ? "<" : "\n",pos);
@@ -1229,7 +1233,7 @@
             if (!match) return literal();
             pos=tag.lastIndex;
             const name=match[2].toLowerCase();
-            const container=fragmentContainer(name);
+            const container=fragmentContainer(name) || (parsing && parsedContainers.has(name));
             if (!container && !fragmentFormatting(name) && !(inert && name==="form")) return literal();
             let attrs;
             if (match[3]===undefined) {
@@ -1240,7 +1244,8 @@
                     const pair=attribute.exec(source);
                     if (!pair) break;
                     const key=pair[1].toLowerCase();
-                    if (attrs.length===2 || attrs[0]?.[0]===key) return literal();
+                    if ((key==="href" && (!parsing || name!=="a")) || (key==="lang" && !parsing) ||
+                            attrs.some(pair=>pair[0]===key)) return literal();
                     attrs.push([key,decodeText(pair[2] ?? pair[3])]);
                     pos=attribute.lastIndex;
                 }
@@ -1257,11 +1262,22 @@
                 add(new Element("br"));
             } else {
                 if (name==="form" && parent.closest?.("form")) return literal();
+                if (name==="a" && parent.closest?.("a")) return literal();
                 if (++depth>16) throw new RangeError("Fragment nested too deeply");
                 const child=makeElement(name);
                 if (attrs) for (const [k,v] of attrs) writeAttribute(child,k,v);
                 add(child);
                 parent=child;
+                if (name==="title") {
+                    const close=/<\/title[\t\n\f\r ]*>/ig;
+                    close.lastIndex=pos;
+                    const match=close.exec(source);
+                    if (!match) return literal();
+                    if (match.index>pos) add(new TextNode(decodeText(source.slice(pos,match.index))));
+                    pos=close.lastIndex;
+                    parent=child.parentNode;
+                    depth--;
+                }
             }
         }
         return parent===root ? root : literal();
@@ -1278,9 +1294,10 @@
             const text=fragmentText(child,markup);
             if (!markup) return text;
             let attrs="";
-            if (fragmentContainer(name)) {
+            if (fragmentContainer(name) || (state(node).owner!==document && parsedContainers.has(name))) {
                 for (const [key,value] of Object.entries(state(child).attrs))
-                    if (key==="id" || key==="class")
+                    if (key==="id" || key==="class" || (state(node).owner!==document &&
+                            (key==="lang" || (key==="href" && name==="a"))))
                         attrs+=' '+key+'="'+fragmentEscape(value).replace(/"/g,"&quot;")+'"';
             } else if (!fragmentFormatting(name) &&
                 !(state(node).owner!==document && (name==="form" || name==="title"))) return text;
@@ -1952,7 +1969,7 @@
         get doctype() { return children(this).find(n=>n.nodeType===10) ?? null; }
         get defaultView() { return this===document ? globalThis : null; }
         get location() { return null; }
-        get URL() { return "about:blank"; }
+        get URL() { return state(this).parsedURL ?? "about:blank"; }
         get documentURI() { return this.URL; }
         get baseURI() { return this.URL; }
         get contentType() { return "text/html"; }
@@ -1984,6 +2001,54 @@
             return n;
         }
         createTextNode(s) { const n=new TextNode(s); state(n).owner=this; return n; }
+    }
+    const parsers=new WeakSet();
+    class DOMParser {
+        constructor() { parsers.add(this); }
+        parseFromString(input,type) {
+            if (!parsers.has(this)) throw new TypeError("Invalid DOMParser receiver");
+            if (arguments.length<2) throw new TypeError("Expected markup and content type");
+            const source=tokenString(input);
+            type=tokenString(type);
+            if (type!=="text/html") {
+                if (["text/xml","application/xml","application/xhtml+xml","image/svg+xml"].includes(type))
+                    throw new DOMException("XML parsing is not supported","NotSupportedError");
+                throw new TypeError("Invalid content type");
+            }
+            if (source.length>65536) throw new RangeError("Document too large");
+            const doc=new DOMImplementation(docToken).createHTMLDocument();
+            state(doc).parsedURL=loadURL.href;
+            const doctype=/^[\t\n\f\r ]*<!doctype[\t\n\f\r ]+html[\t\n\f\r ]*>/i.exec(source);
+            if (!doctype) doc.doctype.remove();
+            const html=source.slice(doctype?.[0].length ?? 0).replace(/\r\n?/g,"\n").replace(/\0/g,"\ufffd");
+            const fragment=textFragment(html,true,true,"",true);
+            // Only install a completed parse. On unsupported markup the
+            // fragment is one literal text node and has no side effects.
+            const body=doc.body, head=doc.head;
+            if (fragment.nodeType===3) {
+                body.appendChild(fragment);
+                return doc;
+            }
+            let inBody=false;
+            function install(parent) {
+                for (const node of parent.childNodes) {
+                    const name=node.localName;
+                    if (name==="html" || name==="head" || name==="body") {
+                        const target=name==="html" ? doc.documentElement : name==="head" ? head : body;
+                        for (const [key,value] of Object.entries(state(node).attrs))
+                            if (!target.hasAttribute(key)) writeAttribute(target,key,value);
+                        if (name==="body") inBody=true;
+                        install(node);
+                    } else if (!inBody && name==="title") head.appendChild(node);
+                    else if (inBody || node.nodeType!==3 || /[^\t\n\f\r ]/.test(node.data)) {
+                        inBody=true;
+                        body.appendChild(node);
+                    }
+                }
+            }
+            install(fragment);
+            return doc;
+        }
     }
     // ParentNode and NonDocumentTypeChildNode have different sets of receivers.
     const parentTraversal=Object.getOwnPropertyDescriptors({
@@ -2671,7 +2736,7 @@
     Object.assign(globalThis,{requestAnimationFrame,cancelAnimationFrame,setTimeout,clearTimeout,btoa,atob,DOMTokenList});
     for (const k of ["addEventListener","removeEventListener","dispatchEvent"])
         globalThis[k]=EventTarget.prototype[k].bind(globalThis);
-    Object.assign(globalThis,{window:globalThis,self:globalThis,parent:globalThis,customElements,Node,Element,HTMLElement:Element,HTMLInputElement,HTMLFormElement,Document,DocumentType,DOMImplementation,DocumentFragment,Event,EventTarget,Request,Response,fetch,XMLHttpRequest,
+    Object.assign(globalThis,{window:globalThis,self:globalThis,parent:globalThis,customElements,Node,Element,HTMLElement:Element,HTMLInputElement,HTMLFormElement,Document,DocumentType,DOMImplementation,DOMParser,DocumentFragment,Event,EventTarget,Request,Response,fetch,XMLHttpRequest,
         console:{log(){},warn(){},error(){},info(){},debug(){}},devicePixelRatio:1,navigator:{platform:"",userAgent:"QueensHive/0.4",language:"sv-SE"}});
 
     const queries = new Set();
