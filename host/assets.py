@@ -86,7 +86,7 @@ class _ScriptBudget:
 
 
 class _OrderedScriptBudget:
-    """Bound accepted representations and publish credit in document order."""
+    """Bound accepted resource representations and publish credit in document order."""
     def __init__(self, count, total, base, deadline):
         if count<1 or total<count*base:
             raise ValueError("Invalid script budget.")
@@ -164,10 +164,11 @@ class _OrderedScriptShare:
 def assets(refs, base, page, mode, cafile, *, media, count, size, jar=None, preview=None, raw_keys=(), startup=None,
            observations=None, module_keys=(), module_ceiling=0, module_addresses=None,
            expanded_keys=(), expanded_ceiling=0, anonymous_keys=(), source_keys=(), url_policy=None,
-           key_ceilings=None):
+           key_ceilings=None, aggregate_size=None, accepted_costs=None):
     site = origin(page)
     anonymous_keys = frozenset(anonymous_keys)
     source_keys = frozenset(source_keys)
+    expanded_keys = frozenset(expanded_keys)
     urls = {}
     for key, href in refs:
         try:
@@ -183,19 +184,20 @@ def assets(refs, base, page, mode, cafile, *, media, count, size, jar=None, prev
             continue
     if not urls:
         return {}
-    # Every admitted script URL keeps a 128 KiB reservation. An expandable
-    # URL may reuse only spare capacity and unused reservations from a
-    # completed prefix in document order. Network timing cannot choose a
-    # winner, failures return nothing and duplicates cost one reservation.
+    # Every aggregate-budgeted URL keeps one ``size`` reservation. An
+    # expandable URL may reuse only spare capacity and unused reservations
+    # from a completed prefix in document order. Network timing cannot choose
+    # a winner, failures return nothing and duplicates cost one reservation.
     connections = startup if startup is not None else AssetPool()
     tls = connections.begin(page,mode,cafile,jar,media)
     progressive = media == IMAGES and preview is not None
     queued = monotonic()
     deadline = queued + (8 if progressive else 4)
-    script_budget = (_OrderedScriptBudget(len(urls),count*size,size,deadline)
-                     if media==JS_MEDIA else None)
-    shares = ({url:script_budget.share(index) for index,url in enumerate(urls)}
-              if script_budget else {})
+    total = count*size if media==JS_MEDIA else aggregate_size
+    resource_budget = (_OrderedScriptBudget(len(urls),total,size,deadline)
+                       if total is not None else None)
+    shares = ({url:resource_budget.share(index) for index,url in enumerate(urls)}
+              if resource_budget else {})
 
     def key_ceiling(key):
         if key_ceilings is not None:
@@ -257,7 +259,11 @@ def assets(refs, base, page, mode, cafile, *, media, count, size, jar=None, prev
                 data = svg_paths(data)
             keys = ([key for key in urls[url] if resource_bytes<=key_ceiling(key)]
                     if media==JS_MEDIA else urls[url])
-            return dict.fromkeys(keys,data) if data is not None else {}
+            batch = dict.fromkeys(keys,data) if data is not None else {}
+            if batch and accepted_costs is not None:
+                with connections.lock:
+                    accepted_costs.update(dict.fromkeys(batch,resource_bytes))
+            return batch
         except (OSError, ValueError, HTTPException) as exc:
             if row is not None:
                 row.update(error=type(exc).__name__,network_phase=network_phase(exc))
@@ -293,7 +299,7 @@ def assets(refs, base, page, mode, cafile, *, media, count, size, jar=None, prev
         # replacement, so it cannot starve a later small script. Ordinary
         # batches therefore retain 4--6 workers; the hard ceiling is one per
         # admitted URL.
-        if media==JS_MEDIA and len(queue)>4:
+        if resource_budget is not None and len(queue)>4:
             def drain():
                 loaded = {}
                 while True:
@@ -310,8 +316,7 @@ def assets(refs, base, page, mode, cafile, *, media, count, size, jar=None, prev
                     with worker_lock:
                         if queue and len(workers)<worker_limit:
                             workers.append(pool.submit(drain))
-                if script_budget is not None:
-                    script_budget.on_wait = replace_waiter
+                resource_budget.on_wait = replace_waiter
                 for _ in range(4):
                     replace_waiter()
                 with worker_lock:

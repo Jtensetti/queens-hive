@@ -56,6 +56,18 @@ class PinnedScripts(unittest.TestCase):
                 self.assertEqual(self.run_page(markup,*policies,data=source),
                                  ("active",0,["Stängt Nonce"]))
 
+    def test_supported_meta_policy_keeps_the_explicit_header_grant(self):
+        plain='<script src="/app.js"></script>'
+        upgrade='<meta http-equiv="Content-Security-Policy" content="upgrade-insecure-requests">'
+        self.assertEqual(self.run_page(upgrade+plain,"script-src library.test"),
+                         ("active",1,["Öppet"]))
+        self.assertEqual(self.run_page(upgrade+plain,"upgrade-insecure-requests"),
+                         ("blocked-csp",0,["Stängt"]))
+        inert='<template><meta http-equiv="Content-Security-Policy" content="script-src none"></template>'
+        self.assertEqual(self.run_page(inert+plain,SELF),("active",1,["Öppet"]))
+        blocked='<meta http-equiv="Content-Security-Policy" content="script-src none">'
+        self.assertEqual(self.run_page(blocked+plain,SELF),("blocked-csp",0,["Stängt"]))
+
     def test_block_before_loading_any_bytes(self):
         for rule in ("script-src 'none'", "script-src 'self'; script-src-elem 'none'",
                      "script-src 'self' 'strict-dynamic'", "script-src 'STRICT-DYNAMIC' library.test",

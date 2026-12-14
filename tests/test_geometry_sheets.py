@@ -47,9 +47,27 @@ class MeasurementSheets(unittest.TestCase):
                            "<style>.tile{width:37px}</style>"+LINK,extra=extra)
         self.assets.assert_called_once()
         self.assertEqual(self.assets.call_args.args[0],[(SITE+"layout.css",SITE+"layout.css")])
+        self.assertEqual(self.assets.call_args.kwargs["expanded_keys"],frozenset({SITE+"layout.css"}))
+        self.assertEqual(self.assets.call_args.kwargs["expanded_ceiling"],1024*1024)
         self.assertEqual(s.render()["title"],"37/93/93")
         self.network.assert_called_once()
         self.assets.assert_called_once()
+
+    def test_exact_host_style_source_admits_the_matching_sheet(self):
+        policy="script-src 'nonce-Y29kZQ=='; style-src library.test 'unsafe-inline'"
+        s = self.open_page({"layout.css":".tile{width:93px}"},policy=policy,
+                           extra='document.addEventListener("DOMContentLoaded",measure);')
+        self.assertEqual(s.render()["title"],"93")
+        self.assertEqual(self.assets.call_args.args[0],[(SITE+"layout.css",SITE+"layout.css")])
+
+    def test_component_sheet_after_the_tenth_link_reaches_first_layout(self):
+        names = [f"part-{i}.css" for i in range(23)] + ["layout.css"]
+        links = "".join(f'<link rel="stylesheet" href="{name}">' for name in names)
+        sheets = {name:(".tile{width:93px}" if name=="layout.css" else "") for name in names}
+        s = self.open_page(sheets,links,extra='document.addEventListener("DOMContentLoaded",measure);')
+        self.assertEqual(s.render()["title"],"93")
+        self.assertEqual(len(self.assets.call_args.args[0]),24)
+        self.assertEqual(self.assets.call_args.args[0][-1],(SITE+"layout.css",SITE+"layout.css"))
 
     def test_failed_early_request_does_not_repeat_on_first_render(self):
         extra = """

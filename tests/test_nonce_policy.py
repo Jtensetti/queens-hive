@@ -65,6 +65,22 @@ class Nonces(unittest.TestCase):
         self.assertTrue(strict.grants(TOKEN))
         self.assertFalse(strict.permits_script_url(SITE,SITE+"app.js"))
 
+    def test_supported_meta_policy_intersects_without_blocking_header_source(self):
+        tree=Document(SITE)
+        tree.feed('<meta http-equiv="Content-Security-Policy" content="upgrade-insecure-requests">')
+        tree.close()
+        policy=NoncePolicy.from_headers([
+            "script-src library.test 'nonce-Y29kZQ=='",
+            "upgrade-insecure-requests"],tree)
+        self.assertIsNotNone(policy)
+        self.assertTrue(policy.permits_script_url(SITE,SITE+"app.js"))
+        self.assertTrue(policy.grants(TOKEN))
+
+        inert=Document(SITE)
+        inert.feed('<template><meta http-equiv="Content-Security-Policy" content="script-src none"></template>')
+        inert.close()
+        self.assertFalse(inert.csp)
+
     def test_exact_https_host_port_and_path_sources(self):
         def permits(source,target,second=None):
             headers=["script-src "+source]
@@ -142,6 +158,15 @@ class Nonces(unittest.TestCase):
                                  "connect-src https://other.test/"))
         # An explicit connect-src overrides a permissive default-src.
         self.assertFalse(permits("default-src *; connect-src 'self'",api))
+
+    def test_exact_host_sources_admit_only_matching_styles_and_images(self):
+        policy=NoncePolicy.from_headers([
+            "script-src 'nonce-Y29kZQ=='; style-src library.test 'unsafe-inline'; img-src images.test/assets/"
+        ],Document(SITE))
+        self.assertTrue(policy.permits_url("style-src-elem",SITE,SITE+"layout.css"))
+        self.assertTrue(policy.permits_url("img-src",SITE,"https://images.test/assets/hero.png"))
+        self.assertFalse(policy.permits_url("style-src-elem",SITE,"https://other.test/layout.css"))
+        self.assertFalse(policy.permits_url("img-src",SITE,"https://images.test/private/hero.png"))
 
     def test_no_matching_script_or_disabled_profile(self):
         markup='<script nonce="Y29kZQ==" src="/bundle.js"></script>'

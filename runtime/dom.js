@@ -2118,7 +2118,7 @@
             const refs=new Set();
             for (const n of byId.values()) {
                 if (n.localName==="base") return [];
-                if (n.localName!=="link" || refs.size>=10) continue;
+                if (n.localName!=="link" || refs.size>=64) continue;
                 const attrs=state(n).attrs;
                 if (attrs.href && attrs.href.length<=8192 && attrs.disabled===undefined &&
                     (!attrs.media || matchesWidth(attrs.media)) && hasToken(attrs.rel?.toLowerCase(),"stylesheet"))

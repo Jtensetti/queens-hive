@@ -19,8 +19,12 @@ fn prop_value(key: Text, value: Text) -> Text =
     if key in ["font-size","font-family","font-weight","font-style","white-space","text-align"] and quiet(value) in ["inherit","unset"] then ""
     else value
 
+fn valid_declaration(d: Text) -> Bool =
+    let key = prop_name(d)
+    key != "visibility" or quiet(strip(cut_text(d, ":")[1] ?? "")) in ["visible","hidden","collapse"]
+
 fn declarations(src: Text) -> Dict[Text, Text] =
-    {prop_name(d): prop_value(prop_name(d),strip(cut_text(d, ":")[1] ?? "")) for d in cut_text(src, ";") where has_text(d, ":")}
+    {prop_name(d): prop_value(prop_name(d),strip(cut_text(d, ":")[1] ?? "")) for d in cut_text(src, ";") where has_text(d, ":") and valid_declaration(d)}
 
 fn parts(s: Text) -> List[Text] = layout.words(swap_text(swap_text(s, "#", " #"), ".", " ."))
 
@@ -136,6 +140,7 @@ fn paint_color(e: Element, value: Text) -> Text =
 
 fn styled(e: Element, ms: List[Match], inline: Dict[Text, Text]) -> Style =
     let declared = inline["display"] ?? property(ms, "display", inline["-qh-display"] ?? (if block(e.tag) then "block" else "inline"))
+    let visibility = quiet(inline["visibility"] ?? property(ms, "visibility", "visible"))
     let wrap = if declared == "flex" then inline["flex-wrap"] ?? property(ms, "flex-wrap", "nowrap") else "nowrap"
     let display = if wrap == "wrap" and (inline["-qh-columns"] ?? "") != "" then "grid" else declared
     let size = inline["font-size"] ?? property(ms, "font-size", heading_size(e.tag))
@@ -156,7 +161,7 @@ fn styled(e: Element, ms: List[Match], inline: Dict[Text, Text]) -> Style =
     let colgap = inline["column-gap"] ?? property(ms, "column-gap", gaps[1] ?? (gaps[0] ?? "0"))
     let grow = inline["flex-grow"] ?? (inline["flex"] ?? property(ms, "flex-grow", property(ms, "flex", "1")))
     let padding = if e.tag in ["a","ul","ol"] then inline["padding"] ?? property(ms, "padding", "") else ""
-    Style(padding: padding, marker: marker, editable: e.editable, tag: e.tag, display: quiet(display), background: background, color: color, weight: quiet(weight), slant: quiet(slant), lines: lines, size: quiet(size), href: if e.tag == "a" then e.href else "", family: quiet(family), whitespace: quiet(space), align: quiet(align), ordinal: e.ordinal, hidden: e.hidden or invisible(e.tag) or quiet(display) == "none", ident: e.ident, ref: e.ref, listener: e.listener, columns: columns, direction: direction, gap: colgap, rowgap: rowgap, grow: grow)
+    Style(padding: padding, marker: marker, editable: e.editable, tag: e.tag, display: quiet(display), background: background, color: color, weight: quiet(weight), slant: quiet(slant), lines: lines, size: quiet(size), href: if e.tag == "a" then e.href else "", family: quiet(family), whitespace: quiet(space), align: quiet(align), ordinal: e.ordinal, hidden: e.hidden or invisible(e.tag) or quiet(display) == "none" or visibility in ["hidden","collapse"], ident: e.ident, ref: e.ref, listener: e.listener, columns: columns, direction: direction, gap: colgap, rowgap: rowgap, grow: grow)
 
 fn empty_style() -> Style = Style(padding: "", marker: "", editable: false, tag: "", display: "inline", background: "", color: "", weight: "", slant: "", lines: 0, size: "", href: "", family: "", whitespace: "", align: "", ordinal: 0, hidden: false, ident: "", ref: -1, listener: false, columns: "", direction: "", gap: "0", rowgap: "0", grow: "1")
 

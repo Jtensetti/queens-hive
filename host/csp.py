@@ -14,6 +14,7 @@ _KNOWN = frozenset("""
     frame-src child-src object-src worker-src media-src manifest-src frame-ancestors
     upgrade-insecure-requests block-all-mixed-content report-to report-uri
 """.split())
+_SCRIPT_NEUTRAL = frozenset(("upgrade-insecure-requests","block-all-mixed-content"))
 
 
 def split_policies(headers):
@@ -115,9 +116,10 @@ class NoncePolicy:
 
     @classmethod
     def from_headers(cls, headers, tree):
-        if not headers or tree.csp:
+        if not headers:
             return None
         policies = []
+        effective = False
         for raw in headers:
             policy = _parse(raw)
             if not policy:
@@ -131,17 +133,24 @@ class NoncePolicy:
                 if sources is not None and ("'unsafe-inline'" not in sources or
                         any(t.lower().startswith(("'nonce-","'sha")) for t in sources)):
                     return None
+            effective |= _sources(policy,"script-src-elem","script-src","default-src") is not None
             policies.append(policy)
-        return cls(policies)
+        return cls(policies) if effective else None
 
     def grants(self, nonce):
         if not nonce or not _NONCE.fullmatch(nonce):
             return False
+        effective = 0
         for policy in self.policies:
             sources = _sources(policy,"script-src-elem","script-src","default-src")
+            if sources is None:
+                if set(policy).issubset(_SCRIPT_NEUTRAL):
+                    continue
+                return False
+            effective += 1
             if not sources or "'nonce-" + nonce + "'" not in sources:
                 return False
-        return True
+        return effective > 0
 
     def permits_script_url(self, document_url, target_url):
         """Require an exact URL source in every effective script list.
@@ -153,12 +162,18 @@ class NoncePolicy:
         document, target = _url_parts(document_url), _url_parts(target_url)
         if not document or not target:
             return False
+        effective = 0
         for policy in self.policies:
             sources = _sources(policy,"script-src-elem","script-src","default-src")
+            if sources is None:
+                if set(policy).issubset(_SCRIPT_NEUTRAL):
+                    continue
+                return False
+            effective += 1
             if (not sources or any(t.lower() in ("'none'","'strict-dynamic'") for t in sources)
                     or not any(_matches_source(token,document,target) for token in sources)):
                 return False
-        return bool(self.policies)
+        return effective > 0
 
     def permits_url(self, directive, document_url, target_url):
         """Match one HTTPS connection target against every effective policy.
@@ -169,13 +184,18 @@ class NoncePolicy:
         wildcards and malformed sources fail closed instead of turning a
         boolean ``connect-src`` grant into access to an arbitrary host.
         """
-        if directive != "connect-src":
+        names = {
+            "connect-src": ("connect-src","default-src"),
+            "img-src": ("img-src","default-src"),
+            "style-src-elem": ("style-src-elem","style-src","default-src"),
+        }.get(directive)
+        if names is None:
             return False
         document, target = _url_parts(document_url), _url_parts(target_url)
         if not document or not target:
             return False
         for policy in self.policies:
-            sources = _sources(policy,directive,"default-src")
+            sources = _sources(policy,*names)
             # A policy without an effective directive does not restrict this
             # resource type; every other policy still has to admit it.
             if sources is None:

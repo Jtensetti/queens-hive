@@ -246,10 +246,10 @@ class Document(HTMLParser):
             self.pop()
 
     def note(self, tag, attrs):
-        if tag == "meta" and attrs.get("http-equiv", "").strip().lower() == "content-security-policy":
-            self.csp = True
         if self.stack[-1] in self.template_content or self.dom[self.stack[-1]][1]=="template":
             return
+        if tag == "meta" and attrs.get("http-equiv", "").strip().lower() == "content-security-policy":
+            self.csp = True
         if tag == "link" and "stylesheet" in attrs.get("rel", "").lower().split() and attrs.get("href"):
             if attrs.get("media", "").strip().lower() in ("", "all", "screen"):
                 self.styles.append(("url", attrs["href"]))

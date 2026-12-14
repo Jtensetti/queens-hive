@@ -263,6 +263,18 @@ class Crownboard(unittest.TestCase):
         self.assertEqual((c["tracks"][0]["column"],d["tracks"][0]["row"],b["color"]),(1,1,"red"))
         self.assertNotIn("invisible",[r["data"] for r in page["runs"]])
 
+    def test_visibility_hides_branch_and_later_state_reopens_it(self):
+        session = self.open('''<style>.drawer{display:flex;visibility:hidden}
+        .drawer.is-open{visibility:visible}</style>
+        <aside class="drawer"><button>Closed menu</button></aside>
+        <aside class="drawer" style="visibility:nope"><button>Invalid override</button></aside>
+        <aside class="drawer is-open"><button>Open menu</button></aside>''')
+        page = session.render()
+        labels = [r["data"] for r in page["runs"]]
+        self.assertNotIn("Closed menu",labels)
+        self.assertNotIn("Invalid override",labels)
+        self.assertIn("Open menu",labels)
+
     def test_deferred_external_script_and_origin_filter(self):
         def fetch_script(url, mode, cafile, **options):
             self.assertEqual((url, options["within"]),("https://example.test/after.js", ("example.test",443)))

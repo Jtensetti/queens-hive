@@ -74,6 +74,10 @@ _FetchPlan = namedtuple("_FetchPlan", "ref url options observation")
 _FETCH_LIMIT = 256 * 1024
 _DOCUMENT_LIMIT = 1024 * 1024
 _MIME_TOKEN = r"[!#$%&'*+.^_`|~0-9a-z-]+"
+_STYLE_URLS = 64
+_STYLE_SHARE = 128 * 1024
+_STYLE_FILE = 1024 * 1024
+_STYLE_TOTAL = 10 * 1024 * 1024
 
 
 def _response_content_type(value):
@@ -119,6 +123,7 @@ class Session:
         self.local = address in LOCAL
         self.realm = None
         self.sheets, self.pictures = {}, {}
+        self.sheet_costs = {}
         self._early_failures = set()
         self._layout_sources = {}
         self._layout_base = None
@@ -159,8 +164,9 @@ class Session:
         if policy and not reply.policies:
             self.base_policies.append("base-uri 'none'")
         self.apply_base(self.tree)
-        policies += [attrs.get("content","") for _,tag,attrs,_ in self.tree.dom
-                     if tag=="meta" and attrs.get("http-equiv","").strip().lower()=="content-security-policy"]
+        policies += [attrs.get("content","") for i,(_,tag,attrs,_) in enumerate(self.tree.dom)
+                     if i not in self.tree.template_content and tag=="meta" and
+                     attrs.get("http-equiv","").strip().lower()=="content-security-policy"]
         self.media_policies = policies if policies or not (policy or self.tree.csp) else ["media-src 'none'"]
         self.allow_search_alias = not any(re.search(r"(?:^|;)\s*form-action\b",policy,re.I) for policy in policies)
         self.forms_allowed = all(self.permits_forms(p) for p in policies) and (not policy or bool(policies))
@@ -456,7 +462,7 @@ class Session:
         except ValueError:
             return ""
 
-    def resources(self, refs, cache, media, count, size, preview=None, *, startup=None):
+    def resources(self, refs, cache, media, count, size, preview=None, *, startup=None, **asset_options):
         if self.local or self.http_status >= 400:
             return {}
         by_key = {key:urljoin(self.tree.base, ref) for key,ref in refs}
@@ -464,7 +470,7 @@ class Session:
             directive = "img-src" if media == IMAGES else "style-src-elem"
             def admitted(url):
                 try:
-                    return self.nonce_policy.allows(directive,same_origin=origin(url)==origin(self.address))
+                    return self.nonce_policy.permits_url(directive,self.address,url)
                 except ValueError:
                     return False
             by_key = {k:v for k,v in by_key.items() if admitted(v)}
@@ -474,7 +480,8 @@ class Session:
         if needed and len(cache) < count:
             found = assets(needed, self.tree.base, self.address, self.mode, self.cafile,
                            media=media, count=count-len(cache), size=size, jar=self.jar, startup=startup,
-                           preview=(lambda ready: preview(keyed(cache | ready))) if preview else None)
+                           preview=(lambda ready: preview(keyed(cache | ready))) if preview else None,
+                           **asset_options)
             cache.update(found)
         return keyed(cache)
 
@@ -484,7 +491,7 @@ class Session:
         if self.local or self.tree.has_base or not any(k=="url" for k,_ in self.tree.styles):
             return
         live = self.realm.command({"op":"readyStyleLinks"})
-        if (not isinstance(live,list) or not 1<=len(live)<=10 or
+        if (not isinstance(live,list) or not 1<=len(live)<=_STYLE_URLS or
                 not all(isinstance(v,str) and 0<len(v)<=8192 for v in live)):
             return
         retained = set(live)
@@ -509,8 +516,13 @@ class Session:
         # A failed early URL still occupies a slot for this first render. A
         # different spelling of the same absolute URL cannot cause a retry.
         failed, self._early_failures = self._early_failures, set()
-        links = ((v,v) for v in refs if not failed or urljoin(self.tree.base,v) not in failed)
-        sheets = self.resources(links,self.sheets,("text/css",),10-len(failed),1024*1024,
+        links = [(v,v) for v in refs if not failed or urljoin(self.tree.base,v) not in failed]
+        expanded = frozenset(urljoin(self.tree.base,ref) for _,ref in links)
+        remaining = max(0,_STYLE_TOTAL-sum(self.sheet_costs.values()))
+        count = min(_STYLE_URLS-len(failed),len(self.sheets)+remaining//_STYLE_SHARE)
+        sheets = self.resources(links,self.sheets,("text/css",),count,_STYLE_SHARE,
+                                expanded_keys=expanded,expanded_ceiling=_STYLE_FILE,
+                                aggregate_size=remaining,accepted_costs=self.sheet_costs,
                                 **({"startup":startup} if startup else {}))
         if sheets!=self._layout_sources or self.tree.base!=self._layout_base:
             self._layout_sources = sheets
@@ -532,7 +544,7 @@ class Session:
                             approved[ref] = self._layout_sources[ref]
                     except ValueError:
                         continue
-                if len(approved)==10:
+                if len(approved)==_STYLE_URLS:
                     break
         # Editing text and values does not affect the set of selectors that
         # can apply. The realm resolves the full selectors against its live DOM.

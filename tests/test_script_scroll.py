@@ -67,7 +67,7 @@ class Scroll(unittest.TestCase):
     def test_only_final_frame_can_scroll_and_last_request_wins(self):
         session = self.session('document.querySelector("section").scrollIntoView(); scrollTo(0,36)')
         previews = []
-        def resources(*args,preview=None):
+        def resources(*args,preview=None,**options):
             if preview:
                 preview({})
             return {}

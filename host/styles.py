@@ -3,7 +3,7 @@ from itertools import islice
 import re
 from sibling_spacing import SiblingSpacing
 
-PROPERTIES = set("""display grid-template-columns gap row-gap column-gap grid-gap grid-column-gap
+PROPERTIES = set("""display visibility grid-template-columns gap row-gap column-gap grid-gap grid-column-gap
 grid-row-gap flex-direction flex-wrap flex flex-grow font-family font-weight font-style font-size
 white-space text-align text-decoration text-decoration-line list-style list-style-type color
 background background-color padding""".split())
@@ -355,6 +355,10 @@ def properties(text, variables, width, resolved=None, paint=None):
             if val not in LIST_TYPES:
                 continue
             key = "list-style-type"
+        if key=="visibility":
+            val = val.strip().lower()
+            if val not in ("visible","hidden","collapse"):
+                continue
         if key=="padding":
             values = val.lower().split()
             if not 1<=len(values)<=4 or not all(
@@ -667,7 +671,7 @@ def prepare(css, nodes, width, palette=None, margins=None):
     cap = min(512,max(24,120_000//max(1,len(nodes))))
     def priority(selector):
         props = merged[selector][1]
-        return "display" not in props and "grid-template-columns" not in props, -len(props)
+        return not any(key in props for key in ("display","visibility","grid-template-columns")), -len(props)
 
     def encode(sel,props):
         return sel+"{"+";".join(k+":"+v for k,v in props.items())+"}"
@@ -810,7 +814,7 @@ def measurement_sheets(sheets, names, width):
     remaining, blocks_left = 2_000_000, 24001
     active = {}
     for href,text in sheets.items():
-        if not remaining or not blocks_left or len(active)>=10:
+        if not remaining or not blocks_left or len(active)>=64:
             break
         if not text or len(href)>8192:
             continue
