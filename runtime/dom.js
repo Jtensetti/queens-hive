@@ -284,8 +284,18 @@
     }
     Object.defineProperty(CustomEvent.prototype,Symbol.toStringTag,{value:"CustomEvent",configurable:true});
     Object.defineProperty(globalThis,"CustomEvent",{value:CustomEvent,writable:true,configurable:true});
+    function removeListener(group,row) {
+        const index=group.indexOf(row);
+        if (index<0) return;
+        group.splice(index,1);
+        row.removed=true;
+        if (row.detach) row.detach();
+    }
     class EventTarget {
         addEventListener(type, fn, options) {
+            const signal=options?.signal;
+            const control=signal===undefined ? null : signalState(signal);
+            if (control?.aborted) return;
             if (typeof fn !== "function" && typeof fn?.handleEvent !== "function") return;
             if (!listeners.has(this)) listeners.set(this,new Map());
             const table = listeners.get(this);
@@ -293,14 +303,17 @@
             const group = table.get(type);
             const capture = typeof options === "boolean" ? options : !!options?.capture;
             if (!group.some(row => row.fn === fn && row.capture === capture)) {
-                group.push({fn, capture, once:!!options?.once});
+                const row={fn, capture, once:!!options?.once, removed:false, detach:null};
+                if (control?.aborted) return;
+                if (control) row.detach=onAbort(control,()=>removeListener(group,row));
+                group.push(row);
             }
         }
         removeEventListener(type, fn, options) {
             const group = listeners.get(this)?.get(type);
             const capture = typeof options === "boolean" ? options : !!options?.capture;
             const i = group?.findIndex(row => row.fn === fn && row.capture === capture) ?? -1;
-            if (i >= 0) { group.splice(i,1); }
+            if (i >= 0) removeListener(group,group[i]);
         }
         dispatchEvent(event) {
             if (!(event instanceof Event)) throw new TypeError("Expected an Event");
@@ -311,9 +324,10 @@
             event.target = this;
             function invoke(n, capture) {
                 event.currentTarget = n;
-                for (const row of [...(listeners.get(n)?.get(event.type) ?? [])]) {
-                    if (row.capture !== capture) continue;
-                    if (row.once) EventTarget.prototype.removeEventListener.call(n,event.type,row.fn,capture);
+                const group=listeners.get(n)?.get(event.type) ?? [];
+                for (const row of [...group]) {
+                    if (row.removed || row.capture !== capture) continue;
+                    if (row.once) removeListener(group,row);
                     try {
                         if (typeof row.fn === "function") row.fn.call(n,event);
                         else row.fn.handleEvent(event);
@@ -341,6 +355,91 @@
                 event.cancelBubble=event.immediate=false;
             }
         }
+    }
+    // Transport cancellation is private state, never a public "abort" listener.
+    // Synthetic events and stopImmediatePropagation cannot change a fetch.
+    const signals=new WeakMap(), signalKey={}, AbortException=DOMException;
+    function signalState(signal) {
+        const state=signals.get(signal);
+        if (!state) throw new TypeError("Expected an AbortSignal");
+        return state;
+    }
+    function onAbort(state,step) {
+        state.steps.add(step);
+        return ()=>state.steps.delete(step);
+    }
+    function abortSignal(signal,reason) {
+        const root=signalState(signal);
+        if (root.aborted) return;
+        if (reason===undefined) reason=new AbortException("The operation was aborted","AbortError");
+        // All dependent signals must reflect the change before listeners run.
+        const affected=[signal,...root.followers];
+        for (const item of affected) {
+            const state=signalState(item);
+            state.aborted=true;
+            state.reason=reason;
+            for (const source of state.sources) source.followers.delete(item);
+            state.sources.clear();
+        }
+        for (const item of affected) {
+            const state=signalState(item);
+            for (const step of state.steps) step(reason);
+            state.steps.clear();
+            EventTarget.prototype.dispatchEvent.call(item,new Event("abort"));
+        }
+    }
+    function dependentSignal(sources) {
+        const signal=new AbortSignal(signalKey), state=signalState(signal);
+        for (const source of sources) {
+            if (source.aborted) {
+                state.aborted=true;
+                state.reason=source.reason;
+                return signal;
+            }
+        }
+        // Flatten chains of requests and composite signals without recursion.
+        for (const source of sources) {
+            if (source.sources.size) {
+                for (const parent of source.sources) state.sources.add(parent);
+            } else state.sources.add(source);
+        }
+        for (const parent of state.sources) parent.followers.add(signal);
+        return signal;
+    }
+    class AbortSignal extends EventTarget {
+        constructor(key) {
+            super();
+            if (key!==signalKey) throw new TypeError("Illegal constructor");
+            signals.set(this,{aborted:false,reason:undefined,handler:null,steps:new Set(),
+                              sources:new Set(),followers:new Set()});
+        }
+        get aborted() { return signalState(this).aborted; }
+        get reason() { return signalState(this).reason; }
+        get onabort() { return signalState(this).handler; }
+        set onabort(fn) { signalState(this).handler=typeof fn==="function" ? fn : null; }
+        throwIfAborted() {
+            const state=signalState(this);
+            if (state.aborted) throw state.reason;
+        }
+        static abort(reason=undefined) {
+            const signal=new AbortSignal(signalKey);
+            abortSignal(signal,reason);
+            return signal;
+        }
+        static any(iterable) {
+            const sources=[];
+            for (const signal of iterable) sources.push(signalState(signal));
+            return dependentSignal(sources);
+        }
+    }
+    class AbortController {
+        #signal=new AbortSignal(signalKey);
+        get signal() { return this.#signal; }
+        abort(reason=undefined) { abortSignal(this.#signal,reason); }
+    }
+    for (const type of [AbortController,AbortSignal]) {
+        Object.defineProperty(type.prototype,Symbol.toStringTag,{value:type.name,configurable:true});
+        Object.defineProperty(globalThis,type.name,{value:type,writable:true,configurable:true});
     }
     function sibling(node,step,elementsOnly=false) {
         const parent=state(node).parent;
@@ -1117,9 +1216,11 @@
     }
     class Request {
         constructor(input, options={}) {
-            if (Object.keys(options).some(k=>!["method","credentials","mode","body","headers"].includes(k)))
+            if (Object.keys(options).some(k=>!["method","credentials","mode","body","headers","signal"].includes(k)))
                 throw new TypeError("Unsupported fetch option");
             const old=requestState.get(input);
+            const signal=options.signal;
+            const source=signal===undefined ? old?.source : signal===null ? null : signalState(signal);
             const method=String(options.method ?? old?.method ?? "GET").toUpperCase();
             const credentials=options.credentials ?? old?.credentials ?? "same-origin";
             const mode=options.mode ?? old?.mode ?? "cors";
@@ -1133,7 +1234,13 @@
             const url=old?.url ?? absoluteURL(String(input));
             const body=method==="POST" ? formBody(value,headers,old?.body) : null;
             if (transfer) old.used=true;
-            requestState.set(this,{url,method,credentials,mode,body,used:false});
+            requestState.set(this,{url,method,credentials,mode,body,source,signal:null,used:false});
+        }
+        get signal() {
+            // A Request has its own signal. Avoid retaining unobserved signal
+            // copies for the temporary Request that fetch creates internally.
+            const r=requestState.get(this);
+            return r.signal ??= dependentSignal(r.source ? [r.source] : []);
         }
         get bodyUsed() { return requestState.get(this).used; }
         get url() { return requestState.get(this).url; }
@@ -1164,10 +1271,20 @@
     function fetch(input, options) {
         return new Promise((resolve,reject)=>{
             const r=requestState.get(new Request(input,options));
+            if (r.source?.aborted) { reject(r.source.reason); return; }
             if (nextRequest>=16) throw new TypeError("Document fetch limit reached");
             const id=++nextRequest;
-            pending.set(id,{resolve,reject});
-            outgoing.push({id,url:r.url,credentials:r.credentials,method:r.method,body:r.body});
+            const request={id,url:r.url,credentials:r.credentials,method:r.method,body:r.body};
+            const detach=r.source && onAbort(r.source,reason=>{
+                // Once the host has taken a batch we can only ignore late
+                // replies. Never reuse an ID or refund the document limit.
+                pending.delete(id);
+                const index=outgoing.indexOf(request);
+                if (index>=0) outgoing.splice(index,1);
+                reject(reason);
+            });
+            pending.set(id,{resolve,reject,detach});
+            outgoing.push(request);
         });
     }
     // There is no background event loop. Give each host update at most two
@@ -1277,6 +1394,7 @@
             const p=pending.get(message.id);
             if (!p) return false;
             pending.delete(message.id);
+            if (p.detach) p.detach();
             if (message.error) p.reject(new TypeError("Fetch failed"));
             else {
                 const r=new Response(message.body,{status:message.status});
