@@ -1626,8 +1626,49 @@
             frameCount--;
         }
     }
-    async function runFrames() {
-        while (framesLeft && frameCount) {
+    // Timers are document-local. Never sleep, start background work or
+    // grant a fresh budget when the host only delivers another fetch reply.
+    const timers=Object.create(null), timerLimit=32;
+    let nextTimer=0, timerCount=0, timersLeft=timerLimit;
+    function setTimeout(callback,delay=0,...args) {
+        if (typeof callback!=="function") throw new TypeError("Expected a callback");
+        const ms=delay|0;
+        if (timerCount>=128 || nextTimer>=0x7fffffff)
+            throw new DOMException("Timer limit reached","QuotaExceededError");
+        timers[++nextTimer]={callback,args,due:clock()+(ms>0 ? ms : 0)};
+        timerCount++;
+        return nextTimer;
+    }
+    function clearTimeout(handle=0) {
+        const id=handle|0;
+        if (timers[id]) {
+            delete timers[id];
+            timerCount--;
+        }
+    }
+    function dueTimer() {
+        // Integer keys are in registration order for equal deadlines.
+        const now=clock(), ids=frameKeys(timers);
+        let first;
+        for (let i=0;i<ids.length;i++) {
+            const id=ids[i], due=timers[id].due;
+            if (due<=now && (!first || due<timers[first].due)) first=id;
+        }
+        return first;
+    }
+    async function runCallbacks() {
+        while (true) {
+            const id=timersLeft && timerCount && dueTimer();
+            if (id) {
+                const {callback,args}=timers[id];
+                clearTimeout(id);
+                timersLeft--;
+                try { invoke(callback,globalThis,args); }
+                catch (_) { listenerErrors++; }
+                await 0;
+                continue;
+            }
+            if (!framesLeft || !frameCount) return;
             framesLeft--;
             // Coarse per-document time. Two logical frames may share one
             // host millisecond, but successive timestamps must advance.
@@ -1730,7 +1771,7 @@
         areas.set(proxy,data);
         return proxy;
     }
-    Object.assign(globalThis,{requestAnimationFrame,cancelAnimationFrame});
+    Object.assign(globalThis,{requestAnimationFrame,cancelAnimationFrame,setTimeout,clearTimeout});
     for (const k of ["addEventListener","removeEventListener","dispatchEvent"])
         globalThis[k]=EventTarget.prototype[k].bind(globalThis);
     Object.assign(globalThis,{window:globalThis,self:globalThis,parent:globalThis,customElements,Node,Element,HTMLElement:Element,HTMLInputElement,HTMLFormElement,Document,DocumentType,DOMImplementation,DocumentFragment,Event,EventTarget,Request,Response,fetch,
@@ -1827,8 +1868,8 @@
             globalThis.dispatchEvent(new Event("resize"));
             return true;
         case "requests":
-            if (!framesLeft || !frameCount) return takeRequests();
-            runFrames();
+            if (!(framesLeft && frameCount) && !(timersLeft && timerCount)) return takeRequests();
+            runCallbacks();
             // The realm drains its bounded QuickJS jobs before JSON encoding.
             // Collect only then so requests posted by callbacks and their
             // Promise reactions enter the existing host validation queue.
@@ -1873,6 +1914,7 @@
         }
         case "snapshot": {
             framesLeft=2;
+            timersLeft=timerLimit;
             const scrollToNode=byId.has(pendingScroll) ? pendingScroll : undefined;
             pendingScroll=undefined;
             const states=Object.create(null), mixedInputs=[];
