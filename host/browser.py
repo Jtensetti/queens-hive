@@ -6,7 +6,7 @@ import base64
 import re
 import html
 from http.client import HTTPException
-from time import monotonic
+from time import monotonic, sleep
 import json
 from pathlib import Path
 import subprocess
@@ -73,6 +73,7 @@ def filter_target(tree, index, targets):
 _FetchPlan = namedtuple("_FetchPlan", "ref url options observation")
 _FETCH_LIMIT = 256 * 1024
 _DOCUMENT_LIMIT = 1024 * 1024
+_SEARCH_WAIT_MS = 350
 _MIME_TOKEN = r"[!#$%&'*+.^_`|~0-9a-z-]+"
 _STYLE_URLS = 64
 _STYLE_SHARE = 128 * 1024
@@ -375,9 +376,26 @@ class Session:
         observation["ms"] = round((monotonic()-start)*1000,1)
         return reply,observation,used
 
-    def settle_fetches(self,initial=None):
-        deadline = monotonic() + 8
-        while requests := self.realm.command({"op":"requests"}):
+    def settle_fetches(self,initial=None,*,wait_search=False):
+        start = monotonic()
+        deadline = start + 8
+        # A standalone search may debounce its input before issuing a fetch.
+        # Wait only for short timers in this turn, with no new JS snapshot or
+        # network deadline. Bound even zero-delay hints from an untrusted realm.
+        wait_until = start + _SEARCH_WAIT_MS/1000
+        wakeups = 4 if wait_search else 0
+        while True:
+            requests = self.realm.command({"op":"requests"})
+            if not requests:
+                if not wakeups or monotonic()>=wait_until:
+                    return
+                delay = self.realm.command({"op":"searchDelay"})
+                if type(delay) is not int or not 0<=delay<=_SEARCH_WAIT_MS or monotonic()+delay/1000>wait_until:
+                    return
+                wakeups -= 1
+                if delay:
+                    sleep(delay/1000)
+                continue
             if not isinstance(requests,list) or len(requests)>16 or self.fetch_count+len(requests)>16:
                 raise ValueError("Invalid document fetch queue.")
             # Only overlap calls already issued by the page. A continuation
@@ -411,8 +429,8 @@ class Session:
                     self.fetch_observations.append(observation)
                     self.realm.command(reply)
 
-    def update(self,initial=None):
-        self.settle_fetches(initial)
+    def update(self,initial=None,*,wait_search=False):
+        self.settle_fetches(initial,wait_search=wait_search)
         # Storage can change during an event without a DOM mutation.
         if self.storage:
             self.storage.capture(self.realm)
@@ -849,7 +867,7 @@ class Session:
                         if self._implicit_targets().get(node)==target:
                             self._sync_layout_styles()
                             allowed = self.realm.command({"op":"submit","node":target.form,"button":None}) is True
-                    self.update()
+                    self.update(wait_search=target is None)
                     if allowed:
                         value = self.tree.form_values.get(node,"")
             except (OSError, ValueError, RecursionError):

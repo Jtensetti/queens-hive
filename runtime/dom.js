@@ -1864,7 +1864,7 @@
     // Timers are document-local. Never sleep, start background work or
     // grant a fresh budget when the host only delivers another fetch reply.
     const timers=Object.create(null), timerLimit=32;
-    let nextTimer=0, timerCount=0, timersLeft=timerLimit;
+    let nextTimer=0, timerCount=0, timersLeft=timerLimit, beforeSearch=0;
     function setTimeout(callback,delay=0,...args) {
         if (typeof callback!=="function") throw new TypeError("Expected a callback");
         const ms=delay|0;
@@ -1890,6 +1890,20 @@
             if (due<=now && (!first || due<timers[first].due)) first=id;
         }
         return first;
+    }
+    function searchDelay() {
+        // Never ask the host to wait for timers predating this search edit.
+        // Only the ordinary requests checkpoint can run a callback.
+        if (!timersLeft || !timerCount) return null;
+        const ids=frameKeys(timers);
+        let next;
+        for (let i=0;i<ids.length;i++) {
+            const id=ids[i];
+            if (id>beforeSearch && (next===undefined || timers[id].due<next)) next=timers[id].due;
+        }
+        if (next===undefined) return null;
+        const remaining=next-clock();
+        return remaining>0 ? remaining : 0;
     }
     function runCallbacks() {
         // Yield to the same realm after every callback. A single await
@@ -2109,6 +2123,8 @@
         case "requests":
             if (!(framesLeft && frameCount) && !(timersLeft && timerCount)) return takeRequests();
             return runCallbacks();
+        case "searchDelay":
+            return searchDelay();
         case "response": {
             const p=pending.get(message.id);
             if (!p) return false;
@@ -2153,6 +2169,7 @@
                 typeof message.value!=="string") return false;
             if (message.form==null ? (input.hasAttribute("form") || input.form) :
                 (!input.form || byId.get(message.form)!==input.form)) return false;
+            beforeSearch=nextTimer;
             editInput(input,message.value);
             return true;
         }
