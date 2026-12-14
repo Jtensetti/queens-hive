@@ -266,14 +266,19 @@ final class Browser: NSObject, NSApplicationDelegate, NSWindowDelegate, NSTextFi
         canvas.clickNode = { [weak self] node in self?.click(node) }
         canvas.submitField = { [weak self] field in
             guard let self, let page = self.tab.page, let control = page.controls[String(field)] else { return }
-            if control.form >= 0 {
+            if control.form >= 0 && control.implicitSearch != true {
                 if let id = page.submitTargets?[String(control.form)] { self.click(id) }
                 return
             }
-            // Scripted search outside a form. Return confirms this edit only.
+            // Return confirms just the search text. A buttonless form
+            // needs no script, and never receives drafts from other fields.
             let tab = self.tab
-            guard control.kind == "search", page.javascript == "active", page.provisional != true,
-                  !tab.waiting, tab.input != nil, let value = tab.edits[field] else { return }
+            guard control.kind == "search", control.implicitSearch == true || page.javascript == "active",
+                  let value = tab.edits[field], tab.input != nil else { return }
+            guard page.provisional != true, !tab.waiting else {
+                self.showPageNotice("Sidan laddas. Försök igen om en stund.", in:tab)
+                return
+            }
             tab.edits.removeValue(forKey:field)
             self.send(["op":"commitSearch","node":field,"value":String(value.unicodeScalars.prefix(4096)),
                        "cookies":self.cookieSeed(Workspaces.site(tab.address) ?? "")], to:tab)

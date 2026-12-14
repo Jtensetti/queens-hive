@@ -13,7 +13,7 @@ import subprocess
 import sys
 from urllib.parse import urljoin, urlsplit
 
-from forms import (checked_controls, enabled, form_index, submit_label, submitter, toggle,
+from forms import (checked_controls, enabled, form_index, implicit_searches, submit_label, submitter, toggle,
                    action as form_action, request as form_request)
 from session_cookies import Cookies, site_key
 from web_storage import WebStorage
@@ -86,15 +86,15 @@ def _scroll_position(value):
 
 
 class Session:
-    def __init__(self, address, mode, engine, resources=RESOURCES, *, cafile=None, jar=None, body=None, custom=None, block_js=False, width=1280, height=800, storage=None):
+    def __init__(self, address, mode, engine, resources=RESOURCES, *, cafile=None, jar=None, body=None, custom=None, block_js=False, width=1280, height=800, storage=None, form_origin=None):
         self.height = _viewport_height(height)
         self.storage = storage
         self.submitted_storage = None
         with closing(InitialConnection()) as initial, closing(AssetPool()) as startup:
-            self._open(address,mode,engine,resources,cafile,jar,body,custom,block_js,width,initial,startup)
+            self._open(address,mode,engine,resources,cafile,jar,body,custom,block_js,width,initial,startup,form_origin)
             self.style_handoffs = startup.handoffs
 
-    def _open(self,address,mode,engine,resources,cafile,jar,body,custom,block_js,width,initial,startup):
+    def _open(self,address,mode,engine,resources,cafile,jar,body,custom,block_js,width,initial,startup,form_origin):
         self.width = max(240,min(8192,int(width)))
         self.block_js = block_js
         self.jar = jar
@@ -121,7 +121,10 @@ class Session:
             source = (resources / LOCAL[address]).read_text(encoding="utf-8")
             self.security, policy = "Lokal sida", False
         else:
-            reply = fetch(address, mode, cafile=cafile, navigation=True, _initial=initial, **({"jar":jar,"body":body} if jar is not None or body is not None else {}))
+            options = {"jar":jar,"body":body} if jar is not None or body is not None else {}
+            if form_origin is not None:
+                options["form_origin"] = form_origin
+            reply = fetch(address, mode, cafile=cafile, navigation=True, _initial=initial, **options)
             self.http_status = reply.status
             source, address = reply.body, reply.address
             if reply.media == "text/plain":
@@ -160,6 +163,7 @@ class Session:
         self.links = {}
         self.fields = set()
         self.standalone_searches = set()
+        self.implicit_searches = {}
         self.toggle_targets = {}
         self.text_edits = {}
         self.listener_errors = 0
@@ -681,6 +685,15 @@ class Session:
         submit_targets = {}
         for node, button in self.form_buttons.items():
             submit_targets.setdefault(str(form_index(tree,button)),node)
+        # A field can accept Return without a button. It is not a click
+        # target, and only fields actually painted in this frame qualify.
+        self.implicit_searches = {}
+        if any(c["kind"]=="search" and c["form"]>=0 and str(c["form"]) not in submit_targets
+               for c in controls.values()):
+            for ref,target in self._implicit_targets().items():
+                if str(ref) in controls:
+                    controls[str(ref)]["implicitSearch"] = True
+                    self.implicit_searches[ref] = target
 
         scroll_index = None
         if self.scroll_ref is not None:
@@ -710,7 +723,7 @@ class Session:
                     r["image"] = url if url in images else ""
             return dict(httpStatus=self.http_status,continuation=destination,scrollIndex=None if provisional else scroll_index,
                         responsive=tree.responsive or self.realm is not None,submitTargets=submit_targets,address=self.document_url,title=title or urlsplit(self.address).hostname or self.address,
-                        security=self.security,runs=painted,images=images,interactive=self.realm is not None or bool(self.form_buttons or self.toggle_targets), controls=controls,
+                        security=self.security,runs=painted,images=images,interactive=self.realm is not None or bool(self.form_buttons or self.toggle_targets or self.implicit_searches), controls=controls,
                         cookies=self.jar.drain() if self.jar and not provisional else [],
                         javascript=self.status,scriptErrors=(self.realm.errors if self.realm else 0) + self.listener_errors)
 
@@ -743,18 +756,44 @@ class Session:
             self.scroll_y = None
         return page
 
+    def _implicit_targets(self):
+        if self.local or not self.forms_allowed or self.status=="stopped":
+            return {}
+        # The original policy remains binding. A new meta restriction
+        # installed by a listener must not grant an additional action.
+        if self.tree.csp and any(not self.permits_forms(policy)
+                for _,tag,attrs,_ in self.tree.dom
+                if tag=="meta" and attrs.get("http-equiv","").strip().lower()=="content-security-policy"
+                for policy in split_policies([attrs.get("content","")])):
+            return {}
+        return implicit_searches(self.tree,self.document_url)
+
     def commit_search(self, node, value):
-        # A standalone search has no submitter. Only deliver this field's
-        # edit to the current document. Its script decides how to respond.
-        if (self.realm and node in self.standalone_searches and isinstance(value,str)
-                and len(value)<=4096):
+        target = self.implicit_searches.get(node)
+        if not isinstance(value,str) or len(value)>4096 or (target and not value.strip()):
+            return self.render()
+        allowed = target is not None and not self.realm
+        if self.realm and (target or node in self.standalone_searches):
             try:
                 self._sync_layout_styles()
-                if self.realm.command({"op":"commitSearch","node":node,"value":value}) is True:
+                # Standalone search only receives its own edit. A form also
+                # receives a cancelable submit, without a synthetic click.
+                if self.realm.command({"op":"commitSearch","node":node,"value":value,
+                                       "form":target.form if target else None}) is True:
+                    if target:
+                        self._refresh_document()
+                        if self._implicit_targets().get(node)==target:
+                            self._sync_layout_styles()
+                            allowed = self.realm.command({"op":"submit","node":target.form,"button":None}) is True
                     self.update()
+                    if allowed:
+                        value = self.tree.form_values.get(node,"")
             except (OSError, ValueError, RecursionError):
+                allowed = False
                 self.close()
                 self.status = "stopped"
+        if allowed and value.strip() and len(value)<=4096 and self._implicit_targets().get(node)==target:
+            return self._navigate_form(target.request(value),None,restrict=True)
         return self.render()
 
     def _submit_target(self, ref):
@@ -809,24 +848,28 @@ class Session:
                 if self.realm:
                     values = {str(ref):v for ref,v in self.tree.form_values.items()}
                 url, body = form_request(self.tree,form,i,self.document_url,values,allow_search_alias=self.allow_search_alias)
-                # A submit listener can write just before a static response,
-                # a policy change or a redirect. Keep those changes bound to
-                # the submitting document, separate from destination scripts.
-                seed = self.storage.next_document(url) if self.storage else None
-                other = Session(url,*self.options,cafile=self.cafile,jar=self.jar,body=body,custom=self.custom,
-                                block_js=self.block_js,width=self.width,height=self.height,storage=seed)
-                if self.storage and self.status == "active":
-                    other.submitted_storage = self.storage.take()
-                self.close()
-                self.__dict__.update(other.__dict__)
-                page = self.render()
-                page["navigated"] = True
-                return page
+                return self._navigate_form(url,body,restrict=not self.allow_search_alias)
         page = self.render()
         if allowed and anchor is not None:
             href = next((e["href"] for e in self.tree.nodes if e["ref"] == anchor), "")
             if href and (address := self.resolve(href)):
                 page["follow"] = address
+        return page
+
+    def _navigate_form(self, url, body, *, restrict):
+        # A submit listener can write just before a static response,
+        # a policy change or a redirect. Keep those changes bound to
+        # the submitting document, separate from destination scripts.
+        seed = self.storage.next_document(url) if self.storage else None
+        other = Session(url,*self.options,cafile=self.cafile,jar=self.jar,body=body,custom=self.custom,
+                        block_js=self.block_js,width=self.width,height=self.height,storage=seed,
+                        form_origin=origin(self.address) if restrict else None)
+        if self.storage and self.status == "active":
+            other.submitted_storage = self.storage.take()
+        self.close()
+        self.__dict__.update(other.__dict__)
+        page = self.render()
+        page["navigated"] = True
         return page
 
 

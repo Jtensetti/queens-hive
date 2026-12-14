@@ -61,6 +61,7 @@ struct Control: Decodable {
     let kind, name, autocomplete, placeholder: String
     let form: Int
     let login: Bool
+    let implicitSearch: Bool?
 }
 
 struct SiteCookie: Codable {

@@ -167,7 +167,7 @@ def _exchange(key, pool, target, method, body, headers, deadline, fetch_api):
 
 def fetch(address, mode, cafile=None, *, media_types=("text/html", "text/plain"),
           max_bytes=MAX_BYTES, within=None, deadline=None, jar=None, body=None, fetch_api=False, navigation=False, raw_body=False,
-          _batch=None, _pool=None, _initial=None, _budget=None, _ceiling=0):
+          _batch=None, _pool=None, _initial=None, _budget=None, _ceiling=0, form_origin=None):
     if _initial is not None and body is None and (navigation or (fetch_api and within is not None)):
         ctx = _initial.context(mode,cafile)
     else:
@@ -180,6 +180,10 @@ def fetch(address, mode, cafile=None, *, media_types=("text/html", "text/plain")
         p = validate(address)
         if within is not None and origin(address) != within:
             raise ValueError("Subresource changed origin.")
+        # A restricted navigation can still display a refusal. Check each hop
+        # before creating any request, including redirects that turn POST into GET.
+        if form_origin is not None and origin(address) != form_origin:
+            raise ValueError("Formuläret måste stanna på samma HTTPS-ursprung.")
         host = p.hostname.encode("idna").decode("ascii")
         port = p.port
         target = urlunsplit(("", "", quote(p.path or "/", safe="/%:@!$&'()*+,;=-._~"),

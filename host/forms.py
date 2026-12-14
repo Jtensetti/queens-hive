@@ -1,4 +1,5 @@
 """Translate a user's submit activation into a bounded same-origin HTML form request."""
+from dataclasses import dataclass
 from urllib.parse import urlencode, urljoin, urlsplit, urlunsplit
 from transport import origin
 
@@ -91,6 +92,48 @@ def action(tree, form, address, button=None, *, allow_search_alias=False):
     return method,url
 
 
+@dataclass(frozen=True)
+class SearchTarget:
+    form: int
+    url: str
+    name: str
+
+    def request(self, value):
+        return _encode("get", self.url, [(self.name, value)])[0]
+
+
+def implicit_searches(tree, address):
+    """Only one named, editable search control. No guessed submitter or hidden data."""
+    owners = {}
+    for i,(_,tag,attrs,_) in enumerate(tree.dom):
+        if tag not in ("input","button","textarea","select","object") or i in tree.template_content:
+            continue
+        form = _form_owner(tree,i)
+        if form is not None:
+            # Count external, hidden and disabled buttons too. A missing
+            # painted button does not mean that the form has no submitter.
+            owners[form] = None if form in owners else i
+    searches = {}
+    for form,i in owners.items():
+        if i is None or i in tree.inactive or form in tree.inactive or not enabled(tree,i):
+            continue
+        ref,tag,field,_ = tree.dom[i]
+        parent,_,attrs,_ = tree.dom[form]
+        if (tag!="input" or field.get("type","").lower()!="search" or not field.get("name")
+                or "readonly" in field or "dirname" in field or "pattern" in field
+                or any(tree.nodes[j]["hidden"] for j in tree.nodes[i]["path"])
+                or attrs.get("target","").lower() not in ("","_self")
+                or attrs.get("accept-charset","utf-8").lower()!="utf-8"):
+            continue
+        try:
+            method,url = action(tree,form,address)
+        except ValueError:
+            continue
+        if method=="get":
+            searches[ref] = SearchTarget(parent,url,field["name"])
+    return searches
+
+
 def request(tree, form, clicked, address, values, *, allow_search_alias=False):
     _, tag, attrs, _ = tree.dom[clicked]
     if not submitter(tag,attrs) or form_index(tree,clicked)!=form:
@@ -112,6 +155,10 @@ def request(tree, form, clicked, address, values, *, allow_search_alias=False):
         if kind=="password" and method!="post":
             raise ValueError("Lösenord kräver POST över HTTPS.")
         pairs.append((name,values.get(str(ref),attrs.get("value","on" if kind in ("radio","checkbox") else ""))))
+    return _encode(method,url,pairs)
+
+
+def _encode(method,url,pairs):
     data = urlencode(pairs)
     if len(data)>65536:
         raise ValueError("Formuläret är för stort.")

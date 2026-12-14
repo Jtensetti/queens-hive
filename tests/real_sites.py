@@ -252,18 +252,22 @@ def expand_search(session, page, result):
 
 
 def submit_query(session, page, result, *, name=None):
-    """Use a visible search input with a GET submit button. Never guess an endpoint."""
+    """Submit a visible GET search with its button or Return. Never guess an endpoint."""
     for key,control in page["controls"].items():
         if control["kind"]!="search" or not control["name"] or (name and name!=control["name"]):
             continue
         form = control["form"]
         target = page["submitTargets"].get(str(form))
-        if target is None:
+        implicit = control.get("implicitSearch") and session.implicit_searches.get(int(key))
+        if target is None and not implicit:
             continue
         edits = {key:result["query"]}
         try:
-            address,body = form_request(session.tree,form,session.form_buttons[target],
-                                        session.document_url,edits)
+            if implicit:
+                address,body = implicit.request(result["query"]),None
+            else:
+                address,body = form_request(session.tree,form,session.form_buttons[target],
+                                            session.document_url,edits)
         except ValueError:
             continue
         def submitted(url):
@@ -275,7 +279,11 @@ def submit_query(session, page, result, *, name=None):
         previous = session.fetch_observations
         start = len(previous)
         try:
-            new = checked(session.click(target,edits))
+            if implicit:
+                result["implicit_search"] = True
+                new = checked(session.commit_search(int(key),result["query"]))
+            else:
+                new = checked(session.click(target,edits))
         finally:
             changed = previous is not session.fetch_observations
             record_fetches(result, session, 0 if changed else start, new_document=changed)

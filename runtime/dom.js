@@ -1914,7 +1914,9 @@
             const input=byId.get(message.node);
             if (!(input instanceof HTMLInputElement) || input.type!=="search" || !input.isConnected ||
                 disabledState(input) || inactiveForUser(input) || input.hasAttribute("readonly") ||
-                input.hasAttribute("form") || input.form || typeof message.value!=="string") return false;
+                typeof message.value!=="string") return false;
+            if (message.form==null ? (input.hasAttribute("form") || input.form) :
+                (!input.form || byId.get(message.form)!==input.form)) return false;
             editInput(input,message.value);
             return true;
         }
@@ -1927,9 +1929,9 @@
         }
         case "submit": {
             const form = byId.get(message.node);
-            if (!form) return false;
+            if (!form || form.localName!=="form" || !form.isConnected) return false;
             const e = new Event("submit",{bubbles:true,cancelable:true});
-            e.submitter = byId.get(message.button);
+            e.submitter = message.button===null ? null : byId.get(message.button);
             return form.dispatchEvent(e);
         }
         case "snapshot": {
