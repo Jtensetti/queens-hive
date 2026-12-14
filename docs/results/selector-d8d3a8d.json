@@ -1,0 +1,294 @@
+{
+  "date": "2026-12-14",
+  "scope": "Q1 Q3 Q4 Q7 C1 C3 C6 C7 C8. No platform or candidate credit.",
+  "source": "d8d3a8d4356e69b8a40e89de78fef1f8177830c5",
+  "baseline": "24d55b486770b8018092f18530c96d514573e740",
+  "ci116": {
+    "commit": "8638050c3c8c4fb4e6ccf4c76d42523d9780e1e6",
+    "run": 49338502556,
+    "linux_artifact": 16781964474,
+    "municipal_tabs": {
+      "https://www.trelleborg.se/": {
+        "opened": true,
+        "matches": 0,
+        "additional_matches": 20,
+        "heading_matches": 2,
+        "requests": 1,
+        "errors": 0,
+        "listener_errors": 0,
+        "restored": true,
+        "stages_ms": {
+          "home": 4953.8,
+          "first_results": 5502.6,
+          "first_article": 5479,
+          "back": 5437.5,
+          "second_results": 1168.8,
+          "second_article": 4288.9
+        },
+        "second": {
+          "opened": true,
+          "matches": 0,
+          "additional_matches": 20,
+          "heading_matches": 3,
+          "errors": 0,
+          "listener_errors": 0
+        }
+      },
+      "https://malmo.se/": {
+        "form": {
+          "opened": false,
+          "failed_stage": "home",
+          "network_phase": "connect",
+          "error": "TimeoutError",
+          "stages_ms": {
+            "home": 10565.3
+          }
+        },
+        "skipped": "previous_flow_incomplete"
+      },
+      "https://lund.se/": {
+        "form": {
+          "opened": false,
+          "matches": 0,
+          "additional_matches": 0,
+          "requests": 0,
+          "errors": 2,
+          "listener_errors": 0,
+          "stages_ms": {
+            "home": 7055.4,
+            "first_results": 6741.1,
+            "first_article": 0.7
+          }
+        },
+        "skipped": "previous_flow_incomplete"
+      },
+      "https://helsingborg.se/": {
+        "opened": true,
+        "matches": 0,
+        "additional_matches": 20,
+        "heading_matches": 6,
+        "requests": 1,
+        "errors": 2,
+        "listener_errors": 0,
+        "restored": true,
+        "stages_ms": {
+          "home": 4518.9,
+          "expand_search": 402,
+          "first_results": 5460,
+          "first_article": 4939.8,
+          "back": 5416.4,
+          "second_results": 1955.5,
+          "second_article": 4865.4
+        },
+        "second": {
+          "opened": true,
+          "matches": 0,
+          "additional_matches": 20,
+          "heading_matches": 7,
+          "errors": 2,
+          "listener_errors": 0
+        }
+      },
+      "https://ystad.se/": {
+        "opened": true,
+        "matches": 5,
+        "additional_matches": 0,
+        "requests": 0,
+        "errors": 4,
+        "listener_errors": 1,
+        "restored": true,
+        "stages_ms": {
+          "home": 7715.4,
+          "first_results": 5767.6,
+          "first_article": 6685.6,
+          "back": 5873.8,
+          "second_results": 6112.6,
+          "second_article": 6454.2
+        },
+        "second": {
+          "opened": true,
+          "matches": 10,
+          "additional_matches": 0,
+          "errors": 4,
+          "listener_errors": 1
+        }
+      }
+    },
+    "provider_probe": {
+      "utc": "2026-12-14T16:45:45.027482+00:00",
+      "queryIndex": 0,
+      "querySetSHA256": "e22b78c74c5ff2b02d4117d55819d8529a42378f352ed1ed2b0e8d91392a02f0",
+      "mode": "compatible",
+      "scripts": false,
+      "subresources": false,
+      "providers": {
+        "Mojeek": {
+          "passed": false,
+          "stages_ms": {
+            "search": 423.6
+          },
+          "httpStatus": 403,
+          "search_links": 1,
+          "failed_stage": "search",
+          "outcome": "verification_or_automation_block"
+        },
+        "Qwant": {
+          "passed": false,
+          "stages_ms": {
+            "search": 841
+          },
+          "httpStatus": 200,
+          "search_links": 18,
+          "outcome": "no_verified_result",
+          "failed_stage": "search"
+        },
+        "DuckDuckGo": {
+          "passed": true,
+          "stages_ms": {
+            "search": 688.4,
+            "intermediate": 32.2,
+            "article": 1639.3,
+            "back": 580.4
+          },
+          "httpStatus": 200,
+          "search_links": 11,
+          "back_links": 11,
+          "outcome": "opened_and_returned"
+        },
+        "Google": {
+          "passed": false,
+          "stages_ms": {
+            "search": 131.4
+          },
+          "httpStatus": 200,
+          "search_links": 1,
+          "outcome": "no_verified_result",
+          "failed_stage": "search"
+        }
+      }
+    },
+    "intel": {
+      "job": 151831079535,
+      "tests": 560,
+      "errors": 1,
+      "error": "Document script stopped or exceeded budget. Test aborted before AppKit checks. Exit cause not reported."
+    }
+  },
+  "dom": {
+    "case": "test_has_reuses_subtree_results_and_limits_work_per_query",
+    "method": "Linux x86_64 AMD EPYC 9V74, Python 3.15.2, isolated Crownboard JS. New restricted Realm for each measurement. One unchanged test script per command including 520 appends and budget rejection. Two warm-up pairs then 30 alternating pairs, before first for even pair indices. Command round trip (perf_counter_ns), task CPU delta (/proc/pid/schedstat), child VmHWM at command end. Excludes startup time, includes process bootstrap in peak. Not page speed or whole browser memory.",
+    "columns": [
+      "wall_ms",
+      "task_cpu_ms",
+      "peak_KiB"
+    ],
+    "binary_sha256": [
+      "57c239b51ef307d17f4f69eba1e3924cd2364f9e22174fa9ef7a7c733e27abaf",
+      "733f92f0689a96660fc2ef00846eb3ebd574922db1efbe732a4cb77eaf268c00"
+    ],
+    "before_median": [245.874, 245.722, 9244],
+    "before_p95": [298.808, 297.032, 9312],
+    "after_median": [87.49, 87.325, 4564],
+    "after_p95": [118.952, 118.84, 4572],
+    "before": [
+      [311.956, 297.032, 9240],
+      [247.261, 247.093, 9244],
+      [238.267, 237.954, 9244],
+      [232.913, 232.464, 9248],
+      [230.039, 229.856, 9244],
+      [292.421, 278.5, 9236],
+      [248.206, 247.633, 9308],
+      [222.337, 221.944, 9248],
+      [245.948, 245.759, 9244],
+      [242.847, 242.702, 9244],
+      [233.133, 232.95, 9240],
+      [273.949, 269.56, 9244],
+      [247.669, 247.524, 9244],
+      [245.799, 245.685, 9240],
+      [298.808, 298.63, 9240],
+      [240.98, 239.329, 9312],
+      [296.45, 284.286, 9304],
+      [257.089, 256.922, 9244],
+      [232.033, 231.836, 9244],
+      [234.321, 233.962, 9244],
+      [269.241, 269.07, 9240],
+      [296.277, 287.064, 9312],
+      [227.078, 226.912, 9308],
+      [253.098, 252.864, 9244],
+      [273.045, 272.843, 9240],
+      [231.201, 230.981, 9244],
+      [241.19, 241.031, 9248],
+      [250.67, 250.509, 9244],
+      [226.505, 226.334, 9244],
+      [225.029, 224.908, 9308]
+    ],
+    "after": [
+      [108.314, 108.088, 4508],
+      [100.073, 99.862, 4540],
+      [92.736, 92.484, 4564],
+      [85.652, 85.38, 4512],
+      [84.878, 84.736, 4532],
+      [84.198, 83.965, 4564],
+      [85.3, 85.07, 4564],
+      [84.902, 84.682, 4564],
+      [87.491, 87.319, 4572],
+      [86.964, 86.807, 4564],
+      [85.877, 85.734, 4508],
+      [131.18, 124.358, 4536],
+      [96.397, 95.806, 4568],
+      [118.952, 118.84, 4516],
+      [97.587, 97.082, 4508],
+      [113.39, 113.28, 4512],
+      [97.265, 97.135, 4568],
+      [86.138, 85.899, 4572],
+      [87.34, 87.219, 4528],
+      [86.111, 85.994, 4572],
+      [84.141, 83.98, 4564],
+      [87.764, 87.634, 4572],
+      [92.763, 92.627, 4564],
+      [90.433, 90.185, 4564],
+      [87.391, 87.212, 4568],
+      [87.49, 87.33, 4568],
+      [94.54, 94.344, 4568],
+      [113.309, 109.333, 4520],
+      [87.175, 87.03, 4532],
+      [82.394, 82.265, 4572]
+    ]
+  },
+  "local": {
+    "tests": 562,
+    "wpt_url": 115,
+    "jquery": "3.7.1",
+    "reference_checks": "Two added tests, including the direct-child and descendant paths, mutation and rejected insertion. Compared the exception name to the current engine message. Chromium 158.0.8127.0, Firefox 153.0, WebKit 26.5 passed. No reference timing."
+  },
+  "reader_packages": [
+    {
+      "platform": "Windows",
+      "workflow": 49340702993,
+      "artifact": 16783462065,
+      "bytes": 23785854,
+      "sha256": "a3daf860469a7a2c4953ca4b6ee8aa99813736fdc18b3bce84f735d483633bee"
+    },
+    {
+      "platform": "Linux",
+      "workflow": 49340702993,
+      "artifact": 16783646881,
+      "bytes": 27787165,
+      "sha256": "38ad0034dfff4e5b9ae7146a842522a0c1e6857cb78bcaa2a0576504e64068ca"
+    },
+    {
+      "platform": "Android",
+      "workflow": 49340702993,
+      "artifact": 16783291581,
+      "bytes": 402306,
+      "sha256": "0d3a23b665aeb094d5a0372e09ff4c68c5e87bede56e0fbd561ed4c30de4fcb1"
+    },
+    {
+      "platform": "iOS",
+      "workflow": 49340415849,
+      "artifact": 16784451265,
+      "bytes": 321374,
+      "sha256": "bd7ba0eb24ef01adac5c3db4b0d14723aad72a21bf33aa13f819fcd1e9f8fc23"
+    }
+  ]
+}
