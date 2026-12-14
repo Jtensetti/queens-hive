@@ -2,6 +2,7 @@
 import json
 import os
 from pathlib import Path
+import signal
 import subprocess
 import time
 import unittest
@@ -70,7 +71,7 @@ class RealmLock(unittest.TestCase):
             result = subprocess.run([BINARY,*args], input=b"", capture_output=True, timeout=5)
             self.assertEqual(result.returncode,64)
 
-    def test_page_scripts_share_one_wall_clock_budget(self):
+    def test_page_scripts_share_one_cpu_budget(self):
         source = "{const end=Date.now()+450;while(Date.now()<end){}}"
         messages = [INIT] + [("s",source)]*12 + [("d",{"op":"snapshot"})]
         wire = "".join(kind + json.dumps(value) + "\n" for kind,value in messages)
@@ -86,3 +87,31 @@ class RealmLock(unittest.TestCase):
         self.assertEqual(len(answers),len(messages))
         self.assertTrue(any(answer=={"error":"JavaScript budget"} for answer in answers))
         self.assertIn("tree",answers[-1])
+
+    @unittest.skipUnless(hasattr(signal,"SIGSTOP"),"requires POSIX process suspension")
+    def test_scheduler_delay_does_not_spend_page_cpu_budget(self):
+        process = subprocess.Popen([BINARY],stdin=subprocess.PIPE,stdout=subprocess.PIPE,
+                                   stderr=subprocess.PIPE,text=True,env={})
+        try:
+            process.stdin.write(INIT[0]+json.dumps(INIT[1])+"\n")
+            process.stdin.flush()
+            self.assertEqual(json.loads(process.stdout.readline()),True)
+            # This remains below the 0.75 s command allowance. Suspend the
+            # process while it is running to emulate a loaded CI host.
+            source="{const end=Date.now()+500;while(Date.now()<end){}}"
+            process.stdin.write("s"+json.dumps(source)+"\n")
+            process.stdin.flush()
+            time.sleep(0.1)
+            os.kill(process.pid,signal.SIGSTOP)
+            time.sleep(1)
+            os.kill(process.pid,signal.SIGCONT)
+            process.stdin.close()
+            process.stdin = None
+            output,error = process.communicate(timeout=5)
+            self.assertEqual(process.returncode,0,error)
+            self.assertEqual([json.loads(line) for line in output.splitlines()],[True])
+        finally:
+            if process.poll() is None:
+                os.kill(process.pid,signal.SIGCONT)
+                process.kill()
+                process.wait()

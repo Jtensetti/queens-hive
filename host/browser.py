@@ -196,7 +196,7 @@ class Session:
             self.status = "blocked-profile" if block_js and not self.local else "blocked-csp"
             return
         sources, handlers = scripts(self.tree, address, mode, cafile, jar=jar, policy=self.nonce_policy,
-                                    observations=self.script_loads,startup=startup)
+                                    observations=self.script_loads,startup=startup,engine=engine)
         if self.has_csp and not sources:
             self.blocked = True
             self.status = "blocked-csp"

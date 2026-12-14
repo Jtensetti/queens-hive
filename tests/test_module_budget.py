@@ -195,6 +195,99 @@ class ModuleBudget(unittest.TestCase):
         self.assertEqual(len(plan),3)
         self.assertEqual([r["status"] for r in obs],[200]*4)
 
+    def test_closure_uses_the_same_24_url_batch_and_not_command_slots(self):
+        imports="".join(f'import "./d{i}.js";' for i in range(23)).encode()
+        markup=(tag(sri(CODE),"/classic-0.js")+tag(sri(CODE),"/classic-1.js")+
+                module(imports,"/root.js"))
+        def deliver(key,pool,target,*args):
+            return stream(imports if target=="/root.js" else CODE,known=True)
+        plan,obs=self.plan(markup,deliver)
+        self.assertEqual(len(obs),24)
+        self.assertEqual([row["id"] for row in obs],list(range(1,25)))
+        self.assertEqual(len(plan),3)
+        self.assertEqual(plan.module_paths,{3:"/root.js"})
+        self.assertEqual([path for path,_ in plan.module_sources],
+                         ["/root.js"]+[f"/d{i}.js" for i in range(21)])
+
+    def test_dependency_rounds_keep_one_absolute_deadline(self):
+        root=b'import "./a.js";'
+        deadlines=[]
+        def deliver(key,pool,target,method,body,headers,deadline,fetch_api):
+            deadlines.append(deadline)
+            return stream(root if target=="/root.js" else CODE,known=True)
+        plan,obs=self.plan(module(root,"/root.js"),deliver)
+        self.assertEqual([path for path,_ in plan.module_sources],["/root.js","/a.js"])
+        self.assertEqual(len(deadlines),2)
+        self.assertEqual(deadlines[0],deadlines[1])
+        self.assertLessEqual(deadlines[0]-__import__("time").monotonic(),4)
+
+    def test_bfs_order_shared_dependency_and_cycle_are_deduplicated(self):
+        bodies={
+            "/root.js":b'import "./a.js"; import "./b.js";',
+            "/a.js":b'import "./shared.js";',
+            "/b.js":b'import "./shared.js";',
+            "/shared.js":b'import "./root.js";',
+        }
+        def deliver(key,pool,target,*args):
+            return stream(bodies[target],known=True)
+        plan,obs=self.plan(module(bodies["/root.js"],"/root.js"),deliver)
+        self.assertEqual([path for path,_ in plan.module_sources],list(bodies))
+        self.assertEqual(len(obs),4)
+        self.assertEqual(len(plan),1)
+
+    def test_dependency_bfs_order_does_not_depend_on_network_completion(self):
+        import time
+        root=b'import "./a.js"; import "./b.js";'
+        bodies={"/root.js":root,"/a.js":b'import "./a-child.js";',
+                "/b.js":b'import "./b-child.js";',"/a-child.js":CODE,"/b-child.js":CODE}
+        outcomes=[]
+        for reverse in (False,True):
+            def deliver(key,pool,target,*args):
+                if target in ("/a.js","/b.js"):
+                    time.sleep(0.01 if (target=="/a.js")==reverse else 0)
+                return stream(bodies[target],known=True)
+            plan,_=self.plan(module(root,"/root.js"),deliver)
+            outcomes.append([path for path,_ in plan.module_sources])
+        self.assertEqual(outcomes,[list(bodies),list(bodies)])
+
+    def test_dependency_registry_and_executed_sources_share_one_mib(self):
+        root=b'import "./a.js"; import "./b.js";'
+        large=padded(600*K)
+        def deliver(key,pool,target,*args):
+            return stream(root if target=="/root.js" else large,known=True)
+        plan,obs=self.plan(module(root,"/root.js"),deliver)
+        self.assertEqual([path for path,_ in plan.module_sources],["/root.js","/a.js"])
+        self.assertLessEqual(sum(len(source.encode()) for _,source in plan)+
+                             sum(len(source.encode()) for path,source in plan.module_sources
+                                 if path not in plan.module_paths.values()),1024*K)
+        self.assertEqual(len(obs),3)
+
+    def test_dependency_growth_spends_the_original_three_mib_budget(self):
+        root="".join(f'import "./d{i}.js";' for i in range(4)).encode()
+        large=padded(800*K)
+        def deliver(key,pool,target,*args):
+            return stream(root if target=="/root.js" else large,known=True)
+        plan,obs=self.plan(module(root,"/root.js"),deliver)
+        self.assertEqual(len(obs),5)
+        self.assertEqual([row.get("status") for row in obs],[200,200,200,200,None])
+        self.assertEqual([path for path,_ in plan.module_sources],["/root.js","/d0.js"])
+
+    def test_dependency_file_limit_rejects_oversize_without_blocking_next(self):
+        root=b'import "./huge.js"; import "./small.js";'
+        huge=padded(1024*K+1)
+        def deliver(key,pool,target,*args):
+            return stream(root if target=="/root.js" else huge if target=="/huge.js" else CODE,known=True)
+        plan,obs=self.plan(module(root,"/root.js"),deliver)
+        self.assertEqual([row.get("status") for row in obs],[200,None,200])
+        self.assertEqual([path for path,_ in plan.module_sources],["/root.js","/small.js"])
+
+    def test_module_parse_failure_does_not_start_a_dependency_round(self):
+        broken=b'import {'
+        plan,obs=self.plan(module(broken,"/root.js"),lambda *a:stream(broken,known=True))
+        self.assertEqual(plan,[('m',broken.decode())])
+        self.assertEqual(plan.module_sources,[("/root.js",broken.decode())])
+        self.assertEqual(len(obs),1)
+
     def test_only_one_parallel_consumer_can_spend_the_remaining_share(self):
         from assets import _ScriptBudget
         from concurrent.futures import ThreadPoolExecutor

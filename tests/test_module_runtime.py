@@ -52,7 +52,7 @@ class ModuleRuntime(unittest.TestCase):
             self.assertEqual(self.exchange(rows,*switches), [True]*(n+1)+[ERROR]*(len(imports)+2)+[True])
 
     def test_failed_module_does_not_stop_later_scripts_or_repeat_effects(self):
-        for bad in ('import "./unavailable.js"', 'export let bad =', 'import "./bad.js"',
+        for bad in ('import "./unavailable.js"', 'export let bad =',
                     'globalThis.count++; throw 1', 'await Promise.reject(1)', 'await new Promise(()=>{})'):
             messages = [
                 register('/bad.js',bad), register('/good.js','globalThis.ok=true'),
@@ -60,9 +60,17 @@ class ModuleRuntime(unittest.TestCase):
                 ('x','/good.js'), ('s','if (!globalThis.ok || count>1) throw 1')
             ]
             self.assertEqual(self.exchange(messages,realm.LOCK),[True]*3+[ERROR]*2+[True]*2)
-        messages = [register('/a','import "./b"'), register('/b','import "./a"'),
-                    register('/c','export const c=1'), ('x','/a'), ('x','/b'), ('x','/c')]
-        self.assertEqual(self.exchange(messages), [True]*3+[ERROR]*2+[True])
+
+    def test_static_cycle_reuses_in_progress_module_records(self):
+        messages = [
+            register('/a','import "./b"; globalThis.a=(globalThis.a||0)+1'),
+            register('/b','import "./a"; globalThis.b=(globalThis.b||0)+1'),
+            register('/self','import "./self"; globalThis.selfRuns=(globalThis.selfRuns||0)+1'),
+            register('/c','export const c=1'),
+            ('x','/a'), ('x','/b'), ('x','/self'), ('x','/self'), ('x','/c'),
+            ('s','if (a!==1 || b!==1 || selfRuns!==1) throw 1'),
+        ]
+        self.assertEqual(self.exchange(messages), [True]*len(messages))
 
     def test_lock_preserved_and_no_dynamic_loader(self):
         rows = [realm.PROBE,register('/lib.js','globalThis.called=true'),

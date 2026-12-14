@@ -91,6 +91,8 @@ class _OrderedScriptBudget:
         if count<1 or total<count*base:
             raise ValueError("Invalid script budget.")
         self.condition = Condition()
+        self.base = base
+        self.limit = total//base
         self.spare = total-count*base
         self.done = [False]*count
         self.credits = [0]*count
@@ -98,6 +100,17 @@ class _OrderedScriptBudget:
         self.deadline = deadline
         self.on_wait = None
         self.replaced = set()
+
+    def append(self):
+        """Reserve one later BFS resource from this same fixed batch."""
+        with self.condition:
+            if len(self.done)>=self.limit or self.spare<self.base:
+                return None
+            rank = len(self.done)
+            self.spare -= self.base
+            self.done.append(False)
+            self.credits.append(0)
+            return _OrderedScriptShare(self,rank)
 
     def share(self, rank):
         return _OrderedScriptShare(self,rank)
@@ -164,11 +177,17 @@ class _OrderedScriptShare:
 def assets(refs, base, page, mode, cafile, *, media, count, size, jar=None, preview=None, raw_keys=(), startup=None,
            observations=None, module_keys=(), module_ceiling=0, module_addresses=None,
            expanded_keys=(), expanded_ceiling=0, anonymous_keys=(), source_keys=(), url_policy=None,
-           key_ceilings=None, aggregate_size=None, accepted_costs=None):
+           key_ceilings=None, aggregate_size=None, accepted_costs=None, expand=None,
+           dependency_keys=None):
     site = origin(page)
-    anonymous_keys = frozenset(anonymous_keys)
-    source_keys = frozenset(source_keys)
-    expanded_keys = frozenset(expanded_keys)
+    # These sets grow only between joined rounds when ``expand`` discovers a
+    # static module dependency. Workers therefore always see a stable view.
+    anonymous_keys = set(anonymous_keys)
+    source_keys = set(source_keys)
+    expanded_keys = set(expanded_keys)
+    module_keys = set(module_keys)
+    raw_keys = set(raw_keys)
+    dependency_keys = set() if dependency_keys is None else dependency_keys
     urls = {}
     for key, href in refs:
         try:
@@ -223,6 +242,7 @@ def assets(refs, base, page, mode, cafile, *, media, count, size, jar=None, prev
                           **({"jar":jar} if jar and target==site else {}),
                           **({"url_policy":url_policy} if constrained and url_policy else {}),
                           **({"resource_origin":site} if target!=site else {}),
+                          **({"allow_redirects":False} if any(key in dependency_keys for key in urls[url]) else {}),
                           **({"_budget":share,"_ceiling":limit} if share else {}))
             if row is not None:
                 row["status"] = reply.status
@@ -283,16 +303,22 @@ def assets(refs, base, page, mode, cafile, *, media, count, size, jar=None, prev
             results.update(job.result())
         return results
 
-    queue = deque()
-    for index,url in enumerate(urls,1):
-        # Only expose an ordinal in the admitted, deduplicated batch.
-        row = None
-        if observations is not None:
-            row = {"id":index}
-            observations.append(row)
-        queue.append((url,row))
+    observed_count = 0
+    def make_queue(urls_to_load):
+        nonlocal observed_count
+        queue = deque()
+        for url in urls_to_load:
+            # Only expose an ordinal in the admitted, deduplicated batch.
+            row = None
+            if observations is not None:
+                observed_count += 1
+                row = {"id":observed_count}
+                observations.append(row)
+            queue.append((url,row))
+        return queue
 
-    try:
+    def run(urls_to_load):
+        queue = make_queue(urls_to_load)
         # Keep each of the first four script workers busy without waiting on
         # the caller. Add up to two ordinary backlog workers after 25 ms. A
         # worker that waits for document-order budget credit gets one bounded
@@ -333,7 +359,8 @@ def assets(refs, base, page, mode, cafile, *, media, count, size, jar=None, prev
                         worker = workers[index]
                         index += 1
                     merged.update(worker.result())
-                return {key:value for url in urls for key,value in merged[url].items()}
+                resource_budget.on_wait = None
+                return {key:value for url in urls_to_load for key,value in merged[url].items()}
 
         with ThreadPoolExecutor(max_workers=4) as pool:
             jobs = {url:pool.submit(load, url, row) for url,row in queue}
@@ -342,6 +369,42 @@ def assets(refs, base, page, mode, cafile, *, media, count, size, jar=None, prev
                 if pending:
                     preview(collect(jobs, ready))
             return collect(jobs)
+
+    try:
+        found = {}
+        pending = list(urls)
+        while pending:
+            batch = run(pending)
+            found.update(batch)
+            if expand is None:
+                break
+            discovered = expand(batch,deadline)
+            pending = []
+            for key, href in discovered or ():
+                try:
+                    url = urljoin(base,href)
+                    # Expansion is deliberately narrower than ordinary
+                    # scripts: static dependencies are canonical same-origin
+                    # HTTPS resources only and never follow redirects.
+                    if origin(url)!=site or url in urls or len(urls)>=count:
+                        continue
+                except (ValueError,UnicodeError):
+                    continue
+                share = resource_budget.append() if resource_budget else None
+                if resource_budget is not None and share is None:
+                    break
+                urls[url] = [key]
+                if share is not None:
+                    shares[url] = share
+                dependency_keys.add(key)
+                module_keys.add(key)
+                expanded_keys.add(key)
+                if url_policy is not None:
+                    source_keys.add(key)
+                if key_ceilings is not None:
+                    key_ceilings[key] = module_ceiling
+                pending.append(url)
+        return found
     finally:
         if startup is None:
             connections.close()

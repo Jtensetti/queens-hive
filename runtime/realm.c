@@ -68,7 +68,10 @@ static double deadline;
 enum { PAGE_SCRIPT_SECONDS = 4 };
 static double now(void) {
     struct timespec t;
-    clock_gettime(CLOCK_MONOTONIC, &t);
+    /* Charge page code for CPU it actually receives. A busy host must not
+       turn scheduler delay into a JavaScript failure. ``alarm(3)`` remains
+       the independent wall-clock backstop for every command. */
+    clock_gettime(CLOCK_PROCESS_CPUTIME_ID, &t);
     return t.tv_sec + t.tv_nsec / 1e9;
 }
 static int interrupted(JSRuntime *rt, void *unused) { (void)rt; (void)unused; return now() > deadline; }
@@ -97,6 +100,186 @@ typedef struct {
     int sealed;
     const char *selected;
 } Registry;
+
+/* Parse-only module discovery for the host's bounded dependency closure.
+   This is deliberately separate from the page registry: it records only the
+   root module's direct, static requests and never links or evaluates code. */
+typedef struct {
+    char *names[MODULE_COUNT];
+    size_t lengths[MODULE_COUNT];
+    size_t count;
+} ModuleScan;
+
+static int valid_utf8(const unsigned char *source, size_t size) {
+    size_t i = 0;
+    while (i < size) {
+        unsigned char c = source[i++];
+        if (c < 0x80) continue;
+        if (c >= 0xc2 && c <= 0xdf) {
+            if (i >= size || (source[i++] & 0xc0) != 0x80) return 0;
+        } else if (c == 0xe0) {
+            if (i + 1 >= size || source[i] < 0xa0 || source[i] > 0xbf ||
+                (source[i+1] & 0xc0) != 0x80) return 0;
+            i += 2;
+        } else if ((c >= 0xe1 && c <= 0xec) || (c >= 0xee && c <= 0xef)) {
+            if (i + 1 >= size || (source[i] & 0xc0) != 0x80 ||
+                (source[i+1] & 0xc0) != 0x80) return 0;
+            i += 2;
+        } else if (c == 0xed) {
+            if (i + 1 >= size || source[i] < 0x80 || source[i] > 0x9f ||
+                (source[i+1] & 0xc0) != 0x80) return 0;
+            i += 2;
+        } else if (c == 0xf0) {
+            if (i + 2 >= size || source[i] < 0x90 || source[i] > 0xbf ||
+                (source[i+1] & 0xc0) != 0x80 || (source[i+2] & 0xc0) != 0x80) return 0;
+            i += 3;
+        } else if (c >= 0xf1 && c <= 0xf3) {
+            if (i + 2 >= size || (source[i] & 0xc0) != 0x80 ||
+                (source[i+1] & 0xc0) != 0x80 || (source[i+2] & 0xc0) != 0x80) return 0;
+            i += 3;
+        } else if (c == 0xf4) {
+            if (i + 2 >= size || source[i] < 0x80 || source[i] > 0x8f ||
+                (source[i+1] & 0xc0) != 0x80 || (source[i+2] & 0xc0) != 0x80) return 0;
+            i += 3;
+        } else {
+            return 0;
+        }
+    }
+    return 1;
+}
+
+static char *scan_resolve_module(JSContext *ctx, const char *base,
+                                 const char *name, void *opaque) {
+    ModuleScan *scan = opaque;
+    size_t length = strlen(name);
+    if (strcmp(base, "<scan>")) {
+        JS_ThrowReferenceError(ctx, "Unexpected transitive module request");
+        return NULL;
+    }
+    /* QuickJS exposes lone UTF-16 surrogates as invalid UTF-8 here. Do not
+       emit JSON strings which a UTF-8 URL resolver cannot safely consume. */
+    if (!valid_utf8((const unsigned char *)name, length)) {
+        JS_ThrowTypeError(ctx, "Invalid module specifier encoding");
+        return NULL;
+    }
+    if (length > PATH_LIMIT) {
+        JS_ThrowRangeError(ctx, "Module specifier is too long");
+        return NULL;
+    }
+    for (size_t i = 0; i < scan->count; i++)
+        if (scan->lengths[i] == length && !memcmp(scan->names[i], name, length))
+            return js_strdup(ctx, name);
+    if (scan->count >= MODULE_COUNT) {
+        JS_ThrowRangeError(ctx, "Too many module specifiers");
+        return NULL;
+    }
+    char *copy = malloc(length + 1);
+    if (!copy) {
+        JS_ThrowOutOfMemory(ctx);
+        return NULL;
+    }
+    memcpy(copy, name, length + 1);
+    scan->names[scan->count] = copy;
+    scan->lengths[scan->count++] = length;
+    char *normalized = js_strdup(ctx, name);
+    if (!normalized) {
+        free(scan->names[--scan->count]);
+        scan->names[scan->count] = NULL;
+    }
+    return normalized;
+}
+
+static JSModuleDef *scan_load_module(JSContext *ctx, const char *name,
+                                     void *opaque, JSValueConst attributes) {
+    (void)opaque;
+    if (!JS_IsUndefined(attributes)) {
+        JS_ThrowTypeError(ctx, "Import attributes are unsupported");
+        return NULL;
+    }
+    JSValue compiled = JS_Eval(ctx, "", 0, name,
+                               JS_EVAL_TYPE_MODULE | JS_EVAL_FLAG_COMPILE_ONLY);
+    if (JS_IsException(compiled)) return NULL;
+    JSModuleDef *module = JS_VALUE_GET_PTR(compiled);
+    JS_FreeValue(ctx, compiled); /* The context retains its own reference. */
+    return module;
+}
+
+static int scan_module_attributes(JSContext *ctx, void *opaque,
+                                  JSValueConst attributes) {
+    (void)opaque;
+    (void)attributes;
+    JS_ThrowTypeError(ctx, "Import attributes are unsupported");
+    return -1;
+}
+
+static int scan_imports(void) {
+    int status = 1;
+    unsigned char *source = NULL;
+    JSRuntime *rt = NULL;
+    JSContext *ctx = NULL;
+    JSValue compiled = JS_UNDEFINED;
+    JSValue array = JS_UNDEFINED;
+    JSValue json = JS_UNDEFINED;
+    ModuleScan scan = {0};
+
+    rt = JS_NewRuntime();
+    if (!rt) goto done;
+    JS_SetMemoryLimit(rt, 48 * 1024 * 1024);
+    JS_SetMaxStackSize(rt, 512 * 1024);
+    ctx = JS_NewContext(rt);
+    if (!ctx || isolate() != 0) { status = 2; goto done; }
+    JS_SetModuleLoaderFunc2(rt, scan_resolve_module, scan_load_module,
+                            scan_module_attributes, &scan);
+    JS_SetInterruptHandler(rt, interrupted, NULL);
+
+    source = malloc(SOURCE_LIMIT + 1);
+    if (!source) goto done;
+    size_t size = fread(source, 1, SOURCE_LIMIT + 1, stdin);
+    if (ferror(stdin) || size > SOURCE_LIMIT || memchr(source, 0, size) ||
+        !valid_utf8(source, size)) goto done;
+
+    deadline = now() + 0.75;
+    alarm(3);
+    compiled = JS_Eval(ctx, (const char *)source, size, "<scan>",
+                       JS_EVAL_TYPE_MODULE | JS_EVAL_FLAG_COMPILE_ONLY);
+    if (JS_IsException(compiled) || JS_ResolveModule(ctx, compiled) < 0) goto done;
+
+    array = JS_NewArray(ctx);
+    if (JS_IsException(array)) goto done;
+    for (size_t i = 0; i < scan.count; i++) {
+        JSValue item = JS_NewStringLen(ctx, scan.names[i], scan.lengths[i]);
+        if (JS_IsException(item) || JS_SetPropertyUint32(ctx, array, (uint32_t)i, item) < 0) {
+            if (JS_IsException(item)) JS_FreeValue(ctx, item);
+            goto done;
+        }
+    }
+    json = JS_JSONStringify(ctx, array, JS_UNDEFINED, JS_UNDEFINED);
+    if (JS_IsException(json)) goto done;
+    size_t output_size = 0;
+    const char *output = JS_ToCStringLen(ctx, &output_size, json);
+    if (!output) goto done;
+    if (fwrite(output, 1, output_size, stdout) != output_size || putchar('\n') == EOF ||
+        fflush(stdout) != 0) {
+        JS_FreeCString(ctx, output);
+        goto done;
+    }
+    JS_FreeCString(ctx, output);
+    status = 0;
+
+done:
+    alarm(0);
+    if (ctx && JS_HasException(ctx)) JS_FreeValue(ctx, JS_GetException(ctx));
+    if (ctx) {
+        JS_FreeValue(ctx, json);
+        JS_FreeValue(ctx, array);
+        JS_FreeValue(ctx, compiled);
+    }
+    for (size_t i = 0; i < scan.count; i++) free(scan.names[i]);
+    free(source);
+    if (ctx) JS_FreeContext(ctx);
+    if (rt) JS_FreeRuntime(rt);
+    return status;
+}
 
 static Module *lookup(Registry *table, const char *path) {
     for (size_t i = 0; i < table->count; i++)
@@ -189,8 +372,11 @@ static char *resolve_module(JSContext *ctx, const char *base, const char *name, 
         strcpy(path+n,name);
         if (!canonical_path(path)) goto fail;
     }
+    /* Returning an identity which is already compiling lets QuickJS reuse
+       its in-progress module record for a static cycle. The loader itself
+       still rejects a recursive second compilation. */
     Module *entry = lookup(table, path);
-    if (entry && !entry->compiling) return js_strdup(ctx,path);
+    if (entry) return js_strdup(ctx,path);
 fail:
     JS_ThrowReferenceError(ctx, "Unsupported or unavailable module");
     return NULL;
@@ -308,9 +494,11 @@ static int respond(JSContext *ctx, JSRuntime *rt, Registry *table, JSValue drive
 
 int main(int argc, char **argv) {
     int restricted = argc==2 && !strcmp(argv[1],"--restrict-codegen");
-    if (argc!=1 && !restricted) return 64;
+    int scanning = argc==2 && !strcmp(argv[1],"--scan-imports");
+    if (argc!=1 && !restricted && !scanning) return 64;
     struct rlimit zero = {0,0};
     setrlimit(RLIMIT_CORE,&zero);
+    if (scanning) return scan_imports();
     JSRuntime *rt = JS_NewRuntime();
     if (!rt) return 1;
     JS_SetMemoryLimit(rt,48*1024*1024); JS_SetMaxStackSize(rt,512*1024);

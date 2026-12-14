@@ -2,9 +2,12 @@
 import base64
 import hashlib
 import json
+import os
 from pathlib import Path
 import re
 import subprocess
+import sys
+from time import monotonic
 from urllib.parse import urljoin, urlsplit
 
 from transport import origin
@@ -27,6 +30,7 @@ class ScriptPlan(list):
     def __init__(self):
         super().__init__()
         self.module_paths = {}
+        self.module_sources = []
 
 
 def _module_path(url):
@@ -39,6 +43,89 @@ def _module_path(url):
             and not {".",".."}.intersection(parts.path.split("/"))):
         return path
     return None
+
+
+def _scanner_path(engine=None):
+    # A browser session must use the scanner packaged beside its selected
+    # renderer. Environment fallback exists only for direct loader tests.
+    if engine is not None:
+        return Path(engine).resolve().with_name("crownboard-js")
+    configured = os.environ.get("HIVE_ENGINE")
+    candidates = []
+    if configured:
+        candidates.append(Path(configured).resolve().with_name("crownboard-js"))
+    if len(sys.argv)>1 and not sys.argv[1].startswith("-"):
+        candidates.append(Path(sys.argv[1]).resolve().with_name("crownboard-js"))
+    candidates.append(Path(__file__).resolve().parents[1]/".build"/"crownboard-js")
+    return next((path for path in candidates if path.is_file()),candidates[-1])
+
+
+def _scan_imports(source, deadline, engine=None):
+    """Ask the parse-only helper for direct static imports, fail closed."""
+    remaining = deadline-monotonic()
+    if remaining<=0:
+        return None
+    try:
+        result = subprocess.run([_scanner_path(engine),"--scan-imports"],input=source.encode("utf-8"),
+                                stdout=subprocess.PIPE,stderr=subprocess.DEVNULL,
+                                timeout=remaining,env={})
+    except (OSError,subprocess.TimeoutExpired,UnicodeError):
+        return None
+    if result.returncode or len(result.stdout)>65536:
+        return None
+    try:
+        found = json.loads(result.stdout)
+    except (UnicodeDecodeError,json.JSONDecodeError):
+        return None
+    try:
+        invalid = (not isinstance(found,list) or len(found)>24 or
+                   any(not isinstance(value,str) or not value or
+                       len(value.encode("utf-8"))>2048 for value in found) or
+                   len(set(found))!=len(found))
+    except UnicodeEncodeError:
+        return None
+    if invalid:
+        return None
+    return found
+
+
+def _module_dependency(parent, specifier, document):
+    """Resolve the deliberately narrow static-import URL subset."""
+    if (not isinstance(specifier,str) or not specifier.startswith(("./","../")) or
+            any(ord(character)<0x20 or ord(character)==0x7f for character in specifier) or
+            "%" in specifier or "\\" in specifier or "#" in specifier or
+            specifier.endswith("?")):
+        return None
+    try:
+        relative = urlsplit(specifier)
+        base = urlsplit(parent)
+        if (relative.scheme or relative.netloc or relative.fragment or not relative.path or
+                base.scheme.lower()!="https" or base.username is not None or base.password is not None):
+            return None
+        depth = len([piece for piece in base.path.split("/")[:-1] if piece])
+        pieces = relative.path.split("/")
+        position = 0
+        while position<len(pieces) and pieces[position] in (".",".."):
+            piece = pieces[position]
+            if piece=="..":
+                depth -= 1
+                if depth<0:
+                    return None
+            position += 1
+        # Match the runtime resolver: dot segments and empty segments are
+        # allowed only in the leading ./ or ../ chain.
+        if position==len(pieces) or any(piece in ("",".","..") for piece in pieces[position:]):
+            return None
+        target = urljoin(parent,specifier)
+        parts = urlsplit(target)
+        path = _module_path(target)
+        if (not path or parts.scheme.lower()!="https" or parts.username is not None or
+                parts.password is not None or parts.fragment or "%" in target or "\\" in target or
+                origin(target)!=origin(parent) or origin(target)!=origin(document)):
+            return None
+        return target,path
+    except (ValueError,UnicodeError):
+        return None
 
 
 def _integrity(value):
@@ -67,7 +154,20 @@ def _integrity(value):
     return (f"sha{strongest*8}", accepted) if accepted else None
 
 
-def scripts(tree, address, mode, cafile, jar=None, *, policy=None, observations=None, startup=None):
+def _decoded_source(ref, value, integrity):
+    if ref in integrity:
+        algorithm, accepted = integrity[ref]
+        if not isinstance(value,bytes) or hashlib.new(algorithm,value).digest() not in accepted:
+            return None
+        try:
+            return value.decode("utf-8-sig")
+        except UnicodeDecodeError:
+            return None
+    return value if isinstance(value,str) else None
+
+
+def scripts(tree, address, mode, cafile, jar=None, *, policy=None, observations=None, startup=None,
+            engine=None):
     planned = []
     integrity = {}
     handlers = False
@@ -131,6 +231,7 @@ def scripts(tree, address, mode, cafile, jar=None, *, policy=None, observations=
     # scripts remain fixed at 128 KiB.
     external_refs = {ref for ref,_,attrs,_ in planned if attrs.get("src")}
     module_keys = {ref for ref,kind,attrs,_ in planned if kind=="m" and attrs.get("src")}
+    root_module_keys = [ref for ref,kind,attrs,_ in planned if kind=="m" and attrs.get("src")]
     expanded_keys = (external_refs - pinned_refs) | module_keys
     key_ceilings = {ref:(SCRIPT_FILE_BYTES if ref in module_keys else
                          SCRIPT_SHARE_BYTES if ref in pinned_refs else
@@ -143,27 +244,81 @@ def scripts(tree, address, mode, cafile, jar=None, *, policy=None, observations=
     if anonymous_refs:
         options["anonymous_keys"] = anonymous_refs
     if source_refs:
-        options.update(source_keys=source_refs,
-                       url_policy=lambda url: policy.permits_script_url(address,url))
-    if (any(kind=="m" and attrs.get("src") for _,kind,attrs,_ in planned)
-            and not any(tag=="script" and attrs.get("type","").strip().lower()=="importmap"
-                        for _,tag,attrs,_ in tree.dom)):
+        options["source_keys"] = source_refs
+    has_importmap = any(tag=="script" and attrs.get("type","").strip().lower()=="importmap"
+                        for _,tag,attrs,_ in tree.dom)
+    closure_enabled = bool(root_module_keys) and not has_importmap
+    closure_records = {}
+    closure_order = []
+    closure_edges = {}
+    invalid_paths = set()
+    known_paths = set()
+    dependency_keys = set()
+    first_round = True
+
+    def expand_modules(batch,deadline):
+        nonlocal first_round
+        keys = root_module_keys if first_round else [key for key in batch if key in dependency_keys]
+        first_round = False
+        level = []
+        for key in keys:
+            source = _decoded_source(key,batch.get(key),integrity)
+            url = addresses.get(key)
+            path = _module_path(url) if url else None
+            if source is None or path is None:
+                continue
+            previous = closure_records.get(path)
+            if previous is not None:
+                if previous[1] != source:
+                    invalid_paths.add(path)
+                    closure_records.pop(path,None)
+                continue
+            if path in invalid_paths:
+                continue
+            closure_records[path] = (url,source)
+            closure_order.append(path)
+            known_paths.add(path)
+            level.append(path)
+        discovered = []
+        for path in level:
+            if path in invalid_paths:
+                continue
+            url, source = closure_records[path]
+            specifiers = _scan_imports(source,deadline,engine)
+            if specifiers is None:
+                continue
+            edges = closure_edges.setdefault(path,[])
+            for specifier in specifiers:
+                resolved = _module_dependency(url,specifier,address)
+                if resolved is None:
+                    continue
+                target, target_path = resolved
+                edges.append(target_path)
+                if target_path in known_paths or target_path in invalid_paths:
+                    continue
+                if policy is not None and policy.permits_script_url(address,target) is not True:
+                    continue
+                known_paths.add(target_path)
+                key = ("module",target_path)
+                dependency_keys.add(key)
+                discovered.append((key,target))
+        return discovered
+
+    if policy is not None and (source_refs or closure_enabled):
+        options["url_policy"] = lambda url: policy.permits_script_url(address,url)
+    if closure_enabled:
         options["module_addresses"] = addresses
+        options.update(expand=expand_modules,dependency_keys=dependency_keys)
     fetched = assets(refs, tree.base, address, mode, cafile, media=JS_MEDIA,
                      count=MAX_EXTERNAL_SCRIPTS, size=SCRIPT_SHARE_BYTES,
                      jar=jar, raw_keys=integrity.keys(), observations=observations, startup=startup, **options) if refs else {}
     immediate, deferred = [], []
     source_bytes = 0
     for ref, kind, attrs, kids in planned:
-        source = fetched.get(ref, "") if "src" in attrs else "".join(x for x in kids if isinstance(x,str))
-        if ref in integrity:
-            algorithm, accepted = integrity[ref]
-            if not isinstance(source,bytes) or hashlib.new(algorithm, source).digest() not in accepted:
-                continue
-            try:
-                source = source.decode("utf-8-sig")
-            except UnicodeDecodeError:
-                continue
+        value = fetched.get(ref, "") if "src" in attrs else "".join(x for x in kids if isinstance(x,str))
+        source = _decoded_source(ref,value,integrity)
+        if source is None:
+            continue
         source_bytes += len(source.encode("utf-8"))
         if source_bytes > MAX_SCRIPT_BYTES:
             break
@@ -189,6 +344,30 @@ def scripts(tree, address, mode, cafile, jar=None, *, policy=None, observations=
         if len(plan) == MAX_SCRIPT_COMMANDS:
             break
     plan.module_paths = {i:path for i,path in plan.module_paths.items() if bindings[path] is not None}
+    root_sources = {}
+    for index,path in plan.module_paths.items():
+        root_sources.setdefault(path,plan[index-1][1])
+    roots = list(root_sources)
+    reachable = set(roots)
+    queue = list(roots)
+    for path in queue:
+        for dependency in closure_edges.get(path,()):
+            if dependency not in reachable:
+                reachable.add(dependency)
+                queue.append(dependency)
+    plan.module_sources = [(path,root_sources[path]) for path in roots]
+    registered_bytes = sum(len(source.encode("utf-8")) for _,source in plan)
+    for path in closure_order:
+        if path in root_sources or path not in reachable or path in invalid_paths:
+            continue
+        record = closure_records.get(path)
+        if record is None:
+            continue
+        source = record[1]
+        registered_bytes += len(source.encode("utf-8"))
+        if registered_bytes>MAX_SCRIPT_BYTES or len(plan.module_sources)==MAX_MODULE_PATHS:
+            break
+        plan.module_sources.append((path,source))
     return plan, handlers
 
 
@@ -224,9 +403,12 @@ class Realm:
             # size checks. Register before executing so either tag order works.
             paths = getattr(sources,"module_paths",{})
             registered = set()
-            for index,path in paths.items():
+            module_sources = getattr(sources,"module_sources",())
+            if not module_sources:
+                module_sources = ((path,sources[index-1][1]) for index,path in paths.items())
+            for path,source in module_sources:
                 if path not in registered:
-                    if self.command({"path":path,"source":sources[index-1][1]},"r") is not True:
+                    if self.command({"path":path,"source":source},"r") is not True:
                         raise ValueError("Script process rejected a document module.")
                     registered.add(path)
             # Numeric positions in execution order only. Exception strings, source
