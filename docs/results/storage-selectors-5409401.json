@@ -1,0 +1,260 @@
+{
+  "method": "Each case uses a fresh DOM and empty stores at an intercepted HTTPS origin with all other network requests blocked. Compare resulting titles in Linux headless Chromium and restricted Crownboard realms. Includes intentional quota and Unicode policy differences. No WPT attribution, persistence, performance or private browsing claims.",
+  "html": "<!doctype html><main id=\"box\"><section class=\"list\">\n<a id=\"one\" data-cssvars=\"in\" class=\"card\">One</a>\n<a id=\"two\" data-cssvars=\"out\" class=\"card\" hidden>Two</a>\n<a id=\"three\" data-cssvars=\"in\" title=\"a),b\">Three</a>\n</section><a id=\"four\" class=\"card\">Four</a></main>",
+  "origin": "https://library.test/",
+  "chromium": "158.0.8127.0",
+  "cases": [
+    {
+      "name": "storage API",
+      "script": "try { document.title=JSON.stringify((()=>{const one=document.getElementById(\"one\");const s=localStorage;return [typeof localStorage,typeof sessionStorage,localStorage===window.localStorage,localStorage instanceof Storage]})()) } catch(e) { document.title=\"Exception:\"+e.name }",
+      "chromium": "[\"object\",\"object\",true,true]",
+      "673a2fd": "Exception:ReferenceError",
+      "5409401": "[\"object\",\"object\",true,true]"
+    },
+    {
+      "name": "storage empty",
+      "script": "try { document.title=JSON.stringify((()=>{const one=document.getElementById(\"one\");const s=localStorage;return [s.length,s.getItem('missing'),s.key(1),typeof s.missing]})()) } catch(e) { document.title=\"Exception:\"+e.name }",
+      "chromium": "[0,null,null,\"undefined\"]",
+      "673a2fd": "Exception:ReferenceError",
+      "5409401": "[0,null,null,\"undefined\"]"
+    },
+    {
+      "name": "storage strings",
+      "script": "try { document.title=JSON.stringify((()=>{const one=document.getElementById(\"one\");const s=localStorage;s.setItem(1,false);s.setItem(null,123);return [s[1],s.getItem(null),s.length]})()) } catch(e) { document.title=\"Exception:\"+e.name }",
+      "chromium": "[\"false\",\"123\",2]",
+      "673a2fd": "Exception:ReferenceError",
+      "5409401": "[\"false\",\"123\",2]"
+    },
+    {
+      "name": "storage areas",
+      "script": "try { document.title=JSON.stringify((()=>{const one=document.getElementById(\"one\");const s=localStorage;s.key1='före';sessionStorage.key1='efter';return [s.key1,sessionStorage['key1']]})()) } catch(e) { document.title=\"Exception:\"+e.name }",
+      "chromium": "[\"före\",\"efter\"]",
+      "673a2fd": "Exception:ReferenceError",
+      "5409401": "[\"före\",\"efter\"]"
+    },
+    {
+      "name": "storage named properties",
+      "script": "try { document.title=JSON.stringify((()=>{const one=document.getElementById(\"one\");const s=localStorage;s.a='a';s.b='b';delete s.a;return [Object.keys(s),s.length,'a' in s,s.getItem('a')]})()) } catch(e) { document.title=\"Exception:\"+e.name }",
+      "chromium": "[[\"b\"],1,false,null]",
+      "673a2fd": "Exception:ReferenceError",
+      "5409401": "[[\"b\"],1,false,null]"
+    },
+    {
+      "name": "storage update",
+      "script": "try { document.title=JSON.stringify((()=>{const one=document.getElementById(\"one\");const s=localStorage;s.setItem('test',1);s.setItem('test',2);s.removeItem('missing');return [s.length,s.test,s.key(0),s.key(-1)]})()) } catch(e) { document.title=\"Exception:\"+e.name }",
+      "chromium": "[1,\"2\",\"test\",null]",
+      "673a2fd": "Exception:ReferenceError",
+      "5409401": "[1,\"2\",\"test\",null]"
+    },
+    {
+      "name": "storage clear",
+      "script": "try { document.title=JSON.stringify((()=>{const one=document.getElementById(\"one\");const s=localStorage;s.a=1;sessionStorage.a=1;s.clear();return [s.a,sessionStorage.a]})()) } catch(e) { document.title=\"Exception:\"+e.name }",
+      "chromium": "[null,\"1\"]",
+      "673a2fd": "Exception:ReferenceError",
+      "5409401": "[null,\"1\"]"
+    },
+    {
+      "name": "storage unicode keys",
+      "script": "try { document.title=JSON.stringify((()=>{const one=document.getElementById(\"one\");const s=localStorage;s['é']='1';s['é']='2';s['🐝']='3';return [s.length,s['é'],s['é'],s.getItem('🐝')]})()) } catch(e) { document.title=\"Exception:\"+e.name }",
+      "chromium": "[3,\"1\",\"2\",\"3\"]",
+      "673a2fd": "Exception:ReferenceError",
+      "5409401": "[3,\"1\",\"2\",\"3\"]"
+    },
+    {
+      "name": "storage methods",
+      "script": "try { document.title=JSON.stringify((()=>{const one=document.getElementById(\"one\");const s=localStorage;s.setItem('clear','abc');return [typeof s.clear,s.getItem('clear'),s.length]})()) } catch(e) { document.title=\"Exception:\"+e.name }",
+      "chromium": "[\"function\",\"abc\",1]",
+      "673a2fd": "Exception:ReferenceError",
+      "5409401": "[\"function\",\"abc\",1]"
+    },
+    {
+      "name": "storage prototype",
+      "script": "try { document.title=JSON.stringify((()=>{const one=document.getElementById(\"one\");const s=localStorage;s['__proto__']='abc';return [s.getItem('__proto__'),Object.getPrototypeOf(s)===Storage.prototype]})()) } catch(e) { document.title=\"Exception:\"+e.name }",
+      "chromium": "[null,true]",
+      "673a2fd": "Exception:ReferenceError",
+      "5409401": "[\"abc\",true]"
+    },
+    {
+      "name": "storage constructor",
+      "script": "try { document.title=JSON.stringify((()=>{const one=document.getElementById(\"one\");const s=localStorage;return new Storage()})()) } catch(e) { document.title=\"Exception:\"+e.name }",
+      "chromium": "Exception:TypeError",
+      "673a2fd": "Exception:ReferenceError",
+      "5409401": "Exception:TypeError"
+    },
+    {
+      "name": "storage receiver",
+      "script": "try { document.title=JSON.stringify((()=>{const one=document.getElementById(\"one\");const s=localStorage;return s.key.call({},0)})()) } catch(e) { document.title=\"Exception:\"+e.name }",
+      "chromium": "Exception:TypeError",
+      "673a2fd": "Exception:ReferenceError",
+      "5409401": "Exception:TypeError"
+    },
+    {
+      "name": "storage string promotion",
+      "script": "try { document.title=JSON.stringify((()=>{const one=document.getElementById(\"one\");const s=localStorage;return s.getItem(Symbol())})()) } catch(e) { document.title=\"Exception:\"+e.name }",
+      "chromium": "Exception:TypeError",
+      "673a2fd": "Exception:ReferenceError",
+      "5409401": "Exception:TypeError"
+    },
+    {
+      "name": "storage missing argument",
+      "script": "try { document.title=JSON.stringify((()=>{const one=document.getElementById(\"one\");const s=localStorage;s.setItem('one')})()) } catch(e) { document.title=\"Exception:\"+e.name }",
+      "chromium": "Exception:TypeError",
+      "673a2fd": "Exception:ReferenceError",
+      "5409401": "Exception:TypeError"
+    },
+    {
+      "name": "storage isolated surrogate",
+      "script": "try { document.title=JSON.stringify((()=>{const one=document.getElementById(\"one\");const s=localStorage;s.setItem('a','\\ud800');return s.a.charCodeAt(0)})()) } catch(e) { document.title=\"Exception:\"+e.name }",
+      "chromium": "55296",
+      "673a2fd": "Exception:ReferenceError",
+      "5409401": "Exception:TypeError"
+    },
+    {
+      "name": "storage size policy",
+      "script": "try { document.title=JSON.stringify((()=>{const one=document.getElementById(\"one\");const s=localStorage;s.setItem('x','a'.repeat(16384));return s.length})()) } catch(e) { document.title=\"Exception:\"+e.name }",
+      "chromium": "1",
+      "673a2fd": "Exception:ReferenceError",
+      "5409401": "Exception:QuotaExceededError"
+    },
+    {
+      "name": "storage descriptor",
+      "script": "try { document.title=JSON.stringify((()=>{const one=document.getElementById(\"one\");const s=localStorage;Object.defineProperty(s,'key1',{value:42,configurable:true});return [s.key1,s.getItem('key1')]})()) } catch(e) { document.title=\"Exception:\"+e.name }",
+      "chromium": "[\"42\",\"42\"]",
+      "673a2fd": "Exception:ReferenceError",
+      "5409401": "[\"42\",\"42\"]"
+    },
+    {
+      "name": "storage live list",
+      "script": "try { document.title=JSON.stringify((()=>{const one=document.getElementById(\"one\");const s=localStorage;const names=Object.keys(s);s.a='new';return [names,Object.keys(s)]})()) } catch(e) { document.title=\"Exception:\"+e.name }",
+      "chromium": "[[],[\"a\"]]",
+      "673a2fd": "Exception:ReferenceError",
+      "5409401": "[[],[\"a\"]]"
+    },
+    {
+      "name": "storage accessors",
+      "script": "try { document.title=JSON.stringify((()=>{const one=document.getElementById(\"one\");const s=localStorage;return [Object.prototype.toString.call(s),typeof s.getItem]})()) } catch(e) { document.title=\"Exception:\"+e.name }",
+      "chromium": "[\"[object Storage]\",\"function\"]",
+      "673a2fd": "Exception:ReferenceError",
+      "5409401": "[\"[object Storage]\",\"function\"]"
+    },
+    {
+      "name": "platform interface",
+      "script": "try { document.title=JSON.stringify((()=>{const one=document.getElementById(\"one\");return [typeof navigator.platform,typeof devicePixelRatio]})()) } catch(e) { document.title=\"Exception:\"+e.name }",
+      "chromium": "[\"string\",\"number\"]",
+      "673a2fd": "[\"undefined\",\"undefined\"]",
+      "5409401": "[\"string\",\"number\"]"
+    },
+    {
+      "name": "NBSP",
+      "script": "try { document.title=JSON.stringify((()=>{const one=document.getElementById(\"one\");one.className='a\\u00a0card';return [one.matches('.card'),one.classList.contains('card'),one.matches('[class~=card]')]})()) } catch(e) { document.title=\"Exception:\"+e.name }",
+      "chromium": "[false,false,false]",
+      "673a2fd": "[true,true,true]",
+      "5409401": "[false,false,false]"
+    },
+    {
+      "name": "class punctuation",
+      "script": "try { document.title=JSON.stringify((()=>{const one=document.getElementById(\"one\");one.className='foo sm:grid';return document.getElementsByClassName('foo sm:grid')[0].id})()) } catch(e) { document.title=\"Exception:\"+e.name }",
+      "chromium": "\"one\"",
+      "673a2fd": "Exception:SyntaxError",
+      "5409401": "\"one\""
+    },
+    {
+      "name": "class whitespace",
+      "script": "try { document.title=JSON.stringify((()=>{const one=document.getElementById(\"one\");one.className='a\\fb';return [one.matches('.b'),one.matches('[class~=b]'),one.classList.contains('b')]})()) } catch(e) { document.title=\"Exception:\"+e.name }",
+      "chromium": "[true,true,true]",
+      "673a2fd": "[true,true,true]",
+      "5409401": "[true,true,true]"
+    },
+    {
+      "name": "class exact",
+      "script": "try { document.title=JSON.stringify((()=>{const one=document.getElementById(\"one\");one.className='card-examples card';return one.matches('[class~=\"card-examples card\"]')})()) } catch(e) { document.title=\"Exception:\"+e.name }",
+      "chromium": "false",
+      "673a2fd": "false",
+      "5409401": "false"
+    },
+    {
+      "name": "class live collection",
+      "script": "try { document.title=JSON.stringify((()=>{const one=document.getElementById(\"one\");const cards=document.getElementsByClassName('card');one.classList.remove('card');return cards.length})()) } catch(e) { document.title=\"Exception:\"+e.name }",
+      "chromium": "2",
+      "673a2fd": "3",
+      "5409401": "2"
+    },
+    {
+      "name": "class scope",
+      "script": "try { document.title=JSON.stringify((()=>{const one=document.getElementById(\"one\");return Array.from(document.querySelectorAll('main > section a.card, .card'),n=>n.id)})()) } catch(e) { document.title=\"Exception:\"+e.name }",
+      "chromium": "[\"one\",\"two\",\"four\"]",
+      "673a2fd": "[\"one\",\"two\",\"four\"]",
+      "5409401": "[\"one\",\"two\",\"four\"]"
+    },
+    {
+      "name": "static results",
+      "script": "try { document.title=JSON.stringify((()=>{const one=document.getElementById(\"one\");const cards=document.querySelectorAll('.card');one.remove();return [cards.length,document.querySelector('.card').id]})()) } catch(e) { document.title=\"Exception:\"+e.name }",
+      "chromium": "[3,\"two\"]",
+      "673a2fd": "[3,\"two\"]",
+      "5409401": "[3,\"two\"]"
+    },
+    {
+      "name": "selector 1",
+      "script": "try { document.title=JSON.stringify((()=>{const one=document.getElementById(\"one\");return Array.from(document.querySelector(\"#box\").querySelectorAll(\"[data-cssvars]:not([data-cssvars=\\\"out\\\"])\"),n=>n.id)})()) } catch(e) { document.title=\"Exception:\"+e.name }",
+      "chromium": "[\"one\",\"three\"]",
+      "673a2fd": "[\"one\",\"three\"]",
+      "5409401": "[\"one\",\"three\"]"
+    },
+    {
+      "name": "selector 2",
+      "script": "try { document.title=JSON.stringify((()=>{const one=document.getElementById(\"one\");return Array.from(document.querySelector(\"#box\").querySelectorAll(\"a:not([hidden], .list > :last-child)\"),n=>n.id)})()) } catch(e) { document.title=\"Exception:\"+e.name }",
+      "chromium": "[\"one\",\"four\"]",
+      "673a2fd": "[\"one\",\"four\"]",
+      "5409401": "[\"one\",\"four\"]"
+    },
+    {
+      "name": "selector 3",
+      "script": "try { document.title=JSON.stringify((()=>{const one=document.getElementById(\"one\");return Array.from(document.querySelector(\"#box\").querySelectorAll(\":is(.list a, main > a):where(.card, [hidden]):not(#two)\"),n=>n.id)})()) } catch(e) { document.title=\"Exception:\"+e.name }",
+      "chromium": "[\"one\",\"four\"]",
+      "673a2fd": "[\"one\",\"four\"]",
+      "5409401": "[\"one\",\"four\"]"
+    },
+    {
+      "name": "selector 4",
+      "script": "try { document.title=JSON.stringify((()=>{const one=document.getElementById(\"one\");return Array.from(document.querySelector(\"#box\").querySelectorAll(\"a:is(:not(.card), :where(#one, #two))\"),n=>n.id)})()) } catch(e) { document.title=\"Exception:\"+e.name }",
+      "chromium": "[\"one\",\"two\",\"three\"]",
+      "673a2fd": "[\"one\",\"two\",\"three\"]",
+      "5409401": "[\"one\",\"two\",\"three\"]"
+    },
+    {
+      "name": "selector 5",
+      "script": "try { document.title=JSON.stringify((()=>{const one=document.getElementById(\"one\");return Array.from(document.querySelector(\"#box\").querySelectorAll(\"a:NOT(:is([hidden], [title=\\\"a),b\\\"]))\"),n=>n.id)})()) } catch(e) { document.title=\"Exception:\"+e.name }",
+      "chromium": "[\"one\",\"four\"]",
+      "673a2fd": "[\"one\",\"four\"]",
+      "5409401": "[\"one\",\"four\"]"
+    },
+    {
+      "name": "selector 6",
+      "script": "try { document.title=JSON.stringify((()=>{const one=document.getElementById(\"one\");return Array.from(document.querySelector(\"#box\").querySelectorAll(\"a:where(.bad:unknown, main > a)\"),n=>n.id)})()) } catch(e) { document.title=\"Exception:\"+e.name }",
+      "chromium": "[\"four\"]",
+      "673a2fd": "[\"four\"]",
+      "5409401": "[\"four\"]"
+    },
+    {
+      "name": "selector 7",
+      "script": "try { document.title=JSON.stringify((()=>{const one=document.getElementById(\"one\");return Array.from(document.querySelector(\"#box\").querySelectorAll(\"a:is(.bad:unknown)\"),n=>n.id)})()) } catch(e) { document.title=\"Exception:\"+e.name }",
+      "chromium": "[]",
+      "673a2fd": "[]",
+      "5409401": "[]"
+    },
+    {
+      "name": "selector 8",
+      "script": "try { document.title=JSON.stringify((()=>{const one=document.getElementById(\"one\");return Array.from(document.querySelector(\"#box\").querySelectorAll(\":is(:scope > a, :scope > section > :first-child)\"),n=>n.id)})()) } catch(e) { document.title=\"Exception:\"+e.name }",
+      "chromium": "[\"one\",\"four\"]",
+      "673a2fd": "[\"one\",\"four\"]",
+      "5409401": "[\"one\",\"four\"]"
+    },
+    {
+      "name": "selector 9",
+      "script": "try { document.title=JSON.stringify((()=>{const one=document.getElementById(\"one\");return Array.from(document.querySelector(\"#box\").querySelectorAll(\"a:not(:not(.card))\"),n=>n.id)})()) } catch(e) { document.title=\"Exception:\"+e.name }",
+      "chromium": "[\"one\",\"two\",\"four\"]",
+      "673a2fd": "[\"one\",\"two\",\"four\"]",
+      "5409401": "[\"one\",\"two\",\"four\"]"
+    }
+  ]
+}

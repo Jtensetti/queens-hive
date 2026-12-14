@@ -1,0 +1,2750 @@
+{
+  "versions": {
+    "baseline": {
+      "commit": "673a2fd9b6442922c6110ebb00eb1fa35f0eb303",
+      "source_sha256": "d4cb4689e408b66bad654e30ac31c2ef546ffb39d53abfcdfba6c774de0fd176",
+      "engine_sha256": "32b5a66ae2609bac272db6823aed465b84b78a81fc071b689d8e8382404d9dc9",
+      "script_sha256": "76618813465c3d6a0835185b6034cb5c4a87ea404e6b40fad42e1fe9a382342f",
+      "local_changes": false
+    },
+    "candidate": {
+      "commit": "54094015e93cc14afde687d748321a2ed769d162",
+      "source_sha256": "da156fe9ff340482dfd65e88c2f44b993c7776b5d4d5834d4868a5f30c23feb0",
+      "engine_sha256": "32b5a66ae2609bac272db6823aed465b84b78a81fc071b689d8e8382404d9dc9",
+      "script_sha256": "ba4cc87a2820a287da9da6beae7fa365e3bbaca378db58114bbd33bad7414bde",
+      "local_changes": false
+    }
+  },
+  "python": "3.15.2",
+  "platform": "Linux-6.18.64-x86_64-with-glibc2.41",
+  "viewport_px": 1280,
+  "benchmark_sha256": "ad2f10c426c2259026561a3413924dbb316ccf6fbc7be9b113cf66add02eff54",
+  "method": "Each session has a fresh private cookie jar and, in the new version, an empty tab storage bridge. Includes capture and drain of dirty data. No initial job serialization, Mac IPC or UI costs. Compared with 673a2fd. One excluded warm-up pair per fixture followed by alternating process order in each measured pair. One fresh Python host per sample, Linux, PYTHONHASHSEED 0. No networking, images, AppKit drawing or user interaction. Cold sessions with potentially warm OS caches. Timer and host CPU start immediately before Session construction and stop when render returns paint data. Python initialization, fixture loading and assertions excluded. Child CPU includes process exit for the Bee layout worker and for the isolated JS realm if present. Host and child Linux ru_maxrss peaks are in KiB, include startup and are separate maxima, not a simultaneous total. Nearest-rank p95. All unmodified paint arrays serialized to stable sorted JSON for digest comparison across builds, including warm-ups. Cards use synthetic HTML as in the previous 20-link probe with 40 link boundaries and 19 margins now required from both builds. Municipality replays saved HTML and CSP with eight admitted external scripts, including the original component, seven saved stylesheets and two simulated fetches returning four synthetic results. It does not measure live network transfer or any scripts outside the eight external entries allowed by the host. A timeout collecting the eighth public script was followed by a successful separate download. No measurements include downloads. One stable checksum required per build per fixture.",
+  "results": {
+    "cards": {
+      "pairs": 60,
+      "inputs": {
+        "html_sha256": "c5617b92ebcd5ef3c66ed06454989232fb64f57e404a60f3fe88746a566c4fcc",
+        "html": "<!doctype html><html lang=\"sv\"><head><title>Sökresultat</title><style>\n.catalog :is(.stack>:not([hidden])~:not([hidden])){--rev:0;margin-top:calc(1rem * calc(1 - var(--rev)));margin-bottom:calc(1rem * var(--rev))}\n.catalog :is(.pad){padding:1.5rem}\nol{list-style-type:none;padding:0}\n.card{display:flex;color:#111;background:#e5edf0}\nh3{font-size:20px}p{font-size:16px}\n</style></head><body><main class=\"catalog\"><h1>Sökresultat</h1><ol class=\"stack\"><li><a href=\"/article/1\" class=\"card pad\"><div><h3>Bibliotek 1</h3><p>Information om öppettider och service i bibliotek 1.</p></div></a></li><li><a href=\"/article/2\" class=\"card pad\"><div><h3>Bibliotek 2</h3><p>Information om öppettider och service i bibliotek 2.</p></div></a></li><li><a href=\"/article/3\" class=\"card pad\"><div><h3>Bibliotek 3</h3><p>Information om öppettider och service i bibliotek 3.</p></div></a></li><li><a href=\"/article/4\" class=\"card pad\"><div><h3>Bibliotek 4</h3><p>Information om öppettider och service i bibliotek 4.</p></div></a></li><li><a href=\"/article/5\" class=\"card pad\"><div><h3>Bibliotek 5</h3><p>Information om öppettider och service i bibliotek 5.</p></div></a></li><li><a href=\"/article/6\" class=\"card pad\"><div><h3>Bibliotek 6</h3><p>Information om öppettider och service i bibliotek 6.</p></div></a></li><li><a href=\"/article/7\" class=\"card pad\"><div><h3>Bibliotek 7</h3><p>Information om öppettider och service i bibliotek 7.</p></div></a></li><li><a href=\"/article/8\" class=\"card pad\"><div><h3>Bibliotek 8</h3><p>Information om öppettider och service i bibliotek 8.</p></div></a></li><li><a href=\"/article/9\" class=\"card pad\"><div><h3>Bibliotek 9</h3><p>Information om öppettider och service i bibliotek 9.</p></div></a></li><li><a href=\"/article/10\" class=\"card pad\"><div><h3>Bibliotek 10</h3><p>Information om öppettider och service i bibliotek 10.</p></div></a></li><li><a href=\"/article/11\" class=\"card pad\"><div><h3>Bibliotek 11</h3><p>Information om öppettider och service i bibliotek 11.</p></div></a></li><li><a href=\"/article/12\" class=\"card pad\"><div><h3>Bibliotek 12</h3><p>Information om öppettider och service i bibliotek 12.</p></div></a></li><li><a href=\"/article/13\" class=\"card pad\"><div><h3>Bibliotek 13</h3><p>Information om öppettider och service i bibliotek 13.</p></div></a></li><li><a href=\"/article/14\" class=\"card pad\"><div><h3>Bibliotek 14</h3><p>Information om öppettider och service i bibliotek 14.</p></div></a></li><li><a href=\"/article/15\" class=\"card pad\"><div><h3>Bibliotek 15</h3><p>Information om öppettider och service i bibliotek 15.</p></div></a></li><li><a href=\"/article/16\" class=\"card pad\"><div><h3>Bibliotek 16</h3><p>Information om öppettider och service i bibliotek 16.</p></div></a></li><li><a href=\"/article/17\" class=\"card pad\"><div><h3>Bibliotek 17</h3><p>Information om öppettider och service i bibliotek 17.</p></div></a></li><li><a href=\"/article/18\" class=\"card pad\"><div><h3>Bibliotek 18</h3><p>Information om öppettider och service i bibliotek 18.</p></div></a></li><li><a href=\"/article/19\" class=\"card pad\"><div><h3>Bibliotek 19</h3><p>Information om öppettider och service i bibliotek 19.</p></div></a></li><li><a href=\"/article/20\" class=\"card pad\"><div><h3>Bibliotek 20</h3><p>Information om öppettider och service i bibliotek 20.</p></div></a></li></ol></main></body></html>"
+      },
+      "all_samples_per_build": {
+        "baseline": {
+          "links": 20,
+          "link_boundaries": 40,
+          "margins": 19,
+          "run_count": 251,
+          "script_errors": 0,
+          "failed_sources": [],
+          "listener_errors": 0,
+          "simulated_fetches": 0,
+          "stylesheets": 0,
+          "paint_sha256": "6ea2887156a7f4714dc83c34cedde6ae97fc2e905a2e1f53c362854935029e0b"
+        },
+        "candidate": {
+          "links": 20,
+          "link_boundaries": 40,
+          "margins": 19,
+          "run_count": 251,
+          "script_errors": 0,
+          "failed_sources": [],
+          "listener_errors": 0,
+          "simulated_fetches": 0,
+          "stylesheets": 0,
+          "paint_sha256": "6ea2887156a7f4714dc83c34cedde6ae97fc2e905a2e1f53c362854935029e0b"
+        }
+      },
+      "summary": {
+        "first_ms": {
+          "baseline": {
+            "median": 32.1532,
+            "p95": 56.0312
+          },
+          "candidate": {
+            "median": 33.1776,
+            "p95": 44.9746
+          },
+          "change_pct": {
+            "median": 3.19,
+            "p95": -19.73
+          },
+          "candidate_lower_pairs": 25
+        },
+        "host_cpu_ms": {
+          "baseline": {
+            "median": 7.0644,
+            "p95": 10.1021
+          },
+          "candidate": {
+            "median": 7.1524,
+            "p95": 10.4008
+          },
+          "change_pct": {
+            "median": 1.25,
+            "p95": 2.96
+          },
+          "candidate_lower_pairs": 30
+        },
+        "child_cpu_ms": {
+          "baseline": {
+            "median": 29.874,
+            "p95": 42.071
+          },
+          "candidate": {
+            "median": 30.9405,
+            "p95": 40.935
+          },
+          "change_pct": {
+            "median": 3.57,
+            "p95": -2.7
+          },
+          "candidate_lower_pairs": 27
+        },
+        "combined_cpu_ms": {
+          "baseline": {
+            "median": 37.0299,
+            "p95": 55.2268
+          },
+          "candidate": {
+            "median": 38.1157,
+            "p95": 50.8263
+          },
+          "change_pct": {
+            "median": 2.93,
+            "p95": -7.97
+          },
+          "candidate_lower_pairs": 27
+        },
+        "host_peak_kib": {
+          "baseline": {
+            "median": 23324.0,
+            "p95": 23328
+          },
+          "candidate": {
+            "median": 23328.0,
+            "p95": 23332
+          },
+          "change_pct": {
+            "median": 0.02,
+            "p95": 0.02
+          },
+          "candidate_lower_pairs": 5
+        },
+        "child_peak_kib": {
+          "baseline": {
+            "median": 22556.0,
+            "p95": 22560
+          },
+          "candidate": {
+            "median": 22560.0,
+            "p95": 22564
+          },
+          "change_pct": {
+            "median": 0.02,
+            "p95": 0.02
+          },
+          "candidate_lower_pairs": 2
+        }
+      },
+      "warmup": {
+        "baseline": {
+          "first_ms": 42.941,
+          "host_cpu_ms": 9.9899,
+          "child_cpu_ms": 38.444,
+          "combined_cpu_ms": 48.4339,
+          "host_peak_kib": 23324,
+          "child_peak_kib": 22556
+        },
+        "candidate": {
+          "first_ms": 33.158,
+          "host_cpu_ms": 10.9498,
+          "child_cpu_ms": 27.988,
+          "combined_cpu_ms": 38.9378,
+          "host_peak_kib": 23324,
+          "child_peak_kib": 22556
+        }
+      },
+      "rows": [
+        {
+          "pair": 1,
+          "first": "baseline",
+          "baseline": {
+            "first_ms": 38.3572,
+            "host_cpu_ms": 6.1238,
+            "child_cpu_ms": 40.01,
+            "combined_cpu_ms": 46.1338,
+            "host_peak_kib": 23312,
+            "child_peak_kib": 22544
+          },
+          "candidate": {
+            "first_ms": 32.936,
+            "host_cpu_ms": 6.4356,
+            "child_cpu_ms": 31.624,
+            "combined_cpu_ms": 38.0596,
+            "host_peak_kib": 23328,
+            "child_peak_kib": 22560
+          }
+        },
+        {
+          "pair": 2,
+          "first": "candidate",
+          "candidate": {
+            "first_ms": 44.9746,
+            "host_cpu_ms": 9.8913,
+            "child_cpu_ms": 40.935,
+            "combined_cpu_ms": 50.8263,
+            "host_peak_kib": 23328,
+            "child_peak_kib": 22560
+          },
+          "baseline": {
+            "first_ms": 34.4135,
+            "host_cpu_ms": 8.5531,
+            "child_cpu_ms": 31.864,
+            "combined_cpu_ms": 40.4171,
+            "host_peak_kib": 23324,
+            "child_peak_kib": 22556
+          }
+        },
+        {
+          "pair": 3,
+          "first": "baseline",
+          "baseline": {
+            "first_ms": 34.1558,
+            "host_cpu_ms": 7.2045,
+            "child_cpu_ms": 32.36,
+            "combined_cpu_ms": 39.5645,
+            "host_peak_kib": 23324,
+            "child_peak_kib": 22556
+          },
+          "candidate": {
+            "first_ms": 36.9198,
+            "host_cpu_ms": 6.5956,
+            "child_cpu_ms": 32.591,
+            "combined_cpu_ms": 39.1866,
+            "host_peak_kib": 23328,
+            "child_peak_kib": 22560
+          }
+        },
+        {
+          "pair": 4,
+          "first": "candidate",
+          "candidate": {
+            "first_ms": 49.2835,
+            "host_cpu_ms": 9.0254,
+            "child_cpu_ms": 44.633,
+            "combined_cpu_ms": 53.6584,
+            "host_peak_kib": 23332,
+            "child_peak_kib": 22564
+          },
+          "baseline": {
+            "first_ms": 36.9713,
+            "host_cpu_ms": 6.6055,
+            "child_cpu_ms": 34.911,
+            "combined_cpu_ms": 41.5165,
+            "host_peak_kib": 23324,
+            "child_peak_kib": 22556
+          }
+        },
+        {
+          "pair": 5,
+          "first": "baseline",
+          "baseline": {
+            "first_ms": 30.5446,
+            "host_cpu_ms": 6.8757,
+            "child_cpu_ms": 27.827,
+            "combined_cpu_ms": 34.7027,
+            "host_peak_kib": 23324,
+            "child_peak_kib": 22556
+          },
+          "candidate": {
+            "first_ms": 35.8625,
+            "host_cpu_ms": 7.4692,
+            "child_cpu_ms": 33.957,
+            "combined_cpu_ms": 41.4262,
+            "host_peak_kib": 23328,
+            "child_peak_kib": 22560
+          }
+        },
+        {
+          "pair": 6,
+          "first": "candidate",
+          "candidate": {
+            "first_ms": 28.1284,
+            "host_cpu_ms": 6.376,
+            "child_cpu_ms": 26.807,
+            "combined_cpu_ms": 33.183,
+            "host_peak_kib": 23324,
+            "child_peak_kib": 22556
+          },
+          "baseline": {
+            "first_ms": 36.6474,
+            "host_cpu_ms": 8.9923,
+            "child_cpu_ms": 33.739,
+            "combined_cpu_ms": 42.7313,
+            "host_peak_kib": 23196,
+            "child_peak_kib": 22556
+          }
+        },
+        {
+          "pair": 7,
+          "first": "baseline",
+          "baseline": {
+            "first_ms": 28.4808,
+            "host_cpu_ms": 6.5842,
+            "child_cpu_ms": 26.559,
+            "combined_cpu_ms": 33.1432,
+            "host_peak_kib": 23324,
+            "child_peak_kib": 22556
+          },
+          "candidate": {
+            "first_ms": 35.6477,
+            "host_cpu_ms": 7.0936,
+            "child_cpu_ms": 34.513,
+            "combined_cpu_ms": 41.6066,
+            "host_peak_kib": 23332,
+            "child_peak_kib": 22564
+          }
+        },
+        {
+          "pair": 8,
+          "first": "candidate",
+          "candidate": {
+            "first_ms": 36.6759,
+            "host_cpu_ms": 7.4773,
+            "child_cpu_ms": 34.675,
+            "combined_cpu_ms": 42.1523,
+            "host_peak_kib": 23328,
+            "child_peak_kib": 22560
+          },
+          "baseline": {
+            "first_ms": 35.3041,
+            "host_cpu_ms": 8.8983,
+            "child_cpu_ms": 32.45,
+            "combined_cpu_ms": 41.3483,
+            "host_peak_kib": 23324,
+            "child_peak_kib": 22556
+          }
+        },
+        {
+          "pair": 9,
+          "first": "baseline",
+          "baseline": {
+            "first_ms": 41.4786,
+            "host_cpu_ms": 10.1021,
+            "child_cpu_ms": 36.442,
+            "combined_cpu_ms": 46.5441,
+            "host_peak_kib": 23324,
+            "child_peak_kib": 22556
+          },
+          "candidate": {
+            "first_ms": 33.9943,
+            "host_cpu_ms": 7.4866,
+            "child_cpu_ms": 29.598,
+            "combined_cpu_ms": 37.0846,
+            "host_peak_kib": 23328,
+            "child_peak_kib": 22560
+          }
+        },
+        {
+          "pair": 10,
+          "first": "candidate",
+          "candidate": {
+            "first_ms": 31.5257,
+            "host_cpu_ms": 7.1398,
+            "child_cpu_ms": 29.179,
+            "combined_cpu_ms": 36.3188,
+            "host_peak_kib": 23328,
+            "child_peak_kib": 22560
+          },
+          "baseline": {
+            "first_ms": 28.1668,
+            "host_cpu_ms": 6.4802,
+            "child_cpu_ms": 28.519,
+            "combined_cpu_ms": 34.9992,
+            "host_peak_kib": 23328,
+            "child_peak_kib": 22560
+          }
+        },
+        {
+          "pair": 11,
+          "first": "baseline",
+          "baseline": {
+            "first_ms": 34.0299,
+            "host_cpu_ms": 6.3233,
+            "child_cpu_ms": 31.883,
+            "combined_cpu_ms": 38.2063,
+            "host_peak_kib": 23328,
+            "child_peak_kib": 22560
+          },
+          "candidate": {
+            "first_ms": 32.1814,
+            "host_cpu_ms": 7.1376,
+            "child_cpu_ms": 29.959,
+            "combined_cpu_ms": 37.0966,
+            "host_peak_kib": 23204,
+            "child_peak_kib": 22564
+          }
+        },
+        {
+          "pair": 12,
+          "first": "candidate",
+          "candidate": {
+            "first_ms": 30.0693,
+            "host_cpu_ms": 5.6757,
+            "child_cpu_ms": 28.521,
+            "combined_cpu_ms": 34.1967,
+            "host_peak_kib": 23360,
+            "child_peak_kib": 22592
+          },
+          "baseline": {
+            "first_ms": 29.351,
+            "host_cpu_ms": 7.308,
+            "child_cpu_ms": 26.938,
+            "combined_cpu_ms": 34.246,
+            "host_peak_kib": 23328,
+            "child_peak_kib": 22560
+          }
+        },
+        {
+          "pair": 13,
+          "first": "baseline",
+          "baseline": {
+            "first_ms": 28.6856,
+            "host_cpu_ms": 6.7563,
+            "child_cpu_ms": 27.617,
+            "combined_cpu_ms": 34.3733,
+            "host_peak_kib": 23324,
+            "child_peak_kib": 22556
+          },
+          "candidate": {
+            "first_ms": 32.116,
+            "host_cpu_ms": 8.7587,
+            "child_cpu_ms": 28.173,
+            "combined_cpu_ms": 36.9317,
+            "host_peak_kib": 23328,
+            "child_peak_kib": 22560
+          }
+        },
+        {
+          "pair": 14,
+          "first": "candidate",
+          "candidate": {
+            "first_ms": 40.1655,
+            "host_cpu_ms": 7.2522,
+            "child_cpu_ms": 38.715,
+            "combined_cpu_ms": 45.9672,
+            "host_peak_kib": 23200,
+            "child_peak_kib": 22560
+          },
+          "baseline": {
+            "first_ms": 28.7335,
+            "host_cpu_ms": 6.6582,
+            "child_cpu_ms": 27.11,
+            "combined_cpu_ms": 33.7682,
+            "host_peak_kib": 23324,
+            "child_peak_kib": 22556
+          }
+        },
+        {
+          "pair": 15,
+          "first": "baseline",
+          "baseline": {
+            "first_ms": 30.7157,
+            "host_cpu_ms": 6.347,
+            "child_cpu_ms": 29.537,
+            "combined_cpu_ms": 35.884,
+            "host_peak_kib": 23324,
+            "child_peak_kib": 22556
+          },
+          "candidate": {
+            "first_ms": 31.6291,
+            "host_cpu_ms": 6.4741,
+            "child_cpu_ms": 30.431,
+            "combined_cpu_ms": 36.9051,
+            "host_peak_kib": 23332,
+            "child_peak_kib": 22564
+          }
+        },
+        {
+          "pair": 16,
+          "first": "candidate",
+          "candidate": {
+            "first_ms": 32.8053,
+            "host_cpu_ms": 7.165,
+            "child_cpu_ms": 30.856,
+            "combined_cpu_ms": 38.021,
+            "host_peak_kib": 23328,
+            "child_peak_kib": 22560
+          },
+          "baseline": {
+            "first_ms": 38.5648,
+            "host_cpu_ms": 11.451,
+            "child_cpu_ms": 32.358,
+            "combined_cpu_ms": 43.809,
+            "host_peak_kib": 23328,
+            "child_peak_kib": 22560
+          }
+        },
+        {
+          "pair": 17,
+          "first": "baseline",
+          "baseline": {
+            "first_ms": 33.8912,
+            "host_cpu_ms": 7.3136,
+            "child_cpu_ms": 35.724,
+            "combined_cpu_ms": 43.0376,
+            "host_peak_kib": 23324,
+            "child_peak_kib": 22556
+          },
+          "candidate": {
+            "first_ms": 33.5926,
+            "host_cpu_ms": 7.1003,
+            "child_cpu_ms": 33.601,
+            "combined_cpu_ms": 40.7013,
+            "host_peak_kib": 23328,
+            "child_peak_kib": 22560
+          }
+        },
+        {
+          "pair": 18,
+          "first": "candidate",
+          "candidate": {
+            "first_ms": 42.7881,
+            "host_cpu_ms": 9.7768,
+            "child_cpu_ms": 40.67,
+            "combined_cpu_ms": 50.4468,
+            "host_peak_kib": 23328,
+            "child_peak_kib": 22560
+          },
+          "baseline": {
+            "first_ms": 30.7769,
+            "host_cpu_ms": 6.531,
+            "child_cpu_ms": 30.023,
+            "combined_cpu_ms": 36.554,
+            "host_peak_kib": 23324,
+            "child_peak_kib": 22556
+          }
+        },
+        {
+          "pair": 19,
+          "first": "baseline",
+          "baseline": {
+            "first_ms": 162.7311,
+            "host_cpu_ms": 142.2735,
+            "child_cpu_ms": 27.038,
+            "combined_cpu_ms": 169.3115,
+            "host_peak_kib": 23320,
+            "child_peak_kib": 22552
+          },
+          "candidate": {
+            "first_ms": 36.998,
+            "host_cpu_ms": 9.0922,
+            "child_cpu_ms": 33.715,
+            "combined_cpu_ms": 42.8072,
+            "host_peak_kib": 23328,
+            "child_peak_kib": 22560
+          }
+        },
+        {
+          "pair": 20,
+          "first": "candidate",
+          "candidate": {
+            "first_ms": 36.0586,
+            "host_cpu_ms": 6.9402,
+            "child_cpu_ms": 33.942,
+            "combined_cpu_ms": 40.8822,
+            "host_peak_kib": 23332,
+            "child_peak_kib": 22564
+          },
+          "baseline": {
+            "first_ms": 28.5446,
+            "host_cpu_ms": 6.8955,
+            "child_cpu_ms": 27.205,
+            "combined_cpu_ms": 34.1005,
+            "host_peak_kib": 23324,
+            "child_peak_kib": 22556
+          }
+        },
+        {
+          "pair": 21,
+          "first": "baseline",
+          "baseline": {
+            "first_ms": 29.7442,
+            "host_cpu_ms": 6.4965,
+            "child_cpu_ms": 28.307,
+            "combined_cpu_ms": 34.8035,
+            "host_peak_kib": 23324,
+            "child_peak_kib": 22556
+          },
+          "candidate": {
+            "first_ms": 34.3286,
+            "host_cpu_ms": 11.2452,
+            "child_cpu_ms": 28.424,
+            "combined_cpu_ms": 39.6692,
+            "host_peak_kib": 23324,
+            "child_peak_kib": 22556
+          }
+        },
+        {
+          "pair": 22,
+          "first": "candidate",
+          "candidate": {
+            "first_ms": 29.8454,
+            "host_cpu_ms": 8.2509,
+            "child_cpu_ms": 26.452,
+            "combined_cpu_ms": 34.7029,
+            "host_peak_kib": 23328,
+            "child_peak_kib": 22560
+          },
+          "baseline": {
+            "first_ms": 28.8853,
+            "host_cpu_ms": 6.396,
+            "child_cpu_ms": 27.248,
+            "combined_cpu_ms": 33.644,
+            "host_peak_kib": 23324,
+            "child_peak_kib": 22556
+          }
+        },
+        {
+          "pair": 23,
+          "first": "baseline",
+          "baseline": {
+            "first_ms": 32.3879,
+            "host_cpu_ms": 9.2839,
+            "child_cpu_ms": 28.628,
+            "combined_cpu_ms": 37.9119,
+            "host_peak_kib": 23328,
+            "child_peak_kib": 22560
+          },
+          "candidate": {
+            "first_ms": 34.6022,
+            "host_cpu_ms": 6.6219,
+            "child_cpu_ms": 32.722,
+            "combined_cpu_ms": 39.3439,
+            "host_peak_kib": 23324,
+            "child_peak_kib": 22556
+          }
+        },
+        {
+          "pair": 24,
+          "first": "candidate",
+          "candidate": {
+            "first_ms": 27.1917,
+            "host_cpu_ms": 6.5006,
+            "child_cpu_ms": 26.857,
+            "combined_cpu_ms": 33.3576,
+            "host_peak_kib": 23328,
+            "child_peak_kib": 22560
+          },
+          "baseline": {
+            "first_ms": 29.0602,
+            "host_cpu_ms": 6.8018,
+            "child_cpu_ms": 27.805,
+            "combined_cpu_ms": 34.6068,
+            "host_peak_kib": 23324,
+            "child_peak_kib": 22556
+          }
+        },
+        {
+          "pair": 25,
+          "first": "baseline",
+          "baseline": {
+            "first_ms": 28.2222,
+            "host_cpu_ms": 6.9731,
+            "child_cpu_ms": 26.796,
+            "combined_cpu_ms": 33.7691,
+            "host_peak_kib": 23324,
+            "child_peak_kib": 22556
+          },
+          "candidate": {
+            "first_ms": 36.6184,
+            "host_cpu_ms": 7.3082,
+            "child_cpu_ms": 34.328,
+            "combined_cpu_ms": 41.6362,
+            "host_peak_kib": 23328,
+            "child_peak_kib": 22560
+          }
+        },
+        {
+          "pair": 26,
+          "first": "candidate",
+          "candidate": {
+            "first_ms": 27.5041,
+            "host_cpu_ms": 6.1835,
+            "child_cpu_ms": 27.606,
+            "combined_cpu_ms": 33.7895,
+            "host_peak_kib": 23328,
+            "child_peak_kib": 22560
+          },
+          "baseline": {
+            "first_ms": 35.9792,
+            "host_cpu_ms": 7.2351,
+            "child_cpu_ms": 33.454,
+            "combined_cpu_ms": 40.6891,
+            "host_peak_kib": 23320,
+            "child_peak_kib": 22552
+          }
+        },
+        {
+          "pair": 27,
+          "first": "baseline",
+          "baseline": {
+            "first_ms": 30.0105,
+            "host_cpu_ms": 7.1659,
+            "child_cpu_ms": 27.187,
+            "combined_cpu_ms": 34.3529,
+            "host_peak_kib": 23328,
+            "child_peak_kib": 22560
+          },
+          "candidate": {
+            "first_ms": 28.9199,
+            "host_cpu_ms": 7.6455,
+            "child_cpu_ms": 25.935,
+            "combined_cpu_ms": 33.5805,
+            "host_peak_kib": 23328,
+            "child_peak_kib": 22560
+          }
+        },
+        {
+          "pair": 28,
+          "first": "candidate",
+          "candidate": {
+            "first_ms": 33.3658,
+            "host_cpu_ms": 6.9686,
+            "child_cpu_ms": 31.233,
+            "combined_cpu_ms": 38.2016,
+            "host_peak_kib": 23328,
+            "child_peak_kib": 22560
+          },
+          "baseline": {
+            "first_ms": 32.306,
+            "host_cpu_ms": 9.4477,
+            "child_cpu_ms": 28.629,
+            "combined_cpu_ms": 38.0767,
+            "host_peak_kib": 23324,
+            "child_peak_kib": 22556
+          }
+        },
+        {
+          "pair": 29,
+          "first": "baseline",
+          "baseline": {
+            "first_ms": 31.7605,
+            "host_cpu_ms": 6.2027,
+            "child_cpu_ms": 30.568,
+            "combined_cpu_ms": 36.7707,
+            "host_peak_kib": 23324,
+            "child_peak_kib": 22556
+          },
+          "candidate": {
+            "first_ms": 31.7829,
+            "host_cpu_ms": 9.2451,
+            "child_cpu_ms": 27.596,
+            "combined_cpu_ms": 36.8411,
+            "host_peak_kib": 23328,
+            "child_peak_kib": 22560
+          }
+        },
+        {
+          "pair": 30,
+          "first": "candidate",
+          "candidate": {
+            "first_ms": 29.8965,
+            "host_cpu_ms": 6.3265,
+            "child_cpu_ms": 28.809,
+            "combined_cpu_ms": 35.1355,
+            "host_peak_kib": 23328,
+            "child_peak_kib": 22560
+          },
+          "baseline": {
+            "first_ms": 33.8333,
+            "host_cpu_ms": 9.779,
+            "child_cpu_ms": 30.613,
+            "combined_cpu_ms": 40.392,
+            "host_peak_kib": 23324,
+            "child_peak_kib": 22556
+          }
+        },
+        {
+          "pair": 31,
+          "first": "baseline",
+          "baseline": {
+            "first_ms": 30.9408,
+            "host_cpu_ms": 7.9749,
+            "child_cpu_ms": 26.425,
+            "combined_cpu_ms": 34.3999,
+            "host_peak_kib": 23324,
+            "child_peak_kib": 22556
+          },
+          "candidate": {
+            "first_ms": 28.7967,
+            "host_cpu_ms": 7.0039,
+            "child_cpu_ms": 26.558,
+            "combined_cpu_ms": 33.5619,
+            "host_peak_kib": 23328,
+            "child_peak_kib": 22560
+          }
+        },
+        {
+          "pair": 32,
+          "first": "candidate",
+          "candidate": {
+            "first_ms": 34.8599,
+            "host_cpu_ms": 10.4008,
+            "child_cpu_ms": 26.783,
+            "combined_cpu_ms": 37.1838,
+            "host_peak_kib": 23328,
+            "child_peak_kib": 22560
+          },
+          "baseline": {
+            "first_ms": 32.1324,
+            "host_cpu_ms": 7.024,
+            "child_cpu_ms": 28.252,
+            "combined_cpu_ms": 35.276,
+            "host_peak_kib": 23320,
+            "child_peak_kib": 22552
+          }
+        },
+        {
+          "pair": 33,
+          "first": "baseline",
+          "baseline": {
+            "first_ms": 30.3645,
+            "host_cpu_ms": 7.0445,
+            "child_cpu_ms": 27.664,
+            "combined_cpu_ms": 34.7085,
+            "host_peak_kib": 23324,
+            "child_peak_kib": 22556
+          },
+          "candidate": {
+            "first_ms": 31.594,
+            "host_cpu_ms": 6.6759,
+            "child_cpu_ms": 32.093,
+            "combined_cpu_ms": 38.7689,
+            "host_peak_kib": 23328,
+            "child_peak_kib": 22560
+          }
+        },
+        {
+          "pair": 34,
+          "first": "candidate",
+          "candidate": {
+            "first_ms": 31.5399,
+            "host_cpu_ms": 6.641,
+            "child_cpu_ms": 30.607,
+            "combined_cpu_ms": 37.248,
+            "host_peak_kib": 23332,
+            "child_peak_kib": 22564
+          },
+          "baseline": {
+            "first_ms": 27.7887,
+            "host_cpu_ms": 5.9938,
+            "child_cpu_ms": 26.6,
+            "combined_cpu_ms": 32.5938,
+            "host_peak_kib": 23324,
+            "child_peak_kib": 22556
+          }
+        },
+        {
+          "pair": 35,
+          "first": "baseline",
+          "baseline": {
+            "first_ms": 30.8343,
+            "host_cpu_ms": 7.7358,
+            "child_cpu_ms": 26.21,
+            "combined_cpu_ms": 33.9458,
+            "host_peak_kib": 23328,
+            "child_peak_kib": 22560
+          },
+          "candidate": {
+            "first_ms": 30.7396,
+            "host_cpu_ms": 5.8981,
+            "child_cpu_ms": 30.476,
+            "combined_cpu_ms": 36.3741,
+            "host_peak_kib": 23332,
+            "child_peak_kib": 22564
+          }
+        },
+        {
+          "pair": 36,
+          "first": "candidate",
+          "candidate": {
+            "first_ms": 30.7813,
+            "host_cpu_ms": 7.1309,
+            "child_cpu_ms": 28.756,
+            "combined_cpu_ms": 35.8869,
+            "host_peak_kib": 23328,
+            "child_peak_kib": 22560
+          },
+          "baseline": {
+            "first_ms": 30.3278,
+            "host_cpu_ms": 7.1702,
+            "child_cpu_ms": 28.583,
+            "combined_cpu_ms": 35.7532,
+            "host_peak_kib": 23328,
+            "child_peak_kib": 22560
+          }
+        },
+        {
+          "pair": 37,
+          "first": "baseline",
+          "baseline": {
+            "first_ms": 29.8049,
+            "host_cpu_ms": 6.3571,
+            "child_cpu_ms": 28.171,
+            "combined_cpu_ms": 34.5281,
+            "host_peak_kib": 23328,
+            "child_peak_kib": 22560
+          },
+          "candidate": {
+            "first_ms": 31.2329,
+            "host_cpu_ms": 6.4786,
+            "child_cpu_ms": 30.32,
+            "combined_cpu_ms": 36.7986,
+            "host_peak_kib": 23344,
+            "child_peak_kib": 22576
+          }
+        },
+        {
+          "pair": 38,
+          "first": "candidate",
+          "candidate": {
+            "first_ms": 31.2567,
+            "host_cpu_ms": 6.5553,
+            "child_cpu_ms": 31.025,
+            "combined_cpu_ms": 37.5803,
+            "host_peak_kib": 23332,
+            "child_peak_kib": 22564
+          },
+          "baseline": {
+            "first_ms": 63.3592,
+            "host_cpu_ms": 10.9233,
+            "child_cpu_ms": 61.68,
+            "combined_cpu_ms": 72.6033,
+            "host_peak_kib": 23324,
+            "child_peak_kib": 22556
+          }
+        },
+        {
+          "pair": 39,
+          "first": "baseline",
+          "baseline": {
+            "first_ms": 29.7119,
+            "host_cpu_ms": 7.1603,
+            "child_cpu_ms": 28.753,
+            "combined_cpu_ms": 35.9133,
+            "host_peak_kib": 23188,
+            "child_peak_kib": 22548
+          },
+          "candidate": {
+            "first_ms": 29.3748,
+            "host_cpu_ms": 6.0128,
+            "child_cpu_ms": 26.482,
+            "combined_cpu_ms": 32.4948,
+            "host_peak_kib": 23328,
+            "child_peak_kib": 22560
+          }
+        },
+        {
+          "pair": 40,
+          "first": "candidate",
+          "candidate": {
+            "first_ms": 35.1333,
+            "host_cpu_ms": 8.3834,
+            "child_cpu_ms": 31.839,
+            "combined_cpu_ms": 40.2223,
+            "host_peak_kib": 23328,
+            "child_peak_kib": 22560
+          },
+          "baseline": {
+            "first_ms": 32.5811,
+            "host_cpu_ms": 6.2797,
+            "child_cpu_ms": 30.099,
+            "combined_cpu_ms": 36.3787,
+            "host_peak_kib": 23328,
+            "child_peak_kib": 22560
+          }
+        },
+        {
+          "pair": 41,
+          "first": "baseline",
+          "baseline": {
+            "first_ms": 31.7026,
+            "host_cpu_ms": 6.9379,
+            "child_cpu_ms": 30.382,
+            "combined_cpu_ms": 37.3199,
+            "host_peak_kib": 23324,
+            "child_peak_kib": 22556
+          },
+          "candidate": {
+            "first_ms": 36.2356,
+            "host_cpu_ms": 9.4682,
+            "child_cpu_ms": 31.49,
+            "combined_cpu_ms": 40.9582,
+            "host_peak_kib": 23332,
+            "child_peak_kib": 22564
+          }
+        },
+        {
+          "pair": 42,
+          "first": "candidate",
+          "candidate": {
+            "first_ms": 39.0847,
+            "host_cpu_ms": 7.8038,
+            "child_cpu_ms": 35.68,
+            "combined_cpu_ms": 43.4838,
+            "host_peak_kib": 23328,
+            "child_peak_kib": 22560
+          },
+          "baseline": {
+            "first_ms": 28.9193,
+            "host_cpu_ms": 6.4244,
+            "child_cpu_ms": 27.493,
+            "combined_cpu_ms": 33.9174,
+            "host_peak_kib": 23324,
+            "child_peak_kib": 22556
+          }
+        },
+        {
+          "pair": 43,
+          "first": "baseline",
+          "baseline": {
+            "first_ms": 36.0098,
+            "host_cpu_ms": 9.1045,
+            "child_cpu_ms": 32.806,
+            "combined_cpu_ms": 41.9105,
+            "host_peak_kib": 23324,
+            "child_peak_kib": 22556
+          },
+          "candidate": {
+            "first_ms": 40.923,
+            "host_cpu_ms": 6.7476,
+            "child_cpu_ms": 31.418,
+            "combined_cpu_ms": 38.1656,
+            "host_peak_kib": 23324,
+            "child_peak_kib": 22556
+          }
+        },
+        {
+          "pair": 44,
+          "first": "candidate",
+          "candidate": {
+            "first_ms": 29.5259,
+            "host_cpu_ms": 7.1294,
+            "child_cpu_ms": 27.053,
+            "combined_cpu_ms": 34.1824,
+            "host_peak_kib": 23200,
+            "child_peak_kib": 22560
+          },
+          "baseline": {
+            "first_ms": 28.7287,
+            "host_cpu_ms": 5.7122,
+            "child_cpu_ms": 27.99,
+            "combined_cpu_ms": 33.7022,
+            "host_peak_kib": 23328,
+            "child_peak_kib": 22560
+          }
+        },
+        {
+          "pair": 45,
+          "first": "baseline",
+          "baseline": {
+            "first_ms": 46.9817,
+            "host_cpu_ms": 6.6518,
+            "child_cpu_ms": 48.575,
+            "combined_cpu_ms": 55.2268,
+            "host_peak_kib": 23328,
+            "child_peak_kib": 22560
+          },
+          "candidate": {
+            "first_ms": 28.7944,
+            "host_cpu_ms": 5.7969,
+            "child_cpu_ms": 28.113,
+            "combined_cpu_ms": 33.9099,
+            "host_peak_kib": 23328,
+            "child_peak_kib": 22560
+          }
+        },
+        {
+          "pair": 46,
+          "first": "candidate",
+          "candidate": {
+            "first_ms": 39.3403,
+            "host_cpu_ms": 10.3265,
+            "child_cpu_ms": 34.037,
+            "combined_cpu_ms": 44.3635,
+            "host_peak_kib": 23328,
+            "child_peak_kib": 22560
+          },
+          "baseline": {
+            "first_ms": 32.1741,
+            "host_cpu_ms": 7.862,
+            "child_cpu_ms": 38.724,
+            "combined_cpu_ms": 46.586,
+            "host_peak_kib": 23324,
+            "child_peak_kib": 22556
+          }
+        },
+        {
+          "pair": 47,
+          "first": "baseline",
+          "baseline": {
+            "first_ms": 30.9028,
+            "host_cpu_ms": 7.2934,
+            "child_cpu_ms": 28.879,
+            "combined_cpu_ms": 36.1724,
+            "host_peak_kib": 23324,
+            "child_peak_kib": 22556
+          },
+          "candidate": {
+            "first_ms": 36.0084,
+            "host_cpu_ms": 7.1789,
+            "child_cpu_ms": 33.319,
+            "combined_cpu_ms": 40.4979,
+            "host_peak_kib": 23324,
+            "child_peak_kib": 22556
+          }
+        },
+        {
+          "pair": 48,
+          "first": "candidate",
+          "candidate": {
+            "first_ms": 36.2388,
+            "host_cpu_ms": 8.0515,
+            "child_cpu_ms": 35.419,
+            "combined_cpu_ms": 43.4705,
+            "host_peak_kib": 23324,
+            "child_peak_kib": 22556
+          },
+          "baseline": {
+            "first_ms": 45.2424,
+            "host_cpu_ms": 6.8214,
+            "child_cpu_ms": 42.071,
+            "combined_cpu_ms": 48.8924,
+            "host_peak_kib": 23324,
+            "child_peak_kib": 22556
+          }
+        },
+        {
+          "pair": 49,
+          "first": "baseline",
+          "baseline": {
+            "first_ms": 29.1957,
+            "host_cpu_ms": 6.6341,
+            "child_cpu_ms": 27.122,
+            "combined_cpu_ms": 33.7561,
+            "host_peak_kib": 23328,
+            "child_peak_kib": 22560
+          },
+          "candidate": {
+            "first_ms": 38.4427,
+            "host_cpu_ms": 7.7306,
+            "child_cpu_ms": 37.014,
+            "combined_cpu_ms": 44.7446,
+            "host_peak_kib": 23328,
+            "child_peak_kib": 22560
+          }
+        },
+        {
+          "pair": 50,
+          "first": "candidate",
+          "candidate": {
+            "first_ms": 65.9599,
+            "host_cpu_ms": 14.0611,
+            "child_cpu_ms": 57.046,
+            "combined_cpu_ms": 71.1071,
+            "host_peak_kib": 23332,
+            "child_peak_kib": 22564
+          },
+          "baseline": {
+            "first_ms": 34.5025,
+            "host_cpu_ms": 7.5665,
+            "child_cpu_ms": 32.084,
+            "combined_cpu_ms": 39.6505,
+            "host_peak_kib": 23324,
+            "child_peak_kib": 22556
+          }
+        },
+        {
+          "pair": 51,
+          "first": "baseline",
+          "baseline": {
+            "first_ms": 38.9756,
+            "host_cpu_ms": 9.0369,
+            "child_cpu_ms": 37.459,
+            "combined_cpu_ms": 46.4959,
+            "host_peak_kib": 23324,
+            "child_peak_kib": 22556
+          },
+          "candidate": {
+            "first_ms": 35.1553,
+            "host_cpu_ms": 7.5403,
+            "child_cpu_ms": 32.157,
+            "combined_cpu_ms": 39.6973,
+            "host_peak_kib": 23332,
+            "child_peak_kib": 22564
+          }
+        },
+        {
+          "pair": 52,
+          "first": "candidate",
+          "candidate": {
+            "first_ms": 46.0462,
+            "host_cpu_ms": 10.9527,
+            "child_cpu_ms": 42.631,
+            "combined_cpu_ms": 53.5837,
+            "host_peak_kib": 23328,
+            "child_peak_kib": 22560
+          },
+          "baseline": {
+            "first_ms": 38.8455,
+            "host_cpu_ms": 8.0152,
+            "child_cpu_ms": 35.117,
+            "combined_cpu_ms": 43.1322,
+            "host_peak_kib": 23328,
+            "child_peak_kib": 22560
+          }
+        },
+        {
+          "pair": 53,
+          "first": "baseline",
+          "baseline": {
+            "first_ms": 33.3618,
+            "host_cpu_ms": 9.37,
+            "child_cpu_ms": 32.101,
+            "combined_cpu_ms": 41.471,
+            "host_peak_kib": 23328,
+            "child_peak_kib": 22560
+          },
+          "candidate": {
+            "first_ms": 32.7597,
+            "host_cpu_ms": 8.8463,
+            "child_cpu_ms": 29.687,
+            "combined_cpu_ms": 38.5333,
+            "host_peak_kib": 23328,
+            "child_peak_kib": 22560
+          }
+        },
+        {
+          "pair": 54,
+          "first": "candidate",
+          "candidate": {
+            "first_ms": 26.6997,
+            "host_cpu_ms": 6.1325,
+            "child_cpu_ms": 26.273,
+            "combined_cpu_ms": 32.4055,
+            "host_peak_kib": 23328,
+            "child_peak_kib": 22560
+          },
+          "baseline": {
+            "first_ms": 30.8136,
+            "host_cpu_ms": 6.5236,
+            "child_cpu_ms": 29.725,
+            "combined_cpu_ms": 36.2486,
+            "host_peak_kib": 23324,
+            "child_peak_kib": 22556
+          }
+        },
+        {
+          "pair": 55,
+          "first": "baseline",
+          "baseline": {
+            "first_ms": 28.8006,
+            "host_cpu_ms": 7.0144,
+            "child_cpu_ms": 26.789,
+            "combined_cpu_ms": 33.8034,
+            "host_peak_kib": 23320,
+            "child_peak_kib": 22552
+          },
+          "candidate": {
+            "first_ms": 32.9895,
+            "host_cpu_ms": 8.3496,
+            "child_cpu_ms": 29.631,
+            "combined_cpu_ms": 37.9806,
+            "host_peak_kib": 23332,
+            "child_peak_kib": 22564
+          }
+        },
+        {
+          "pair": 56,
+          "first": "candidate",
+          "candidate": {
+            "first_ms": 33.5509,
+            "host_cpu_ms": 6.4397,
+            "child_cpu_ms": 34.034,
+            "combined_cpu_ms": 40.4737,
+            "host_peak_kib": 23328,
+            "child_peak_kib": 22560
+          },
+          "baseline": {
+            "first_ms": 56.0312,
+            "host_cpu_ms": 6.6361,
+            "child_cpu_ms": 54.941,
+            "combined_cpu_ms": 61.5771,
+            "host_peak_kib": 23252,
+            "child_peak_kib": 22484
+          }
+        },
+        {
+          "pair": 57,
+          "first": "baseline",
+          "baseline": {
+            "first_ms": 35.0618,
+            "host_cpu_ms": 10.0056,
+            "child_cpu_ms": 30.784,
+            "combined_cpu_ms": 40.7896,
+            "host_peak_kib": 23328,
+            "child_peak_kib": 22560
+          },
+          "candidate": {
+            "first_ms": 31.8116,
+            "host_cpu_ms": 7.8547,
+            "child_cpu_ms": 30.211,
+            "combined_cpu_ms": 38.0657,
+            "host_peak_kib": 23196,
+            "child_peak_kib": 22556
+          }
+        },
+        {
+          "pair": 58,
+          "first": "candidate",
+          "candidate": {
+            "first_ms": 36.6112,
+            "host_cpu_ms": 6.1932,
+            "child_cpu_ms": 36.308,
+            "combined_cpu_ms": 42.5012,
+            "host_peak_kib": 23336,
+            "child_peak_kib": 22568
+          },
+          "baseline": {
+            "first_ms": 38.6182,
+            "host_cpu_ms": 7.0842,
+            "child_cpu_ms": 30.205,
+            "combined_cpu_ms": 37.2892,
+            "host_peak_kib": 23324,
+            "child_peak_kib": 22556
+          }
+        },
+        {
+          "pair": 59,
+          "first": "baseline",
+          "baseline": {
+            "first_ms": 33.7376,
+            "host_cpu_ms": 8.6669,
+            "child_cpu_ms": 30.46,
+            "combined_cpu_ms": 39.1269,
+            "host_peak_kib": 23328,
+            "child_peak_kib": 22560
+          },
+          "candidate": {
+            "first_ms": 29.3008,
+            "host_cpu_ms": 8.2842,
+            "child_cpu_ms": 25.32,
+            "combined_cpu_ms": 33.6042,
+            "host_peak_kib": 23328,
+            "child_peak_kib": 22560
+          }
+        },
+        {
+          "pair": 60,
+          "first": "candidate",
+          "candidate": {
+            "first_ms": 27.6384,
+            "host_cpu_ms": 6.1536,
+            "child_cpu_ms": 26.16,
+            "combined_cpu_ms": 32.3136,
+            "host_peak_kib": 23332,
+            "child_peak_kib": 22564
+          },
+          "baseline": {
+            "first_ms": 61.295,
+            "host_cpu_ms": 8.0512,
+            "child_cpu_ms": 38.021,
+            "combined_cpu_ms": 46.0722,
+            "host_peak_kib": 23332,
+            "child_peak_kib": 22564
+          }
+        }
+      ]
+    },
+    "municipality": {
+      "pairs": 60,
+      "inputs": {
+        "source": "https://www.trelleborg.se/?s=bibliotek",
+        "html_sha256": "bcc2f0a4ae6a9d8a6c403909672c2aa7489f1ccd81249b47d0b8891b938f6db2",
+        "script_hashes": [
+          "7f53828017afe28c2a76d16f9088ba8ff08fcac9a91f97fce87b03d2772f7923",
+          "cb6f2d32c49d1c2b25e9ffc9aaafa3f83075346c01bcd4ae6eb187392a4292cf",
+          "1a234275545ba883616ac6b4151a0f06d9bb097146e806e40317a263bbf1c51e",
+          "cb5b565494d82d10a2c9ec0d713148ea4c9864c34784d07a2b74aca1097b1d2c",
+          "1b5f54ff0b32952dc604758d8b7da2eab49f02b4fc40096b83106568fd018ad1",
+          "f2f60cf8f1c8cc56bb13acae66f77ab11975ff9c72ea18c2c9ef650b13e47524",
+          "45380971eacc463c0aaf0c65c5a21651df744d4793d2b0b2e694242c62329847",
+          "8e7b089e18107f132e0c5e05e11b3caa7f2219ff0c99e63e3b0dbf1c4f5ad05b"
+        ],
+        "css_sha256": [
+          "c43b0d21d958b245075a3a07f466c3356d4b007967dd28f696710f1b8669ce5e",
+          "4cc80426e62edc9938e0522237f1d7f6cc5b5c1247eb132f555155e0ed7016f6",
+          "9ec7e92c5bc0330633cd6a2a85dce6819229eea50fbaea469f35ea7b5d6c7d1a",
+          "991d4e925328e69341fed34dd8aa0dc88d57131c181e6409810c5841f033cca2",
+          "1b67ebf0e85fc15794a6cfa7bf9e096ad40fb9138a340e532917674d102595b6",
+          "0b08c997520201e42174b2bff24769f8e09430e28c2e67f8e48504ea15cd5c47",
+          "1b865e3b358ff4f40dd42d2d8c95114da5123caae5ef2ccd6a9d28e389675753"
+        ],
+        "synthetic_response_sha256": "82dbd19383cc94f4e9fa3f99197fd95d11d8eaf29594ab269a2fe6c5d9dac904"
+      },
+      "all_samples_per_build": {
+        "baseline": {
+          "links": 36,
+          "link_boundaries": 52,
+          "margins": 4,
+          "run_count": 693,
+          "script_errors": 1,
+          "failed_sources": [
+            2
+          ],
+          "listener_errors": 0,
+          "simulated_fetches": 2,
+          "stylesheets": 7,
+          "paint_sha256": "63cb1b6bb88c5fa0218a6c426faf7c9c6d58d37b410ef706dc17a13f5b482593"
+        },
+        "candidate": {
+          "links": 36,
+          "link_boundaries": 52,
+          "margins": 4,
+          "run_count": 693,
+          "script_errors": 0,
+          "failed_sources": [],
+          "listener_errors": 0,
+          "simulated_fetches": 2,
+          "stylesheets": 7,
+          "paint_sha256": "764e5c5f646888e5191e4635e93714dda81a1b71b07ba56e6cba98c114200886"
+        }
+      },
+      "summary": {
+        "first_ms": {
+          "baseline": {
+            "median": 426.5446,
+            "p95": 540.3538
+          },
+          "candidate": {
+            "median": 377.6195,
+            "p95": 511.2845
+          },
+          "change_pct": {
+            "median": -11.47,
+            "p95": -5.38
+          },
+          "candidate_lower_pairs": 50
+        },
+        "host_cpu_ms": {
+          "baseline": {
+            "median": 148.1639,
+            "p95": 240.4979
+          },
+          "candidate": {
+            "median": 116.965,
+            "p95": 195.1532
+          },
+          "change_pct": {
+            "median": -21.06,
+            "p95": -18.85
+          },
+          "candidate_lower_pairs": 55
+        },
+        "child_cpu_ms": {
+          "baseline": {
+            "median": 320.458,
+            "p95": 391.587
+          },
+          "candidate": {
+            "median": 296.241,
+            "p95": 356.716
+          },
+          "change_pct": {
+            "median": -7.56,
+            "p95": -8.91
+          },
+          "candidate_lower_pairs": 48
+        },
+        "combined_cpu_ms": {
+          "baseline": {
+            "median": 473.9776,
+            "p95": 580.6266
+          },
+          "candidate": {
+            "median": 415.75,
+            "p95": 547.1392
+          },
+          "change_pct": {
+            "median": -12.28,
+            "p95": -5.77
+          },
+          "candidate_lower_pairs": 53
+        },
+        "host_peak_kib": {
+          "baseline": {
+            "median": 41398.0,
+            "p95": 41528
+          },
+          "candidate": {
+            "median": 41528.0,
+            "p95": 41692
+          },
+          "change_pct": {
+            "median": 0.31,
+            "p95": 0.39
+          },
+          "candidate_lower_pairs": 9
+        },
+        "child_peak_kib": {
+          "baseline": {
+            "median": 41398.0,
+            "p95": 41528
+          },
+          "candidate": {
+            "median": 41528.0,
+            "p95": 41692
+          },
+          "change_pct": {
+            "median": 0.31,
+            "p95": 0.39
+          },
+          "candidate_lower_pairs": 9
+        }
+      },
+      "warmup": {
+        "baseline": {
+          "first_ms": 427.048,
+          "host_cpu_ms": 146.6696,
+          "child_cpu_ms": 320.291,
+          "combined_cpu_ms": 466.9606,
+          "host_peak_kib": 41524,
+          "child_peak_kib": 41524
+        },
+        "candidate": {
+          "first_ms": 426.0736,
+          "host_cpu_ms": 129.5708,
+          "child_cpu_ms": 346.866,
+          "combined_cpu_ms": 476.4368,
+          "host_peak_kib": 41532,
+          "child_peak_kib": 41532
+        }
+      },
+      "rows": [
+        {
+          "pair": 1,
+          "first": "baseline",
+          "baseline": {
+            "first_ms": 407.7945,
+            "host_cpu_ms": 139.9842,
+            "child_cpu_ms": 313.185,
+            "combined_cpu_ms": 453.1692,
+            "host_peak_kib": 41404,
+            "child_peak_kib": 41404
+          },
+          "candidate": {
+            "first_ms": 428.3517,
+            "host_cpu_ms": 138.1641,
+            "child_cpu_ms": 328.218,
+            "combined_cpu_ms": 466.3821,
+            "host_peak_kib": 41540,
+            "child_peak_kib": 41540
+          }
+        },
+        {
+          "pair": 2,
+          "first": "candidate",
+          "candidate": {
+            "first_ms": 339.8754,
+            "host_cpu_ms": 102.1484,
+            "child_cpu_ms": 275.875,
+            "combined_cpu_ms": 378.0234,
+            "host_peak_kib": 41528,
+            "child_peak_kib": 41528
+          },
+          "baseline": {
+            "first_ms": 410.1399,
+            "host_cpu_ms": 144.26,
+            "child_cpu_ms": 313.193,
+            "combined_cpu_ms": 457.453,
+            "host_peak_kib": 41468,
+            "child_peak_kib": 41468
+          }
+        },
+        {
+          "pair": 3,
+          "first": "baseline",
+          "baseline": {
+            "first_ms": 511.8925,
+            "host_cpu_ms": 240.4979,
+            "child_cpu_ms": 305.314,
+            "combined_cpu_ms": 545.8119,
+            "host_peak_kib": 41232,
+            "child_peak_kib": 41232
+          },
+          "candidate": {
+            "first_ms": 376.2053,
+            "host_cpu_ms": 112.3389,
+            "child_cpu_ms": 304.459,
+            "combined_cpu_ms": 416.7979,
+            "host_peak_kib": 41408,
+            "child_peak_kib": 41408
+          }
+        },
+        {
+          "pair": 4,
+          "first": "candidate",
+          "candidate": {
+            "first_ms": 357.075,
+            "host_cpu_ms": 118.225,
+            "child_cpu_ms": 284.073,
+            "combined_cpu_ms": 402.298,
+            "host_peak_kib": 41652,
+            "child_peak_kib": 41652
+          },
+          "baseline": {
+            "first_ms": 397.829,
+            "host_cpu_ms": 131.3479,
+            "child_cpu_ms": 312.628,
+            "combined_cpu_ms": 443.9759,
+            "host_peak_kib": 41140,
+            "child_peak_kib": 41140
+          }
+        },
+        {
+          "pair": 5,
+          "first": "baseline",
+          "baseline": {
+            "first_ms": 503.4579,
+            "host_cpu_ms": 219.1845,
+            "child_cpu_ms": 328.959,
+            "combined_cpu_ms": 548.1435,
+            "host_peak_kib": 41396,
+            "child_peak_kib": 41396
+          },
+          "candidate": {
+            "first_ms": 335.5974,
+            "host_cpu_ms": 105.695,
+            "child_cpu_ms": 259.698,
+            "combined_cpu_ms": 365.393,
+            "host_peak_kib": 41476,
+            "child_peak_kib": 41476
+          }
+        },
+        {
+          "pair": 6,
+          "first": "candidate",
+          "candidate": {
+            "first_ms": 369.1028,
+            "host_cpu_ms": 107.8499,
+            "child_cpu_ms": 312.141,
+            "combined_cpu_ms": 419.9909,
+            "host_peak_kib": 41528,
+            "child_peak_kib": 41528
+          },
+          "baseline": {
+            "first_ms": 420.2021,
+            "host_cpu_ms": 165.6995,
+            "child_cpu_ms": 291.416,
+            "combined_cpu_ms": 457.1155,
+            "host_peak_kib": 41524,
+            "child_peak_kib": 41524
+          }
+        },
+        {
+          "pair": 7,
+          "first": "baseline",
+          "baseline": {
+            "first_ms": 407.195,
+            "host_cpu_ms": 144.5857,
+            "child_cpu_ms": 303.998,
+            "combined_cpu_ms": 448.5837,
+            "host_peak_kib": 41396,
+            "child_peak_kib": 41396
+          },
+          "candidate": {
+            "first_ms": 494.4374,
+            "host_cpu_ms": 196.4042,
+            "child_cpu_ms": 350.735,
+            "combined_cpu_ms": 547.1392,
+            "host_peak_kib": 41204,
+            "child_peak_kib": 41204
+          }
+        },
+        {
+          "pair": 8,
+          "first": "candidate",
+          "candidate": {
+            "first_ms": 424.9111,
+            "host_cpu_ms": 113.5217,
+            "child_cpu_ms": 356.716,
+            "combined_cpu_ms": 470.2377,
+            "host_peak_kib": 41528,
+            "child_peak_kib": 41528
+          },
+          "baseline": {
+            "first_ms": 477.6275,
+            "host_cpu_ms": 212.3687,
+            "child_cpu_ms": 305.149,
+            "combined_cpu_ms": 517.5177,
+            "host_peak_kib": 41524,
+            "child_peak_kib": 41524
+          }
+        },
+        {
+          "pair": 9,
+          "first": "baseline",
+          "baseline": {
+            "first_ms": 410.9127,
+            "host_cpu_ms": 148.1356,
+            "child_cpu_ms": 313.23,
+            "combined_cpu_ms": 461.3656,
+            "host_peak_kib": 41384,
+            "child_peak_kib": 41384
+          },
+          "candidate": {
+            "first_ms": 343.7359,
+            "host_cpu_ms": 107.8246,
+            "child_cpu_ms": 276.735,
+            "combined_cpu_ms": 384.5596,
+            "host_peak_kib": 41552,
+            "child_peak_kib": 41552
+          }
+        },
+        {
+          "pair": 10,
+          "first": "candidate",
+          "candidate": {
+            "first_ms": 345.8719,
+            "host_cpu_ms": 108.7955,
+            "child_cpu_ms": 280.877,
+            "combined_cpu_ms": 389.6725,
+            "host_peak_kib": 41552,
+            "child_peak_kib": 41552
+          },
+          "baseline": {
+            "first_ms": 408.0842,
+            "host_cpu_ms": 148.0491,
+            "child_cpu_ms": 311.89,
+            "combined_cpu_ms": 459.9391,
+            "host_peak_kib": 41392,
+            "child_peak_kib": 41392
+          }
+        },
+        {
+          "pair": 11,
+          "first": "baseline",
+          "baseline": {
+            "first_ms": 409.1906,
+            "host_cpu_ms": 142.3338,
+            "child_cpu_ms": 310.159,
+            "combined_cpu_ms": 452.4928,
+            "host_peak_kib": 41320,
+            "child_peak_kib": 41320
+          },
+          "candidate": {
+            "first_ms": 356.0535,
+            "host_cpu_ms": 116.6259,
+            "child_cpu_ms": 283.656,
+            "combined_cpu_ms": 400.2819,
+            "host_peak_kib": 41548,
+            "child_peak_kib": 41548
+          }
+        },
+        {
+          "pair": 12,
+          "first": "candidate",
+          "candidate": {
+            "first_ms": 343.6954,
+            "host_cpu_ms": 100.9434,
+            "child_cpu_ms": 285.842,
+            "combined_cpu_ms": 386.7854,
+            "host_peak_kib": 41540,
+            "child_peak_kib": 41540
+          },
+          "baseline": {
+            "first_ms": 428.4733,
+            "host_cpu_ms": 147.9812,
+            "child_cpu_ms": 326.854,
+            "combined_cpu_ms": 474.8352,
+            "host_peak_kib": 41188,
+            "child_peak_kib": 41188
+          }
+        },
+        {
+          "pair": 13,
+          "first": "baseline",
+          "baseline": {
+            "first_ms": 425.1007,
+            "host_cpu_ms": 143.0344,
+            "child_cpu_ms": 338.134,
+            "combined_cpu_ms": 481.1684,
+            "host_peak_kib": 41140,
+            "child_peak_kib": 41140
+          },
+          "candidate": {
+            "first_ms": 390.3402,
+            "host_cpu_ms": 138.7951,
+            "child_cpu_ms": 292.811,
+            "combined_cpu_ms": 431.6061,
+            "host_peak_kib": 41548,
+            "child_peak_kib": 41548
+          }
+        },
+        {
+          "pair": 14,
+          "first": "candidate",
+          "candidate": {
+            "first_ms": 396.3691,
+            "host_cpu_ms": 111.7966,
+            "child_cpu_ms": 313.006,
+            "combined_cpu_ms": 424.8026,
+            "host_peak_kib": 41128,
+            "child_peak_kib": 41128
+          },
+          "baseline": {
+            "first_ms": 404.4293,
+            "host_cpu_ms": 143.5864,
+            "child_cpu_ms": 315.852,
+            "combined_cpu_ms": 459.4384,
+            "host_peak_kib": 41388,
+            "child_peak_kib": 41388
+          }
+        },
+        {
+          "pair": 15,
+          "first": "baseline",
+          "baseline": {
+            "first_ms": 471.9374,
+            "host_cpu_ms": 187.5853,
+            "child_cpu_ms": 326.862,
+            "combined_cpu_ms": 514.4473,
+            "host_peak_kib": 41392,
+            "child_peak_kib": 41392
+          },
+          "candidate": {
+            "first_ms": 349.718,
+            "host_cpu_ms": 113.733,
+            "child_cpu_ms": 276.761,
+            "combined_cpu_ms": 390.494,
+            "host_peak_kib": 41532,
+            "child_peak_kib": 41532
+          }
+        },
+        {
+          "pair": 16,
+          "first": "candidate",
+          "candidate": {
+            "first_ms": 368.9082,
+            "host_cpu_ms": 120.4985,
+            "child_cpu_ms": 292.773,
+            "combined_cpu_ms": 413.2715,
+            "host_peak_kib": 41412,
+            "child_peak_kib": 41412
+          },
+          "baseline": {
+            "first_ms": 411.1635,
+            "host_cpu_ms": 149.4364,
+            "child_cpu_ms": 306.392,
+            "combined_cpu_ms": 455.8284,
+            "host_peak_kib": 41404,
+            "child_peak_kib": 41404
+          }
+        },
+        {
+          "pair": 17,
+          "first": "baseline",
+          "baseline": {
+            "first_ms": 422.1051,
+            "host_cpu_ms": 136.2576,
+            "child_cpu_ms": 320.455,
+            "combined_cpu_ms": 456.7126,
+            "host_peak_kib": 41384,
+            "child_peak_kib": 41384
+          },
+          "candidate": {
+            "first_ms": 366.2479,
+            "host_cpu_ms": 108.3827,
+            "child_cpu_ms": 292.377,
+            "combined_cpu_ms": 400.7597,
+            "host_peak_kib": 41468,
+            "child_peak_kib": 41468
+          }
+        },
+        {
+          "pair": 18,
+          "first": "candidate",
+          "candidate": {
+            "first_ms": 340.0927,
+            "host_cpu_ms": 101.608,
+            "child_cpu_ms": 280.32,
+            "combined_cpu_ms": 381.928,
+            "host_peak_kib": 41412,
+            "child_peak_kib": 41412
+          },
+          "baseline": {
+            "first_ms": 382.4058,
+            "host_cpu_ms": 139.2836,
+            "child_cpu_ms": 285.7,
+            "combined_cpu_ms": 424.9836,
+            "host_peak_kib": 41400,
+            "child_peak_kib": 41400
+          }
+        },
+        {
+          "pair": 19,
+          "first": "baseline",
+          "baseline": {
+            "first_ms": 399.4833,
+            "host_cpu_ms": 139.7038,
+            "child_cpu_ms": 303.681,
+            "combined_cpu_ms": 443.3848,
+            "host_peak_kib": 41380,
+            "child_peak_kib": 41380
+          },
+          "candidate": {
+            "first_ms": 396.3856,
+            "host_cpu_ms": 106.7127,
+            "child_cpu_ms": 339.379,
+            "combined_cpu_ms": 446.0917,
+            "host_peak_kib": 41412,
+            "child_peak_kib": 41412
+          }
+        },
+        {
+          "pair": 20,
+          "first": "candidate",
+          "candidate": {
+            "first_ms": 326.1975,
+            "host_cpu_ms": 103.0272,
+            "child_cpu_ms": 264.31,
+            "combined_cpu_ms": 367.3372,
+            "host_peak_kib": 41412,
+            "child_peak_kib": 41412
+          },
+          "baseline": {
+            "first_ms": 400.059,
+            "host_cpu_ms": 135.6651,
+            "child_cpu_ms": 302.096,
+            "combined_cpu_ms": 437.7611,
+            "host_peak_kib": 41516,
+            "child_peak_kib": 41516
+          }
+        },
+        {
+          "pair": 21,
+          "first": "baseline",
+          "baseline": {
+            "first_ms": 385.9304,
+            "host_cpu_ms": 133.0059,
+            "child_cpu_ms": 293.055,
+            "combined_cpu_ms": 426.0609,
+            "host_peak_kib": 41464,
+            "child_peak_kib": 41464
+          },
+          "candidate": {
+            "first_ms": 404.4139,
+            "host_cpu_ms": 117.304,
+            "child_cpu_ms": 325.923,
+            "combined_cpu_ms": 443.227,
+            "host_peak_kib": 41588,
+            "child_peak_kib": 41588
+          }
+        },
+        {
+          "pair": 22,
+          "first": "candidate",
+          "candidate": {
+            "first_ms": 340.0357,
+            "host_cpu_ms": 113.4415,
+            "child_cpu_ms": 267.493,
+            "combined_cpu_ms": 380.9345,
+            "host_peak_kib": 41528,
+            "child_peak_kib": 41528
+          },
+          "baseline": {
+            "first_ms": 551.436,
+            "host_cpu_ms": 251.3786,
+            "child_cpu_ms": 341.643,
+            "combined_cpu_ms": 593.0216,
+            "host_peak_kib": 41400,
+            "child_peak_kib": 41400
+          }
+        },
+        {
+          "pair": 23,
+          "first": "baseline",
+          "baseline": {
+            "first_ms": 422.533,
+            "host_cpu_ms": 143.0148,
+            "child_cpu_ms": 324.82,
+            "combined_cpu_ms": 467.8348,
+            "host_peak_kib": 41512,
+            "child_peak_kib": 41512
+          },
+          "candidate": {
+            "first_ms": 373.1252,
+            "host_cpu_ms": 112.1244,
+            "child_cpu_ms": 292.583,
+            "combined_cpu_ms": 404.7074,
+            "host_peak_kib": 41532,
+            "child_peak_kib": 41532
+          }
+        },
+        {
+          "pair": 24,
+          "first": "candidate",
+          "candidate": {
+            "first_ms": 360.3786,
+            "host_cpu_ms": 115.7049,
+            "child_cpu_ms": 280.62,
+            "combined_cpu_ms": 396.3249,
+            "host_peak_kib": 41404,
+            "child_peak_kib": 41404
+          },
+          "baseline": {
+            "first_ms": 421.608,
+            "host_cpu_ms": 136.9607,
+            "child_cpu_ms": 325.306,
+            "combined_cpu_ms": 462.2667,
+            "host_peak_kib": 41380,
+            "child_peak_kib": 41380
+          }
+        },
+        {
+          "pair": 25,
+          "first": "baseline",
+          "baseline": {
+            "first_ms": 397.3441,
+            "host_cpu_ms": 141.3744,
+            "child_cpu_ms": 313.754,
+            "combined_cpu_ms": 455.1284,
+            "host_peak_kib": 41384,
+            "child_peak_kib": 41384
+          },
+          "candidate": {
+            "first_ms": 412.9615,
+            "host_cpu_ms": 143.829,
+            "child_cpu_ms": 270.873,
+            "combined_cpu_ms": 414.702,
+            "host_peak_kib": 41548,
+            "child_peak_kib": 41548
+          }
+        },
+        {
+          "pair": 26,
+          "first": "candidate",
+          "candidate": {
+            "first_ms": 389.032,
+            "host_cpu_ms": 133.5088,
+            "child_cpu_ms": 289.102,
+            "combined_cpu_ms": 422.6108,
+            "host_peak_kib": 41824,
+            "child_peak_kib": 41824
+          },
+          "baseline": {
+            "first_ms": 393.0301,
+            "host_cpu_ms": 142.9748,
+            "child_cpu_ms": 285.037,
+            "combined_cpu_ms": 428.0118,
+            "host_peak_kib": 41588,
+            "child_peak_kib": 41588
+          }
+        },
+        {
+          "pair": 27,
+          "first": "baseline",
+          "baseline": {
+            "first_ms": 412.5817,
+            "host_cpu_ms": 158.5014,
+            "child_cpu_ms": 302.821,
+            "combined_cpu_ms": 461.3224,
+            "host_peak_kib": 41396,
+            "child_peak_kib": 41396
+          },
+          "candidate": {
+            "first_ms": 342.0657,
+            "host_cpu_ms": 104.5181,
+            "child_cpu_ms": 273.203,
+            "combined_cpu_ms": 377.7211,
+            "host_peak_kib": 41540,
+            "child_peak_kib": 41540
+          }
+        },
+        {
+          "pair": 28,
+          "first": "candidate",
+          "candidate": {
+            "first_ms": 333.9391,
+            "host_cpu_ms": 103.0261,
+            "child_cpu_ms": 275.419,
+            "combined_cpu_ms": 378.4451,
+            "host_peak_kib": 41544,
+            "child_peak_kib": 41544
+          },
+          "baseline": {
+            "first_ms": 458.4484,
+            "host_cpu_ms": 184.1738,
+            "child_cpu_ms": 316.569,
+            "combined_cpu_ms": 500.7428,
+            "host_peak_kib": 41532,
+            "child_peak_kib": 41532
+          }
+        },
+        {
+          "pair": 29,
+          "first": "baseline",
+          "baseline": {
+            "first_ms": 422.1446,
+            "host_cpu_ms": 152.7709,
+            "child_cpu_ms": 317.806,
+            "combined_cpu_ms": 470.5769,
+            "host_peak_kib": 41404,
+            "child_peak_kib": 41404
+          },
+          "candidate": {
+            "first_ms": 395.7189,
+            "host_cpu_ms": 127.1737,
+            "child_cpu_ms": 307.133,
+            "combined_cpu_ms": 434.3067,
+            "host_peak_kib": 41412,
+            "child_peak_kib": 41412
+          }
+        },
+        {
+          "pair": 30,
+          "first": "candidate",
+          "candidate": {
+            "first_ms": 393.3289,
+            "host_cpu_ms": 120.2746,
+            "child_cpu_ms": 313.67,
+            "combined_cpu_ms": 433.9446,
+            "host_peak_kib": 41472,
+            "child_peak_kib": 41472
+          },
+          "baseline": {
+            "first_ms": 420.3071,
+            "host_cpu_ms": 145.631,
+            "child_cpu_ms": 327.489,
+            "combined_cpu_ms": 473.12,
+            "host_peak_kib": 41528,
+            "child_peak_kib": 41528
+          }
+        },
+        {
+          "pair": 31,
+          "first": "baseline",
+          "baseline": {
+            "first_ms": 429.7005,
+            "host_cpu_ms": 140.6292,
+            "child_cpu_ms": 327.787,
+            "combined_cpu_ms": 468.4162,
+            "host_peak_kib": 41408,
+            "child_peak_kib": 41408
+          },
+          "candidate": {
+            "first_ms": 358.099,
+            "host_cpu_ms": 120.5029,
+            "child_cpu_ms": 276.366,
+            "combined_cpu_ms": 396.8689,
+            "host_peak_kib": 41528,
+            "child_peak_kib": 41528
+          }
+        },
+        {
+          "pair": 32,
+          "first": "candidate",
+          "candidate": {
+            "first_ms": 363.3331,
+            "host_cpu_ms": 124.0681,
+            "child_cpu_ms": 271.736,
+            "combined_cpu_ms": 395.8041,
+            "host_peak_kib": 41396,
+            "child_peak_kib": 41396
+          },
+          "baseline": {
+            "first_ms": 436.343,
+            "host_cpu_ms": 141.4888,
+            "child_cpu_ms": 339.225,
+            "combined_cpu_ms": 480.7138,
+            "host_peak_kib": 41444,
+            "child_peak_kib": 41444
+          }
+        },
+        {
+          "pair": 33,
+          "first": "baseline",
+          "baseline": {
+            "first_ms": 480.6756,
+            "host_cpu_ms": 164.2552,
+            "child_cpu_ms": 372.486,
+            "combined_cpu_ms": 536.7412,
+            "host_peak_kib": 41384,
+            "child_peak_kib": 41384
+          },
+          "candidate": {
+            "first_ms": 365.1454,
+            "host_cpu_ms": 112.7632,
+            "child_cpu_ms": 300.681,
+            "combined_cpu_ms": 413.4442,
+            "host_peak_kib": 41676,
+            "child_peak_kib": 41676
+          }
+        },
+        {
+          "pair": 34,
+          "first": "candidate",
+          "candidate": {
+            "first_ms": 359.1499,
+            "host_cpu_ms": 115.3331,
+            "child_cpu_ms": 279.035,
+            "combined_cpu_ms": 394.3681,
+            "host_peak_kib": 41588,
+            "child_peak_kib": 41588
+          },
+          "baseline": {
+            "first_ms": 440.1638,
+            "host_cpu_ms": 173.2855,
+            "child_cpu_ms": 308.303,
+            "combined_cpu_ms": 481.5885,
+            "host_peak_kib": 41400,
+            "child_peak_kib": 41400
+          }
+        },
+        {
+          "pair": 35,
+          "first": "baseline",
+          "baseline": {
+            "first_ms": 402.0834,
+            "host_cpu_ms": 147.2563,
+            "child_cpu_ms": 299.511,
+            "combined_cpu_ms": 446.7673,
+            "host_peak_kib": 41328,
+            "child_peak_kib": 41328
+          },
+          "candidate": {
+            "first_ms": 340.1542,
+            "host_cpu_ms": 105.7342,
+            "child_cpu_ms": 268.478,
+            "combined_cpu_ms": 374.2122,
+            "host_peak_kib": 41408,
+            "child_peak_kib": 41408
+          }
+        },
+        {
+          "pair": 36,
+          "first": "candidate",
+          "candidate": {
+            "first_ms": 379.0336,
+            "host_cpu_ms": 129.5283,
+            "child_cpu_ms": 280.373,
+            "combined_cpu_ms": 409.9013,
+            "host_peak_kib": 41596,
+            "child_peak_kib": 41596
+          },
+          "baseline": {
+            "first_ms": 449.9481,
+            "host_cpu_ms": 164.0974,
+            "child_cpu_ms": 321.268,
+            "combined_cpu_ms": 485.3654,
+            "host_peak_kib": 41380,
+            "child_peak_kib": 41380
+          }
+        },
+        {
+          "pair": 37,
+          "first": "baseline",
+          "baseline": {
+            "first_ms": 452.5831,
+            "host_cpu_ms": 187.6188,
+            "child_cpu_ms": 307.968,
+            "combined_cpu_ms": 495.5868,
+            "host_peak_kib": 41404,
+            "child_peak_kib": 41404
+          },
+          "candidate": {
+            "first_ms": 357.6069,
+            "host_cpu_ms": 111.6076,
+            "child_cpu_ms": 292.391,
+            "combined_cpu_ms": 403.9986,
+            "host_peak_kib": 41132,
+            "child_peak_kib": 41132
+          }
+        },
+        {
+          "pair": 38,
+          "first": "candidate",
+          "candidate": {
+            "first_ms": 359.8411,
+            "host_cpu_ms": 114.0116,
+            "child_cpu_ms": 300.103,
+            "combined_cpu_ms": 414.1146,
+            "host_peak_kib": 41588,
+            "child_peak_kib": 41588
+          },
+          "baseline": {
+            "first_ms": 408.9411,
+            "host_cpu_ms": 143.2746,
+            "child_cpu_ms": 306.951,
+            "combined_cpu_ms": 450.2256,
+            "host_peak_kib": 41112,
+            "child_peak_kib": 41112
+          }
+        },
+        {
+          "pair": 39,
+          "first": "baseline",
+          "baseline": {
+            "first_ms": 402.7218,
+            "host_cpu_ms": 136.8316,
+            "child_cpu_ms": 291.957,
+            "combined_cpu_ms": 428.7886,
+            "host_peak_kib": 41328,
+            "child_peak_kib": 41328
+          },
+          "candidate": {
+            "first_ms": 421.1289,
+            "host_cpu_ms": 106.4769,
+            "child_cpu_ms": 354.131,
+            "combined_cpu_ms": 460.6079,
+            "host_peak_kib": 41648,
+            "child_peak_kib": 41648
+          }
+        },
+        {
+          "pair": 40,
+          "first": "candidate",
+          "candidate": {
+            "first_ms": 409.4444,
+            "host_cpu_ms": 154.0709,
+            "child_cpu_ms": 296.928,
+            "combined_cpu_ms": 450.9989,
+            "host_peak_kib": 41548,
+            "child_peak_kib": 41548
+          },
+          "baseline": {
+            "first_ms": 528.6906,
+            "host_cpu_ms": 180.9451,
+            "child_cpu_ms": 391.587,
+            "combined_cpu_ms": 572.5321,
+            "host_peak_kib": 41404,
+            "child_peak_kib": 41404
+          }
+        },
+        {
+          "pair": 41,
+          "first": "baseline",
+          "baseline": {
+            "first_ms": 536.3097,
+            "host_cpu_ms": 150.2686,
+            "child_cpu_ms": 430.358,
+            "combined_cpu_ms": 580.6266,
+            "host_peak_kib": 41136,
+            "child_peak_kib": 41136
+          },
+          "candidate": {
+            "first_ms": 449.3569,
+            "host_cpu_ms": 171.8937,
+            "child_cpu_ms": 310.078,
+            "combined_cpu_ms": 481.9717,
+            "host_peak_kib": 41464,
+            "child_peak_kib": 41464
+          }
+        },
+        {
+          "pair": 42,
+          "first": "candidate",
+          "candidate": {
+            "first_ms": 469.0883,
+            "host_cpu_ms": 195.1532,
+            "child_cpu_ms": 319.446,
+            "combined_cpu_ms": 514.5992,
+            "host_peak_kib": 41532,
+            "child_peak_kib": 41532
+          },
+          "baseline": {
+            "first_ms": 680.3577,
+            "host_cpu_ms": 317.1953,
+            "child_cpu_ms": 420.593,
+            "combined_cpu_ms": 737.7883,
+            "host_peak_kib": 41416,
+            "child_peak_kib": 41416
+          }
+        },
+        {
+          "pair": 43,
+          "first": "baseline",
+          "baseline": {
+            "first_ms": 540.3538,
+            "host_cpu_ms": 167.5788,
+            "child_cpu_ms": 430.999,
+            "combined_cpu_ms": 598.5778,
+            "host_peak_kib": 40996,
+            "child_peak_kib": 40996
+          },
+          "candidate": {
+            "first_ms": 542.6002,
+            "host_cpu_ms": 267.4915,
+            "child_cpu_ms": 308.251,
+            "combined_cpu_ms": 575.7425,
+            "host_peak_kib": 41824,
+            "child_peak_kib": 41824
+          }
+        },
+        {
+          "pair": 44,
+          "first": "candidate",
+          "candidate": {
+            "first_ms": 628.6125,
+            "host_cpu_ms": 304.0982,
+            "child_cpu_ms": 368.724,
+            "combined_cpu_ms": 672.8222,
+            "host_peak_kib": 41688,
+            "child_peak_kib": 41688
+          },
+          "baseline": {
+            "first_ms": 438.5472,
+            "host_cpu_ms": 137.4137,
+            "child_cpu_ms": 346.494,
+            "combined_cpu_ms": 483.9077,
+            "host_peak_kib": 41468,
+            "child_peak_kib": 41468
+          }
+        },
+        {
+          "pair": 45,
+          "first": "baseline",
+          "baseline": {
+            "first_ms": 526.6078,
+            "host_cpu_ms": 247.0856,
+            "child_cpu_ms": 328.819,
+            "combined_cpu_ms": 575.9046,
+            "host_peak_kib": 41408,
+            "child_peak_kib": 41408
+          },
+          "candidate": {
+            "first_ms": 558.85,
+            "host_cpu_ms": 145.664,
+            "child_cpu_ms": 479.484,
+            "combined_cpu_ms": 625.148,
+            "host_peak_kib": 41696,
+            "child_peak_kib": 41696
+          }
+        },
+        {
+          "pair": 46,
+          "first": "candidate",
+          "candidate": {
+            "first_ms": 441.9321,
+            "host_cpu_ms": 118.6746,
+            "child_cpu_ms": 352.737,
+            "combined_cpu_ms": 471.4116,
+            "host_peak_kib": 41524,
+            "child_peak_kib": 41524
+          },
+          "baseline": {
+            "first_ms": 492.4098,
+            "host_cpu_ms": 148.1922,
+            "child_cpu_ms": 327.546,
+            "combined_cpu_ms": 475.7382,
+            "host_peak_kib": 41400,
+            "child_peak_kib": 41400
+          }
+        },
+        {
+          "pair": 47,
+          "first": "baseline",
+          "baseline": {
+            "first_ms": 485.9378,
+            "host_cpu_ms": 160.198,
+            "child_cpu_ms": 363.402,
+            "combined_cpu_ms": 523.6,
+            "host_peak_kib": 41396,
+            "child_peak_kib": 41396
+          },
+          "candidate": {
+            "first_ms": 387.4368,
+            "host_cpu_ms": 124.6554,
+            "child_cpu_ms": 295.554,
+            "combined_cpu_ms": 420.2094,
+            "host_peak_kib": 41692,
+            "child_peak_kib": 41692
+          }
+        },
+        {
+          "pair": 48,
+          "first": "candidate",
+          "candidate": {
+            "first_ms": 490.3812,
+            "host_cpu_ms": 151.6938,
+            "child_cpu_ms": 363.887,
+            "combined_cpu_ms": 515.5808,
+            "host_peak_kib": 41516,
+            "child_peak_kib": 41516
+          },
+          "baseline": {
+            "first_ms": 478.8912,
+            "host_cpu_ms": 157.3082,
+            "child_cpu_ms": 376.667,
+            "combined_cpu_ms": 533.9752,
+            "host_peak_kib": 41464,
+            "child_peak_kib": 41464
+          }
+        },
+        {
+          "pair": 49,
+          "first": "baseline",
+          "baseline": {
+            "first_ms": 472.5774,
+            "host_cpu_ms": 184.0096,
+            "child_cpu_ms": 320.461,
+            "combined_cpu_ms": 504.4706,
+            "host_peak_kib": 41400,
+            "child_peak_kib": 41400
+          },
+          "candidate": {
+            "first_ms": 379.0985,
+            "host_cpu_ms": 128.1128,
+            "child_cpu_ms": 279.323,
+            "combined_cpu_ms": 407.4358,
+            "host_peak_kib": 41680,
+            "child_peak_kib": 41680
+          }
+        },
+        {
+          "pair": 50,
+          "first": "candidate",
+          "candidate": {
+            "first_ms": 360.514,
+            "host_cpu_ms": 109.9424,
+            "child_cpu_ms": 297.57,
+            "combined_cpu_ms": 407.5124,
+            "host_peak_kib": 41528,
+            "child_peak_kib": 41528
+          },
+          "baseline": {
+            "first_ms": 407.1385,
+            "host_cpu_ms": 153.0603,
+            "child_cpu_ms": 295.944,
+            "combined_cpu_ms": 449.0043,
+            "host_peak_kib": 41400,
+            "child_peak_kib": 41400
+          }
+        },
+        {
+          "pair": 51,
+          "first": "baseline",
+          "baseline": {
+            "first_ms": 548.8655,
+            "host_cpu_ms": 194.0558,
+            "child_cpu_ms": 383.829,
+            "combined_cpu_ms": 577.8848,
+            "host_peak_kib": 41372,
+            "child_peak_kib": 41372
+          },
+          "candidate": {
+            "first_ms": 392.1021,
+            "host_cpu_ms": 124.4852,
+            "child_cpu_ms": 299.078,
+            "combined_cpu_ms": 423.5632,
+            "host_peak_kib": 41532,
+            "child_peak_kib": 41532
+          }
+        },
+        {
+          "pair": 52,
+          "first": "candidate",
+          "candidate": {
+            "first_ms": 407.5113,
+            "host_cpu_ms": 122.1689,
+            "child_cpu_ms": 324.191,
+            "combined_cpu_ms": 446.3599,
+            "host_peak_kib": 41140,
+            "child_peak_kib": 41140
+          },
+          "baseline": {
+            "first_ms": 460.5669,
+            "host_cpu_ms": 170.2702,
+            "child_cpu_ms": 325.945,
+            "combined_cpu_ms": 496.2152,
+            "host_peak_kib": 41384,
+            "child_peak_kib": 41384
+          }
+        },
+        {
+          "pair": 53,
+          "first": "baseline",
+          "baseline": {
+            "first_ms": 479.0765,
+            "host_cpu_ms": 169.9552,
+            "child_cpu_ms": 358.611,
+            "combined_cpu_ms": 528.5662,
+            "host_peak_kib": 41380,
+            "child_peak_kib": 41380
+          },
+          "candidate": {
+            "first_ms": 399.8487,
+            "host_cpu_ms": 145.7168,
+            "child_cpu_ms": 299.355,
+            "combined_cpu_ms": 445.0718,
+            "host_peak_kib": 41408,
+            "child_peak_kib": 41408
+          }
+        },
+        {
+          "pair": 54,
+          "first": "candidate",
+          "candidate": {
+            "first_ms": 389.9457,
+            "host_cpu_ms": 124.3309,
+            "child_cpu_ms": 297.92,
+            "combined_cpu_ms": 422.2509,
+            "host_peak_kib": 41520,
+            "child_peak_kib": 41520
+          },
+          "baseline": {
+            "first_ms": 438.7731,
+            "host_cpu_ms": 131.1465,
+            "child_cpu_ms": 351.791,
+            "combined_cpu_ms": 482.9375,
+            "host_peak_kib": 41512,
+            "child_peak_kib": 41512
+          }
+        },
+        {
+          "pair": 55,
+          "first": "baseline",
+          "baseline": {
+            "first_ms": 408.9394,
+            "host_cpu_ms": 137.2138,
+            "child_cpu_ms": 322.353,
+            "combined_cpu_ms": 459.5668,
+            "host_peak_kib": 41400,
+            "child_peak_kib": 41400
+          },
+          "candidate": {
+            "first_ms": 364.5047,
+            "host_cpu_ms": 110.0891,
+            "child_cpu_ms": 297.177,
+            "combined_cpu_ms": 407.2661,
+            "host_peak_kib": 41528,
+            "child_peak_kib": 41528
+          }
+        },
+        {
+          "pair": 56,
+          "first": "candidate",
+          "candidate": {
+            "first_ms": 396.9023,
+            "host_cpu_ms": 133.2714,
+            "child_cpu_ms": 293.612,
+            "combined_cpu_ms": 426.8834,
+            "host_peak_kib": 41400,
+            "child_peak_kib": 41400
+          },
+          "baseline": {
+            "first_ms": 409.7445,
+            "host_cpu_ms": 139.327,
+            "child_cpu_ms": 319.719,
+            "combined_cpu_ms": 459.046,
+            "host_peak_kib": 41432,
+            "child_peak_kib": 41432
+          }
+        },
+        {
+          "pair": 57,
+          "first": "baseline",
+          "baseline": {
+            "first_ms": 427.9884,
+            "host_cpu_ms": 147.8525,
+            "child_cpu_ms": 333.771,
+            "combined_cpu_ms": 481.6235,
+            "host_peak_kib": 41380,
+            "child_peak_kib": 41380
+          },
+          "candidate": {
+            "first_ms": 368.7729,
+            "host_cpu_ms": 104.187,
+            "child_cpu_ms": 314.055,
+            "combined_cpu_ms": 418.242,
+            "host_peak_kib": 41408,
+            "child_peak_kib": 41408
+          }
+        },
+        {
+          "pair": 58,
+          "first": "candidate",
+          "candidate": {
+            "first_ms": 511.2845,
+            "host_cpu_ms": 162.8302,
+            "child_cpu_ms": 324.43,
+            "combined_cpu_ms": 487.2602,
+            "host_peak_kib": 41460,
+            "child_peak_kib": 41460
+          },
+          "baseline": {
+            "first_ms": 509.6094,
+            "host_cpu_ms": 163.2822,
+            "child_cpu_ms": 384.167,
+            "combined_cpu_ms": 547.4492,
+            "host_peak_kib": 41336,
+            "child_peak_kib": 41336
+          }
+        },
+        {
+          "pair": 59,
+          "first": "baseline",
+          "baseline": {
+            "first_ms": 497.2011,
+            "host_cpu_ms": 161.0013,
+            "child_cpu_ms": 369.448,
+            "combined_cpu_ms": 530.4493,
+            "host_peak_kib": 41660,
+            "child_peak_kib": 41660
+          },
+          "candidate": {
+            "first_ms": 391.4591,
+            "host_cpu_ms": 131.1662,
+            "child_cpu_ms": 304.347,
+            "combined_cpu_ms": 435.5132,
+            "host_peak_kib": 41388,
+            "child_peak_kib": 41388
+          }
+        },
+        {
+          "pair": 60,
+          "first": "candidate",
+          "candidate": {
+            "first_ms": 346.5744,
+            "host_cpu_ms": 105.871,
+            "child_cpu_ms": 281.997,
+            "combined_cpu_ms": 387.868,
+            "host_peak_kib": 41396,
+            "child_peak_kib": 41396
+          },
+          "baseline": {
+            "first_ms": 409.4544,
+            "host_cpu_ms": 158.9772,
+            "child_cpu_ms": 293.191,
+            "combined_cpu_ms": 452.1682,
+            "host_peak_kib": 41128,
+            "child_peak_kib": 41128
+          }
+        }
+      ]
+    }
+  },
+  "paintDiff": {
+    "method": "Compare text runs after stripping surrounding whitespace, omitting empty strings for each field. Zero-based indices. The loaded scripts moved a menu to the end of the document. No changes in the multiset of text or href values. All three builds after baseline emitted identical raw paint arrays. No assertion of pixel equality with baseline.",
+    "text": {
+      "values": 58,
+      "moveToEndFrom": 6,
+      "count": 14
+    },
+    "targets": {
+      "values": 96,
+      "moveToEndFrom": 14,
+      "count": 13
+    }
+  }
+}
