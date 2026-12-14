@@ -229,9 +229,10 @@
             } else if ((c===")" && --level===0) || (c==="," && level===1)) {
                 try {
                     const branch=trimSelectorStart(rest.slice(start,i));
-                    const direct=relative && branch.startsWith(">");
-                    const plan=compileSelector(direct ? branch.slice(1) : branch,depth+1,inHas || relative);
-                    if (direct) plan.groups[0][0].direct=true;
+                    const leading=relative && /^[>+~]/.test(branch) ? branch[0] : "";
+                    const plan=compileSelector(leading ? branch.slice(1) : branch,depth+1,inHas || relative);
+                    if (leading===">") plan.groups[0][0].direct=true;
+                    else if (leading) plan.groups[0][0].sibling=leading;
                     groups.push(...plan.groups);
                     functional ||= plan.functional;
                 } catch (error) {
@@ -244,6 +245,23 @@
         }
         throw new DOMException("Unclosed selector","SyntaxError");
     }
+    // Parse An+B without stripping spaces inside numbers, signs or units.
+    // "of <selector-list>" requires filtered positions and is not accepted.
+    function progression(source) {
+        const s=source.replace(/^[ \t\n]+|[ \t\n]+$/g,"").toLowerCase();
+        if (s==="odd" || s==="even") return [2,s==="odd" ? 1 : 0];
+        let a=0, b;
+        if (/^[+-]?\d+$/.test(s)) b=Number(s);
+        else {
+            const m=/^([+-]?)(\d*)n(?:[ \t\n]*([+-])[ \t\n]*(\d+))?$/.exec(s);
+            if (!m) throw new DOMException("Invalid child position","SyntaxError");
+            a=(m[1]==="-" ? -1 : 1)*Number(m[2] || 1);
+            b=m[3] ? Number(m[3]+m[4]) : 0;
+        }
+        if (!Number.isSafeInteger(a) || !Number.isSafeInteger(b))
+            throw new DOMException("Child position out of range","SyntaxError");
+        return [a,b];
+    }
     function compileSelector(value,depth=0,inHas=false) {
         const source=String(value);
         if (depth>6) throw new DOMException("Selector nesting limit","SyntaxError");
@@ -254,7 +272,7 @@
         let rest=trimSelectorStart(depth ? source :
             source.replace(/\r\n?|\f/g,"\n").replace(/[\0\ud800-\udfff]/gu,"\uFFFD"));
         if (!rest) throw new DOMException("Empty selector","SyntaxError");
-        let parts=[], direct=false;
+        let parts=[], direct=false, sibling="", structural=false;
         while (rest) {
             const tests=[];
             if (rest[0]==="*") { tests.push(["tag","*"]); rest=rest.slice(1); }
@@ -263,7 +281,7 @@
                 // An escaped asterisk is a literal type name, not a wildcard.
                 tests.push([name==="*" ? "literal" : "tag",name.toLowerCase()]); rest=tail;
             }
-            while (rest && !/^[ \t\n>,]/.test(rest)) {
+            while (rest && !/^[ \t\n>,+~]/.test(rest)) {
                 let m;
                 if (rest[0]==="." || rest[0]==="#") {
                     const [name,tail]=selectorName(rest.slice(1));
@@ -277,22 +295,30 @@
                     rest=rest.slice(m[0].length+list.length);
                     continue;
                 }
-                else if ((m=/^:(scope|first-child|last-child|checked|enabled|disabled|popover-open)(?![\w-])/i.exec(rest))) tests.push([":",m[1].toLowerCase()]);
+                else if ((m=/^:nth(-last)?-(child|of-type)\(([^()]*)\)/i.exec(rest))) {
+                    tests.push(["nth",!!m[1],m[2].toLowerCase()==="of-type",...progression(m[3])]);
+                    structural=true;
+                }
+                else if ((m=/^:(scope|root|first-child|last-child|checked|enabled|disabled|popover-open)(?![\w-])/i.exec(rest))) tests.push([":",m[1].toLowerCase()]);
                 else if ((m=/^\[\s*([\w:-]+)\s*(?:(~=|\|=|\^=|\$=|\*=|=)\s*(?:"([^"]*)"|'([^']*)'|([\w-]+))\s*(?:\s+([is]))?)?\s*\]/i.exec(rest))) {
                     tests.push(["attr",m[1].toLowerCase(),m[2]||"",m[3]??m[4]??m[5]??"",m[6]?.toLowerCase()==="i"]);
                 } else throw new DOMException("Unsupported selector","SyntaxError");
                 rest=rest.slice(m[0].length);
             }
             if (!tests.length || parts.length>=8) throw new DOMException("Invalid selector","SyntaxError");
-            parts.push({tests,direct});
-            rest=trimSelectorStart(rest); direct=false;
+            parts.push({tests,direct,sibling});
+            rest=trimSelectorStart(rest); direct=false; sibling="";
             if (!rest) break;
             if (rest.startsWith(",")) { groups.push(parts); parts=[]; rest=trimSelectorStart(rest.slice(1)); }
             else if (rest.startsWith(">")) { direct=true; rest=trimSelectorStart(rest.slice(1)); }
+            else if (rest[0]==="+" || rest[0]==="~") {
+                structural=true;
+                sibling=rest[0]; rest=trimSelectorStart(rest.slice(1));
+            }
             if (!rest) throw new DOMException("Missing selector","SyntaxError");
         }
         groups.push(parts);
-        const plan={groups, functional, id:/^#[\w-]+$/.test(source) ? source.slice(1) : null};
+        const plan={groups, functional, structural, id:/^#[\w-]+$/.test(source) ? source.slice(1) : null};
         if (depth) return plan;
         if (selectorCache.size>=128) selectorCache.delete(selectorCache.keys().next().value);
         selectorCache.set(source,plan);
@@ -320,7 +346,24 @@
         if (op==="$=") return value.endsWith(want);
         return value.includes(want);
     }
-    function compoundMatches(n,tests,scope,lists) {
+    // Node positions belong to one query only. Index a parent on first use
+    // so a long result list is not rescanned for every row. Ignore text.
+    function position(node,work) {
+        const positions=work.positions ??= new WeakMap();
+        if (!positions.has(node)) {
+            const parent=state(node).parent, peers=[], counts=new Map();
+            for (const child of parent ? children(parent) : [node]) {
+                if (--work.remaining<0) throw new RangeError("Selector work limit");
+                if (!element(child)) continue;
+                const type=child.localName, ordinal=(counts.get(type) ?? 0)+1;
+                counts.set(type,ordinal);
+                positions.set(child,{peers,index:peers.length,counts,ordinal});
+                peers.push(child);
+            }
+        }
+        return positions.get(node);
+    }
+    function compoundMatches(n,tests,scope,lists,work) {
         const attrs=state(n).attrs;
         for (const [kind,key,op,value,flag] of tests) {
             if (kind==="tag" && key!=="*" && n.localName!==key) return false;
@@ -329,7 +372,18 @@
             if (kind==="." && !hasToken(attrs.class,key)) return false;
             if (kind==="attr" && !attributeMatches(attrs[key],op,value,flag)) return false;
             if (kind==="list" && lists.get(key)(n)===op) return false;
+            if (kind==="nth") {
+                const {peers,index,counts,ordinal}=position(n,work);
+                let i=op ? ordinal : index+1;
+                if (key) i=(op ? counts.get(n.localName) : peers.length)+1-i;
+                const diff=i-flag;
+                if (value===0 ? diff!==0 : diff%value!==0 || diff/value<0) return false;
+            }
             if (kind===":") {
+                if (key==="root") {
+                    if (!(state(n).parent instanceof Document)) return false;
+                    continue;
+                }
                 if (key==="scope" && n!==scope) return false;
                 if (key==="popover-open") {
                     if (!state(n).popoverOpen) return false;
@@ -354,6 +408,20 @@
         function from(root,i) {
             const seen=memo[i], part=group[i];
             if (seen.has(root)) return seen.get(root);
+            if (part.sibling) {
+                const {peers,index}=position(root,work);
+                let j=index, ok=false;
+                for (;j+1<peers.length;j++) {
+                    if (--work.remaining<0) throw new RangeError("Relative selector work limit");
+                    if (seen.has(peers[j])) { ok=seen.get(peers[j]); break; }
+                    const next=peers[j+1];
+                    ok=compoundMatches(next,part.tests,scope,lists,work) &&
+                        (i+1===group.length || from(next,i+1));
+                    if (ok || part.sibling==="+") break;
+                }
+                for (let k=index;k<=j;k++) seen.set(peers[k],ok);
+                return ok;
+            }
             const path=[root], offsets=[0];
             while (path.length) {
                 const d=path.length-1, n=path[d], kids=children(n);
@@ -366,7 +434,7 @@
                 const child=kids[offsets[d]++];
                 if (!element(child)) continue;
                 if ((!part.direct && seen.get(child)) ||
-                    (compoundMatches(child,part.tests,scope,lists) &&
+                    (compoundMatches(child,part.tests,scope,lists,work) &&
                      (i+1===group.length || from(child,i+1)))) {
                     for (const ancestor of path) seen.set(ancestor,true);
                     return true;
@@ -379,7 +447,7 @@
         }
         return n=>from(n,0);
     }
-    function predicate(tests,scope,lists) {
+    function predicate(tests,scope,lists,work) {
         // Bind a single predicate once. Always read live attributes.
         if (tests.length===1) {
             const [kind,key,op,value,flag]=tests[0];
@@ -387,15 +455,15 @@
             if (kind==="tag") return n=>key==="*" || n.localName===key;
             if (kind==="attr") return n=>attributeMatches(state(n).attrs[key],op,value,flag);
         }
-        return n=>compoundMatches(n,tests,scope,lists);
+        return n=>compoundMatches(n,tests,scope,lists,work);
     }
     function tester(plan,scope,work,single=false) {
         if (scope instanceof Document) scope=scope.documentElement;
         // Only the syntax tree is cached. Rebind :scope and ancestor caches
         // for nested lists on every query, including queries after mutation.
         let lists;
+        if (plan.functional || plan.structural) work ??= {remaining:131072};
         if (plan.functional) {
-            work ??= {remaining:131072};
             lists=new Map();
             for (const group of plan.groups) for (const part of group)
                 for (const [kind,list] of part.tests)
@@ -405,19 +473,35 @@
             // Element.matches has just one anchor until an ancestor or path
             // combinator introduces more. A one-step :has on this anchor will
             // never read a subtree cache. Stop at the first matching child.
-            if (plan.relative && (!single || group.length!==1))
+            if (plan.relative && (!single || group.length!==1 || group[0].sibling))
                 return relativeTester(group,scope,lists,work);
             if (group.length===1) {
-                const match=predicate(group[0].tests,scope,lists);
+                const match=predicate(group[0].tests,scope,lists,work);
                 return plan.relative ? n=>descendants(n,match,true,work,group[0].direct)!==null : match;
             }
             // Share ancestor matches within this traversal, then discard them on return.
             const memo=group.map(()=>new WeakMap());
+            // For A ~ B only the first matching A matters. Each element
+            // before a B is tested at most once, even if no A ever matches.
+            const prefixes=group.map(part=>part.sibling==="~" ? new WeakMap() : null);
             function fits(n,i) {
                 if (!n) return false;
                 if (memo[i].has(n)) return memo[i].get(n);
-                let ok=compoundMatches(n,group[i].tests,scope,lists);
-                if (ok && i) {
+                let ok=compoundMatches(n,group[i].tests,scope,lists,work);
+                if (ok && i && group[i].sibling) {
+                    const {peers,index}=position(n,work);
+                    if (group[i].sibling==="+") ok=index>0 && fits(peers[index-1],i-1);
+                    else {
+                        let first=prefixes[i].get(peers) ?? 0;
+                        while (first<index) {
+                            if (--work.remaining<0) throw new RangeError("Selector work limit");
+                            if (fits(peers[first],i-1)) break;
+                            first++;
+                        }
+                        prefixes[i].set(peers,first);
+                        ok=first<index;
+                    }
+                } else if (ok && i) {
                     ok=false;
                     for (let p=n.parentElement;p;p=p.parentElement) {
                         if (fits(p,i-1)) { ok=true; break; }
