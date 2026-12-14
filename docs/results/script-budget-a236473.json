@@ -58,6 +58,28 @@
       "total": 115,
       "incompleteFiles": 0
     },
+    "githubActions": {
+      "run": 49277343997,
+      "runNumber": 106,
+      "conclusion": "success",
+      "engine": "442 tests, history, 115 locked WPT cases, jQuery, public sites, layout/memory and DOM lookup measurement",
+      "mac": [
+        "macOS 15 arm64: success",
+        "macOS 26 Intel x86_64: success"
+      ],
+      "macChecks": [
+        "standalone app and transport",
+        "profile separation and Keychain",
+        "fullscreen video and ten-second seek controls",
+        "native UI",
+        "public MDN pages"
+      ],
+      "artifacts": [
+        {"id": 16748371355, "name": "QueensHive-mac-arm64", "sha256": "282b7099194248bf171f4f28c25eeaad14b99a73734f11369f6370aa14cf11e0"},
+        {"id": 16746572446, "name": "QueensHive-mac-x86_64", "sha256": "33eb47eaa35fc9db7f9a24414a8b6832476224a583c25e2c82fad32f4805c86e"},
+        {"id": 16746181924, "name": "Crownboard-live-sites", "sha256": "4589db76bdc1b838cec1be7aa555165cafc8928f0910ab1d28dc96c0873f2bef"}
+      ]
+    },
     "independentReview": {
       "securityBlockersRemaining": 0,
       "findingsFixedBeforeCommit": [
@@ -73,12 +95,44 @@
       ]
     }
   },
+  "liveComparisonToCc166c9": {
+    "method": "One public-network CI run per revision on different runners. These observations are preserved but do not establish causal performance changes.",
+    "transportMatrix": "compatible 8/8, hybrid 6/8, strict 0/8 on both revisions",
+    "completeMunicipalFlows": "2/5 on both revisions: Trelleborg and Ystad",
+    "malmo": "connect timeout on both revisions",
+    "lund": {
+      "completeScriptResponses": "20/24 -> 24/24",
+      "scriptErrors": "1 -> 2",
+      "apiRequests": "0 -> 0",
+      "verifiedMatches": "0 -> 0"
+    },
+    "helsingborg": {
+      "completeScriptResponses": "21/22 -> 22/22",
+      "scriptErrors": "7 -> 8",
+      "apiRequests": "0 -> 0",
+      "verifiedMatches": "0 -> 0"
+    },
+    "trelleborgMilliseconds": {
+      "firstResults": "6301.9 -> 6831.5",
+      "firstArticle": "4951.0 -> 6013.4",
+      "back": "5836.5 -> 6712.5",
+      "secondResults": "1772.9 -> 1380.1",
+      "secondArticle": "5683.2 -> 5729.0"
+    },
+    "fixedFeedBenchmark": {
+      "sameRender": true,
+      "wallMilliseconds": "26.714 -> 39.946",
+      "cpuMilliseconds": "33.716 -> 51.910",
+      "peakMiB": "12.836 -> 12.773",
+      "note": "The reference binary slowed by a similar proportion on the second runner; no speed claim is made."
+    },
+    "domLookupNanoseconds": "199.5 -> 271.4; the reference binary also slowed from 250000 to 359375 on the second runner"
+  },
   "notVerified": [
     "a visible Lund or Helsingborg result, opened article and Back",
     "cross-origin API access, CORS preflight, Authorization or XHR",
     "transitive module fetching",
     "whole application process-tree memory on physical devices",
-    "a hard wall-clock bound for a stalled operating-system DNS resolver",
-    "GitHub Actions and packaged Mac builds for this commit"
+    "a hard wall-clock bound for a stalled operating-system DNS resolver"
   ]
 }
