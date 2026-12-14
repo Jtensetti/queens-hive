@@ -17,7 +17,7 @@ from forms import (checked_controls, enabled, form_index, submit_label, submitte
                    action as form_action, request as form_request)
 from session_cookies import Cookies, site_key
 from web_storage import WebStorage
-from assets import IMAGES, assets
+from assets import IMAGES, AssetPool, assets
 import media
 import continuation
 from visuals import decorate, inactive_search, menu_label
@@ -90,10 +90,11 @@ class Session:
         self.height = _viewport_height(height)
         self.storage = storage
         self.submitted_storage = None
-        with closing(InitialConnection()) as initial:
-            self._open(address,mode,engine,resources,cafile,jar,body,custom,block_js,width,initial)
+        with closing(InitialConnection()) as initial, closing(AssetPool()) as startup:
+            self._open(address,mode,engine,resources,cafile,jar,body,custom,block_js,width,initial,startup)
+            self.style_handoffs = startup.handoffs
 
-    def _open(self,address,mode,engine,resources,cafile,jar,body,custom,block_js,width,initial):
+    def _open(self,address,mode,engine,resources,cafile,jar,body,custom,block_js,width,initial,startup):
         self.width = max(240,min(8192,int(width)))
         self.block_js = block_js
         self.jar = jar
@@ -176,7 +177,7 @@ class Session:
             self.status = "blocked-profile" if block_js and not self.local else "blocked-csp"
             return
         sources, handlers = scripts(self.tree, address, mode, cafile, jar=jar, policy=self.nonce_policy,
-                                    observations=self.script_loads)
+                                    observations=self.script_loads,startup=startup)
         if self.has_csp and not sources:
             self.blocked = True
             self.status = "blocked-csp"
@@ -185,7 +186,8 @@ class Session:
             try:
                 self.realm = Realm(engine, address, self.tree, sources,self.width,restricted=self.has_csp,
                                    height=self.height,storage=self.storage_seed(),defer_ready=True)
-                self._prepare_ready_styles()
+                self._prepare_ready_styles(startup)
+                startup.close()
                 self.realm.command({"op":"ready"})
                 if not self.has_csp and self.custom.get("js"):
                     self.evaluate(self.custom["js"])
@@ -398,7 +400,7 @@ class Session:
         except ValueError:
             return ""
 
-    def resources(self, refs, cache, media, count, size, preview=None):
+    def resources(self, refs, cache, media, count, size, preview=None, *, startup=None):
         if self.local or self.http_status >= 400:
             return {}
         by_key = {key:urljoin(self.tree.base, ref) for key,ref in refs}
@@ -415,12 +417,12 @@ class Session:
         needed = [(url,url) for url in dict.fromkeys(by_key.values()) if url not in cache]
         if needed and len(cache) < count:
             found = assets(needed, self.tree.base, self.address, self.mode, self.cafile,
-                           media=media, count=count-len(cache), size=size, jar=self.jar,
+                           media=media, count=count-len(cache), size=size, jar=self.jar, startup=startup,
                            preview=(lambda ready: preview(keyed(cache | ready))) if preview else None)
             cache.update(found)
         return keyed(cache)
 
-    def _prepare_ready_styles(self):
+    def _prepare_ready_styles(self, startup):
         # A listener may read geometry before first paint. The document process
         # can only narrow the original set of links, never supply new requests.
         if self.local or self.tree.has_base or not any(k=="url" for k,_ in self.tree.styles):
@@ -442,17 +444,18 @@ class Session:
                 continue
         if not urls:
             return
-        sheets = self._load_styles(urls)
+        sheets = self._load_styles(urls,startup=startup)
         self._early_failures = set(urls.values()).difference(self.sheets)
         if sheets:
             self._sync_layout_styles()
 
-    def _load_styles(self, refs):
+    def _load_styles(self, refs, *, startup=None):
         # A failed early URL still occupies a slot for this first render. A
         # different spelling of the same absolute URL cannot cause a retry.
         failed, self._early_failures = self._early_failures, set()
         links = ((v,v) for v in refs if not failed or urljoin(self.tree.base,v) not in failed)
-        sheets = self.resources(links,self.sheets,("text/css",),10-len(failed),1024*1024)
+        sheets = self.resources(links,self.sheets,("text/css",),10-len(failed),1024*1024,
+                                **({"startup":startup} if startup else {}))
         if sheets!=self._layout_sources or self.tree.base!=self._layout_base:
             self._layout_sources = sheets
             self._layout_base = self.tree.base

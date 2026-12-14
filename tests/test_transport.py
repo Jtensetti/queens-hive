@@ -309,6 +309,94 @@ class TLS(unittest.TestCase):
                 server.shutdown()
                 thread.join(3)
 
+    def test_only_initial_live_styles_can_reuse_script_connection(self):
+        from session_cookies import Cookies
+        visits = []
+
+        class Document(BaseHTTPRequestHandler):
+            protocol_version = "HTTP/1.1"
+            disable_nagle_algorithm = True
+
+            def do_GET(self):
+                visits.append((self.path,self.client_address,self.headers.get("Cookie")))
+                self.send_response(200)
+                if self.path == "/":
+                    media = "text/html"
+                    data = (b'<link rel="stylesheet" href="/style.css"><p>Visible</p>'
+                            b'<script src="/app.js"></script><img src="/image.png">')
+                elif self.path == "/app.js":
+                    media = "text/javascript"
+                    self.send_header("Set-Cookie","style=ok; Secure; HttpOnly; Path=/style.css")
+                    data = b'document.addEventListener("DOMContentLoaded",()=>document.title="Ready");'
+                elif self.path == "/style.css":
+                    media,data = "text/css",b"p { color:#123456 }"
+                else:
+                    media,data = "image/png",b"png"
+                self.send_header("Content-Type",media)
+                self.send_header("Content-Length",str(len(data)))
+                self.end_headers()
+                self.wfile.write(data)
+
+            def log_message(self, *args):
+                pass
+
+        with ThreadingHTTPServer(("127.0.0.1",0),Document) as server:
+            server.socket = self.server_context("X25519").wrap_socket(server.socket,server_side=True)
+            thread = threading.Thread(target=server.serve_forever,daemon=True)
+            thread.start()
+            base = f"https://localhost:{server.server_port}/"
+            engine = Path(os.environ.get("HIVE_ENGINE",ROOT/".build/hive-page"))
+            try:
+                for _ in range(2):
+                    session = Session(base,"compatible",engine,cafile=self.cert,jar=Cookies())
+                    try:
+                        page = session.render()
+                        self.assertEqual(page["title"],"Ready")
+                        self.assertEqual(next(r["color"] for r in page["runs"] if r["data"]=="Visible"),"#123456")
+                        self.assertEqual(session.style_handoffs,1)
+                    finally:
+                        session.close()
+            finally:
+                server.shutdown()
+                thread.join(3)
+        self.assertEqual(len(visits),8)
+        for offset in (0,4):
+            doc, script, style, image = visits[offset:offset+4]
+            self.assertEqual([x[0] for x in (doc,script,style,image)],["/","/app.js","/style.css","/image.png"])
+            self.assertEqual(script[1],style[1])
+            self.assertEqual([x[2] for x in (doc,script,style,image)],[None,None,"style=ok",None])
+        self.assertEqual(len({entry[1] for entry in visits}),6)
+
+    def test_asset_handoffs_respect_batch_identity_and_stale_sockets(self):
+        from assets import AssetPool, JS_MEDIA
+        from unittest.mock import Mock
+        site = "https://example.test/"
+        jar = object()
+        for index,replacement in enumerate(("https://other.test/","strict","different.pem",object(),IMAGES)):
+            pool = AssetPool()
+            pool.begin(site,"compatible",self.cert,jar,JS_MEDIA)
+            args = [site,"compatible",self.cert,jar,("text/css",)]
+            args[index] = replacement
+            with self.assertRaises(ValueError):
+                pool.begin(*args)
+            pool.close()
+        for failure in ("expired","pending","readable","closed"):
+            pool = AssetPool()
+            conn = Mock()
+            conn.sock.pending.return_value = failure=="pending"
+            if failure=="closed":
+                conn.sock = None
+            tls = pool.begin(site,"compatible",self.cert,jar,JS_MEDIA)
+            key = (tls,"compatible","example.test",None,jar)
+            with patch("assets.monotonic",return_value=0 if failure=="expired" else 10):
+                pool.put(key,conn)
+            pool.begin(site,"compatible",self.cert,jar,("text/css",))
+            with patch("transport.time.monotonic",return_value=10), \
+                    patch("transport.select.select",return_value=([1] if failure=="readable" else [],[],[])):
+                self.assertIsNone(pool.take(key))
+            conn.close.assert_called_once()
+            pool.close()
+
     def test_persistent_asset_batch(self):
         with ThreadingHTTPServer(("127.0.0.1",0),StaticHandler) as server:
             server.socket = self.server_context("X25519").wrap_socket(server.socket,server_side=True)

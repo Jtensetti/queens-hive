@@ -59,7 +59,7 @@ def _integrity(value):
     return (f"sha{strongest*8}", accepted) if accepted else None
 
 
-def scripts(tree, address, mode, cafile, jar=None, *, policy=None, observations=None):
+def scripts(tree, address, mode, cafile, jar=None, *, policy=None, observations=None, startup=None):
     planned = []
     integrity = {}
     handlers = False
@@ -112,7 +112,7 @@ def scripts(tree, address, mode, cafile, jar=None, *, policy=None, observations=
                         for _,tag,attrs,_ in tree.dom)):
         options["module_addresses"] = addresses
     fetched = assets(refs, tree.base, address, mode, cafile, media=JS_MEDIA, count=count, size=size,
-                     jar=jar, raw_keys=integrity.keys(), observations=observations, **options) if refs else {}
+                     jar=jar, raw_keys=integrity.keys(), observations=observations, startup=startup, **options) if refs else {}
     immediate, deferred = [], []
     size = 0
     for ref, kind, attrs, kids in planned:

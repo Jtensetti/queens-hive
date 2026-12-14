@@ -81,6 +81,16 @@ def _fetch_timeout(deadline):
     return remaining
 
 
+def idle_usable(conn, since):
+    """Reject stale sockets or unsolicited data before a later request phase."""
+    try:
+        sock = conn.sock
+        return (time.monotonic()-since < 1 and sock is not None and
+                not sock.pending() and not select.select([sock],[],[],0)[0])
+    except (OSError,ValueError):
+        return False
+
+
 class InitialConnection:
     """One HTTP/1.1 socket for a document's initial same-origin GETs only."""
     def __init__(self):
@@ -105,13 +115,8 @@ class InitialConnection:
         self.idle = None
         # A server may have closed the idle connection or sent extra bytes.
         # Discard it before sending, never replay a page's Fetch request.
-        try:
-            if (last[:4] == key[:4] and last[4] is key[4] and time.monotonic()-since < 1
-                    and conn.sock is not None and not conn.sock.pending()
-                    and not select.select([conn.sock],[],[],0)[0]):
-                return conn
-        except (OSError,ValueError):
-            pass
+        if last[:4] == key[:4] and last[4] is key[4] and idle_usable(conn,since):
+            return conn
         conn.close()
         return None
 

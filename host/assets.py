@@ -7,7 +7,7 @@ from time import monotonic
 from urllib.parse import urljoin
 
 from network_phase import network_phase
-from transport import context, decode_text, fetch, origin
+from transport import context, decode_text, fetch, idle_usable, origin
 from visuals import svg_paths
 
 IMAGES = ("image/png", "image/jpeg", "image/gif", "image/webp", "image/svg+xml")
@@ -15,25 +15,48 @@ JS_MEDIA = ("text/javascript", "application/javascript", "text/ecmascript", "app
             "application/x-javascript")
 
 
-class _AssetPool:
-    """One bounded batch, one TLS context. Each open socket has just one owner."""
+class AssetPool:
+    """One batch, or the initial script and stylesheet batches of one document."""
     def __init__(self):
         self.lock = Lock()
         self.idle = {}
+        self.scope = None
+        self.batch = 0
+        self.handoffs = 0
+
+    def begin(self, page, mode, cafile, jar, media):
+        # Called between batches, with every previous worker joined. Only one
+        # transition is eligible. A different document always owns a new pool.
+        if self.scope is None:
+            self.scope = (page,mode,cafile,jar,media)
+            self.tls = context(mode,cafile)
+        elif (self.batch!=1 or self.scope[:3]!=(page,mode,cafile) or self.scope[3] is not jar
+              or self.scope[4]!=JS_MEDIA or media!=("text/css",)):
+            raise ValueError("Invalid asset pool transition.")
+        self.batch += 1
+        return self.tls
 
     def take(self, key):
         with self.lock:
             sockets = self.idle.get(key)
-            return sockets.pop() if sockets else None
+            while sockets:
+                conn, batch, since = sockets.pop()
+                if batch == self.batch:
+                    return conn
+                if idle_usable(conn,since):
+                    self.handoffs += 1
+                    return conn
+                conn.close()
+            return None
 
     def put(self, key, conn):
         with self.lock:
-            self.idle.setdefault(key, []).append(conn)
+            self.idle.setdefault(key, []).append((conn,self.batch,monotonic()))
 
     def close(self):
         # The executor has already joined every worker.
         for sockets in self.idle.values():
-            for conn in sockets:
+            for conn, _, _ in sockets:
                 conn.close()
         self.idle.clear()
 
@@ -62,7 +85,7 @@ class _ScriptBudget:
             self.spare += unused
 
 
-def assets(refs, base, page, mode, cafile, *, media, count, size, jar=None, preview=None, raw_keys=(),
+def assets(refs, base, page, mode, cafile, *, media, count, size, jar=None, preview=None, raw_keys=(), startup=None,
            observations=None, module_keys=(), module_ceiling=0, module_addresses=None):
     site = origin(page)
     urls = {}
@@ -82,10 +105,8 @@ def assets(refs, base, page, mode, cafile, *, media, count, size, jar=None, prev
     # Only the already verified-origin group may share its 3 MiB. A
     # duplicate URL is charged once regardless of how many tags use it.
     budget = _ScriptBudget((count-len(urls))*size) if module_keys else None
-    # Load trust roots once per batch. Never reuse connections, cookies or policies
-    # across batches. SSLContext is configured before the workers start.
-    tls = context(mode,cafile)
-    connections = _AssetPool()
+    connections = startup if startup is not None else AssetPool()
+    tls = connections.begin(page,mode,cafile,jar,media)
     progressive = media == IMAGES and preview is not None
     queued = monotonic()
     deadline = queued + (8 if progressive else 4)
@@ -186,4 +207,5 @@ def assets(refs, base, page, mode, cafile, *, media, count, size, jar=None, prev
                     preview(collect(jobs, ready))
             return collect(jobs)
     finally:
-        connections.close()
+        if startup is None:
+            connections.close()

@@ -91,6 +91,7 @@ def record_fetches(result, session, start=0, *, new_document=True):
         for row in session.fetch_observations[start:]
     ]
     if new_document and session.script_loads:
+        result["style_socket_handoffs"] = session.style_handoffs
         result["script_loads"] = [
             {key: row[key] for key in (*keys,"queued_ms") if key in row}
             for row in session.script_loads
