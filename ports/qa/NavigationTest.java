@@ -44,6 +44,12 @@ public class NavigationTest {
         app.root.printAll(g);g.dispose();
         ImageIO.write(image,"png",new File(fileName+".png"));
     }
+    static JPanel searchBox(JScrollPane scroll) {
+        if(scroll.getColumnHeader()!=null)throw new AssertionError("Search pinned above article");
+        JPanel article=(JPanel)scroll.getViewport().getView();
+        JPanel row=(JPanel)((BorderLayout)article.getLayout()).getLayoutComponent(BorderLayout.NORTH);
+        return (JPanel)((BorderLayout)row.getLayout()).getLayoutComponent(BorderLayout.CENTER);
+    }
     static void searchSite(Hive app) throws Exception {
         String root="https://kommun.invalid/";
         app.tab.visit(root);
@@ -52,7 +58,7 @@ public class NavigationTest {
         var oldJob=app.job;
         app.render(page);app.window.validate();
         JScrollPane scroll=(JScrollPane)((BorderLayout)app.body.getLayout()).getLayoutComponent(BorderLayout.CENTER);
-        JPanel row=(JPanel)scroll.getColumnHeader().getView();
+        JPanel row=searchBox(scroll);
         JTextField field=(JTextField)((BorderLayout)row.getLayout()).getLayoutComponent(BorderLayout.CENTER);
         JButton submit=find(row,"Sök");
         if(!"Sök på kommun.invalid".equals(field.getAccessibleContext().getAccessibleName()) ||
@@ -70,10 +76,19 @@ public class NavigationTest {
         oldJob=app.job;
         field.postActionEvent();
         if(app.job!=oldJob || !app.tab.current().equals(root))throw new AssertionError("Stale field");
-        app.render(page);app.window.validate();
+        Reader.Page longPage=Reader.parse("<form action='/sok'><input type=search name=q></form>"+
+                "<p>Fortsätt läsa i den här långa artikeln med många rader.</p>".repeat(60),root);
+        app.render(longPage);app.window.validate();
         scroll=(JScrollPane)((BorderLayout)app.body.getLayout()).getLayoutComponent(BorderLayout.CENTER);
-        row=(JPanel)scroll.getColumnHeader().getView();
+        row=searchBox(scroll);
         field=(JTextField)((BorderLayout)row.getLayout()).getLayoutComponent(BorderLayout.CENTER);
+        JViewport view=scroll.getViewport();
+        if(view.getViewSize().width!=view.getExtentSize().width || view.getViewSize().height<=view.getHeight())
+            throw new AssertionError("Article does not use viewport width or cannot scroll");
+        view.setViewPosition(new Point(0,170));
+        if(!field.getVisibleRect().isEmpty())throw new AssertionError("Search consumes space on scroll");
+        view.setViewPosition(new Point(0,0));
+        if(field.getVisibleRect().isEmpty())throw new AssertionError("Search missing at top");
         field.setText("bygglov");field.postActionEvent();
         if(!app.tab.current().equals("https://kommun.invalid/sok?q=bygglov"))throw new AssertionError("Return in site search");
     }

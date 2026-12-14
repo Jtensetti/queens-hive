@@ -103,27 +103,7 @@ public final class Hive {
         input.setForeground(ink);input.setCaretColor(green);
         input.setToolTipText("Sök eller skriv en webbadress (Ctrl+L)");
         input.addActionListener(e->submit());
-        JPanel entry=new JPanel(new BorderLayout(8,0)){
-            @Override protected void paintComponent(Graphics g){
-                Graphics2D ctx=(Graphics2D)g.create();
-                ctx.setRenderingHint(RenderingHints.KEY_ANTIALIASING,RenderingHints.VALUE_ANTIALIAS_ON);
-                ctx.setColor(Color.WHITE);
-                ctx.fillRoundRect(2,2,getWidth()-4,getHeight()-4,32,32);
-                ctx.setColor(input.isFocusOwner()?green:new Color(0x91a7a1));
-                ctx.setStroke(new BasicStroke(input.isFocusOwner()?2:1));
-                ctx.drawRoundRect(2,2,getWidth()-5,getHeight()-5,32,32);
-                int y=getHeight()/2;
-                ctx.setColor(green);ctx.setStroke(new BasicStroke(2,BasicStroke.CAP_ROUND,BasicStroke.JOIN_ROUND));
-                ctx.drawOval(19,y-9,13,13);ctx.drawLine(31,y+3,36,y+8);
-                ctx.dispose();
-            }
-        };
-        entry.setOpaque(false);entry.setBorder(new EmptyBorder(7,46,7,7));
-        input.addFocusListener(new FocusAdapter(){
-            public void focusGained(FocusEvent e){entry.repaint();}
-            public void focusLost(FocusEvent e){entry.repaint();}
-        });
-        entry.add(input);
+        JPanel entry=searchBox(input,false);
         bar.add(entry);
         JButton go=button("Öppna",this::submit);
         go.setBorder(new EmptyBorder(12,21,12,21));
@@ -302,20 +282,62 @@ public final class Hive {
         };
         job.execute();
     }
+    JPanel searchBox(JTextField field,boolean compact){
+        JPanel entry=new JPanel(new BorderLayout(8,0)){
+            @Override protected void paintComponent(Graphics g){
+                Graphics2D ctx=(Graphics2D)g.create();
+                ctx.setRenderingHint(RenderingHints.KEY_ANTIALIASING,RenderingHints.VALUE_ANTIALIAS_ON);
+                ctx.setColor(Color.WHITE);
+                ctx.fillRoundRect(2,2,getWidth()-4,getHeight()-4,32,32);
+                ctx.setColor(field.isFocusOwner()?green:new Color(0x91a7a1));
+                ctx.setStroke(new BasicStroke(field.isFocusOwner()?2:1));
+                ctx.drawRoundRect(2,2,getWidth()-5,getHeight()-5,32,32);
+                int y=getHeight()/2;
+                ctx.setColor(green);ctx.setStroke(new BasicStroke(2,BasicStroke.CAP_ROUND,BasicStroke.JOIN_ROUND));
+                ctx.drawOval(19,y-9,13,13);ctx.drawLine(31,y+3,36,y+8);
+                ctx.dispose();
+            }
+        };
+        entry.setOpaque(false);entry.setBorder(compact?new EmptyBorder(6,46,6,6):new EmptyBorder(7,46,7,7));
+        field.addFocusListener(new FocusAdapter(){
+            public void focusGained(FocusEvent e){entry.repaint();}
+            public void focusLost(FocusEvent e){entry.repaint();}
+        });
+        entry.add(field);
+        return entry;
+    }
+    // Keep the site form in the document flow. The reading surface takes
+    // the viewport width and the form leaves the screen with the first line.
+    static final class Article extends JPanel implements Scrollable {
+        Article(JPanel form,JTextPane text) {
+            super(new BorderLayout());
+            setBackground(text.getBackground());
+            add(form,BorderLayout.NORTH);
+            add(text);
+        }
+        public Dimension getPreferredScrollableViewportSize(){return getPreferredSize();}
+        public boolean getScrollableTracksViewportWidth(){return true;}
+        public boolean getScrollableTracksViewportHeight(){return false;}
+        public int getScrollableUnitIncrement(Rectangle view,int orientation,int direction){return 21;}
+        public int getScrollableBlockIncrement(Rectangle view,int orientation,int direction){return Math.max(21,view.height-21);}
+    }
     JPanel siteSearch(Reader.SiteSearch form){
         long ticket=serial;
         JPanel row=new JPanel(new BorderLayout(8,0));row.setBackground(paper);
         row.setBorder(new EmptyBorder(6,8,6,8));
         JLabel label=new JLabel(form.label);
+        label.setFont(new Font("SansSerif",Font.PLAIN,14));
         label.setToolTipText(form.label);
         label.setPreferredSize(new Dimension(Math.min(label.getPreferredSize().width,240),label.getPreferredSize().height));
         label.setForeground(ink);row.add(label,BorderLayout.WEST);
         JTextField field=new JTextField();label.setLabelFor(field);
         field.getAccessibleContext().setAccessibleName(form.label);
         field.setFont(new Font("SansSerif",Font.PLAIN,16));
-        field.setForeground(ink);field.setCaretColor(green);row.add(field);
+        field.setOpaque(false);field.setBorder(new EmptyBorder(4,0,4,0));
+        field.setForeground(ink);field.setCaretColor(green);
+        JPanel box=searchBox(field,true);row.add(box);
         Runnable submitSearch=()->{
-            if(ticket!=serial || !field.isShowing())return;
+            if(ticket!=serial || bar.isVisible() || !field.isShowing())return;
             try {tab.searchSite(form,field.getText());show();}
             catch(IllegalArgumentException invalid){
                 JOptionPane.showMessageDialog(window,"Skriv ett sökord eller en kortare sökfras.");
@@ -325,7 +347,7 @@ public final class Hive {
         field.addActionListener(e->submitSearch.run());
         JButton submit=button("Sök",submitSearch);
         submit.setBackground(green);submit.setForeground(Color.WHITE);
-        submit.setBorder(new EmptyBorder(9,18,9,18));row.add(submit,BorderLayout.EAST);
+        submit.setBorder(new EmptyBorder(8,18,8,18));box.add(submit,BorderLayout.EAST);
         return row;
     }
     void render(Reader.Page p) throws BadLocationException {
@@ -380,8 +402,9 @@ public final class Hive {
             public void mouseClicked(MouseEvent e){String target=url(e);if(target!=null&&SwingUtilities.isLeftMouseButton(e))open(target,false);}
         };
         text.addMouseListener(links);text.addMouseMotionListener(links);text.setCaretPosition(0);
-        JScrollPane scroll=new JScrollPane(text);scroll.setBorder(null);
-        if(p.siteSearch!=null && !p.verification) scroll.setColumnHeaderView(siteSearch(p.siteSearch));
+        JComponent article=p.siteSearch!=null && !p.verification ? new Article(siteSearch(p.siteSearch),text) : text;
+        JScrollPane scroll=new JScrollPane(article);scroll.setBorder(null);
+        scroll.getViewport().setBackground(paper);
         display(scroll);
     }
     public static void main(String[] args){ SwingUtilities.invokeLater(Hive::new); }
