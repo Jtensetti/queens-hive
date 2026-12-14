@@ -113,3 +113,34 @@ class FunctionalSelectors(unittest.TestCase):
             check(ids(other,'.card')==='one,nested');
             check(ids(document,'.card')==='two,four');
         """)
+
+    def test_held_class_and_tag_collections_follow_moves_and_attribute_changes(self):
+        self.execute("""
+            const cards=box.getElementsByClassName('card');
+            const links=box.getElementsByTagName('A');
+            const all=box.getElementsByTagName('*');
+            const fixed=box.querySelectorAll('.card');
+            check(cards.length===3 && links.length===4 && all.length===5);
+            one.classList.remove('card');
+            check(cards.length===2 && links.length===4 && fixed.length===3 && cards[0].id==='two');
+            one.className='card active';
+            check(cards[0]===one && cards.item(0)===one);
+            check(cards.namedItem('one')===one && links.one===one);
+            one.setAttribute('name','first');
+            check(cards.namedItem('first')===one && cards.first===one);
+            check(cards.item(99)===null && links.namedItem('')===null && !('5' in cards));
+            one.remove();
+            check(links.length===3 && cards.length===2 && all.length===4 && !('first' in cards));
+            box.appendChild(one);
+            check(Array.from(cards,n=>n.id).join()==='two,four,one');
+            check(links.item(3)===one && cards.namedItem('first')===one);
+            const other=document.implementation.createHTMLDocument();
+            const moved=other.getElementsByClassName('active card');
+            check(moved.length===0);
+            other.body.appendChild(one);
+            check(moved[0]===one && links.item(3)===null && cards.length===2);
+            one.removeAttribute('class');
+            check(moved.length===0);
+            check(box.getElementsByTagName('a.card').length===0);
+            check(box.getElementsByClassName('').item(0)===null);
+        """)

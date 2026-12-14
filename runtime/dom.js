@@ -47,8 +47,9 @@
             try { callback.call(node,...args); } catch (_) { listenerErrors++; }
         }
     }
-    let controlsRevision=0;
+    let controlsRevision=0, collectionRevision=0;
     function changed(node, name, oldValue, value) {
+        if (name==="class" && oldValue!==value) collectionRevision++;
         if (name==="id" || name==="form" || name==="type" || name==="name") controlsRevision++;
         if (node instanceof HTMLInputElement) {
             const s=state(node);
@@ -748,7 +749,7 @@
             if (ref == null) kids.push(node); else kids.splice(index,0,node);
             state(node).parent = this;
             if (observing) childChange(this,node,"added",index);
-            controlsRevision++;
+            controlsRevision++; collectionRevision++;
             const parent=state(this);
             if (parent.connected || parent.owner!==state(node).owner) connect(node,parent.connected,parent.owner);
             if (!initializing && hasRadios && element(node)) {
@@ -774,7 +775,7 @@
             if (i < 0) throw new Error("NotFoundError");
             children(this).splice(i,1); state(node).parent = null;
             if (observing) childChange(this,node,"removed",i);
-            controlsRevision++;
+            controlsRevision++; collectionRevision++;
             if (state(node).connected) connect(node,false,state(node).owner);
             return node;
         }
@@ -784,14 +785,16 @@
         }
         querySelectorAll(selector) { return select(this,selector,false); }
         querySelector(selector) { return select(this,selector,true); }
-        getElementsByTagName(tag) { return this.querySelectorAll(tag); }
+        getElementsByTagName(tag) {
+            const name=String(tag).replace(/[A-Z]/g,c=>c.toLowerCase());
+            return liveDescendants(this,n=>name==="*" || n.localName===name);
+        }
         getElementsByClassName(names) {
             const tokens=String(names).split(tokenSpaces).filter(Boolean);
-            if (!tokens.length) return [];
-            return descendants(this,n=>{
+            return liveDescendants(this,n=>{
                 const value=state(n).attrs.class;
-                return tokens.every(name=>hasToken(value,name));
-            },false);
+                return tokens.length>0 && tokens.every(name=>hasToken(value,name));
+            });
         }
     }
     class TextNode extends Node {
@@ -1124,6 +1127,27 @@
                     if (radio) radio.checked=true;
                 }
             });
+        }
+        return collection(current,{namedItem},namedItem);
+    }
+    // Unlike querySelectorAll, held getElementsBy* results follow mutations.
+    // The collection owns its cache. Never retain a list in the document.
+    function liveDescendants(root,match) {
+        let version=-1, items;
+        function current() {
+            if (version!==collectionRevision) {
+                items=descendants(root,match,false);
+                version=collectionRevision;
+            }
+            return items;
+        }
+        function namedItem(name) {
+            name=String(name);
+            if (!name) return null;
+            return current().find(node=>{
+                const attrs=state(node).attrs;
+                return attrs.id===name || attrs.name===name;
+            }) ?? null;
         }
         return collection(current,{namedItem},namedItem);
     }
