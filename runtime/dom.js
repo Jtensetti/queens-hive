@@ -1488,6 +1488,7 @@
     }
     let baseURL, nextRequest=0;
     const outgoing=[], pending=new Map(), requestState=new WeakMap(), responseState=new WeakMap();
+    const responseHeaderState=new WeakMap();
     function absoluteURL(ref) {
         if (/^[A-Za-z][A-Za-z0-9+.-]*:/.test(ref)) return ref;
         if (ref.startsWith("//")) return loadURL.protocol+ref;
@@ -1629,16 +1630,35 @@
         get credentials() { return requestState.get(this).credentials; }
         get mode() { return requestState.get(this).mode; }
     }
+    function canonicalContentType(value) {
+        const type=String(value ?? "").toLowerCase();
+        return type.length<=127 && /^[!#$%&'*+.^_`|~0-9a-z-]+\/[!#$%&'*+.^_`|~0-9a-z-]+$/.test(type)
+            ? type : "";
+    }
+    class ResponseHeaders {
+        constructor(contentType="") {
+            responseHeaderState.set(this,canonicalContentType(contentType));
+            Object.freeze(this);
+        }
+        get(name) {
+            const type=responseHeaderState.get(this);
+            if (type===undefined) throw new TypeError("Illegal response headers receiver");
+            return String(name).toLowerCase()==="content-type" && type ? type : null;
+        }
+        has(name) { return this.get(name)!==null; }
+    }
     class Response {
         constructor(body="", init={}) {
             const status=Number(init.status ?? 200);
             if (!Number.isInteger(status) || status<200 || status>599) throw new RangeError("Invalid status");
-            responseState.set(this,{body:String(body ?? ""),used:false,status,url:"",redirected:false});
+            responseState.set(this,{body:String(body ?? ""),used:false,status,url:"",redirected:false,
+                headers:new ResponseHeaders()});
         }
         get status() { return responseState.get(this).status; }
         get ok() { return this.status>=200 && this.status<300; }
         get url() { return responseState.get(this).url; }
         get redirected() { return responseState.get(this).redirected; }
+        get headers() { return responseState.get(this).headers; }
         get bodyUsed() { return responseState.get(this).used; }
         async text() {
             const state=responseState.get(this);
@@ -1693,7 +1713,7 @@
             super();
             xhrState.set(this,{readyState:0,method:"",url:"",headers:new Map(),sent:false,
                 controller:null,status:0,statusText:"",responseURL:"",responseType:"",
-                responseText:"",response:null,withCredentials:false,generation:0});
+                responseText:"",response:null,responseContentType:"",withCredentials:false,generation:0});
             this.onreadystatechange=this.onload=this.onerror=this.onabort=this.onloadend=null;
         }
         open(method,url,async=true,user=null,password=null) {
@@ -1704,7 +1724,7 @@
             if (state.sent) state.controller.abort();
             state.method=verb; state.url=String(url); state.headers.clear(); state.sent=false;
             state.controller=null; state.status=0; state.statusText=""; state.responseURL="";
-            state.responseText=""; state.response=null;
+            state.responseText=""; state.response=null; state.responseContentType="";
             xhrReady(this,1);
         }
         setRequestHeader(name,value) {
@@ -1727,7 +1747,9 @@
             if (body!=null) options.body=body;
             fetch(state.url,options).then(async response=>{
                 if (!xhrCurrent(state,generation,controller)) return;
-                state.status=response.status; state.responseURL=response.url; xhrReady(this,2);
+                state.status=response.status; state.responseURL=response.url;
+                state.responseContentType=response.headers.get("content-type") || "";
+                xhrReady(this,2);
                 if (!xhrCurrent(state,generation,controller)) return;
                 xhrReady(this,3);
                 if (!xhrCurrent(state,generation,controller)) return;
@@ -1743,6 +1765,7 @@
             },error=>{
                 if (!xhrCurrent(state,generation,controller)) return;
                 state.sent=false; state.status=0; state.responseURL=""; state.responseText=""; state.response=null;
+                state.responseContentType="";
                 xhrReady(this,4);
                 if (!xhrCurrent(state,generation,controller,false)) return;
                 xhrEvent(this,"error");
@@ -1754,7 +1777,7 @@
             if (!state.sent) return;
             const controller=state.controller, generation=++state.generation;
             state.sent=false; controller.abort(); state.status=0; state.statusText="";
-            state.responseURL=""; state.responseText=""; state.response=null;
+            state.responseURL=""; state.responseText=""; state.response=null; state.responseContentType="";
             xhrReady(this,4);
             if (state.generation===generation) xhrEvent(this,"abort");
             if (state.generation===generation) xhrEvent(this,"loadend");
@@ -1783,8 +1806,17 @@
             if (state.sent) throw new DOMException("Request already sent","InvalidStateError");
             state.withCredentials=Boolean(value);
         }
-        getResponseHeader() { return null; }
-        getAllResponseHeaders() { return ""; }
+        getResponseHeader(name) {
+            const state=xhr(this);
+            if (state.readyState<2) return null;
+            return String(name).toLowerCase()==="content-type" && state.responseContentType
+                ? state.responseContentType : null;
+        }
+        getAllResponseHeaders() {
+            const state=xhr(this);
+            return state.readyState>=2 && state.responseContentType
+                ? "content-type: "+state.responseContentType+"\r\n" : "";
+        }
     }
     for (const [name,value] of Object.entries({UNSENT:0,OPENED:1,HEADERS_RECEIVED:2,LOADING:3,DONE:4})) {
         Object.defineProperty(XMLHttpRequest,name,{value});
@@ -2068,7 +2100,8 @@
             if (message.error) p.reject(new TypeError("Fetch failed"));
             else {
                 const r=new Response(message.body,{status:message.status});
-                Object.assign(responseState.get(r),{url:message.url,redirected:message.redirected});
+                Object.assign(responseState.get(r),{url:message.url,redirected:message.redirected,
+                    headers:new ResponseHeaders(message.contentType)});
                 p.resolve(r);
             }
             return true;

@@ -44,7 +44,20 @@ def probe(path,engine):
         values=[kids for _,_,attrs,kids in parsed.dom if attrs.get("id")=="out"]
         if values!=[["q=bibliotek&open=on&area=books"]]:
             raise RuntimeError("Incorrect serialized search selection")
-        print("PASS jQuery 3.7.1, restricted scripts, live search filters and cancelled submission")
+        if page.command('''globalThis.ajaxParsed=false;
+            $.ajax({url:"/api",crossDomain:true}).done(data=>{ ajaxParsed=data?.ok===true });''',"s") is not True:
+            raise RuntimeError("Could not start jQuery Ajax")
+        requests=page.command({"op":"requests"})
+        if len(requests)!=1 or requests[0]["url"]!=URL+"api":
+            raise RuntimeError("Unexpected jQuery Ajax request")
+        request=requests[0]
+        if page.command({"op":"response","id":request["id"],"body":'{"ok":true}',"status":200,
+                         "url":request["url"],"redirected":False,
+                         "contentType":"application/json"}) is not True:
+            raise RuntimeError("Could not deliver jQuery Ajax response")
+        if page.command("if(!ajaxParsed) throw Error('JSON was not selected from Content-Type')","s") is not True:
+            raise RuntimeError("jQuery did not parse JSON")
+        print("PASS jQuery 3.7.1, restricted scripts, live filters and Content-Type JSON Ajax")
 
 
 if __name__=="__main__":

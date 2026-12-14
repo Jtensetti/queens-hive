@@ -6,7 +6,7 @@ from unittest.mock import patch
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "host"))
-from browser import Session
+from browser import Session, _response_content_type
 from transport import Reply
 
 ENGINE = Path(os.environ.get("HIVE_ENGINE", ROOT / ".build/hive-page"))
@@ -81,6 +81,47 @@ class Crownboard(unittest.TestCase):
             self.addCleanup(s.close)
             run_with(s.render(),"Hive/true/true/true/404/false/true")
         self.assertEqual(seen,[origin+"/data",origin+"/missing"])
+
+    def test_fetch_and_xhr_expose_only_canonical_content_type(self):
+        html = r'''<p>Loading</p><script>
+          (async()=>{
+            const checks=[], response=await fetch('/data');
+            checks.push(response.headers===response.headers,
+              response.headers.get('CONTENT-Type')==='application/json',
+              response.headers.has('content-type'),
+              response.headers.get('set-cookie')===null,
+              !response.headers.has('x-private'));
+            const request=new XMLHttpRequest();
+            checks.push(request.getResponseHeader('content-type')===null,
+              request.getAllResponseHeaders()==='');
+            request.onreadystatechange=()=>{
+              if(request.readyState===2) checks.push(
+                request.getResponseHeader('CONTENT-TYPE')==='application/json',
+                request.getResponseHeader('set-cookie')===null,
+                request.getAllResponseHeaders()==='content-type: application/json\r\n');
+            };
+            request.onload=()=>document.querySelector('p').textContent=String(checks.every(Boolean));
+            request.open('GET','/xhr'); request.send();
+          })()</script>'''
+        origin="https://example.test"
+        seen=[]
+        def resource(url,mode,cafile=None,**options):
+            if url==origin+"/":
+                return Reply(html,url,"text/html","","","")
+            seen.append(url)
+            return Reply('{"ok":true}',url,"application/json","","","")
+        with patch("browser.fetch",side_effect=resource):
+            session=Session(origin+"/","strict",ENGINE)
+            self.addCleanup(session.close)
+            run_with(session.render(),"true")
+        self.assertEqual(seen,[origin+"/data",origin+"/xhr"])
+
+    def test_response_content_type_is_bounded_before_the_realm_wire(self):
+        for value in (None, {}, "", "application/json; charset=utf-8", "text/\r\nprivate",
+                      "text/å", "text/"+"x"*123):
+            self.assertEqual(_response_content_type(value),"")
+        self.assertEqual(_response_content_type("Application/Vnd.API+JSON"),
+                         "application/vnd.api+json")
 
     def test_profile_disables_scripts_before_fetch(self):
         reply = Reply('<script src="/app.js"></script><p>A</p>', "https://example.test/",

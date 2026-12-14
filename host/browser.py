@@ -73,6 +73,15 @@ def filter_target(tree, index, targets):
 _FetchPlan = namedtuple("_FetchPlan", "ref url options observation")
 _FETCH_LIMIT = 256 * 1024
 _DOCUMENT_LIMIT = 1024 * 1024
+_MIME_TOKEN = r"[!#$%&'*+.^_`|~0-9a-z-]+"
+
+
+def _response_content_type(value):
+    """Return only the bounded canonical MIME value admitted to a page realm."""
+    if not isinstance(value,str) or len(value)>127:
+        return ""
+    value = value.lower()
+    return value if re.fullmatch(_MIME_TOKEN+r"/"+_MIME_TOKEN,value) else ""
 
 
 def _viewport_height(value):
@@ -351,6 +360,9 @@ class Session:
                 used = size
                 reply.update(error=False, body=result.body, status=result.status,
                              url=result.address, redirected=result.address!=url)
+                content_type = _response_content_type(result.media)
+                if content_type:
+                    reply["contentType"] = content_type
                 observation["status"] = result.status
             except (ValueError,OSError,HTTPException) as exc:
                 observation.update(error=type(exc).__name__,network_phase=network_phase(exc))
