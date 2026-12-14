@@ -39,7 +39,7 @@
   "schedulerRegression": {
     "before": "A 500 ms page script whose process was descheduled for one second could exit with code 5 because CLOCK_MONOTONIC charged scheduler delay to the 0.75 second JavaScript allowance.",
     "after": "The command and four-second document budgets use CLOCK_PROCESS_CPUTIME_ID. The independent alarm(3) wall-clock backstop is unchanged.",
-    "test": "SIGSTOP for one second followed by SIGCONT completes the sub-budget script and exits normally. CPU-bound loops remain bounded by the existing command and document allowances."
+    "test": "SIGSTOP for one second followed by SIGCONT completes the sub-budget script and exits normally. A separate fixed-computation test measures 2.5-5.0 child CPU seconds with RUSAGE_CHILDREN and reaches the shared budget independently of scheduler wall time."
   },
   "review": {
     "securityAndCorrectness": "No blockers after review of engine binding, CSP path scope, surrogate handling, URL canonicalization, cycles, dynamic-import closure and sealed registry.",

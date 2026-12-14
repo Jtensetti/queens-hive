@@ -2,6 +2,7 @@
 import json
 import os
 from pathlib import Path
+import resource
 import signal
 import subprocess
 import time
@@ -72,17 +73,22 @@ class RealmLock(unittest.TestCase):
             self.assertEqual(result.returncode,64)
 
     def test_page_scripts_share_one_cpu_budget(self):
-        source = "{const end=Date.now()+450;while(Date.now()<end){}}"
-        messages = [INIT] + [("s",source)]*12 + [("d",{"op":"snapshot"})]
+        # Fixed QuickJS work, rather than Date.now(), makes this consume CPU
+        # independently of how often the operating system schedules the child.
+        source = "{let x=0;for(let i=0;i<100000;i++)x=(x+i)|0;if(x!==704982704)throw 1}"
+        messages = [INIT] + [("s",source)]*4096 + [("d",{"op":"snapshot"})]
         wire = "".join(kind + json.dumps(value) + "\n" for kind,value in messages)
-        started = time.monotonic()
-        run = subprocess.run([BINARY],input=wire,text=True,capture_output=True,env={},timeout=6)
-        elapsed = time.monotonic()-started
-        # Every individual loop is below 0.75 s. Later scripts are rejected
-        # near four seconds while an ordinary DOM command proves the realm lives.
+        before = resource.getrusage(resource.RUSAGE_CHILDREN)
+        run = subprocess.run([BINARY],input=wire,text=True,capture_output=True,env={},timeout=20)
+        after = resource.getrusage(resource.RUSAGE_CHILDREN)
+        cpu = after.ru_utime+after.ru_stime-before.ru_utime-before.ru_stime
+        # Every individual loop is far below 0.75 CPU seconds. Later scripts
+        # are rejected by the shared allowance while an ordinary DOM command
+        # proves the realm lives. Startup and wire work keep the observed
+        # child-process total slightly outside the page-code-only budget.
         self.assertEqual(run.returncode,0,run.stderr)
-        self.assertGreater(elapsed,2.5)
-        self.assertLess(elapsed,5.25)
+        self.assertGreater(cpu,2.5)
+        self.assertLess(cpu,5.0)
         answers = [json.loads(line) for line in run.stdout.splitlines()]
         self.assertEqual(len(answers),len(messages))
         self.assertTrue(any(answer=={"error":"JavaScript budget"} for answer in answers))
