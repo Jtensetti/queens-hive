@@ -1,0 +1,357 @@
+{
+  "host": "Linux x86_64, Python 3.15.2, AMD EPYC 9V74",
+  "code": "7b64c917aa3d13bd03ef1491ca60f64fdb8376f0",
+  "cases": 590,
+  "urls": 115,
+  "jquery": "3.7.1",
+  "method": "tests/test_attribute_ns.py, test_removing_absent_attributes_preserves_property_handlers",
+  "before": "assertion failure",
+  "after": "5 assertions passed on Crownboard and on each reference",
+  "references": {
+    "chromium": "158.0.8127.0",
+    "firefox": "153.0",
+    "webkit": "26.5"
+  },
+  "unresolved": "SVG viewBox set via null namespace can be read via getAttributeNS but fails getAttribute and attribute selector matching. All three references preserve case.",
+  "selectors": {
+    "revision": "58cc52bbd79d7894a8783f5d7a11aab962d5c208",
+    "sha256": "835d36e4a5733f09ca4d21a3c4f8694e96404beb34f1f799c827a7285af85adc",
+    "passed": 140,
+    "failed": 15,
+    "registered": 155,
+    "incomplete": [
+      "ParentNode-querySelector-namespace-tagname-attribute.html",
+      "ParentNode-querySelectorAll-namespace.html",
+      "ParentNode-querySelectorAll-removed-elements.html",
+      "ParentNode-querySelectors-namespaces.html"
+    ],
+    "excluded": {
+      "ParentNode-querySelector-All.html": "requires helpers and a child frame",
+      "ParentNode-querySelector-All-content.html": "frame fixture without tests"
+    },
+    "report_sha256": "7fdf4ad54bd94cf9478d375b23cdbf3487f0b48641e849427b1d85966f54060c"
+  },
+  "baseline": "3b5a8833b58eb39de7e0d49e70d677ff91cbeeca",
+  "live_run": "https://github.com/Jtensetti/queens-hive/actions/runs/49349567352/artifacts/16790166539",
+  "artifact_sha256": "d811e8c23b4e26e49523895a3bbb9fc8364a0bf42fd60aeac0cc056758964c0f",
+  "utc": "2026-12-14T17:37:28.557814+00:00",
+  "municipal_tabs": {
+    "https://www.trelleborg.se/": {
+      "query": "bibliotek",
+      "opened": true,
+      "stages_ms": {
+        "home": 4733.5,
+        "first_results": 4805.4,
+        "first_article": 5245.9,
+        "back": 4669.6,
+        "second_results": 1065.3,
+        "second_article": 4398
+      },
+      "address_updated": true,
+      "requests": 1,
+      "errors": 0,
+      "listener_errors": 0,
+      "restored": true,
+      "heading_matches": 2,
+      "second": {
+        "query": "bygglov",
+        "opened": true,
+        "navigated": false,
+        "address_updated": true,
+        "errors": 0,
+        "listener_errors": 0,
+        "heading_matches": 3
+      }
+    },
+    "https://malmo.se/": {
+      "opened": false,
+      "skipped": "previous_flow_incomplete"
+    },
+    "https://lund.se/": {
+      "opened": false,
+      "skipped": "previous_flow_incomplete"
+    },
+    "https://helsingborg.se/": {
+      "query": "bibliotek",
+      "opened": true,
+      "stages_ms": {
+        "home": 4178.4,
+        "expand_search": 474.9,
+        "first_results": 5510.2,
+        "first_article": 4142,
+        "back": 5227.8,
+        "second_results": 1739.5,
+        "second_article": 4691.7
+      },
+      "address_updated": true,
+      "requests": 1,
+      "errors": 2,
+      "listener_errors": 0,
+      "restored": true,
+      "heading_matches": 6,
+      "second": {
+        "query": "bygglov",
+        "opened": true,
+        "navigated": false,
+        "address_updated": true,
+        "errors": 2,
+        "listener_errors": 0,
+        "heading_matches": 7
+      }
+    },
+    "https://ystad.se/": {
+      "query": "bibliotek",
+      "opened": true,
+      "stages_ms": {
+        "home": 6156.5,
+        "first_results": 5259.6,
+        "first_article": 5712.7,
+        "back": 5226.3,
+        "second_results": 5446.3,
+        "second_article": 5980.7
+      },
+      "address_updated": true,
+      "requests": 0,
+      "errors": 3,
+      "listener_errors": 0,
+      "restored": true,
+      "second": {
+        "query": "bygglov",
+        "opened": true,
+        "navigated": true,
+        "address_updated": true,
+        "errors": 3,
+        "listener_errors": 0
+      }
+    }
+  },
+  "prior_failure": {
+    "https://malmo.se/": {
+      "query": "bibliotek",
+      "opened": false,
+      "stages_ms": {
+        "home": 10203.4
+      },
+      "failed_stage": "home",
+      "network_phase": "connect",
+      "error": "TimeoutError"
+    },
+    "https://lund.se/": {
+      "query": "bibliotek",
+      "opened": false,
+      "stages_ms": {
+        "home": 5658.6,
+        "first_results": 6010.8,
+        "first_article": 0.7
+      },
+      "address_updated": true,
+      "requests": 0,
+      "errors": 2,
+      "listener_errors": 0
+    }
+  },
+  "id_lookup_118": {
+    "hive-page": {
+      "median_ns_per_lookup": 356.6,
+      "samples": [
+        {
+          "ops": 90240,
+          "ms": 32,
+          "checksum": 649305
+        },
+        {
+          "ops": 89472,
+          "ms": 32,
+          "checksum": 643779
+        },
+        {
+          "ops": 90624,
+          "ms": 32,
+          "checksum": 652068
+        },
+        {
+          "ops": 89344,
+          "ms": 32,
+          "checksum": 642858
+        },
+        {
+          "ops": 89600,
+          "ms": 32,
+          "checksum": 644700
+        },
+        {
+          "ops": 90496,
+          "ms": 32,
+          "checksum": 651147
+        },
+        {
+          "ops": 89728,
+          "ms": 32,
+          "checksum": 645621
+        },
+        {
+          "ops": 86784,
+          "ms": 32,
+          "checksum": 624438
+        },
+        {
+          "ops": 90496,
+          "ms": 32,
+          "checksum": 651147
+        }
+      ]
+    },
+    "Google Chrome 158.0.8127.88": {
+      "median_ns_per_lookup": 76.5,
+      "samples": [
+        {
+          "ops": 409088,
+          "ms": 32,
+          "checksum": 2943516
+        },
+        {
+          "ops": 418560,
+          "ms": 32,
+          "checksum": 3011670
+        },
+        {
+          "ops": 424960,
+          "ms": 32,
+          "checksum": 3057720
+        },
+        {
+          "ops": 417920,
+          "ms": 32,
+          "checksum": 3007065
+        },
+        {
+          "ops": 427264,
+          "ms": 32,
+          "checksum": 3074298
+        },
+        {
+          "ops": 426112,
+          "ms": 32,
+          "checksum": 3066009
+        },
+        {
+          "ops": 410624,
+          "ms": 32,
+          "checksum": 2954568
+        },
+        {
+          "ops": 418048,
+          "ms": 32,
+          "checksum": 3007986
+        },
+        {
+          "ops": 422656,
+          "ms": 32,
+          "checksum": 3041142
+        }
+      ]
+    }
+  },
+  "id_lookup_119": {
+    "hive-page": {
+      "median_ns_per_lookup": 384.6,
+      "samples": [
+        {
+          "ops": 82944,
+          "ms": 32,
+          "checksum": 596808
+        },
+        {
+          "ops": 83328,
+          "ms": 32,
+          "checksum": 599571
+        },
+        {
+          "ops": 83200,
+          "ms": 32,
+          "checksum": 598650
+        },
+        {
+          "ops": 83328,
+          "ms": 32,
+          "checksum": 599571
+        },
+        {
+          "ops": 83712,
+          "ms": 32,
+          "checksum": 602334
+        },
+        {
+          "ops": 83200,
+          "ms": 32,
+          "checksum": 598650
+        },
+        {
+          "ops": 83072,
+          "ms": 32,
+          "checksum": 597729
+        },
+        {
+          "ops": 83840,
+          "ms": 32,
+          "checksum": 603255
+        },
+        {
+          "ops": 82944,
+          "ms": 32,
+          "checksum": 596808
+        }
+      ]
+    },
+    "Google Chrome 158.0.8127.88": {
+      "median_ns_per_lookup": 74.9,
+      "samples": [
+        {
+          "ops": 425984,
+          "ms": 32,
+          "checksum": 3065088
+        },
+        {
+          "ops": 418688,
+          "ms": 32,
+          "checksum": 3012591
+        },
+        {
+          "ops": 425472,
+          "ms": 32,
+          "checksum": 3061404
+        },
+        {
+          "ops": 430720,
+          "ms": 32,
+          "checksum": 3099165
+        },
+        {
+          "ops": 431360,
+          "ms": 32,
+          "checksum": 3103770
+        },
+        {
+          "ops": 430720,
+          "ms": 32,
+          "checksum": 3099165
+        },
+        {
+          "ops": 427008,
+          "ms": 32,
+          "checksum": 3072456
+        },
+        {
+          "ops": 426624,
+          "ms": 32,
+          "checksum": 3069693
+        },
+        {
+          "ops": 427136,
+          "ms": 32,
+          "checksum": 3073377
+        }
+      ]
+    }
+  }
+}
