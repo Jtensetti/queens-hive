@@ -1,4 +1,4 @@
-"""Run URLSearchParams in the same isolated realm as scripts on web pages."""
+"""Run URL and URLSearchParams in the same isolated realm as page scripts."""
 import os
 from pathlib import Path
 import sys

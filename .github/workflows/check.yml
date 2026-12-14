@@ -23,7 +23,7 @@ jobs:
         run: |
           swiftc native/Model.swift tests/NavigationHistory.swift -o .build/test-history
           .build/test-history
-      - name: Run locked WPT URLSearchParams cases in the isolated JS process
+      - name: Run locked WPT URL and URLSearchParams cases in the isolated JS process
         run: python3 tests/wpt_params.py
       - name: Exercise real jQuery in the isolated script process
         run: |

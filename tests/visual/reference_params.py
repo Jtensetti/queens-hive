@@ -22,7 +22,7 @@ async def run(browser, files, harness):
             scripts = (harness,"setup({explicit_done:true,output:false});"+CALLBACK,body,"done();")
             if any("</script" in code.lower() for code in scripts):
                 raise ValueError("Script cannot be embedded as-is")
-            await page.set_content("<!doctype html><meta charset=utf-8><title>URLSearchParams</title>"
+            await page.set_content("<!doctype html><meta charset=utf-8><title>URL and URLSearchParams</title>"
                                    + "".join("<script>"+code+"</script>" for code in scripts))
             await page.wait_for_function("() => !!window.__wpt",timeout=6000)
             result = await page.evaluate("window.__wpt")
@@ -67,7 +67,7 @@ async def main():
             print(name,"module comparisons",sum(r["matched"] for r in comparisons.values()),"/",len(comparisons),flush=True)
             print(name,row["version"],row["passed"],"/",row["total"],"incomplete",row["incomplete"],flush=True)
             (OUT/"references.json").write_text(json.dumps(results,indent=2)+"\n")
-    return (any(row["incomplete"] or row["total"]!=98 for row in results["browsers"].values())
+    return (any(row["incomplete"] or row["total"]!=107 for row in results["browsers"].values())
             or any(g["errors"] or len(g["rows"])!=33 or len(g["css"]["rows"])!=12
                    for g in results["geometry"].values())
             or any("error" in r for cases in results["moduleCases"].values() for r in cases.values()))
