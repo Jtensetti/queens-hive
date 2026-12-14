@@ -79,6 +79,35 @@ class FrameNavigation(unittest.TestCase):
         self.assertEqual(session.frame_loads[0]["error"],"PermissionError")
         self.assertFalse(session.frame_loads[0]["admitted"])
 
+    def test_dynamic_meta_policy_blocks_before_network(self):
+        source="""<body><script>
+            const policy=document.createElement('meta');
+            policy.setAttribute('http-equiv','Content-Security-Policy');
+            policy.setAttribute('content',\"frame-src 'none'\");
+            document.head.appendChild(policy);
+            const frame=document.createElement('iframe');
+            frame.src='/frame?value=1'; document.body.appendChild(frame);
+        </script></body>"""
+        parent=Reply(source,SITE,"text/html","","","")
+        with patch("browser.fetch",return_value=parent) as send:
+            session=Session(SITE,"strict",ENGINE)
+        self.addCleanup(session.close)
+        send.assert_called_once()
+        self.assertEqual(session.frame_loads[0]["error"],"PermissionError")
+        self.assertFalse(session.frame_loads[0]["admitted"])
+
+        # Removing a meta CSP does not remove a policy that already became
+        # active. A second generation must stay blocked before transport.
+        self.assertIs(session.realm.command("""
+            document.querySelector('meta').remove();
+            document.querySelector('iframe').src='/frame?value=2';
+        ""","s"),True)
+        with patch("browser.fetch") as retry:
+            session.update()
+        retry.assert_not_called()
+        self.assertEqual(session.frame_loads[1]["error"],"PermissionError")
+        self.assertFalse(session.frame_loads[1]["admitted"])
+
     def test_redirect_policy_and_response_restrictions_remain_host_side(self):
         policy="script-src 'nonce-c2FmZQ=='; frame-src 'self'"
         session,calls=self.open((policy,),("frame-ancestors 'none'",),())

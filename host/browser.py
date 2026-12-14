@@ -83,6 +83,28 @@ _FRAME_FILE = 256 * 1024
 _FRAME_TOTAL = 1024 * 1024
 _FRAME_REQUESTS = 16
 _FRAME_SECONDS = 2
+_FRAME_WIDTH = 300
+_FRAME_HEIGHT = 150
+
+
+class FrameContext:
+    """One depth-1 child document, isolated from the parent process."""
+    def __init__(self,node,generation,source_url,address,tree,realm=None,*,status="static",
+                 script_loads=None,script_source_limit=None):
+        self.node = node
+        self.generation = generation
+        self.source_url = source_url
+        self.address = address
+        self.tree = tree
+        self.realm = realm
+        self.status = status
+        self.script_loads = [] if script_loads is None else script_loads
+        self.script_source_limit = script_source_limit
+
+    def close(self):
+        realm, self.realm = self.realm, None
+        if realm is not None:
+            realm.close()
 
 
 def _response_content_type(value):
@@ -130,6 +152,7 @@ class Session:
         self._frame_request_count = 0
         self._frame_bytes = 0
         self._frame_deadline = None
+        self.child_frame = None
         self.custom = custom or {}
         self.options = (mode,engine,resources)
         self.engine, self.mode, self.cafile = Path(engine), mode, cafile
@@ -173,6 +196,10 @@ class Session:
         self.base_policies = policies.copy()
         if policy and not reply.policies:
             self.base_policies.append("base-uri 'none'")
+        # A meta-delivered CSP remains active after its element is removed or
+        # changed. Retain every frame policy observed for this document so a
+        # later navigation can never regain authority by deleting the meta.
+        self._frame_policies = self.base_policies.copy()
         self.apply_base(self.tree)
         self.media_policies = policies if policies or not (policy or self.tree.csp) else ["media-src 'none'"]
         self.allow_search_alias = not any(re.search(r"(?:^|;)\s*form-action\b",policy,re.I) for policy in policies)
@@ -449,7 +476,18 @@ class Session:
         if self.storage:
             self.storage.capture(self.realm)
         self._refresh_document()
-        self.settle_frames(frames)
+        loaded = self.settle_frames(frames)
+        if loaded:
+            # The iframe load handler runs only after every proposal in the
+            # original batch has passed host policy. Reflect its synchronous
+            # DOM changes and admit at most one follow-up generation through
+            # the same lifetime request, byte and deadline budgets.
+            self._refresh_document()
+            self._prune_child_frame(self._frame_elements())
+            follow = self.realm.command({"op":"frameRequests"})
+            if follow and self.settle_frames(follow):
+                self._refresh_document()
+                self._prune_child_frame(self._frame_elements())
 
     def _initial_frame_requests(self):
         requests = []
@@ -473,24 +511,107 @@ class Session:
                              "url":target})
         return requests
 
+    def _frame_elements(self):
+        return {ref:(index,attrs) for index,(ref,tag,attrs,_) in enumerate(self.tree.dom)
+                if tag=="iframe" and index not in self.tree.template_content}
+
+    def _prune_child_frame(self, frames):
+        child = self.child_frame
+        if child is None:
+            return
+        current = frames.get(child.node)
+        keep = current is not None and "srcdoc" not in current[1] and "sandbox" not in current[1]
+        if keep:
+            try:
+                keep = urldefrag(urljoin(self.tree.base,current[1].get("src","")))[0] == child.source_url
+            except ValueError:
+                keep = False
+        if not keep:
+            child.close()
+            self.child_frame = None
+
+    @staticmethod
+    def _frame_viewport(attrs):
+        def dimension(name,default):
+            raw = attrs.get(name,"").strip()
+            return max(1,min(8192,int(raw))) if re.fullmatch(r"[0-9]{1,5}",raw) else default
+        return dimension("width",_FRAME_WIDTH),dimension("height",_FRAME_HEIGHT)
+
+    def _child_context(self, request, expected, reply, attrs):
+        """Build one child from the already admitted response; never fetch it twice."""
+        if (reply.status!=200 or origin(reply.address)!=origin(self.address) or
+                "sandbox" in attrs or not isinstance(reply.body,str)):
+            return None
+        source = reply.body
+        if reply.media=="text/plain":
+            source = "<pre>" + html.escape(source) + "</pre>"
+        tree = Document(reply.address)
+        tree.feed(source)
+        tree.close()
+        policies = document_policies(reply.policies,tree)
+        has_csp = bool(reply.csp or policies or tree.csp)
+        policy = NoncePolicy.from_headers(policies,tree) if has_csp else None
+        loads = []
+        context = FrameContext(request["node"],request["generation"],expected,
+                               reply.address,tree,status="blocked-csp" if has_csp and policy is None else "static",
+                               script_loads=loads)
+        if has_csp and policy is None:
+            return context
+        # Child external scripts need a network budget shared with the frame
+        # document. Until that budget exists, admit inline code only rather
+        # than silently granting another four seconds and three MiB.
+        sources,handlers = scripts(tree,reply.address,self.mode,self.cafile,jar=None,
+                                   policy=policy,observations=loads,engine=self.engine,
+                                   allow_external=False)
+        context.script_source_limit = sources.source_limit
+        if not (sources or handlers):
+            return context
+        width,height = self._frame_viewport(attrs)
+        realm = None
+        try:
+            realm = Realm(self.engine,reply.address,tree,sources,width,restricted=has_csp,
+                          storage=False,height=height,defer_ready=True,framed=True)
+            realm.command({"op":"ready"})
+            snapshot = realm.snapshot_if_changed()
+            if snapshot is not None:
+                tree = Document.from_snapshot(reply.address,snapshot)
+            context.tree = tree
+            context.realm = realm
+            context.status = "active"
+            return context
+        except BaseException:
+            if realm is not None:
+                realm.close()
+            raise
+
     def settle_frames(self, requests):
-        """Validate and fetch queued frame documents without creating a child realm.
+        """Validate frame navigation and retain one isolated same-origin child.
 
         The script process proposes navigation after DOM changes.  The host
         checks the final connected iframe, its current URL, both CSP sides and
-        strict per-document budgets.  A successful response is deliberately
-        discarded until isolated child documents and load events exist.
+        strict per-document budgets. The first eligible depth-1 response may
+        become a separate credentialless child process. Cross-origin, srcdoc,
+        sandboxed and additional children stay unexposed.
         """
         if not isinstance(requests,list) or len(requests)>_FRAME_REQUESTS:
             raise ValueError("Invalid frame navigation queue.")
+        frames = self._frame_elements()
+        self._prune_child_frame(frames)
         if not requests:
-            return
-        frames = {ref:(index,attrs) for index,(ref,tag,attrs,_) in enumerate(self.tree.dom)
-                  if tag=="iframe" and index not in self.tree.template_content}
+            return False
+        # A meta policy inserted by page code starts restricting subsequent
+        # navigations. Keep every policy already observed and intersect it
+        # with the current live snapshot; removal never relaxes an old policy.
+        for policy in document_policies([],self.tree):
+            if policy not in self._frame_policies:
+                self._frame_policies.append(policy)
+        frame_policies = self._frame_policies
+        frame_policy = NoncePolicy.from_headers(frame_policies,self.tree) if frame_policies else None
         if self._frame_deadline is None:
             self._frame_deadline = monotonic()+_FRAME_SECONDS
         deadline = self._frame_deadline
         batch = set()
+        ready = None
         for request in requests:
             if (not isinstance(request,dict) or set(request)!={"node","url","generation"} or
                     type(request["node"]) is not int or type(request["generation"]) is not int or
@@ -519,7 +640,9 @@ class Session:
                 # is not text-identical to urllib for spaces, IDNs, host case
                 # or default ports. No page callback can run between the
                 # drained request batch and this snapshot.
-                if self.nonce_policy and not self.nonce_policy.permits_url(
+                if frame_policies and frame_policy is None:
+                    raise PermissionError("Unsupported document policy blocks the frame.")
+                if frame_policy and not frame_policy.permits_url(
                         "frame-src",self.address,expected):
                     raise PermissionError("Document policy blocks the frame.")
                 remaining = _FRAME_TOTAL-self._frame_bytes
@@ -527,7 +650,7 @@ class Session:
                     raise TimeoutError("Frame navigation budget exhausted.")
                 def admitted(url):
                     try:
-                        return (not self.nonce_policy or self.nonce_policy.permits_url(
+                        return (not frame_policy or frame_policy.permits_url(
                                 "frame-src",self.address,url))
                     except ValueError:
                         return False
@@ -554,9 +677,50 @@ class Session:
                     raise ValueError("Frame document exceeds shared budget.")
                 self._frame_bytes += used
                 row.update(status=reply.status,bytes=used,admitted=reply.status==200)
+                if reply.status==200:
+                    reason = None
+                    if origin(reply.address)!=origin(self.address):
+                        reason = "cross-origin"
+                    elif "sandbox" in current[1]:
+                        reason = "sandbox"
+                    elif self.child_frame is not None and self.child_frame.node!=request["node"]:
+                        reason = "capacity"
+                    if reason is None:
+                        try:
+                            child = self._child_context(request,expected,reply,current[1])
+                        except (HTTPException,OSError,ValueError,RecursionError) as exc:
+                            row.update(child_error=type(exc).__name__,document=False)
+                            child = None
+                        if child is not None:
+                            if self.child_frame is not None:
+                                old = self.child_frame
+                                try:
+                                    old.close()
+                                except BaseException:
+                                    child.close()
+                                    raise
+                            self.child_frame = child
+                            row.update(document=True,realm=child.realm is not None,
+                                       child_status=child.status)
+                            ready = child,row
+                        elif "document" not in row:
+                            row.update(document=False)
+                    else:
+                        row.update(document=False,activation=reason)
             except (HTTPException,OSError,ValueError) as exc:
                 row.update(error=type(exc).__name__,network_phase=network_phase(exc),admitted=False)
             self.frame_loads.append(row)
+        loaded = False
+        if ready is not None and self.realm is not None:
+            child,row = ready
+            if self.child_frame is child:
+                loaded = self.realm.command({"op":"frameLoaded","node":child.node,
+                                             "generation":child.generation}) is True
+                row["load"] = loaded
+                if not loaded:
+                    child.close()
+                    self.child_frame = None
+        return loaded
 
     def _refresh_document(self):
         snapshot = self.realm.snapshot_if_changed()
@@ -592,11 +756,16 @@ class Session:
         self.listener_errors = n if type(n) is int and n >= 0 else 0
 
     def close(self):
-        if self.realm:
-            self.realm.close()
-            self.realm = None
-            self._layout_sent = []
-            self._layout_key = None
+        child, self.child_frame = self.child_frame, None
+        try:
+            if child is not None:
+                child.close()
+        finally:
+            if self.realm:
+                self.realm.close()
+                self.realm = None
+                self._layout_sent = []
+                self._layout_key = None
 
     def resolve(self, href):
         if self.address == "hive:home" and href in {"hive:open", "hive:new", "hive:tabs", "hive:profiles", "hive:style"}:

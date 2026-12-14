@@ -227,7 +227,7 @@ def _decoded_source(ref, value, integrity):
 
 
 def scripts(tree, address, mode, cafile, jar=None, *, policy=None, observations=None, startup=None,
-            engine=None):
+            engine=None, allow_external=True):
     planned = []
     integrity = {}
     handlers = False
@@ -265,6 +265,8 @@ def scripts(tree, address, mode, cafile, jar=None, *, policy=None, observations=
         else:
             handlers |= "onclick" in attrs or "onload" in attrs
         if tag != "script" or "nomodule" in attrs:
+            continue
+        if attrs.get("src") and not allow_external:
             continue
         kind = attrs.get("type", "").lower().strip()
         if kind not in ("", "module", *JS_MEDIA):
@@ -534,7 +536,8 @@ def scripts(tree, address, mode, cafile, jar=None, *, policy=None, observations=
 
 class Realm:
     def __init__(self, engine, address, tree, sources, width=1280, *, restricted=False,
-                 storage=None, height=800, defer_ready=False, navigation_start=None):
+                 storage=None, height=800, defer_ready=False, navigation_start=None,
+                 framed=False):
         command = [Path(engine).with_name("crownboard-js")]
         if restricted:
             command.append("--restrict-codegen")
@@ -553,7 +556,8 @@ class Realm:
             initial = {}
             if parts.scheme=="https" and parts.hostname and storage is not False:
                 initial["webStorage"] = storage or {"local":[], "session":[]}
-            self.command({**initial,"op":"init","width":width,"height":height,"restricted":restricted, "tree":tree.dom[0][3], "base":tree.base,
+            self.command({**initial,"op":"init","width":width,"height":height,"restricted":restricted,
+                          "framed":framed is True, "tree":tree.dom[0][3], "base":tree.base,
                           "location":{"href":address, "protocol":parts.scheme + ":", "host":parts.netloc,
                                       "hostname":parts.hostname or "", "pathname":parts.path or "/",
                                       "search":"?"+parts.query if parts.query else "",
