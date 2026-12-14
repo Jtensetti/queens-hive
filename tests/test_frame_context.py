@@ -66,7 +66,8 @@ class FrameContexts(unittest.TestCase):
         self.assert_js(context.realm,
             "typeof localStorage==='undefined' && typeof sessionStorage==='undefined'")
         self.assert_js(session.realm,
-            "parentSecret==='parent' && typeof childSecret==='undefined' && loadCount===1 && "
+            "parentSecret==='parent' && typeof childSecret==='undefined' && "
+            "parent===self && top===self && frameElement===null && loadCount===1 && "
             "document.getElementById('child').contentDocument===null && "
             "document.getElementById('child').contentWindow===null")
         body = next(attrs for _,tag,attrs,_ in session.tree.dom if tag=="body")

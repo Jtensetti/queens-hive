@@ -3068,7 +3068,7 @@
     Object.assign(globalThis,{requestAnimationFrame,cancelAnimationFrame,setTimeout,clearTimeout,btoa,atob,DOMTokenList});
     for (const k of ["addEventListener","removeEventListener","dispatchEvent"])
         globalThis[k]=EventTarget.prototype[k].bind(globalThis);
-    Object.assign(globalThis,{window:globalThis,self:globalThis,parent:globalThis,top:globalThis,frameElement:null,customElements,Node,Element,HTMLElement:Element,HTMLInputElement,HTMLFormElement,HTMLIFrameElement,Document,DocumentType,DOMImplementation,DOMParser,DocumentFragment,Event,EventTarget,Request,Response,fetch,XMLHttpRequest,
+    Object.assign(globalThis,{window:globalThis,self:globalThis,parent:globalThis,customElements,Node,Element,HTMLElement:Element,HTMLInputElement,HTMLFormElement,HTMLIFrameElement,Document,DocumentType,DOMImplementation,DOMParser,DocumentFragment,Event,EventTarget,Request,Response,fetch,XMLHttpRequest,
         console:{log(){},warn(){},error(){},info(){},debug(){}},devicePixelRatio:1,navigator:{platform:"",userAgent:"QueensHive/0.4",language:"sv-SE"}});
 
     const queries = new Set();
@@ -3127,20 +3127,25 @@
             return true;
         case "init": {
             restrictedScripts=message.restricted===true;
+            document = new Document(); globalThis.document=document;
+            let parentWindow=globalThis;
             if (message.framed===true) {
                 // Never alias a framed realm back to itself and never inject
                 // the real parent process. The inert object grants no DOM,
                 // navigation, messaging or storage capability.
-                const opaqueParent=Object.freeze(Object.create(null));
+                parentWindow=Object.freeze(Object.create(null));
                 Object.defineProperties(globalThis,{
-                    parent:{value:opaqueParent,writable:false,configurable:false},
-                    top:{value:opaqueParent,writable:false,configurable:false},
-                    frameElement:{value:null,writable:false,configurable:false}
+                    parent:{value:parentWindow,writable:false,configurable:false}
                 });
             }
+            // Install read-only WindowProxy-facing properties only once the
+            // document exists, while preserving the child's isolation.
+            Object.defineProperties(globalThis,{
+                top:{value:parentWindow,writable:false,configurable:false},
+                frameElement:{value:null,writable:false,configurable:false}
+            });
             viewport = message.width || 1280;
             viewportHeight=message.height || 800;
-            document = new Document(); globalThis.document=document;
             for (const k of message.tree) document.appendChild(unpack(k));
             initHistory(message.location,message.base);
             if (message.webStorage && message.location.protocol==="https:") {
