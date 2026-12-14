@@ -139,11 +139,41 @@
         }
     }
     const selectorCache=new Map();
-    function compileSelector(value) {
+    function selectorList(rest,depth,negate) {
+        // A comma in an attribute string or nested list is not a separator.
+        let level=1, quote="", start=0, functional=false;
+        const groups=[];
+        for (let i=0;i<rest.length;i++) {
+            const c=rest[i];
+            if (quote) {
+                if (c==="\\") i++;
+                else if (c===quote) quote="";
+            } else if (c==='"' || c==="'") quote=c;
+            else if (c==="(") {
+                level++;
+                if (depth+level>6) throw new SyntaxError("Selector nesting limit");
+            } else if ((c===")" && --level===0) || (c==="," && level===1)) {
+                try {
+                    const plan=compileSelector(rest.slice(start,i),depth+1);
+                    groups.push(...plan.groups);
+                    functional ||= plan.functional;
+                } catch (error) {
+                    // :not uses a strict list, :is and :where ignore bad branches.
+                    if (negate || !(error instanceof SyntaxError)) throw error;
+                }
+                if (!level) return {groups,functional,length:i+1};
+                start=i+1;
+            }
+        }
+        throw new SyntaxError("Unclosed selector");
+    }
+    function compileSelector(value,depth=0) {
         const source=String(value).trim();
-        if (selectorCache.has(source)) return selectorCache.get(source);
+        if (depth>6) throw new SyntaxError("Selector nesting limit");
+        if (!depth && selectorCache.has(source)) return selectorCache.get(source);
         if (!source || source.length>2048) throw new SyntaxError("Invalid selector");
         const groups=[];
+        let functional=false;
         let rest=source, parts=[], direct=false;
         while (rest) {
             const tests=[];
@@ -152,6 +182,14 @@
             while (rest && !/^[\s>,]/.test(rest)) {
                 let m=/^([.#])([\w-]+)/.exec(rest);
                 if (m) tests.push([m[1],m[2]]);
+                else if ((m=/^:(not|is|where)\(/i.exec(rest))) {
+                    const negate=m[1].toLowerCase()==="not";
+                    const list=selectorList(rest.slice(m[0].length),depth,negate);
+                    tests.push(["list",list,negate]);
+                    functional=true;
+                    rest=rest.slice(m[0].length+list.length);
+                    continue;
+                }
                 else if ((m=/^:(scope|first-child|last-child|checked|enabled|disabled)(?![\w-])/.exec(rest))) tests.push([":",m[1]]);
                 else if ((m=/^\[\s*([\w:-]+)\s*(?:(~=|\|=|\^=|\$=|\*=|=)\s*(?:"([^"]*)"|'([^']*)'|([\w-]+))\s*(?:\s+([is]))?)?\s*\]/i.exec(rest))) {
                     tests.push(["attr",m[1].toLowerCase(),m[2]||"",m[3]??m[4]??m[5]??"",m[6]?.toLowerCase()==="i"]);
@@ -167,7 +205,8 @@
             if (!rest) throw new SyntaxError("Missing selector");
         }
         groups.push(parts);
-        const plan={groups, id:/^#[\w-]+$/.test(source) ? source.slice(1) : null};
+        const plan={groups, functional, id:/^#[\w-]+$/.test(source) ? source.slice(1) : null};
+        if (depth) return plan;
         if (selectorCache.size>=128) selectorCache.delete(selectorCache.keys().next().value);
         selectorCache.set(source,plan);
         return plan;
@@ -187,13 +226,14 @@
         if (op==="$=") return value.endsWith(want);
         return value.includes(want);
     }
-    function compoundMatches(n,tests,scope) {
+    function compoundMatches(n,tests,scope,lists) {
         const attrs=state(n).attrs;
         for (const [kind,key,op,value,flag] of tests) {
             if (kind==="tag" && key!=="*" && n.localName!==key) return false;
             if (kind==="#" && attrs.id!==key) return false;
             if (kind==="." && !(attrs.class || "").split(/\s+/).includes(key)) return false;
             if (kind==="attr" && !attributeMatches(attrs[key],op,value,flag)) return false;
+            if (kind==="list" && lists.get(key)(n)===op) return false;
             if (kind===":") {
                 if (key==="scope" && n!==scope) return false;
                 if (key==="checked") {
@@ -211,14 +251,23 @@
     }
     function tester(plan,scope) {
         if (scope instanceof Document) scope=scope.documentElement;
+        // Only the syntax tree is cached. Rebind :scope and ancestor caches
+        // for nested lists on every query, including queries after mutation.
+        let lists;
+        if (plan.functional) {
+            lists=new Map();
+            for (const group of plan.groups) for (const part of group)
+                for (const [kind,list] of part.tests)
+                    if (kind==="list") lists.set(list,tester(list,scope));
+        }
         const groups=plan.groups.map(group=>{
-            if (group.length===1) return n=>compoundMatches(n,group[0].tests,scope);
+            if (group.length===1) return n=>compoundMatches(n,group[0].tests,scope,lists);
             // Share ancestor matches within this traversal, then discard them on return.
             const memo=group.map(()=>new WeakMap());
             function fits(n,i) {
                 if (!n) return false;
                 if (memo[i].has(n)) return memo[i].get(n);
-                let ok=compoundMatches(n,group[i].tests,scope);
+                let ok=compoundMatches(n,group[i].tests,scope,lists);
                 if (ok && i) {
                     ok=false;
                     for (let p=n.parentElement;p;p=p.parentElement) {
