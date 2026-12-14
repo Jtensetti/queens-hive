@@ -2,6 +2,8 @@
 
 På en ny flik kan du börja skriva direkt. Tryck på retur för att öppna en webbadress eller söka med Mojeek. Välj Qwant, DuckDuckGo eller Google i adressfältet eller under **Navigering → Välj sökmotor**. Varje Mac-profil sparar sitt val. Sökord skickas först när du bekräftar sökningen. **⌘L** visar fältet mitt i fönstret även när du läser en sida. Tryck på **Esc** för att stänga det.
 
+Om en söktjänst nekar åtkomst eller kräver verifiering, klicka på **Välj en annan sökmotor…** på Mac. Frågan finns kvar för redigering. Du bestämmer om och när den ska skickas igen. Vid omdirigering visar adressfältet adressen till sidan du ser. Bakåt och Framåt skickar inte om en sökning som stoppats av HTTP 403, HTTP 429 eller ett identifierat verifieringskrav.
+
 [Windows, Linux, Android och iOS](ports/README.md) har separata försöksversioner för att läsa text och följa länkar. Mac-appen använder Crownboard och har fler funktioner.
 
 [Queens Hive ska vara bäst – delmål, mätningar och återstående arbete](docs/MAL.md)
@@ -14,7 +16,7 @@ På en ny flik kan du börja skriva direkt. Tryck på retur för att öppna en w
 
 ## Kör på Mac
 
-Den senaste utgåvan kan vara äldre än denna gren. Hämta [Queen’s Hive för Apple Silicon](https://github.com/Jtensetti/queens-hive/releases/latest/download/QueensHive-mac-arm64.zip) eller [Intel](https://github.com/Jtensetti/queens-hive/releases/latest/download/QueensHive-mac-x86_64.zip). Packa upp **en** zip-fil och öppna **QueensHive.app**. Python, OpenSSL, Bee och QuickJS medföljer. Bygget är ad hoc-signerat och saknar Apple-notarisering.
+För att testa den här grenen, välj processor under [Aktuella testbyggen](ports/README.md#aktuella-testbyggen). Den senaste utgåvan kan vara äldre. Hämta [Queen’s Hive för Apple Silicon](https://github.com/Jtensetti/queens-hive/releases/latest/download/QueensHive-mac-arm64.zip) eller [Intel](https://github.com/Jtensetti/queens-hive/releases/latest/download/QueensHive-mac-x86_64.zip). Packa upp **en** zip-fil och öppna **QueensHive.app**. Python, OpenSSL, Bee och QuickJS medföljer. Bygget är ad hoc-signerat och saknar Apple-notarisering.
 
 ## Arbetsytan på Mac
 
@@ -30,6 +32,8 @@ På en ny flik syns navigeringen direkt. När du läser en sida fyller den föns
 | **Ändra utseende** | Välj mellan fem accentfärger, kompakt flikfält och blockering av JavaScript på webben. Blockeringen gäller även egna skript på webbsidor från nästa laddning. Redan öppna dokument behåller sitt läge. Zoom styrs per flik med ⌘+ och ⌘−. |
 
 Vanliga HTML-formulär kan skicka GET eller URL-kodad POST till samma HTTPS-ursprung. Lösenordsfält är maskerade. Cookies hanteras per ursprung och sökväg i den aktiva profilen och töms vid låsning, profilbyte och avslut. Profiler och valv är lokala. Enhetssynk och inloggning med Google eller Bitwarden ingår ännu inte.
+
+Webbplatser kan komma ihåg val i den öppna fliken. Mac-appen håller både `localStorage` och `sessionStorage` i minnet, separat för varje flik och HTTPS-ursprung. Uppgifterna försvinner när du stänger fliken, låser eller byter profil eller avslutar appen. Varje flik kan spara uppgifter för 16 ursprung. När den gränsen passeras rensas uppgifterna för det som varit oanvänt längst.
 
 **Från källkod** på macOS 14 eller senare med Xcode Command Line Tools, Git, Go och Python 3.15 med OpenSSL 3.5 eller senare:
 
@@ -52,7 +56,8 @@ Bee 0.38 beräknar CSS-kaskaden, arv, synlighet, länkträffarnas mål och hur e
 | Fungerar i 0.5 | Omfattning |
 | --- | --- |
 | JavaScript | Klassiska inline-skript, skript från samma ursprung, fristående moduler, vissa statiska importer och Promise-jobb. `AbortController` kan ta bort väntande anrop ur JavaScript-kön och hindra sena svar från att användas. En överföring som redan har lämnats till värdprocessen kan fortsätta. Efter HTML-inläsningen körs vanliga skript först och därefter uppskjutna skript före DOMContentLoaded. `fetch` med GET eller URL-kodad POST till sidans eget HTTPS-ursprung kan läsa text och JSON, följa omdirigeringar inom ursprunget och välja bort cookies. Gränsen är 16 anrop per dokument, 256 KiB per svar och 1 MiB svarsdata sammanlagt. POST stöder URLSearchParams eller en färdigkodad sträng med explicit formulärtyp. Högst 64 KiB per formulär och 256 KiB formulärdata per dokument före omdirigeringar. |
-| DOM och interaktion | `innerWidth`, `matchMedia` för breddvillkor och händelser för storleksändring. Indexerade id-uppslag, `DocumentFragment`, infogning, flytt och ersättning av noder. `querySelector`, `matches` och `closest` förstår bland annat attribut, selektorlistor, barn, ättlingar, `:scope`, `:not()`, `:is()` och `:where()`. `MutationObserver` kan följa ändringar i barnlistor, text och attribut i dokumentet. Skript kan ändra text, attribut, klasser och stil. Klick med händelsebubbling, fångstfas och avbruten länknavigering. Webbkomponenter kan klona mallar, skriva enkla textfragment med markeringar och rulla till resultat med `scrollIntoView`. Ändringar i text- och sökfält lämnas till sidan vid nästa aktivering av ett klickmål. |
+| Webblagring | Tillfällig lagring med nycklar och värden i strängform. Högst 128 poster och totalt 16 384 UTF-16-kodenheter per lagringsyta och ursprung. Inga händelser mellan flikar. Vid omdirigering till ett annat ursprung får det nya dokumentet tomma ytor som bara gäller i dokumentet. |
+| DOM och interaktion | `innerWidth`, `matchMedia` för breddvillkor och händelser för storleksändring. `getElementsByClassName` och `getElementsByTagName` uppdateras när element ändras eller flyttas. `querySelectorAll` ger ett fast resultat. Indexerade id-uppslag, `DocumentFragment`, infogning, flytt och ersättning av noder. `querySelector`, `matches` och `closest` förstår bland annat attribut, selektorlistor, barn, ättlingar, `:scope`, `:not()`, `:is()` och `:where()`. `MutationObserver` kan följa ändringar i barnlistor, text och attribut i dokumentet. Skript kan ändra text, attribut, klasser och stil. Klick med händelsebubbling, fångstfas och avbruten länknavigering. Webbkomponenter kan klona mallar, skriva enkla textfragment med markeringar och rulla till resultat med `scrollIntoView`. Ändringar i text- och sökfält lämnas till sidan vid nästa aktivering av ett klickmål. |
 | CSS | `CSS.supports` känner igen en delmängd av deklarationer för CSS-variabler, färger och visningssätt. Tagg-, klass-, id- och universalselektorer, sammansatta selektorer och kedjor med upp till åtta led med mellanslag eller barnkombinator. Enkla breddvillkor i `@media`, regler inuti `@layer` i källordning, enkla rotvariabler och vissa kompilerade Tailwind-klasser. Begränsat stöd för textstil, synlighet och blockflöde. |
 | Grid och flex | Spår i hela procent och fasta spår i `px` kan blandas med `fr`, `minmax(0, Nfr)` och fast repetition av ett spårmönster med `repeat`. Spårbredderna använder heltal. Flexrad med positiva heltalsvikter eller lika breda kolumner, samt flexkolumn. Nästlade layouter och mellanrum i px. |
 | Dokument och resurser | HTTPS, omdirigeringar, text, länkar, rubriker, listor och PNG/JPEG/GIF/WebP. Upp till 4 MiB per dokument. Mac-appen kan även visa bakgrundsbilder, enkla SVG-banor och bildmasker. Bilder från motsvarande värd med eller utan www kan hämtas anonymt. Externa stilmallar, bilder och skript hämtas från sidans eget HTTPS-ursprung under flikens TLS-profil. |
@@ -82,7 +87,7 @@ python3.15 -m unittest discover -s tests -v
 python3.15 tests/real_sites.py --report .build/live-sites.json
 ```
 
-De deterministiska testerna använder Bee, QuickJS och en lokal TLS-server. Sajttestet öppnar sju publika sidor under alla tre TLS-profilerna. I kompatibelt läge måste alla sidkontroller gå igenom. På Mac kontrolleras även kolumngeometri i fönstret, klick i MDN:s inköpslista och de tre korten på MDN:s superhjältesida.
+De deterministiska testerna använder Bee, QuickJS och en lokal TLS-server. Sajttestet öppnar åtta adresser under alla tre TLS-profilerna, däribland Trelleborg med och utan www. I kompatibelt läge måste alla sidkontroller gå igenom. På Mac kontrolleras även kolumngeometri i fönstret, klick i MDN:s inköpslista och de tre korten på MDN:s superhjältesida.
 
 **Prestanda.** Med Git, Python 3.15, `time` och Chrome installerade kör `PYTHON=python3.15 CHROME=google-chrome sh scripts/bench-engine` hela jämförelsen efter `sh scripts/build-engine`. Provet bygger Crownboard 0.3.1 med samma Bee-version. Det varvar elva mätningar per motor på samma indata och redovisar median för layout­tid och CPU-tid samt högsta uppmätta processminne. På flödet med 453 noder ska layouten ta minst 25 procent kortare tid, ge samma ritkommandon och använda högst 5 procent mer toppminne. Tre sidkopior mäts också. Ett separat prov jämför `getElementById` med Chrome på samma maskin. JSON-rapporterna finns i byggkörningens artefakter.
 
