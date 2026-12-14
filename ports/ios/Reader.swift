@@ -10,7 +10,7 @@ enum AccessRefused: Int, Error {
         switch self {
         case .forbidden: reason = "Webbplatsen nekade åtkomst."
         case .tooManyRequests: reason = "Webbplatsen har fått för många förfrågningar. Försök igen senare."
-        case .verification: reason = "Sökmotorn kräver verifiering. Läsläget kan inte skicka formulär."
+        case .verification: reason = "Webbplatsen kräver verifiering. Läsläget kan inte genomföra den."
         }
         return reason + (search ? " Du kan välja Byt sökmotor och sedan trycka på Sök." : "")
     }
@@ -18,22 +18,23 @@ enum AccessRefused: Int, Error {
 
 struct Tab: Identifiable {
     let id = UUID()
-    var history = [(url:URL,query:String?,refusal:AccessRefused?)]()
+    var history = [(url:URL,query:String?,refusal:AccessRefused?,siteSearch:Bool)]()
     var index = -1
     var url: URL? { index < 0 ? nil : history[index].url }
     var query: String? { index < 0 ? nil : history[index].query }
+    var isSiteSearch: Bool { index >= 0 && history[index].siteSearch }
     // Returning to a refused entry should not send the search again.
     var refusal: AccessRefused? {
         get { index < 0 ? nil : history[index].refusal }
         set { if history.indices.contains(index) { history[index].refusal = newValue } }
     }
-    mutating func visit(_ url: URL, query: String? = nil) {
+    mutating func visit(_ url: URL, query: String? = nil, siteSearch: Bool = false) {
         if url == self.url {
-            history[index]=(url,query,nil)
+            history[index]=(url,query,nil,siteSearch)
             return
         }
         history.removeSubrange((index+1)...)
-        history.append((url,query,nil))
+        history.append((url,query,nil,siteSearch))
         if history.count > 100 { history.removeFirst() }
         index = history.count - 1
     }
@@ -41,7 +42,7 @@ struct Tab: Identifiable {
     mutating func follow(_ url: URL, continuation: Bool) {
         guard continuation, history.indices.contains(index) else { visit(url); return }
         history.removeSubrange((index+1)...)
-        history[index]=(url,nil,nil)
+        history[index]=(url,nil,nil,false)
     }
 
     mutating func loaded(_ page: ReaderPage) -> URL {
@@ -65,6 +66,7 @@ struct ReaderPage {
     let url: URL
     let rows: [Row]
     var refusal: AccessRefused? = nil
+    var siteSearch: SiteSearch? = nil
 }
 
 func secure(_ url: URL?) -> URL? {
@@ -73,6 +75,35 @@ func secure(_ url: URL?) -> URL? {
           host.allSatisfy({ $0.isLetter || $0.isNumber || "-.[]:".contains($0) }),
           (1...65535).contains(u.port ?? 443), u.absoluteString.utf8.count <= 4096 else { return nil }
     return u
+}
+
+private func sameOrigin(_ url: URL, _ origin: URL) -> Bool {
+    secure(url) != nil && secure(origin) != nil &&
+        url.host?.lowercased() == origin.host?.lowercased() && (url.port ?? 443) == (origin.port ?? 443)
+}
+
+// An HTML search stays on the site, even when the input resembles a URL.
+// Never read a prefilled value or send this input to the user's web search provider.
+struct SiteSearch: Equatable {
+    fileprivate let action: URL
+    fileprivate let name: String
+
+    var label: String {
+        "Sök på " + (action.host ?? "") + (action.port.map { ":\($0)" } ?? "")
+    }
+
+    func destination(_ raw: String) -> URL? {
+        guard raw.utf8.count <= 4096, raw.rangeOfCharacter(from:.controlCharacters) == nil else { return nil }
+        let value=raw.trimmingCharacters(in:.whitespacesAndNewlines)
+        let allowed=CharacterSet(charactersIn:"abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789*-._")
+        guard !value.isEmpty, let encoded=value.addingPercentEncoding(withAllowedCharacters:allowed),
+              var parts=URLComponents(url:action,resolvingAgainstBaseURL:true) else { return nil }
+        if parts.path.isEmpty { parts.path="/" }
+        parts.percentEncodedQuery=name+"="+encoded.replacingOccurrences(of:"%20",with:"+")
+        parts.fragment=nil
+        guard let url=parts.url, sameOrigin(url,action) else { return nil }
+        return url
+    }
 }
 
 func address(_ raw: String) -> URL? {
@@ -140,14 +171,15 @@ enum SearchEngine: String, CaseIterable {
     }
 }
 
+private func attribute(_ node: xmlNodePtr, _ key: String) -> String? {
+    guard let value=xmlGetProp(node,key) else { return nil }
+    defer { xmlFree(value) }
+    return String(cString:value)
+}
+
 // Link targets need the first active base even when the element is in the
 // unpainted head or after the link. Match every enforcing base-uri policy.
 private func linkBase(_ root: xmlNodePtr?, page: URL, policy: String?) -> URL {
-    func attribute(_ node: xmlNodePtr, _ key: String) -> String? {
-        guard let value=xmlGetProp(node,key) else { return nil }
-        defer { xmlFree(value) }
-        return String(cString:value)
-    }
     var restricted=false, blocked=false
     func enforce(_ policy: String) {
         for rule in policy.split(whereSeparator:{ $0=="," || $0==";" }) {
@@ -193,9 +225,9 @@ private func linkBase(_ root: xmlNodePtr?, page: URL, policy: String?) -> URL {
     return resolved
 }
 
-// Keep in step with host/csp.py allows_link_offer. This is a user-clicked
-// link, never an automatic redirect, subresource request or form submission.
-private func allowsLinkOffer(_ header: String?) -> Bool {
+// Keep link offers in step with host/csp.py allows_link_offer. Site search
+// additionally requires every explicit form-action to include 'self'.
+private func allowsNavigation(_ header: String?, form: Bool = false) -> Bool {
     guard let header else { return true }
     let known: Set<String> = [
         "default-src","script-src","script-src-elem","script-src-attr","connect-src","img-src",
@@ -207,13 +239,107 @@ private func allowsLinkOffer(_ header: String?) -> Bool {
     for policy in header.split(separator:",",omittingEmptySubsequences:false) {
         var seen=Set<String>()
         for directive in policy.split(separator:";") {
-            guard let token=directive.split(whereSeparator:{ $0.isWhitespace }).first else { continue }
+            let tokens=directive.split(whereSeparator:{ $0.isWhitespace })
+            guard let token=tokens.first else { continue }
             let name=token.lowercased()
             guard known.contains(name), seen.insert(name).inserted else { return false }
+            if form && name=="form-action" {
+                let sources=tokens.dropFirst().map { $0.lowercased() }
+                if !sources.contains("'self'") || sources.contains("'none'") { return false }
+            }
         }
         guard !seen.isEmpty else { return false }
     }
     return true
+}
+
+// Offer just one explicit GET search. This walk is independent of the text
+// row limit: a later base, policy or associated input must still veto it.
+private func siteSearch(_ root: xmlNodePtr?, page: URL, policy: String?) -> SiteSearch? {
+    guard secure(page) != nil, allowsNavigation(policy,form:true) else { return nil }
+    func has(_ node: xmlNodePtr, _ names: [String]) -> Bool {
+        names.contains { xmlHasProp(node,$0) != nil }
+    }
+    func blocked(_ node: xmlNodePtr) -> Bool {
+        has(node,["hidden","inert","disabled","style"]) || attribute(node,"aria-hidden")?.lowercased()=="true"
+            || attribute(node,"aria-disabled")?.lowercased()=="true"
+    }
+    func hasOverride(_ node: xmlNodePtr) -> Bool {
+        var cursor=node.pointee.properties
+        while let attr=cursor {
+            let key=String(cString:attr.pointee.name).lowercased()
+            if key.hasPrefix("form") || key.hasPrefix("on") { return true }
+            cursor=attr.pointee.next
+        }
+        return false
+    }
+    let inert: Set<String> = ["head","script","style","template","iframe","svg","math","object","noscript",
+                            "textarea","select","button","datalist","output","dialog","details","a"]
+    func candidate(_ form: xmlNodePtr, _ depth: Int) -> SiteSearch? {
+        guard !hasOverride(form), !has(form,["target","novalidate"]),
+              (attribute(form,"method") ?? "get").lowercased()=="get",
+              (attribute(form,"accept-charset") ?? "utf-8").lowercased()=="utf-8",
+              (attribute(form,"enctype") ?? "application/x-www-form-urlencoded").lowercased()=="application/x-www-form-urlencoded"
+        else { return nil }
+        let raw=attribute(form,"action") ?? ""
+        guard raw.utf8.count<=4096, !raw.hasPrefix("//"),
+              raw.utf8.allSatisfy({ (33...126).contains($0) }), !raw.contains(where:{ "\\?#".contains($0) }),
+              let action=raw.isEmpty ? page : secure(URL(string:raw,relativeTo:page)),
+              sameOrigin(action,page) else { return nil }
+        let searchRole=attribute(form,"role")?.lowercased()=="search"
+        var name: String?, submit=false
+        func controls(_ first: xmlNodePtr?, _ depth: Int, _ hidden: Bool) -> Bool {
+            guard depth<128 else { return false }
+            var cursor=first
+            while let node=cursor {
+                cursor=node.pointee.next
+                guard node.pointee.type==XML_ELEMENT_NODE else { continue }
+                let tag=String(cString:node.pointee.name).lowercased()
+                let skip=hidden || blocked(node) || tag=="svg" || tag=="a"
+                if tag=="input" || tag=="button" {
+                    guard !skip, !hasOverride(node) else { return false }
+                    let type=(attribute(node,"type") ?? (tag=="button" ? "submit" : "text")).lowercased()
+                    if type=="submit" {
+                        guard !submit, !has(node,["name"]) else { return false }
+                        submit=true
+                    } else {
+                        guard tag=="input", type=="search" || (type=="text" && searchRole), name==nil,
+                              !has(node,["readonly","dirname","pattern","maxlength","minlength","list","multiple"]),
+                              let key=attribute(node,"name"),
+                              key.range(of:#"\A[A-Za-z_][A-Za-z0-9._-]{0,63}\z"#,options:.regularExpression) != nil
+                        else { return false }
+                        name=key
+                    }
+                } else if tag=="form" || (tag != "a" && tag != "svg" && inert.contains(tag)) { return false }
+                if !controls(node.pointee.children,depth+1,skip || tag=="button") { return false }
+            }
+            return true
+        }
+        guard controls(form.pointee.children,depth+1,false), let name else { return nil }
+        return SiteSearch(action:action,name:name)
+    }
+    var offer: SiteSearch?
+    func inspect(_ first: xmlNodePtr?, _ depth: Int, _ hidden: Bool) -> Bool {
+        guard depth<128 else { return false }
+        var cursor=first
+        while let node=cursor {
+            cursor=node.pointee.next
+            guard node.pointee.type==XML_ELEMENT_NODE else { continue }
+            let tag=String(cString:node.pointee.name).lowercased()
+            if tag=="base" || has(node,["form"]) { return false }
+            if tag=="meta", let equiv=attribute(node,"http-equiv")?.trimmingCharacters(in:.whitespacesAndNewlines).lowercased(),
+               equiv != "content-type" { return false }
+            let skip=hidden || inert.contains(tag) || blocked(node)
+            if tag=="form", !skip, let search=candidate(node,depth) {
+                // Responsive layouts often repeat one form for different widths.
+                guard offer==nil || offer==search else { return false }
+                offer=search
+            }
+            if !inspect(node.pointee.children,depth+1,skip || tag=="form") { return false }
+        }
+        return true
+    }
+    return inspect(root,0,false) ? offer : nil
 }
 
 private func immediateHTTPS(_ content: String, from page: URL) -> URL? {
@@ -247,7 +373,7 @@ private func immediateHTTPS(_ content: String, from page: URL) -> URL? {
 // Only the empty document shell qualifies. Forms, images, verification
 // widgets, templates and CSS-only content must not become a substitute link.
 private func continuationRows(_ root: xmlNodePtr?, page: URL, policy: String?) -> [Row] {
-    guard allowsLinkOffer(policy) else { return [] }
+    guard allowsNavigation(policy) else { return [] }
     var target: URL?, title: String?
     func inspect(_ start: xmlNodePtr?, depth: Int) -> Bool {
         guard depth<16 else { return false }
@@ -310,17 +436,42 @@ private func documentTitle(_ root: xmlNodePtr?) -> String {
     return String(cString:value)
 }
 
-private func parseDocument(_ data: Data, base: URL, policy: String?) -> (title:String,rows:[Row]) {
-    guard !data.isEmpty, data.count <= 2_000_000 else { return ("",[]) }
+private func parseDocument(_ data: Data, base: URL, policy: String?) -> (title:String,rows:[Row],siteSearch:SiteSearch?) {
+    guard !data.isEmpty, data.count <= 2_000_000 else { return ("",[],nil) }
     let flags = HTML_PARSE_NONET.rawValue | HTML_PARSE_NOERROR.rawValue | HTML_PARSE_NOWARNING.rawValue
-    guard let context=htmlNewParserCtxt() else { return ("",[]) }
+    guard let context=htmlNewParserCtxt() else { return ("",[],nil) }
     defer { htmlFreeParserCtxt(context) }
+    // Older HTML parsers flag even <main> and <nav> as unknown tags.
+    // Observe *all* errors on this parser, not just the last one: an HTML5
+    // tag after a duplicate action must not turn a rejected form back on.
+    struct Diagnostics { var tolerated=false, malformed=false }
+    var diagnostics=Diagnostics()
+    context.pointee.sax.pointee.initialized=XML_SAX2_MAGIC
+    context.pointee.sax.pointee.serror={ opaque,error in
+        guard let error, let parser=opaque?.assumingMemoryBound(to:xmlParserCtxt.self),
+              let result=parser.pointee._private?.assumingMemoryBound(to:Diagnostics.self) else { return }
+        let code=error.pointee.code
+        let detail=error.pointee.str1.map { String(cString:$0) } ?? ""
+        // A duplicate id cannot associate an input here: any form= vetoes
+        // the offer. Keep rejecting repairs of action, method and controls.
+        let insideHead=parser.pointee.node?.pointee.name.map { String(cString:$0)=="head" } ?? false
+        if code==Int32(XML_HTML_UNKNOWN_TAG.rawValue) ||
+           (code==Int32(XML_ERR_ATTRIBUTE_REDEFINED.rawValue) && detail=="id") ||
+           (code==Int32(XML_ERR_TAG_NAME_MISMATCH.rawValue) && ["h1","h2","h3","h4","h5","h6"].contains(detail)) ||
+           (code==Int32(XML_ERR_ENTITYREF_SEMICOL_MISSING.rawValue) && insideHead) {
+            result.pointee.tolerated=true
+        } else { result.pointee.malformed=true }
+    }
     guard let doc = data.withUnsafeBytes({ buf in
-        htmlCtxtReadMemory(context,buf.baseAddress!.assumingMemoryBound(to:CChar.self), Int32(data.count), nil, "UTF-8", Int32(flags))
-    }) else { return ("",[]) }
+        withUnsafeMutablePointer(to:&diagnostics) { state in
+            context.pointee._private=UnsafeMutableRawPointer(state)
+            defer { context.pointee._private=nil }
+            return htmlCtxtReadMemory(context,buf.baseAddress!.assumingMemoryBound(to:CChar.self), Int32(data.count), nil, "UTF-8", Int32(flags))
+        }
+    }) else { return ("",[],nil) }
     defer { xmlFreeDoc(doc) }
     let targetBase=linkBase(xmlDocGetRootElement(doc),page:base,policy:policy)
-    var rows = [Row](), buffer = ""
+    var rows = [Row](), buffer = "", hasForm=false
     func flush(_ link: URL?, _ heading: Bool) {
         let value = buffer.split(whereSeparator: { $0.isWhitespace }).joined(separator:" ")
         buffer = ""
@@ -337,7 +488,8 @@ private func parseDocument(_ data: Data, base: URL, policy: String?) -> (title:S
             }
             guard node.pointee.type == XML_ELEMENT_NODE, let name = node.pointee.name else { continue }
             let tag = String(cString:name).lowercased()
-            // Keep static results inside forms without exposing controls or enabling submission.
+            if tag=="form" { hasForm=true }
+            // Keep static results inside forms. Never turn arbitrary controls into text.
             if ["head","script","style","template","iframe","svg","object",
                 "input","textarea","select","button","datalist","output"].contains(tag) || xmlHasProp(node,"hidden") != nil { continue }
             let title = ["h1","h2","h3","h4","h5","h6"].contains(tag)
@@ -359,7 +511,9 @@ private func parseDocument(_ data: Data, base: URL, policy: String?) -> (title:S
     if rows.isEmpty && context.pointee.wellFormed==1 {
         rows=continuationRows(xmlDocGetRootElement(doc),page:base,policy:policy)
     }
-    return (documentTitle(xmlDocGetRootElement(doc)),rows)
+    let unambiguous = !diagnostics.malformed && (context.pointee.wellFormed==1 || diagnostics.tolerated)
+    let search=hasForm && unambiguous ? siteSearch(xmlDocGetRootElement(doc),page:base,policy:policy) : nil
+    return (documentTitle(xmlDocGetRootElement(doc)),rows,search)
 }
 
 func parse(_ data: Data, base: URL, policy: String? = nil) -> [Row] {
@@ -389,30 +543,39 @@ func checkedPage(_ data: Data, base: URL, policy: String? = nil, status: Int, se
         return ReaderPage(url:base,rows:doc.rows,refusal:.verification)
     }
     guard status==200 else { throw URLError(.badServerResponse) }
-    return ReaderPage(url:base,rows:doc.rows)
+    let offer=doc.siteSearch != nil && !verificationPrompt(doc.title,rows:doc.rows,status:202) ? doc.siteSearch : nil
+    return ReaderPage(url:base,rows:doc.rows,siteSearch:offer)
 }
 
 final class Redirects: NSObject, URLSessionTaskDelegate {
+    let origin: URL?
+    init(origin: URL?) { self.origin=origin }
+    func permits(_ url: URL?) -> Bool {
+        guard let destination=secure(url) else { return false }
+        if let origin { return sameOrigin(destination,origin) }
+        return true
+    }
     func urlSession(_ session: URLSession, task: URLSessionTask, willPerformHTTPRedirection response: HTTPURLResponse,
                     newRequest request: URLRequest, completionHandler: @escaping (URLRequest?) -> Void) {
-        completionHandler(secure(request.url) == nil ? nil : request)
+        completionHandler(permits(request.url) ? request : nil)
     }
 }
 
-func readPage(_ url: URL, search: Bool) async throws -> ReaderPage {
+func readPage(_ url: URL, search: Bool, siteSearch: Bool = false) async throws -> ReaderPage {
     let config = URLSessionConfiguration.ephemeral
     config.httpShouldSetCookies = false
     config.urlCache = nil
     config.urlCredentialStorage = nil
     config.timeoutIntervalForResource = 25
-    let session = URLSession(configuration:config,delegate:Redirects(),delegateQueue:nil)
+    let redirects=Redirects(origin:siteSearch ? url : nil)
+    let session = URLSession(configuration:config,delegate:redirects,delegateQueue:nil)
     defer { session.invalidateAndCancel() }
     let (stream,response) = try await session.bytes(from:url)
-    guard let final = secure(response.url), let http = response as? HTTPURLResponse else {
+    guard let final = response.url, redirects.permits(final), let http = response as? HTTPURLResponse else {
         throw URLError(.badServerResponse)
     }
     if let refusal = AccessRefused(rawValue:http.statusCode) { throw refusal }
-    guard http.statusCode == 200 || (search && http.statusCode == 202 && response.mimeType == "text/html"),
+    guard http.statusCode == 200 || ((search || siteSearch) && http.statusCode == 202 && response.mimeType == "text/html"),
           ["text/html","text/plain"].contains(response.mimeType ?? ""),
           response.expectedContentLength <= 2_000_000 else {
         throw URLError(.badServerResponse)
@@ -426,5 +589,5 @@ func readPage(_ url: URL, search: Bool) async throws -> ReaderPage {
         return ReaderPage(url:final,rows:[Row(id:0,text:String(decoding:data,as:UTF8.self),link:nil,heading:false)])
     }
     return try checkedPage(data,base:final,policy:http.value(forHTTPHeaderField:"Content-Security-Policy"),
-                           status:http.statusCode,search:search)
+                           status:http.statusCode,search:search || siteSearch)
 }

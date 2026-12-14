@@ -144,9 +144,84 @@ import Foundation
         print("PASS iOS HTTP 200/202 verification, first instructions, Back and explicit retry")
     }
 
+    static func checkSiteSearch() throws {
+        let url=URL(string:"https://town.test/services/news?token=private#results")!
+        let field="<input type=search name=q value=secret>"
+        let form="<form method=GET action='../find'>"+field+"<button>Sök</button></form>"
+        func offer(_ html: String, _ policy: String? = nil, base: URL? = nil) -> SiteSearch? {
+            try! checkedPage(Data(html.utf8),base:base ?? url,policy:policy,status:200,search:false).siteSearch
+        }
+        let html="<header>"+form+"</header><main><a href='book'>Bibliotek</a></main>"
+        let page=try checkedPage(Data(html.utf8),base:url,policy:"default-src 'none', form-action 'self'",status:200,search:false)
+        precondition(page.rows.count==1 && page.rows[0].link?.absoluteString=="https://town.test/services/book")
+        guard let search=page.siteSearch else { preconditionFailure("GET search not found") }
+        precondition(search.label=="Sök på town.test")
+        let destination=search.destination(" läs & C++ #1 *~% ")!
+        precondition(destination.absoluteString=="https://town.test/find?q=l%C3%A4s+%26+C%2B%2B+%231+*%7E%25")
+        precondition(search.destination("https://other.test/")?.host=="town.test")
+        for text in ["  ","a\nb",String(repeating:"å",count:800)] { precondition(search.destination(text)==nil) }
+        let local="<form role=search><input name=searchrequest><input type=submit value=Go></form>"
+        let second=URL(string:"https://library.test:8443/books?q=old#private")!
+        precondition(offer(local,base:second)?.destination("grön")?.absoluteString=="https://library.test:8443/books?searchrequest=gr%C3%B6n")
+        precondition(offer(local+local,"form-action 'self' https://other.test/")?.destination("bok")?.query=="searchrequest=bok")
+        let decorated="<div id='a' id='b'></div><form action='https://town.test'><span style='color:red'></span>"+field+"<button><svg aria-hidden='true'></svg></button></form>"
+        precondition(offer(decorated)?.destination("bok")?.absoluteString=="https://town.test/?q=bok")
+        precondition(offer("<form action='https://TOWN.test:443/search'>"+field+"</form>") != nil)
+        for policy in ["form-action 'none'", "form-action *", "form-action 'self' 'none'", "sandbox",
+                       "form-action 'self', form-action 'none'", "form-action 'self'; form-action 'self'", "bad-directive"] {
+            precondition(offer(form,policy)==nil,policy)
+        }
+        for attr in ["action='https://other.test/'","action='http://town.test/'","action='https://user@town.test/'",
+                     "action='//town.test/'","action='https://town.test:8443/'","action='/path?token=private'","action='/path#here'",
+                     "target=_blank","method=post","method=get method=post","enctype='text/plain'","accept-charset=latin1",
+                     "onsubmit=go()","action='/search' action='/other'"] {
+            precondition(offer("<form "+attr+">"+field+"</form><main>Hi</main>")==nil,attr)
+        }
+        for extra in [field,"<input type=hidden name=token value=private>","<input type=password>","<select></select>",
+                      "<textarea></textarea>","<button name=x>Go</button>","<button formaction='/other'>Go</button>",
+                      "<button formmethod=post>Go</button>","<button>Go</button><button>Other</button>"] {
+            precondition(offer("<form>"+field+extra+"</form>")==nil,extra)
+        }
+        for attr in ["hidden","inert","readonly","disabled","form=external","aria-hidden=true","dirname=direction",
+                     "onclick=go()","pattern=abc","maxlength=5","style='display:none'"] {
+            precondition(offer("<form><input type=search name=q "+attr+"></form>")==nil,attr)
+        }
+        for invalid in [form+local, form+"<input form=any type=hidden>", form+"<base href='/other/'>",
+                        "<div hidden>"+form+"</div>", "<template>"+form+"</template>",
+                        "<form><input type=search name='q&amp;secret'></form>","<form><input name=q></form>",
+                        "<title>CAPTCHA</title>"+form, "<p>Verify you are human</p>"+form,
+                        form+String(repeating:"<p>more</p>",count:501)+"<meta http-equiv=Content-Security-Policy content='sandbox'>"] {
+            precondition(offer(invalid)==nil,String(invalid.prefix(140)))
+        }
+        let redirects=Redirects(origin:destination)
+        precondition(redirects.permits(URL(string:"https://TOWN.test:443/other")))
+        for invalid in ["https://other.test/","https://town.test:8080/","http://town.test/","https://user@town.test/"] {
+            precondition(!redirects.permits(URL(string:invalid)))
+        }
+        precondition(Redirects(origin:nil).permits(URL(string:"https://other.test/")))
+        var tab=Tab()
+        tab.visit(url)
+        tab.visit(destination,siteSearch:true)
+        precondition(tab.query==nil && tab.isSiteSearch && tab.index==1)
+        tab.follow(page.rows[0].link!,continuation:false)
+        precondition(!tab.isSiteSearch)
+        tab.index -= 1
+        precondition(tab.isSiteSearch && tab.url==destination)
+        let blocked=try checkedPage(Data(("<title>CAPTCHA</title>"+form).utf8),base:url,status:202,search:true)
+        _=tab.loaded(blocked)
+        precondition(blocked.siteSearch==nil && tab.refusal == .verification && tab.url==destination)
+        precondition(!tab.refusal!.advice(search:false).contains("Byt sökmotor"))
+        tab.index -= 1
+        precondition(!tab.isSiteSearch && tab.url==url && tab.refusal==nil)
+        tab.index += 1
+        precondition(tab.isSiteSearch && tab.refusal == .verification)
+        print("PASS iOS site search, UTF-8 GET, origin, policy, verification and Back")
+    }
+
     static func main() throws {
         checkRefusals()
         try checkVerification()
+        try checkSiteSearch()
         let data = try Data(contentsOf:URL(fileURLWithPath:"tests/search-queries.sv.json"))
         let suite = try JSONDecoder().decode(Suite.self,from:data)
         let digest = SHA256.hash(data:data).map { String(format:"%02x",$0) }.joined()

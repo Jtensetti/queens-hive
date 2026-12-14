@@ -4,6 +4,31 @@ import SwiftUI
     var body: some Scene { WindowGroup { Browser() } }
 }
 
+private struct SiteSearchField: View {
+    let search: SiteSearch
+    let open: (URL) -> Void
+    @State private var text = ""
+    @State private var invalid = false
+
+    private func submit() {
+        guard let url=search.destination(text) else { invalid=true; return }
+        open(url)
+    }
+
+    var body: some View {
+        HStack {
+            TextField(search.label,text:$text).textFieldStyle(.roundedBorder)
+                .textInputAutocapitalization(.never).autocorrectionDisabled()
+                .submitLabel(.search).onSubmit(submit).accessibilityLabel(search.label)
+            Button("Sök",action:submit).buttonStyle(.bordered).controlSize(.large)
+                .disabled(text.trimmingCharacters(in:.whitespacesAndNewlines).isEmpty)
+                .accessibilityLabel(search.label)
+        }.alert("Kontrollera sökningen",isPresented:$invalid) { Button("OK") {} } message: {
+            Text("Skriv ett kortare sökord utan radbrytningar.")
+        }
+    }
+}
+
 struct Browser: View {
     @Environment(\.colorScheme) private var colorScheme
     @AppStorage("searchEngine") private var engine: SearchEngine = .mojeek
@@ -12,6 +37,7 @@ struct Browser: View {
     @State private var field = ""
     @State private var documentURL: URL?
     @State private var rows = [Row]()
+    @State private var siteSearch: SiteSearch?
     @State private var message = ""
     @State private var loading = false
     @State private var showTabs = false
@@ -26,6 +52,7 @@ struct Browser: View {
         documentURL = current.url
         field = current.url?.absoluteString ?? ""
         rows = []
+        siteSearch = nil
         message = current.refusal?.advice(search:current.query != nil) ?? ""
         loading = current.url != nil && current.refusal == nil
         ticket = UUID()
@@ -68,6 +95,13 @@ struct Browser: View {
                     } else if loading { ProgressView("Öppnar sidan…") }
                     else {
                         if !message.isEmpty { Text(message) }
+                        if let search=siteSearch {
+                            SiteSearchField(search:search) { url in
+                                guard page==ticket, !editing, current.refusal==nil else { return }
+                                tabs[selected].visit(url,siteSearch:true)
+                                show()
+                            }
+                        }
                         ForEach(rows) { row in
                             if let url = row.link {
                                 Button { open(url, row:row, page:page) } label: { Text(row.text).underline().multilineTextAlignment(.leading).frame(minHeight:44) }
@@ -146,14 +180,15 @@ struct Browser: View {
             guard let url=current.url, current.refusal == nil else { return }
             let id=ticket
             do {
-                let result = try await readPage(url,search:current.query != nil)
+                let result = try await readPage(url,search:current.query != nil,siteSearch:current.isSiteSearch)
                 guard ticket==id, !Task.isCancelled else { return }
                 let displayed = tabs[selected].loaded(result)
                 documentURL = displayed
                 if !editing { field = displayed.absoluteString }
                 rows=result.rows
+                siteSearch=result.siteSearch
                 if let refusal=result.refusal { message=refusal.advice(search:current.query != nil) }
-                else if rows.isEmpty { message="Ingen läsbar text. Sidan kan kräva JavaScript." }
+                else if rows.isEmpty && siteSearch==nil { message="Ingen läsbar text. Sidan kan kräva JavaScript." }
             } catch {
                 guard ticket==id, !Task.isCancelled else { return }
                 if let refusal = error as? AccessRefused {
