@@ -379,7 +379,7 @@ class Session:
     def settle_fetches(self,initial=None,*,wait_search=False):
         start = monotonic()
         deadline = start + 8
-        # A standalone search may debounce its input before issuing a fetch.
+        # A scripted search may debounce its input before issuing a fetch.
         # Wait only for short timers in this turn, with no new JS snapshot or
         # network deadline. Bound even zero-delay hints from an untrusted realm.
         wait_until = start + _SEARCH_WAIT_MS/1000
@@ -862,12 +862,15 @@ class Session:
                 # receives a cancelable submit, without a synthetic click.
                 if self.realm.command({"op":"commitSearch","node":node,"value":value,
                                        "form":target.form if target else None}) is True:
+                    wait_search = target is None
                     if target:
                         self._refresh_document()
                         if self._implicit_targets().get(node)==target:
                             self._sync_layout_styles()
-                            allowed = self.realm.command({"op":"submit","node":target.form,"button":None}) is True
-                    self.update(wait_search=target is None)
+                            submitted = self.realm.command({"op":"submit","node":target.form,"button":None})
+                            allowed = submitted is True
+                            wait_search = submitted is False
+                    self.update(wait_search=wait_search)
                     if allowed:
                         value = self.tree.form_values.get(node,"")
             except (OSError, ValueError, RecursionError):

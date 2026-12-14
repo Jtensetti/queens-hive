@@ -62,6 +62,36 @@ class ImplicitSearch(unittest.TestCase):
             self.assertEqual(result["scriptErrors"],0)
             send.assert_not_called()
 
+    def test_only_a_script_handled_submit_waits_for_debounced_results(self):
+        session, page = self.open(script="""
+            form.addEventListener('submit', event => {
+                event.preventDefault();
+                setTimeout(async () => {
+                    document.title = await (await fetch('/api?q='+box.value)).text();
+                }, 30);
+            });
+        """)
+        field, = page["controls"]
+        response_url = SITE+"api?q=books"
+        with patch("browser.fetch", return_value=Reply("Books", response_url,"text/plain","","","")) as send:
+            result = session.commit_search(int(field), "books")
+        self.assertEqual(result["title"], "Books")
+        self.assertFalse(result.get("navigated"))
+        send.assert_called_once()
+        self.assertEqual(send.call_args.args[0], response_url)
+
+        session, page = self.open(script="""
+            form.addEventListener('submit', () => setTimeout(()=>document.title='late',200));
+        """)
+        field, = page["controls"]
+        address = SITE+"find?q=books"
+        with patch("browser.sleep") as wait, patch("browser.fetch", return_value=Reply(
+                "<p>Results</p>", address, "text/html", "", "", "")) as send:
+            self.assertTrue(session.commit_search(int(field), "books")["navigated"])
+        wait.assert_not_called()
+        send.assert_called_once()
+        self.assertEqual(send.call_args.args[0], address)
+
     def test_follow_restore_change_follow_with_external_field_and_scripts(self):
         def reply(url, *args, **kwargs):
             parts = urlsplit(url)
