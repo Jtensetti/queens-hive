@@ -162,7 +162,7 @@ def _exchange(key, pool, target, method, body, headers, deadline, fetch_api):
 
 def fetch(address, mode, cafile=None, *, media_types=("text/html", "text/plain"),
           max_bytes=MAX_BYTES, within=None, deadline=None, jar=None, body=None, fetch_api=False, navigation=False, raw_body=False,
-          _batch=None, _pool=None, _initial=None):
+          _batch=None, _pool=None, _initial=None, _budget=None, _ceiling=0):
     if _initial is not None and body is None and (navigation or (fetch_api and within is not None)):
         ctx = _initial.context(mode,cafile)
     else:
@@ -213,14 +213,23 @@ def fetch(address, mode, cafile=None, *, media_types=("text/html", "text/plain")
             if encoding not in ("identity","gzip","deflate"):
                 raise ValueError("Unsupported content encoding.")
             if response.length is not None and response.length > max_bytes:
-                raise ValueError("Response exceeds the size limit.")
+                if _budget is None or response.length>_ceiling:
+                    raise ValueError("Response exceeds the size limit.")
+                max_bytes = _budget.grow(max_bytes,_ceiling,response.length)
             chunks = bytearray()
             while len(chunks) <= max_bytes:
                 if deadline is not None:
                     left = _fetch_timeout(deadline)
                     if fetch_api and conn.sock is not None:
                         conn.sock.settimeout(left)
-                part = response.read1(min(65536, max_bytes + 1 - len(chunks)))
+                if _budget is not None and len(chunks)==max_bytes:
+                    if response.length==0 or response.isclosed() is True:
+                        break
+                    # An unframed stream needs room to check for EOF. Never
+                    # accept its truncated prefix or read beyond a reservation.
+                    max_bytes = _budget.grow(max_bytes,_ceiling,max_bytes+1)
+                remaining = max_bytes-len(chunks) + int(_budget is None)
+                part = response.read1(min(65536,remaining))
                 if not part:
                     break
                 chunks.extend(part)
@@ -232,7 +241,10 @@ def fetch(address, mode, cafile=None, *, media_types=("text/html", "text/plain")
             if encoding != "identity":
                 unpack = zlib.decompressobj(zlib.MAX_WBITS + (16 if encoding == "gzip" else 0))
                 try:
-                    data = unpack.decompress(data,max_bytes+1)
+                    data = unpack.decompress(data,max_bytes+int(_budget is None))
+                    while _budget is not None and not unpack.eof and len(data)==max_bytes:
+                        max_bytes = _budget.grow(max_bytes,_ceiling,max_bytes+1)
+                        data += unpack.decompress(unpack.unconsumed_tail,max_bytes-len(data))
                 except zlib.error as exc:
                     raise ValueError("Invalid compressed response.") from exc
                 if len(data)>max_bytes or not unpack.eof or unpack.unused_data:
@@ -246,6 +258,10 @@ def fetch(address, mode, cafile=None, *, media_types=("text/html", "text/plain")
                 policies = tuple(response.headers.get_all("Content-Security-Policy", []))
                 reply = Reply(decoded, address, media, tls, group, cipher, bool(policies), policies, response.status,
                               charset if raw_body else None)
+            if _budget is not None:
+                # The larger representation pays for the bytes in transit
+                # as well as the decompressed bytes retained for SRI.
+                _budget.release(max_bytes-max(len(chunks),len(data)))
             # Only fully consumed, unambiguously framed success responses are reusable.
             reusable = (pool is not None and response.status == 200 and response.version == 11
                     and not response.will_close and response.isclosed() and conn.sock is not None

@@ -82,10 +82,12 @@ def scripts(tree, address, mode, cafile, jar=None, *, policy=None, observations=
             break
     refs = [(ref, attrs["src"]) for ref, _, attrs, _ in planned if attrs.get("src")]
     # Same 3 MiB aggregate resource budget and one four-second batch.
-    # Split it into smaller slots for pages made up of verified files.
+    # Give every pinned URL a base share. Only modules may borrow unused bytes.
     count, size = (24,128*1024) if pinned else (8,384*1024)
+    module_keys = {ref for ref,kind,_,_ in planned if kind=="m"} if pinned else set()
     fetched = assets(refs, tree.base, address, mode, cafile, media=JS_MEDIA, count=count, size=size,
-                     jar=jar, raw_keys=integrity.keys(), observations=observations) if refs else {}
+                     jar=jar, raw_keys=integrity.keys(), observations=observations,
+                     **({"module_keys":module_keys,"module_ceiling":384*1024} if module_keys else {})) if refs else {}
     immediate, deferred = [], []
     size = 0
     for ref, kind, attrs, kids in planned:

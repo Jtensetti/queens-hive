@@ -38,8 +38,32 @@ class _AssetPool:
         self.idle.clear()
 
 
+class _ScriptBudget:
+    """Reserve each unique URL's original share before any worker starts."""
+    def __init__(self, spare):
+        self.lock = Lock()
+        self.spare = spare
+
+    def grow(self, current, ceiling, required):
+        # Cover a known length up front. For an unframed stream
+        # borrow at most one more chunk at a time, never wait on other tasks.
+        with self.lock:
+            available = min(ceiling-current,self.spare)
+            if available < required-current:
+                raise ValueError("Script response exceeds the available budget.")
+            grant = min(available,max(required-current,65536))
+            self.spare -= grant
+            return current+grant
+
+    def release(self, unused):
+        # Only a successfully read and decoded response gives bytes back.
+        # A failed transfer keeps its reservation, including any extension.
+        with self.lock:
+            self.spare += unused
+
+
 def assets(refs, base, page, mode, cafile, *, media, count, size, jar=None, preview=None, raw_keys=(),
-           observations=None):
+           observations=None, module_keys=(), module_ceiling=0):
     site = origin(page)
     urls = {}
     for key, href in refs:
@@ -55,6 +79,9 @@ def assets(refs, base, page, mode, cafile, *, media, count, size, jar=None, prev
             continue
     if not urls:
         return {}
+    # Only the already verified-origin group may share its 3 MiB. A
+    # duplicate URL is charged once regardless of how many tags use it.
+    budget = _ScriptBudget((count-len(urls))*size) if module_keys else None
     # Load trust roots once per batch. Never reuse connections, cookies or policies
     # across batches. SSLContext is configured before the workers start.
     tls = context(mode,cafile)
@@ -70,8 +97,13 @@ def assets(refs, base, page, mode, cafile, *, media, count, size, jar=None, prev
         try:
             target = origin(url)
             raw = raw_keys and any(key in raw_keys for key in urls[url])
+            options = {}
+            if budget is not None:
+                options["_budget"] = budget
+                if any(key in module_keys for key in urls[url]):
+                    options["_ceiling"] = module_ceiling
             reply = fetch(url,mode,cafile,within=target,deadline=deadline,media_types=media,max_bytes=size,_batch=tls,
-                          _pool=connections, **({"raw_body":True} if raw else {}),
+                          _pool=connections, **options, **({"raw_body":True} if raw else {}),
                           **({"jar":jar} if jar and target==site else {}))
             if row is not None:
                 row["status"] = reply.status
@@ -81,6 +113,9 @@ def assets(refs, base, page, mode, cafile, *, media, count, size, jar=None, prev
                 # One download can serve tags with different integrity metadata,
                 # and ordinary scripts which keep their existing charset handling.
                 keys = urls[url]
+                if budget is not None and len(reply.body)>size:
+                    # A classic tag sharing a module URL cannot borrow.
+                    keys = [key for key in keys if key in module_keys]
                 plain = [key for key in keys if key not in raw_keys]
                 batch = dict.fromkeys(plain, decode_text(reply.body,reply.charset)) if plain else {}
                 if reply.status == 200:
