@@ -18,6 +18,14 @@ def split_policies(headers):
     return [p.strip(" \t") for header in headers for p in header.split(",")]
 
 
+def document_policies(headers, tree):
+    """Keep enforced headers and each active meta policy as separate constraints."""
+    return split_policies(headers) + [
+        attrs.get("content","") for i,(_,tag,attrs,_) in enumerate(tree.dom)
+        if i not in tree.template_content and tag=="meta" and
+        attrs.get("http-equiv","").strip().lower()=="content-security-policy"]
+
+
 def _parse(policy):
     if not policy or not policy.isascii() or re.search(r"[^\t -~]",policy):
         return None

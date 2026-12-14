@@ -7,7 +7,8 @@ Only capture touches the internet. Keep the fixture private. Both host versions
 use the current Bee and QuickJS executables; the search is intercepted before I/O.
 This is a diagnostic, excluding images, app launch, native paint and live results.
 """
-from contextlib import closing
+from concurrent.futures import ThreadPoolExecutor
+from contextlib import closing, contextmanager
 import gzip
 from hashlib import sha256
 from http.client import HTTPSConnection
@@ -26,18 +27,20 @@ ROOT = Path(__file__).resolve().parents[1]
 SITE = "https://www.trelleborg.se/"
 
 
-def capture(directory):
+def capture(directory, *, engine=ROOT/".build/hive-page"):
     sys.path.insert(0,str(ROOT/"host"))
     from document import Document
-    from csp import NoncePolicy, split_policies
-    from script import scripts
+    from browser import _STYLE_URLS
+    from csp import NoncePolicy, document_policies
+    from script import MAX_EXTERNAL_SCRIPTS, scripts
+    from transport import origin
     directory.mkdir(mode=0o700,parents=True,exist_ok=False)
     files = {}
 
-    def get(url):
+    def get(url, index):
         # Direct 200 responses only. No cookies, credentials, curlrc or redirects.
-        path = url[len(SITE)-1:]
-        index = len(files)
+        if not url.startswith(SITE) or origin(url)!=origin(SITE):
+            raise ValueError("Outside capture origin")
         headers = subprocess.check_output([
             "curl","-q","--globoff","--proto","=https","--max-filesize","4194304",
             "--connect-timeout","10","--max-time","40","--compressed","-fsS","-D","-",
@@ -46,29 +49,54 @@ def capture(directory):
         media = [line.partition(":")[2].strip() for line in headers if line.lower().startswith("content-type:")]
         if not status or status[-1]!="200" or len(media)!=1:
             raise ValueError(f"Missing direct response for item {index}")
-        files[path] = media[0]
-        return [v.partition(":")[2].strip() for v in headers if v.lower().startswith("content-security-policy:")]
+        return media[0], [v.partition(":")[2].strip() for v in headers if v.lower().startswith("content-security-policy:")]
 
-    headers = get(SITE)
+    files["/"], headers = get(SITE, 0)
     tree = Document(SITE)
     tree.feed((directory/"0").read_text(encoding="utf-8"))
     tree.close()
-    policy = NoncePolicy.from_headers(split_policies(headers),tree)
+    policy = NoncePolicy.from_headers(document_policies(headers,tree),tree)
     if not policy:
         raise ValueError("This capture requires an admitted script policy")
 
-    def resources(refs, *args, count, **kwargs):
-        urls = dict.fromkeys(urljoin(tree.base,ref) for _,ref in refs)
-        for url in [u for u in urls if u.startswith(SITE)][:count]:
-            if url[len(SITE)-1:] not in files:
-                get(url)
-        return {}
+    def collect(paths):
+        pending = list(dict.fromkeys(p for p in paths if p not in files))
+        with ThreadPoolExecutor(4) as pool:
+            tasks = [(p,pool.submit(get,SITE[:-1]+p,i)) for i,p in enumerate(pending,len(files))]
+            for path,task in tasks:
+                files[path] = task.result()[0]
 
-    with patch("script.assets",side_effect=resources):
-        scripts(tree,SITE,"compatible",None,policy=policy)
-    if policy.allows("style-src-elem"):
-        resources(((kind,ref) for kind,ref in tree.styles if kind=="url"), count=10)
+    # Discover only requests issued by the script planner, never by page
+    # code. Replay captured modules through the normal MIME, SRI, CSP and
+    # byte checks before asking the parse-only helper for static imports.
+    with replay_server(headers) as (server,cert), patch(
+            "transport.HTTPSConnection",local_connection(server.server_port)):
+        while True:
+            server.visits = []
+            scripts(tree,SITE,"compatible",cert,policy=policy,engine=engine)
+            missing = sorted({p for _,p in server.visits if p not in files})
+            if not missing:
+                break
+            if len(files)-1+len(missing)>MAX_EXTERNAL_SCRIPTS:
+                raise ValueError("Unstable script plan")
+            collect(missing)
+            for index,(path,media) in enumerate(files.items()):
+                if path in missing:
+                    server.assets[path] = media,gzip.compress((directory/str(index)).read_bytes(),mtime=0)
+
+    styles = dict.fromkeys(urljoin(tree.base,v) for kind,v in tree.styles if kind=="url")
+    allowed = [url[len(SITE)-1:] for url in styles if url.startswith(SITE) and
+               policy.permits_url("style-src-elem",SITE,url)]
+    collect(allowed[:_STYLE_URLS])
     (directory/"fixture.json").write_text(json.dumps(dict(files=files,csp=headers)))
+
+
+def local_connection(local_port):
+    def connection(host, *, port=None, **options):
+        if host!=urlsplit(SITE).hostname or port not in (443,None):
+            raise ValueError("Outside replay origin")
+        return HTTPSConnection("localhost",port=local_port,**options)
+    return connection
 
 
 def visit(tree, port, cert, activate):
@@ -76,13 +104,7 @@ def visit(tree, port, cert, activate):
     import browser, forms, transport
     from session_cookies import Cookies
 
-    def connection(host, *, port=None, **options):
-        if host!=urlsplit(SITE).hostname or port not in (443,None):
-            raise ValueError("Outside replay origin")
-        return HTTPSConnection("localhost",port=local_port,**options)
-
-    local_port = int(port)
-    transport.HTTPSConnection = connection
+    transport.HTTPSConnection = local_connection(int(port))
     resources = browser.Session.resources
 
     def no_images(self, refs, cache, media, *args, **kwargs):
@@ -167,49 +189,58 @@ class Handler(BaseHTTPRequestHandler):
         pass
 
 
-def measure(directory, baseline, output):
+@contextmanager
+def replay_server(policies):
     from bench_style_connections import HTTPS
     from test_transport import TLS
-    fixture = json.loads((directory/"fixture.json").read_bytes())
-    raw = [(directory/str(i)).read_bytes() for i in range(len(fixture["files"]))]
-    report = dict(home_sha256=sha256(raw[0]).hexdigest(),resource_sha256=sha256(
-        "".join(sha256(data).hexdigest() for data in raw[1:]).encode()).hexdigest(),rows=[],activation={})
     TLS.setUpClass()
     try:
         with HTTPS(("127.0.0.1",0),Handler) as server:
             server.lock = threading.Lock()
             server.context = TLS().server_context("X25519")
-            server.assets = {path:(media,gzip.compress(data,mtime=0))
-                             for (path,media),data in zip(fixture["files"].items(),raw)}
-            server.policies = fixture["csp"]
+            server.assets = {}
+            server.delay = 0
+            server.visits = []
+            server.policies = policies
             thread = threading.Thread(target=server.serve_forever,daemon=True)
             thread.start()
-            variants = [("baseline",baseline),("candidate",ROOT)]
-
-            def run(tree,delay,test):
-                server.delay = delay/1000
-                server.visits = []
-                row = json.loads(subprocess.check_output([sys.executable,"-B",__file__,"visit",str(tree),
-                                                          str(server.server_port),TLS.cert,test]))
-                if sorted(path for _,path in server.visits)!=sorted(server.assets):
-                    raise ValueError("Unexpected, missing or repeated request in replay")
-                row["tls"] = len({peer for peer,_ in server.visits})
-                return row
-
             try:
-                for pair in range(31):
-                    for delay in ([0,75] if pair%2 else [75,0]):
-                        for name,tree in (variants if pair%2 else reversed(variants)):
-                            row = run(tree,delay,"measure")
-                            if pair:
-                                report["rows"].append(dict(row,variant=name,pair=pair,delay=delay))
-                for name,tree in variants:
-                    report["activation"][name] = run(tree,0,"click")
+                yield server,TLS.cert
             finally:
                 server.shutdown()
                 thread.join(3)
     finally:
         TLS.doClassCleanups()
+
+
+def measure(directory, baseline, output):
+    fixture = json.loads((directory/"fixture.json").read_bytes())
+    raw = [(directory/str(i)).read_bytes() for i in range(len(fixture["files"]))]
+    report = dict(home_sha256=sha256(raw[0]).hexdigest(),resource_sha256=sha256(
+        "".join(sha256(data).hexdigest() for data in raw[1:]).encode()).hexdigest(),rows=[],activation={})
+    with replay_server(fixture["csp"]) as (server,cert):
+        server.assets = {path:(media,gzip.compress(data,mtime=0))
+                         for (path,media),data in zip(fixture["files"].items(),raw)}
+        variants = [("baseline",baseline),("candidate",ROOT)]
+
+        def run(tree,delay,test):
+            server.delay = delay/1000
+            server.visits = []
+            row = json.loads(subprocess.check_output([sys.executable,"-B",__file__,"visit",str(tree),
+                                                      str(server.server_port),cert,test]))
+            if sorted(path for _,path in server.visits)!=sorted(server.assets):
+                raise ValueError("Unexpected, missing or repeated request in replay")
+            row["tls"] = len({peer for peer,_ in server.visits})
+            return row
+
+        for pair in range(31):
+            for delay in ([0,75] if pair%2 else [75,0]):
+                for name,tree in (variants if pair%2 else reversed(variants)):
+                    row = run(tree,delay,"measure")
+                    if pair:
+                        report["rows"].append(dict(row,variant=name,pair=pair,delay=delay))
+        for name,tree in variants:
+            report["activation"][name] = run(tree,0,"click")
     output.write_text(json.dumps(report,indent=2)+"\n")
 
 

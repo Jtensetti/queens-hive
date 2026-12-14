@@ -23,7 +23,7 @@ import continuation
 from visuals import decorate, inactive_search, menu_label
 from document import Document
 from styles import measurement_sheets, selector_names
-from csp import NoncePolicy, split_policies, allows_link_offer
+from csp import NoncePolicy, document_policies, split_policies, allows_link_offer
 from script import Realm, scripts
 from transport import fetch, origin, validate, validated_author_headers, InitialConnection
 from network_phase import network_phase
@@ -157,17 +157,11 @@ class Session:
         self.tree.feed(source)
         self.tree.close()
         self.custom = self.custom if self.custom.get("site")==site_key(address) else {}
-        policies = [] if self.local else split_policies(reply.policies)
-        self.base_policies = policies + [
-            attrs.get("content","") for i,(_,tag,attrs,_) in enumerate(self.tree.dom)
-            if i not in self.tree.template_content and tag=="meta" and
-            attrs.get("http-equiv","").strip().lower()=="content-security-policy"]
+        policies = document_policies([] if self.local else reply.policies,self.tree)
+        self.base_policies = policies.copy()
         if policy and not reply.policies:
             self.base_policies.append("base-uri 'none'")
         self.apply_base(self.tree)
-        policies += [attrs.get("content","") for i,(_,tag,attrs,_) in enumerate(self.tree.dom)
-                     if i not in self.tree.template_content and tag=="meta" and
-                     attrs.get("http-equiv","").strip().lower()=="content-security-policy"]
         self.media_policies = policies if policies or not (policy or self.tree.csp) else ["media-src 'none'"]
         self.allow_search_alias = not any(re.search(r"(?:^|;)\s*form-action\b",policy,re.I) for policy in policies)
         self.forms_allowed = all(self.permits_forms(p) for p in policies) and (not policy or bool(policies))
