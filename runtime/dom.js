@@ -1258,13 +1258,14 @@
     }
     function deleteAttribute(node,k) {
         const s=state(node);
-        if (k==="id" && s.connected) indexId(node,s.attrs.id,false);
         const old=s.attrs[k];
-        delete s.attrs[k]; if(k==="onclick"||k==="onload") node[k]=null;
-        if (old!==undefined) {
-            if (observing) mutation(node,"attributes",k,old);
-            changed(node,k,old,null);
-        }
+        // A handler assigned through a property need not have an attribute.
+        if (old===undefined) return;
+        if (k==="id" && s.connected) indexId(node,old,false);
+        delete s.attrs[k];
+        if (k==="onclick" || k==="onload") node[k]=null;
+        if (observing) mutation(node,"attributes",k,old);
+        changed(node,k,old,null);
     }
     function exactAttribute(node,args,count) {
         if (!state(node)?.attrs || args.length<count)

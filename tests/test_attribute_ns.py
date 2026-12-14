@@ -80,6 +80,21 @@ class AttributeNS(unittest.TestCase):
             check(!box.matches(".a"));
         """)
 
+    def test_removing_absent_attributes_preserves_property_handlers(self):
+        self.execute("""
+            const handler=()=>{};
+            const observer=new MutationObserver(()=>{});
+            observer.observe(box,{attributes:true});
+            for (const key of ["onclick","onload"]) {
+                box[key]=handler;
+                box.removeAttributeNS(null,key);
+                check(box[key]===handler);
+                box.removeAttribute(key);
+                check(box[key]===handler);
+            }
+            check(observer.takeRecords().length===0);
+        """)
+
     def test_unsupported_namespaces_do_not_change_live_attributes_or_run_code(self):
         self.execute("""
             for (const k of ["id","class","href","onclick"]) {
