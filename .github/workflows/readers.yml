@@ -50,6 +50,7 @@ jobs:
           path: |
             .build/ui/start.png
             .build/ui/small.png
+            .build/ui/site-search.png
   android:
     runs-on: ubuntu-24.04
     timeout-minutes: 15
