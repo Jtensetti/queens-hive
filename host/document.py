@@ -5,7 +5,13 @@ from styles import prepare, properties, inline_backgrounds, inline_font_sizes, A
 from urllib.parse import urljoin
 
 VOID = frozenset("area base br col embed hr img input link meta param source track wbr".split())
-P_END = frozenset("address article aside blockquote div dl fieldset footer form h1 h2 h3 h4 h5 h6 header hr main nav ol p pre section table ul".split())
+P_END = frozenset(("address article aside blockquote center dd details dialog dir div dl dt fieldset "
+                   "figcaption figure footer form h1 h2 h3 h4 h5 h6 header hgroup hr li listing main "
+                   "menu nav ol p pre search section summary table ul").split())
+# HTML button scope plus the isolated subtrees of this parser. Paragraph
+# recovery must never move scripts out of an inert or foreign ancestor.
+P_SCOPE = frozenset(("applet body button caption html marquee object table td template th "
+                     "iframe math noscript svg").split())
 
 
 BREAKPOINTS = {"":0, "sm":640, "md":768, "lg":1024, "xl":1280, "2xl":1536}
@@ -107,6 +113,7 @@ class Document(HTMLParser):
         super().__init__(convert_charrefs=True)
         self.base = address
         self.has_base = False
+        self.html_doctype = False
         self.nodes = []
         self.dom = []
         self.csp = False
@@ -206,19 +213,26 @@ class Document(HTMLParser):
         for pos in range(len(self.stack) - 1, 0, -1):
             tag = self.nodes[self.stack[pos]]["tag"]
             if tag in stops or (tag == "template" and tag not in tags):
-                return
+                return False
             if tag in tags:
                 while len(self.stack) > pos:
                     self.pop()
-                return
+                return True
+        return False
+
+    def handle_decl(self, decl):
+        # Distinguish the usual HTML doctype from a missing doctype for
+        # table starts. This does not classify historical public identifiers.
+        if len(self.nodes)==1 and re.match(r"doctype\s+html(?:\s|$)",decl,re.I):
+            self.html_doctype = True
 
     def handle_starttag(self, tag, pairs):
         # Keep the first occurrence of a duplicate without reversing DOM order.
         attrs = {}
         for key, value in pairs:
             attrs.setdefault(key, value or "")
-        if tag in P_END:
-            self.close_nearest({"p"}, {"table", "body"})
+        if tag in P_END and (tag!="table" or self.html_doctype):
+            self.close_nearest({"p"}, P_SCOPE)
         if tag == "li":
             self.close_nearest({"li"}, {"ol", "ul"})
         # Optional end tags must not turn adjacent cells or definitions into nested trees.
@@ -269,7 +283,14 @@ class Document(HTMLParser):
             self.handle_endtag(tag)
 
     def handle_endtag(self, tag):
-        if tag != "document":
+        if tag=="p":
+            # An unmatched </p> in body inserts and immediately closes an
+            # empty paragraph. Do this only for tokens, never DOM snapshots.
+            if not self.close_nearest({"p"}, P_SCOPE) and self.dom[self.stack[-1]][1] not in (
+                    "template","head","iframe","noscript","svg","math","select","option","optgroup"):
+                self.start("p", {})
+                self.pop()
+        elif tag != "document":
             self.close_nearest({tag}, set())
 
     def handle_data(self, data):
