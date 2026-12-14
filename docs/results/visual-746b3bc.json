@@ -1,0 +1,103 @@
+{
+  "revision": "746b3bcf6d6e6218fd87821435d2f3ad131abb50",
+  "run": "https://github.com/Jtensetti/queens-hive/actions/runs/49362796483/artifacts/16796209987",
+  "artifact_sha256": "e4dd504f0547850a4b92131406bfd25c4a12551c7c1aaafcd0a5783a236a91d1",
+  "method": "tests/visual/compare.py. At least one RGB channel below 245 in either image, maximum per-channel difference 16. Pixel alignment is sensitive to vertical offsets. Live resources are not locked. A change in the comparison is not necessarily a change in engine quality.",
+  "summary": {
+    "versions": {
+      "chrome": "158.0.8127.108",
+      "chromium": "141.0.7390.37",
+      "webkit": "26.0",
+      "firefox": "142.0.1"
+    },
+    "addresses": 100,
+    "captured": {
+      "crownboard": 86,
+      "chrome": 91,
+      "chromium": 85,
+      "webkit": 93,
+      "firefox": 93
+    },
+    "pairs": {
+      "chromium_vs_chrome": {
+        "count": 84,
+        "median": 99.735,
+        "at_least_98": 70
+      },
+      "crownboard_vs_chrome": {
+        "count": 84,
+        "median": 3.945,
+        "at_least_98": 0
+      },
+      "crownboard_vs_chromium": {
+        "count": 80,
+        "median": 4.3149999999999995,
+        "at_least_98": 0
+      },
+      "crownboard_vs_firefox": {
+        "count": 85,
+        "median": 3.45,
+        "at_least_98": 0
+      },
+      "crownboard_vs_webkit": {
+        "count": 84,
+        "median": 3.51,
+        "at_least_98": 0
+      },
+      "firefox_vs_chrome": {
+        "count": 90,
+        "median": 90.78,
+        "at_least_98": 11
+      },
+      "webkit_vs_chrome": {
+        "count": 88,
+        "median": 89.7,
+        "at_least_98": 4
+      }
+    }
+  },
+  "homepage": {
+    "url": "https://trelleborg.se",
+    "status": {
+      "crownboard": "ok",
+      "chrome": "ok",
+      "chromium": "ok",
+      "webkit": "ok",
+      "firefox": "ok"
+    },
+    "crownboard_vs_chrome": 4.55,
+    "crownboard_vs_chromium": 4.53,
+    "chromium_vs_chrome": 99.76,
+    "crownboard_vs_webkit": 4.59,
+    "webkit_vs_chrome": 92.31,
+    "crownboard_vs_firefox": 4.46,
+    "firefox_vs_chrome": 93.56
+  },
+  "trelleborg_png_sha256_runs_42_and_44": "c46afbb935031c0be24489a2336037b5c2e74e902949af516e02a613bd61e205",
+  "paired_vs_run42": {
+    "chrome": {
+      "common": 83,
+      "higher": 13,
+      "lower": 17,
+      "unchanged": 53
+    },
+    "chromium": {
+      "common": 79,
+      "higher": 11,
+      "lower": 12,
+      "unchanged": 56
+    },
+    "firefox": {
+      "common": 83,
+      "higher": 13,
+      "lower": 13,
+      "unchanged": 57
+    },
+    "webkit": {
+      "common": 83,
+      "higher": 18,
+      "lower": 9,
+      "unchanged": 56
+    }
+  }
+}

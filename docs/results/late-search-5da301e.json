@@ -1,0 +1,275 @@
+{
+  "baseline": "1130e8b219ad6ce2432b67b5994a251110caf3d3",
+  "candidate": "5da301e06b66c3ce25ccc4146aa0877291405117",
+  "timeout_revision": "0cce79eec444b07c37b127fb25535b4184f528b2",
+  "platform": "Linux x86_64, Python 3.15.2",
+  "checks": {
+    "local_unit_tests": 621,
+    "url_search_params": [115, 115],
+    "jquery": "3.7.1 passed",
+    "selectors": {
+      "passed": 145,
+      "registered": 155,
+      "failed": 10,
+      "incomplete_files": 4,
+      "excluded_files": 2
+    },
+    "api_diagnostic": {
+      "normal": [5, 12],
+      "restricted": [5, 12],
+      "note": "No change from aa73f75. Not a benchmark score."
+    }
+  },
+  "timers": {
+    "method": "80 consecutive different commit_search edits in one document, Date.now() elapsed across a single 8 ms timer inside each change event. Same timed code as tests/test_search_debounce.py test_short_timers_do_not_count_a_partial_millisecond_as_elapsed. Separate synthetic run, not page speed. Positive timers start conservatively at the next whole tick. Delay zero still runs at the next checkpoint.",
+    "observed_ms_histogram": {
+      "baseline": {
+        "7": 9,
+        "8": 46,
+        "9": 25
+      },
+      "candidate": {
+        "8": 8,
+        "9": 50,
+        "10": 22
+      }
+    },
+    "early_callbacks": [9, 0],
+    "median_ms": [8, 9]
+  },
+  "late_script": {
+    "method": "tests/test_script_batch.py search_assets, with script-src 'self'. Three HTTP 200 responses. First script sets a label. Second is a large no-op. Third binds the button click. Real document script limits. Both hosts use mocked HTTP exchanges and the shipping engine. Playwright references use identical content and policy, intercepting every request. No outbound traffic. Only the visible link and its address are compared. Crownboard still omits the second response from execution.",
+    "before": [],
+    "after": [
+      [
+        "Bibliotek",
+        "https://library.test/article"
+      ]
+    ],
+    "references": {
+      "chromium 158.0.8127.0": [
+        [
+          "Bibliotek",
+          "https://library.test/article"
+        ]
+      ],
+      "firefox 153.0": [
+        [
+          "Bibliotek",
+          "https://library.test/article"
+        ]
+      ],
+      "webkit 26.5": [
+        [
+          "Bibliotek",
+          "https://library.test/article"
+        ]
+      ]
+    },
+    "first_two_response_bytes": [98304, 1015808]
+  },
+  "saved_search": {
+    "method": "Two local page captures (start then results) with original CSP, 23 saved successful JS responses. No external traffic or unverified resources. The missing response and absence of live data preclude a pass. Counts are planned scripts. Budget candidate is one-based among eligible tags and not a network request ID.",
+    "baseline": [
+      {
+        "count": 48,
+        "bytes": 683909,
+        "budget": null,
+        "loaded": 23,
+        "errors": 2,
+        "failed": [34, 36],
+        "requests": 0,
+        "runs": 1214,
+        "paint": "bed0f1da3b7c67ba20242344bff0772b8dd4d5ecb0e5120b03a620386459d96c",
+        "controls": 2
+      },
+      {
+        "count": 48,
+        "bytes": 683909,
+        "budget": null,
+        "loaded": 23,
+        "errors": 2,
+        "failed": [34, 36],
+        "requests": 0,
+        "runs": 1214,
+        "paint": "e5cf4f6b4d200f41391c2b256680c6bd0a4c19afdc85df9df1b65c275767b219",
+        "controls": 2
+      }
+    ],
+    "candidate": [
+      {
+        "count": 51,
+        "bytes": 826520,
+        "budget": {
+          "candidate": 50,
+          "kind": "s",
+          "external": true,
+          "used_bytes": 683909,
+          "needed_bytes": 757896,
+          "max_bytes": 1048576
+        },
+        "loaded": 23,
+        "errors": 2,
+        "failed": [34, 36],
+        "requests": 0,
+        "runs": 1214,
+        "paint": "bed0f1da3b7c67ba20242344bff0772b8dd4d5ecb0e5120b03a620386459d96c",
+        "controls": 2
+      },
+      {
+        "count": 51,
+        "bytes": 826520,
+        "budget": {
+          "candidate": 50,
+          "kind": "s",
+          "external": true,
+          "used_bytes": 683909,
+          "needed_bytes": 757896,
+          "max_bytes": 1048576
+        },
+        "loaded": 23,
+        "errors": 2,
+        "failed": [34, 36],
+        "requests": 0,
+        "runs": 1214,
+        "paint": "e5cf4f6b4d200f41391c2b256680c6bd0a4c19afdc85df9df1b65c275767b219",
+        "controls": 2
+      }
+    ]
+  },
+  "baseline_ci": {
+    "run": "https://github.com/Jtensetti/queens-hive/actions/runs/49367863738",
+    "linux_artifact": 16796738999,
+    "measurements": {
+      "utc": "2026-12-14T19:06:19.157079+00:00",
+      "sites": {
+        "https://www.trelleborg.se/": {
+          "flow": "municipal_tabs",
+          "stages_ms": {
+            "home": 6979.6,
+            "first_results": 6721.5,
+            "first_article": 6710.7,
+            "back": 6298.9,
+            "second_results": 1107.3,
+            "second_article": 5486.1
+          },
+          "opened": true,
+          "restored": true,
+          "second_distinct": true,
+          "second_opened": true,
+          "requests": 1,
+          "errors": 0,
+          "error": null
+        },
+        "https://malmo.se/": {
+          "flow": "municipal_forms",
+          "stages_ms": {
+            "home": 10348.8
+          },
+          "opened": false,
+          "restored": null,
+          "second_distinct": null,
+          "second_opened": null,
+          "requests": null,
+          "errors": null,
+          "error": "TimeoutError",
+          "network_phase": "connect"
+        },
+        "https://lund.se/": {
+          "flow": "municipal_forms",
+          "stages_ms": {
+            "home": 3666.2
+          },
+          "opened": false,
+          "restored": null,
+          "second_distinct": null,
+          "second_opened": null,
+          "requests": null,
+          "errors": null,
+          "error": "RedirectError",
+          "redirects": 6,
+          "tab_retry": {
+            "stages_ms": {
+              "home": 13001.1,
+              "first_results": 13315.6,
+              "first_article": 0.7
+            },
+            "opened": false,
+            "requests": 0,
+            "errors": 2,
+            "failed_sources": [34, 36],
+            "address_updated": true,
+            "matches": 0
+          }
+        },
+        "https://helsingborg.se/": {
+          "flow": "municipal_tabs",
+          "stages_ms": {
+            "home": 5124.1,
+            "expand_search": 439.5,
+            "first_results": 6164.3,
+            "first_article": 5036.5,
+            "back": 6175.4,
+            "second_results": 2016.8,
+            "second_article": 6132.2
+          },
+          "opened": true,
+          "restored": true,
+          "second_distinct": true,
+          "second_opened": true,
+          "requests": 1,
+          "errors": 2,
+          "error": null
+        },
+        "https://ystad.se/": {
+          "flow": "municipal_tabs",
+          "stages_ms": {
+            "home": 13157.5,
+            "first_results": 11673.7,
+            "first_article": 16214.5,
+            "back": 11631.4,
+            "second_results": 11988.6,
+            "second_article": 16808
+          },
+          "opened": true,
+          "restored": true,
+          "second_distinct": true,
+          "second_opened": true,
+          "requests": 0,
+          "errors": 3,
+          "error": null
+        }
+      },
+      "id_lookup_median_ns": {
+        "Crownboard": 403.2,
+        "Google Chrome 158.0.8127.88": 74.6
+      },
+      "layout_031_then_current": {
+        "feed": {
+          "render_equal": true,
+          "wire_equal": false,
+          "wall_ms": [72.19, 50.1],
+          "peak_MiB": [12.648, 12.648]
+        },
+        "https://mdn.github.io/css-examples/css-cookbook/columns-grid--download.html": {
+          "render_equal": false,
+          "wire_equal": false,
+          "wall_ms": [9.131, 11.581],
+          "peak_MiB": [6.898, 7.773]
+        },
+        "https://news.ycombinator.com/news": {
+          "render_equal": true,
+          "wire_equal": false,
+          "wall_ms": [128.738, 90.661],
+          "peak_MiB": [17.273, 16.773]
+        },
+        "https://www.trelleborg.se/": {
+          "render_equal": false,
+          "wire_equal": false,
+          "wall_ms": [187.359, 123.709],
+          "peak_MiB": [23.523, 22.773]
+        }
+      }
+    }
+  }
+}

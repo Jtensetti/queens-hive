@@ -880,3 +880,28 @@ Medianen försämrades vid båda fördröjningarna. Upprepa på samma maskin med
 Ingen styrkt hastighetsvinst. Utan fördröjning ökade median och p95. Med fördröjning steg värdprocessens CPU-median från 314,18 till 321,05 ms. Minnet gäller enbart värdprocessen.
 
 [Föregående bygge 123](https://github.com/Jtensetti/queens-hive/actions/runs/49362796484) tappade från tre till två av fem kommunflöden. Trelleborg klarade båda artiklarna och Bakåt utan skriptfel. Ystad klarade flödet med tre fel. Helsingborg fick nu timeout liksom Malmö. Lund skickade fortfarande inga dataanrop. Linux och Mac Intel passerade. Apple Silicon tilldelades ingen körmiljö. Nästa steg är att följa det första uteblivna dataanropet och pröva medieuppspelning i webbsidans DOM. [Samtliga 19 krav](STATUS.md) är fortsatt öppna eller underkända.
+
+### Sökning efter ett stort skript och för tidiga timers den 14 december 2026
+
+[Linux 5da301e](results/late-search-5da301e.json). Om ett skript inte fick plats i dokumentets gräns på 1 MiB utelämnades även alla senare skript. Nu får mindre klassiska skript använda det som återstår i dokumentordning. Antal kommandon, tidigare modulberoenden, CSP och integritetskontroller gäller fortfarande. Nya modulidentiteter tas inte in efter ett överskridande. Det första bortvalet redovisas med position, typ och byteantal utan kod eller adresser.
+
+I [klickprovet](../tests/test_script_batch.py) visade det tidigare bygget ingen träff. Efter ändringen gav ett klick samma synliga länk som Chromium 158, Firefox 153 och WebKit 26.5. Det stora mellanskriptet utför inget arbete i detta prov. Crownboard kör fortfarande inte det skriptet. Ingen full kompatibilitet kan härledas ur den matchande länken.
+
+I återspelningen av Lund med 23 sparade externa skriptsvar ökade planen från 48 till 51 skript och från 683 909 till 826 520 byte. Resultatkomponenten kräver 757 896 byte när bara 364 667 återstår. Samma två skriptfel, noll dataanrop och oförändrad visning. Prova vidare med hela beroendekedjan utan att tränga undan bibliotek, släppa verifiering eller höja budgeten.
+
+Ett fel i det befintliga sökprovet visade att millisekundavrundning kunde väcka en timer för tidigt. Av 80 timers på 8 ms vaknade nio efter 7 ms före rättningen och ingen efteråt. Medianen ökade från 8 till 9 ms. Nollfördröjning har kvar sitt beteende. 621 lokala tester, 115 URL-fall och jQuery 3.7.1 passerade. Selektorprovet står kvar på 145 av 155, fyra avbrutna filer och två uteslutna. Fem av tolv API-prov passerade i båda lägena.
+
+[Linuxbygge 124](https://github.com/Jtensetti/queens-hive/actions/runs/49367863738/artifacts/16796738999) klarade tre kommunflöden av fem. Helsingborg fungerade åter. Trelleborg blev långsammare till första resultat, 4,57 → 6,72 s, liksom Ystad, 5,24 → 11,67 s. Malmö fick anslutningstimeout. Lund nådde omdirigeringsgränsen i formulärprovet. I flikprovet ändrades adressen utan dataanrop. Enstaka nätprov räcker inte för att tillskriva ändringen en tidsskillnad.
+
+[Samma inspelade startsida med 71 resurser](results/replay-5da301e.json) gav åter identiska ritinstruktioner vid alla 120 uppspelningar och rätt GET i båda separata klickproven.
+
+| Extra väntan per TLS-anslutning | Median ms före → efter | P95 ms före → efter | Värdprocessens minnestopp i KiB, median före → efter | Snabbare par |
+| --- | ---: | ---: | ---: | ---: |
+| 0 ms | 1 055,56 → 1 036,44 | 1 135,80 → 1 117,38 | 48 994 → 48 930 | 22/30 |
+| 75 ms | 1 238,33 → 1 205,41 | 1 430,14 → 1 337,11 | 49 054 → 49 074 | 26/30 |
+
+Medianerna sjönk 1,8 respektive 2,7 procent mot föregående revision. Vid 75 ms ökade värdprocessens minnestopp med 20 KiB. Antalet TLS-anslutningar varierade mellan körningarna. Ingen av grupperna når målet för medianen. Appens tid till synlig träff, hela processträdet och motsvarande referensvärden återstår.
+
+[Intelbygge 124](https://github.com/Jtensetti/queens-hive/actions/runs/49367863738/artifacts/16799236656) passerade appens prov av profiler, lokal video, MDN och två sökningar från trelleborg.se med artikelöppning och Bakåt. [Skärmbilderna](https://github.com/Jtensetti/queens-hive/actions/runs/49367863738/artifacts/16800615199) visar full bredd och en lista med 140 träffar. Hopplänkar, menyfärg och kort avviker från referensen.
+
+[Mac-bildprov 44 på 746b3bc](results/visual-746b3bc.json) gav 86 Crownboard-bilder från 100 adresser. Inget av 84 jämförbara bildpar mot Chrome nådde 98 % enligt pixelmåttet. På de 83 gemensamma adresserna mot Chrome från prov 42 och 44 steg värdet för 13, sjönk för 17 och förblev oförändrat för 53. Trelleborgs bild från Crownboard var identisk i båda proven. Innehåll och nät varierar. En vertikal förskjutning påverkar många pixlar samtidigt.
