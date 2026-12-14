@@ -1,66 +1,74 @@
 """Measure the geometry fixtures in a separate, network-blocked Playwright browser."""
 import argparse
+import asyncio
 import json
 
-from playwright.sync_api import sync_playwright
-from test_geometry import CHANGES, FROZEN, HTML, RESIZE, RESIZED, SETUP, SITE, measure
+from playwright.async_api import async_playwright
+from test_geometry import (CHANGES, CSS_CASES, FROZEN, HTML, RESIZE, RESIZED, SETUP,
+                           SITE, css_html, measure)
 
 
-def compare(browser):
-    page = browser.new_page(service_workers="block")
+async def compare(browser):
+    page = await browser.new_page(service_workers="block")
+    page.set_default_timeout(5000)
     rows = []
     errors = []
 
-    def respond(route):
+    async def respond(route):
         if route.request.url == SITE and route.request.resource_type == "document":
-            route.fulfill(body=html, content_type="text/html; charset=utf-8")
+            await route.fulfill(body=html, content_type="text/html; charset=utf-8")
         else:
             errors.append("Unexpected request")
-            route.abort()
+            await route.abort()
 
-    def check(name, width, script, expected, resize=None):
-        page.set_viewport_size({"width":width, "height":800})
-        page.goto(SITE)
-        page.evaluate("()=>{" + script + "}")
+    async def check(name, width, script, expected, resize=None):
+        await page.set_viewport_size({"width":width, "height":800})
+        await page.goto(SITE)
+        await page.evaluate("()=>{" + script + "}")
         if resize:
-            page.set_viewport_size({"width":resize, "height":800})
-            page.wait_for_function("document.title !== 'Geometry'", timeout=3000)
-        title = page.title()
+            await page.set_viewport_size({"width":resize, "height":800})
+            await page.wait_for_function("document.title !== 'Geometry'", timeout=3000)
+        title = await page.title()
         try:
             actual = json.loads(title)
         except json.JSONDecodeError:
             actual = title
-        rows.append(dict(case=name, width=width, actual=actual, expected=expected,
-                         matched=actual == expected))
+        return dict(case=name, width=width, actual=actual, expected=expected, matched=actual == expected)
 
     page.on("pageerror", lambda exc: errors.append(str(exc)))
-    page.route("**/*", respond)
+    await page.route("**/*", respond)
     try:
         html = FROZEN["html"]
         for row in FROZEN["rows"]:
-            check(row["case"], row["width"], FROZEN["script"][row["case"]], json.loads(row["chromium"]))
+            rows.append(await check(row["case"], row["width"], FROZEN["script"][row["case"]],
+                              json.loads(row["chromium"])))
         html = HTML
         for name, (code, expected) in CHANGES.items():
-            check(name, 800, measure(code), expected)
-        check("resize to 480", 800, SETUP + RESIZE, RESIZED, resize=480)
+            rows.append(await check(name, 800, measure(code), expected))
+        rows.append(await check("resize to 480", 800, SETUP + RESIZE, RESIZED, resize=480))
+        css_rows = []
+        for name, (css, code, expected) in CSS_CASES.items():
+            html = css_html(css)
+            css_rows.append(await check(name, 800, measure(code), expected))
         return dict(version=browser.version, errors=errors,
+                    css=dict(matched=sum(r["matched"] for r in css_rows), rows=css_rows),
                     matched=sum(r["matched"] for r in rows), rows=rows)
     finally:
-        page.close()
+        await page.close()
 
 
-def main():
+async def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--browser", choices=("chromium", "firefox", "webkit"), default="chromium")
     parser.add_argument("--executable")
     args = parser.parse_args()
-    with sync_playwright() as pw:
-        browser = getattr(pw, args.browser).launch(executable_path=args.executable)
+    async with async_playwright() as pw:
+        browser = await getattr(pw, args.browser).launch(executable_path=args.executable)
         try:
-            print(json.dumps(dict(browser=args.browser, **compare(browser)), indent=2))
+            print(json.dumps(dict(browser=args.browser, **await compare(browser)), indent=2))
         finally:
-            browser.close()
+            await browser.close()
 
 
 if __name__ == "__main__":
-    main()
+    asyncio.run(main())

@@ -53,7 +53,7 @@
     }
     let controlsRevision=0, collectionRevision=0;
     function changed(node, name, oldValue, value) {
-        if (oldValue!==value) geometry.invalidate();
+        if (oldValue!==value) geometry.changed(node,name,oldValue,value);
         if (name==="class" && oldValue!==value) collectionRevision++;
         if (name==="id" || name==="form" || name==="type" || name==="name") controlsRevision++;
         if (node instanceof HTMLInputElement) {
@@ -754,7 +754,7 @@
             if (ref == null) kids.push(node); else kids.splice(index,0,node);
             state(node).parent = this;
             if (observing) childChange(this,node,"added",index);
-            controlsRevision++; collectionRevision++; geometry.invalidate();
+            controlsRevision++; collectionRevision++; geometry.invalidate(this);
             const parent=state(this);
             if (parent.connected || parent.owner!==state(node).owner) connect(node,parent.connected,parent.owner);
             if (!initializing && hasRadios && element(node)) {
@@ -780,7 +780,7 @@
             if (i < 0) throw new Error("NotFoundError");
             children(this).splice(i,1); state(node).parent = null;
             if (observing) childChange(this,node,"removed",i);
-            controlsRevision++; collectionRevision++; geometry.invalidate();
+            controlsRevision++; collectionRevision++; geometry.invalidate(this);
             if (state(node).connected) connect(node,false,state(node).owner);
             return node;
         }
@@ -807,7 +807,7 @@
         get data() { return state(this).data; }
         set data(value) {
             const next=String(value), s=state(this), old=s.data;
-            s.data=next; geometry.invalidate();
+            s.data=next; geometry.invalidate(this);
             mutation(this,"characterData",null,old);
         }
         get textContent() { return this.data; }
@@ -1790,7 +1790,10 @@
             }
             let html=document.documentElement;
             if (!html) { html=new Element("html"); const old=document.childNodes; document.appendChild(html); html.append(...old); }
-            Object.defineProperties(html,{clientWidth:{get:()=>viewport},clientHeight:{get:()=>viewportHeight}});
+            Object.defineProperties(html,{
+                clientWidth:{get:()=>viewport}, clientHeight:{get:()=>viewportHeight},
+                scrollTop:{get:()=>geometry.y,set:top=>scroll(top,false)}
+            });
             if (!document.head) { const head=new Element("head"); const old=html.childNodes; html.replaceChildren(head,...old); }
             if (!document.body) { const body=new Element("body"); const old=html.childNodes.filter(n=>n!==document.head); html.appendChild(body); body.append(...old); }
             initializing=false;

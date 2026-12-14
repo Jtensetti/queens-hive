@@ -5,10 +5,65 @@ globalThis.__qhGeometry = function(dom) {
     const {state,root,compileSelector,tester,matchesWidth,width,height}=dom;
     const edges=["top","right","bottom","left"];
     const skip=new Set(["head","base","link","meta","style","script","title","template","noscript"]);
-    const dimensions=/^(?:(?:min-|max-)?(?:width|height)|box-sizing|display|line-height|font-size|margin(?:-(?:top|right|bottom|left))?|padding(?:-(?:top|right|bottom|left))?|border(?:-(?:top|right|bottom|left))?(?:-width|-style)?)$/;
-    let boxes, bottom=0, measuredWidth=0, y=0, requested, sheets=new Map();
+    const dimensions=/^(?:(?:min-|max-)?(?:width|height)|box-sizing|display|flex-direction|gap|column-gap|row-gap|line-height|font-size|margin(?:-(?:top|right|bottom|left))?|padding(?:-(?:top|right|bottom|left))?|border(?:-(?:top|right|bottom|left))?(?:-width|-style)?)$/;
+    let boxes, bottom=0, y=0, requested, scriptPosition=false, sheets=new Map();
+    let selectorTokens=new Set();
+    const inline=/^(a|b|em|i|span|strong|small|label)$/;
+    // A small CSS arithmetic grammar. + and - require compatible dimensions,
+    // a divisor must be a nonzero scalar. Never evaluate CSS as JavaScript.
+    function calculated(value,basis) {
+        const input=value.slice(5,-1);
+        let pos=0;
+        function spaces() {
+            while (pos<input.length && /\s/.test(input[pos])) pos++;
+        }
+        function expr(depth,priority) {
+            if (depth>12) return null;
+            spaces();
+            let term;
+            if (input[pos]==="(") {
+                pos++;
+                term=expr(depth+1,0);
+                if (input[pos++]!==")" || !term) return null;
+            } else {
+                const m=/^[+-]?(?:\d+(?:\.\d*)?|\.\d+)(px|rem|em|%|vw|vh)?/.exec(input.slice(pos));
+                if (!m) return null;
+                pos+=m[0].length;
+                term={n:m[1] ? pixels(m[0],basis,NaN) : Number(m[0]), dimension:!!m[1]};
+            }
+            for (;;) {
+                spaces();
+                const op=input[pos];
+                const p=op==="*" || op==="/" ? 2 : op==="+" || op==="-" ? 1 : 0;
+                if (p<=priority) return term;
+                if (p===1 && (!/\s/.test(input[pos-1]) || !/\s/.test(input[pos+1]))) return null;
+                pos++;
+                const rhs=expr(depth+1,p);
+                if (!rhs) return null;
+                if (p===1) {
+                    if (term.dimension!==rhs.dimension) return null;
+                    term.n+=op==="+" ? rhs.n : -rhs.n;
+                } else if (op==="/") {
+                    if (rhs.dimension || !rhs.n) return null;
+                    term.n/=rhs.n;
+                } else {
+                    if (rhs.dimension && term.dimension) return null;
+                    term.n*=rhs.n;
+                    term.dimension ||= rhs.dimension;
+                }
+            }
+        }
+        const result=expr(0,0);
+        return pos===input.length && result?.dimension && Math.abs(result.n)<=1e6 ? result.n : NaN;
+    }
+
 
     function pixels(value, basis, fallback=0) {
+        if (!value) return fallback;
+        if (value.startsWith("calc(") && value.endsWith(")")) {
+            const n=calculated(value,basis);
+            return Number.isFinite(n) ? n : fallback;
+        }
         if (value==="0") return 0;
         const match=/^([+-]?(?:\d+(?:\.\d*)?|\.\d+))(px|rem|em|%|vw|vh)$/.exec(value);
         if (!match) return fallback;
@@ -29,7 +84,14 @@ globalThis.__qhGeometry = function(dom) {
             if (important) value=value.replace(/!\s*important$/,"").trim();
             if (!value || value.length>128) continue;
             const words=value.split(/\s+/);
-            if (/^(margin|padding|border-width|border-style)$/.test(key)) {
+            if (/^(?:min-|max-)?(?:width|height)$/.test(key) && value!=="auto" &&
+                !(key.startsWith("max-") && value==="none") &&
+                !Number.isFinite(pixels(value,100,NaN))) continue;
+            if (/^(?:min-|max-)?(?:width|height)$/.test(key) && value.startsWith("-") && +value!==0) continue;
+            if (key==="gap") {
+                if (words.length>2) continue;
+                result.push(["row-gap",words[0],important],["column-gap",words[1] || words[0],important]);
+            } else if (/^(margin|padding|border-width|border-style)$/.test(key)) {
                 if (words.length>4) continue;
                 const [a,b=a,c=a,d=b]=words;
                 const suffix=key.startsWith("border") ? key.slice(6) : "";
@@ -51,15 +113,16 @@ globalThis.__qhGeometry = function(dom) {
     // selector engine for ancestor matching, binding it anew on each layout.
     function indexRules(doc) {
         const index=new Map();
+        selectorTokens=new Set();
         let count=0, remaining=262144;
         function add(header,body) {
-            if (header.length>1024 || !body) return;
+            // Reject whole unsupported lists before splitting. A comma inside
+            // :is() or an attribute string must not introduce a global rule.
+            if (header.length>1024 || !body || !/^[\w.#,*> \t\r\n-]+$/.test(header)) return;
             const props=declarations(body);
             if (!props.length) return;
             for (const selector of header.split(",")) {
                 if (count>=2048) return;
-                // Skip unsupported syntax as a whole, including functional lists.
-                if (!/^[\w.#*> \t\r\n-]+$/.test(selector)) continue;
                 let plan;
                 try { plan=compileSelector(selector); } catch (_) { continue; }
                 let rank=0, key="*";
@@ -67,6 +130,7 @@ globalThis.__qhGeometry = function(dom) {
                 for (const part of parts) {
                     for (const [kind,value] of part.tests) {
                         if (value==="*") continue;
+                        if (kind==="." || kind==="#") selectorTokens.add(kind+value);
                         rank+=kind==="#" ? 65536 : kind==="." ? 256 : 1;
                         if (part===parts.at(-1)) key=(kind==="tag" ? "" : kind)+value;
                     }
@@ -139,7 +203,7 @@ globalThis.__qhGeometry = function(dom) {
     function layout() {
         const doc=root(), index=indexRules(doc), fresh=new WeakMap();
         let extent=0, visited=0;
-        function block(node,x,y,available,parentHeight,depth) {
+        function block(node,x,y,available,parentHeight,depth,priorMargin=0,flexItem=false) {
             if (depth>64 || ++visited>10000) throw new RangeError("Layout limit");
             const s=state(node), attrs=s.attrs, tag=node.localName;
             if (skip.has(tag) || (tag==="input" && attrs.type==="hidden") ||
@@ -168,33 +232,53 @@ globalThis.__qhGeometry = function(dom) {
             let h=dimension("height",parentHeight,pt+pb,undefined);
             const leftAuto=css["margin-left"]==="auto", rightAuto=css["margin-right"]==="auto";
             if (leftAuto) margin[3]=Math.max(0,available-w-margin[1])/(rightAuto ? 2 : 1);
-            const left=x+margin[3], top=y+margin[0];
+            // Collapse adjoining vertical margins of ordinary flow siblings.
+            const collapsed=Math.max(0,priorMargin,margin[0])+Math.min(0,priorMargin,margin[0]);
+            const before=collapsed-priorMargin;
+            const left=x+margin[3], top=y+before;
             const content=w-pl-pr;
-            let flow=0, onLine=false;
+            const flex=css.display==="flex" || css.display==="inline-flex";
+            const row=flex && css["flex-direction"]!=="column";
+            const gap=Math.max(0,pixels(css[row ? "column-gap" : "row-gap"],content));
+            let flow=0, across=0, previous=0, hasChild=false, onLine=false;
             for (const child of s.kids) {
                 const item=state(child);
                 if (item.type===1) {
-                    const used=block(child,left+pl,top+pt+flow,content,h===undefined ? NaN : h-pt-pb,depth+1);
-                    flow+=used;
-                    if (used) onLine=false;
+                    const spacing=flex && hasChild ? gap : 0;
+                    const used=block(child,left+pl+(row ? across+spacing : 0),top+pt+(row ? 0 : flow+spacing),
+                        content,h===undefined ? NaN : h-pt-pb,depth+1,flex ? 0 : previous,flex);
+                    const placed=fresh.get(child);
+                    if (!placed) continue;
+                    if (row) {
+                        across+=spacing+placed.margin[3]+placed.w+placed.margin[1];
+                        flow=Math.max(flow,used);
+                    } else flow+=spacing+used;
+                    previous=placed.margin[2];
+                    hasChild=true;
+                    onLine=false;
                 } else if (item.type===3 && !onLine && /\S/.test(item.data)) {
                     const size=pixels(css["font-size"],available,16);
-                    flow+=Math.max(0,pixels(css["line-height"],size,/^[\d.]+$/.test(css["line-height"]) &&
-                        Number.isFinite(+css["line-height"]) ? Math.min(1e6,+css["line-height"]*size) : Math.round(size*1.2)));
+                    const multiplier=Number(css["line-height"]);
+                    flow+=Math.max(0,pixels(css["line-height"],size,Number.isFinite(multiplier) ?
+                        Math.min(1e6,multiplier*size) : Math.round(size*1.2)));
                     onLine=true;
+                    previous=0;
                 }
             }
             if (h===undefined) h=dimension("height",parentHeight,pt+pb,flow+pt+pb);
-            fresh.set(node,{x:left,y:top,w,h,css,margin,padding,border,adjust,innerW:content,innerH:h-pt-pb,clientW:w-border[1]-border[3],clientH:h-border[0]-border[2]});
+            const line=!flexItem && (css.display==="inline" || (!css.display && inline.test(tag)));
+            fresh.set(node,{x:left,y:top,w,h,css,margin,padding,border,adjust,innerW:content,innerH:h-pt-pb,
+                clientW:line ? 0 : w-border[1]-border[3],clientH:line ? 0 : h-border[0]-border[2]});
             extent=Math.max(extent,top+h);
-            return margin[0]+h+margin[2];
+            return before+h+margin[2];
         }
         let flow=0;
         for (const el of state(doc).kids) if (state(el).type===1)
             flow+=block(el,0,flow,width(),height(),1);
         boxes=fresh;
-        measuredWidth=width();
         bottom=Math.max(0,Math.max(extent,flow)-height());
+        if (scriptPosition) y=Math.min(y,bottom);
+        if (requested!==undefined) requested=y;
     }
 
     class DOMRect {
@@ -214,7 +298,7 @@ globalThis.__qhGeometry = function(dom) {
     function box(element) {
         const s=state(element);
         if (!s.connected || s.owner!==root()) return;
-        if (!boxes || measuredWidth!==width()) layout();
+        if (!boxes) layout();
         return boxes.get(element);
     }
     // Resolve only the sizing and display properties implemented above.
@@ -226,7 +310,7 @@ globalThis.__qhGeometry = function(dom) {
             const b=box(element);
             if (!b) return name==="display" && state(element).connected ? "none" : "";
             if (name==="display") return b.css.display ||
-                (/^(a|b|em|i|span|strong|small|label)$/.test(element.localName) ? "inline" : "block");
+                (inline.test(element.localName) ? "inline" : "block");
             if (name==="box-sizing") return b.adjust ? "border-box" : "content-box";
             if (name==="width") return (b.adjust ? b.w : b.innerW)+"px";
             if (name==="height") return (b.adjust ? b.h : b.innerH)+"px";
@@ -242,21 +326,47 @@ globalThis.__qhGeometry = function(dom) {
             set() { throw new DOMException("Read-only style","NoModificationAllowedError"); }
         });
     }
+    // A slider can alternate read/write on every child. Only discard
+    // measurements for attributes used by this layout or its selectors.
+    function changed(node,name,oldValue,value) {
+        if (!boxes || !state(node).connected || state(node).owner!==root()) return;
+        if (name==="class") {
+            const before=new Set((oldValue || "").split(/[\t\n\f\r ]+/));
+            const after=new Set((value || "").split(/[\t\n\f\r ]+/));
+            for (const token of before)
+                if (!after.has(token) && selectorTokens.has("."+token)) { boxes=undefined; return; }
+            for (const token of after)
+                if (!before.has(token) && selectorTokens.has("."+token)) { boxes=undefined; return; }
+        } else if (name==="id") {
+            if (selectorTokens.has("#"+oldValue) || selectorTokens.has("#"+value)) boxes=undefined;
+        } else if (name==="style" || name==="hidden" || name==="open" || name==="type" ||
+                   name==="media" || (node.localName==="link" && (name==="href" || name==="rel"))) {
+            boxes=undefined;
+        }
+    }
     function rect(b) {
         return b ? new DOMRect(b.x,b.y-y,b.w,b.h) : new DOMRect();
     }
     function scroll(value,relative) {
         const n=Number(value);
         if (!boxes) layout();
+        scriptPosition=true;
         requested=y=Math.max(0,Math.min(bottom,Math.round((relative ? y : 0)+(Number.isFinite(n) ? n : 0))));
     }
     return {
-        DOMRect, box, rect, scroll, computed,
-        get y() { return y; },
-        sync(top) { if (Number.isFinite(top)) y=Math.max(0,top); },
+        DOMRect, box, rect, scroll, computed, changed,
+        get y() { if (scriptPosition && !boxes) layout(); return y; },
+        sync(top) { if (Number.isFinite(top)) { y=Math.max(0,top); scriptPosition=false; } },
         cancel() { requested=undefined; },
-        takeScroll() { const target=requested; requested=undefined; return target; },
-        invalidate() { boxes=undefined; },
+        takeScroll() {
+            if (requested!==undefined && !boxes) layout();
+            const target=requested;
+            requested=undefined;
+            return target;
+        },
+        invalidate(node) {
+            if (boxes && (!node || (state(node).connected && state(node).owner===root()))) boxes=undefined;
+        },
         styles(entries) { sheets=new Map(entries); boxes=undefined; }
     };
 };

@@ -67,6 +67,92 @@ RESIZE = """
 RESIZED = [[18,12,418,56], [18,12,258,56], 236]
 
 
+def css_html(css):
+    return f"""<!doctype html><html><head><title>Geometry</title>
+        <style>html,body{{margin:0}}main{{width:400px}}div{{width:90px;height:40px}}</style>
+        <style id="rules">{css}</style></head>
+        <body><main id="box"><div id="a" class="m"></div><div id="b"></div></main></body></html>"""
+
+
+# Additional controls with no dependence on the original real-site reproduction.
+# Each tuple contains author CSS, a measurement and its expected JSON value.
+CSS_CASES = {
+    "content and border boxes": ("""
+        div{width:120px;height:60px;padding:4px 8px;border:2px solid}
+        #b{box-sizing:border-box}
+    """, """
+        const sizes=el=>[el.clientWidth,el.clientHeight,el.offsetWidth,el.offsetHeight];
+        return [sizes(a),sizes(b),bounds(b)];
+    """, [[136,68,140,72], [116,56,120,60], [0,72,120,132]]),
+    "live computed declaration": ("""
+        #a{width:25%;padding-left:6px;border:3px solid;margin-left:4px}
+    """, """
+        const style=getComputedStyle(a);
+        const read=()=>[style.width,style.boxSizing,style.paddingLeft,
+                        style.getPropertyValue("border-left-width"),style.marginLeft,a.offsetWidth];
+        const first=read();
+        box.style.width="480px";
+        const wider=read();
+        a.style.boxSizing="border-box";
+        return [first,wider,read()];
+    """, [["100px","content-box","6px","3px","4px",112],
+          ["120px","content-box","6px","3px","4px",132],
+          ["120px","border-box","6px","3px","4px",120]]),
+    "client rect list": ("#a{margin-left:10px}", """
+        const list=a.getClientRects();
+        a.hidden=true;
+        b.remove();
+        return [list.length,list.item(0).left,list[0].right,list.item(1),
+                a.getClientRects().length,b.getClientRects().length];
+    """, [1,10,100,None,0,0]),
+    "stylesheet text replacement": ("#a{height:25px}", """
+        const style=getComputedStyle(a);
+        const before=[style.height,bounds(b)];
+        document.getElementById("rules").textContent="#a{height:31px}";
+        return [before,[style.height,bounds(b)]];
+    """, [["25px",[0,25,90,65]], ["31px",[0,31,90,71]]]),
+    "commas inside a functional selector": ("""
+        .wrap:is(.x,.m,.z){width:3px}
+        #b{width:95px}
+    """, "return [a.offsetWidth,b.offsetWidth];", [90,95]),
+    "invalid widths preserve valid declarations": ("""
+        #a{width:131px;width:-22px}
+        #b{width:122px;width:banana}
+    """, "return [a.offsetWidth,b.offsetWidth];", [131,122]),
+    "adjacent block margins": ("#a{margin-bottom:10px}#b{margin-top:17px}", """
+        const positive=bounds(b);
+        a.style.marginBottom="-10px";
+        b.style.marginTop="-17px";
+        return [positive,bounds(b)];
+    """, [[0,57,90,97],[0,23,90,63]]),
+    "scroll after shorter layout": ("#a{height:1200px}#b{display:none}", """
+        const read=()=>[document.documentElement.scrollTop,window.scrollY,bounds(a)[1]];
+        window.scrollTo(0,350);
+        const first=read();
+        a.style.height="900px";
+        const shorter=read();
+        a.style.height="200px";
+        return [first,shorter,read()];
+    """, [[350,350,-350],[100,100,-100],[0,0,0]]),
+    "inline client size": ("", """
+        const span=document.createElement("span");
+        span.textContent="abc";
+        a.appendChild(span);
+        return [span.clientWidth,span.clientHeight];
+    """, [0,0]),
+    "flex row with a gap": ("main{display:flex;gap:24px}#b{width:100px}", """
+        return [bounds(a),bounds(b),bounds(box)];
+    """, [[0,0,90,40],[114,0,214,40],[0,0,400,40]]),
+    "calculated block width": ("div{width:calc((100% + 24px) / 2 - 24px)}", """
+        return [bounds(a),bounds(b)];
+    """, [[0,0,188,40],[0,40,188,80]]),
+    "calculated flex widths": ("""
+        main{display:flex;gap:24px}
+        div{width:calc((100% + 24px) / 2 - 24px)}
+    """, "return [bounds(a),bounds(b)];", [[0,0,188,40],[212,0,400,40]]),
+}
+
+
 def page(html, source, width):
     tree = Document(SITE)
     tree.feed(html)
@@ -112,3 +198,8 @@ class Geometry(unittest.TestCase):
             self.assertIsNotNone(realm.snapshot_if_changed())
             self.assertIs(realm.command("bounds(a); bounds(b); a.clientWidth; b.offsetHeight;", "s"), True)
             self.assertIsNone(realm.snapshot_if_changed())
+
+    def test_css_controls(self):
+        for name, (css, code, expected) in CSS_CASES.items():
+            with self.subTest(case=name), page(css_html(css), measure(code), 800) as realm:
+                self.assertEqual(json.loads(self.title(realm)), expected)

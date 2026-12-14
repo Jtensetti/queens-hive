@@ -8,6 +8,7 @@ from playwright.async_api import async_playwright
 sys.path.insert(0,str(Path(__file__).resolve().parents[1]))
 from wpt_params import CALLBACK, LOCK, OUT, source
 import reference_modules
+import reference_geometry
 
 
 async def run(browser, files, harness):
@@ -44,21 +45,31 @@ async def main():
     suite={key:source(key) for key in LOCK["sources"]}
     harness=suite.pop("resources/testharness.js")
     # Keep the separate behavior comparisons out of the WPT case counts.
-    results=dict(revision=LOCK["revision"],browsers={},moduleCases={})
+    results=dict(revision=LOCK["revision"],browsers={},moduleCases={},geometry={})
     async with async_playwright() as pw:
         for name in ("chromium","chrome","webkit","firefox"):
             browser=await pw.chromium.launch(channel="chrome") if name=="chrome" else await getattr(pw,name).launch()
             try:
                 row=await run(browser,suite,harness)
                 comparisons=await reference_modules.run(browser)
+                try:
+                    geometry=await reference_geometry.compare(browser)
+                except Exception as exc:
+                    geometry={"errors":[type(exc).__name__]}
             finally:
                 await browser.close()
             results["browsers"][name]=row
             results["moduleCases"][name]=comparisons
+            results["geometry"][name]=geometry
+            if "rows" in geometry:
+                print(name,"geometry",geometry["matched"],"/",len(geometry["rows"]),
+                      "CSS",geometry["css"]["matched"],"/",len(geometry["css"]["rows"]),flush=True)
             print(name,"module comparisons",sum(r["matched"] for r in comparisons.values()),"/",len(comparisons),flush=True)
             print(name,row["version"],row["passed"],"/",row["total"],"incomplete",row["incomplete"],flush=True)
             (OUT/"references.json").write_text(json.dumps(results,indent=2)+"\n")
     return (any(row["incomplete"] or row["total"]!=98 for row in results["browsers"].values())
+            or any(g["errors"] or len(g["rows"])!=33 or len(g["css"]["rows"])!=12
+                   for g in results["geometry"].values())
             or any("error" in r for cases in results["moduleCases"].values() for r in cases.values()))
 
 
