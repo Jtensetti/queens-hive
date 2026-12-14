@@ -510,7 +510,10 @@ class Session:
         # can only narrow the original set of links, never supply new requests.
         if self.local or self.tree.has_base or not any(k=="url" for k,_ in self.tree.styles):
             return
-        live = self.realm.command({"op":"readyStyleLinks"})
+        hints = self.realm.command({"op":"readyStyleLinks"})
+        if not isinstance(hints,dict):
+            return
+        live = hints.get("refs")
         if (not isinstance(live,list) or not 1<=len(live)<=_STYLE_URLS or
                 not all(isinstance(v,str) and 0<len(v)<=8192 for v in live)):
             return
@@ -530,7 +533,14 @@ class Session:
         sheets = self._load_styles(urls,startup=startup)
         self._early_failures = set(urls.values()).difference(self.sheets)
         if sheets:
-            self._sync_layout_styles()
+            # Hints can only select declarations within an approved sheet.
+            # Never interpret a renderer-provided name as a URL or CSS text.
+            extra = hints.get("names")
+            if (not isinstance(extra,list) or len(extra)>512 or
+                    not all(isinstance(s,str) and 2<=len(s)<=256 and s[0] in ".#" for s in extra)
+                    or sum(map(len,extra))>16384+512):
+                extra = ()
+            self._sync_layout_styles(extra)
 
     def _load_styles(self, refs, *, startup=None):
         # A failed early URL still occupies a slot for this first render. A
@@ -550,7 +560,7 @@ class Session:
             self._layout_key = None
         return sheets
 
-    def _sync_layout_styles(self):
+    def _sync_layout_styles(self, extra_names=()):
         # Only reuse sheets the host has already loaded and admitted.
         # A click can mutate the base or remove a link before a submit event.
         if not self.realm or not (self._layout_sources or self._layout_sent):
@@ -569,10 +579,11 @@ class Session:
         # Editing text and values does not affect the set of selectors that
         # can apply. The realm resolves the full selectors against its live DOM.
         names = selector_names(self.tree.nodes) if approved else set()
-        key = self.width,tuple(approved),names
+        added = set(extra_names).difference(names)
+        key = self.width,tuple(approved),names,added
         if key==self._layout_key:
             return
-        payload = measurement_sheets(approved,names,self.width) if approved else []
+        payload = measurement_sheets(approved,names,self.width,added) if approved else []
         if payload!=self._layout_sent:
             self.realm.command({"op":"layoutStyles","sheets":payload})
             self._layout_sent = payload

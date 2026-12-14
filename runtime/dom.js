@@ -168,10 +168,51 @@
             return /^(#[0-9a-f]{3}|#[0-9a-f]{6}|var\(\s*--[\w-]+\s*\))$/i.test(value);
         return false;
     }
-    Object.defineProperty(globalThis,"CSS",{value:{supports},writable:true,configurable:true});
+    // CSSOM: serialize an identifier, not a quoted string or a URL.
+    function escape(value) {
+        if (!arguments.length) throw new TypeError("Expected an identifier");
+        const s=""+value;
+        if (s==="-") return "\\-";
+        let out="";
+        for (let i=0;i<s.length;i++) {
+            const c=s.charCodeAt(i);
+            if (!c) out+="\uFFFD";
+            else if (c<32 || c===127 || (c>=48 && c<=57 && (!i || (i===1 && s[0]==="-"))))
+                out+="\\"+c.toString(16)+" ";
+            else if (c>=128 || /[\w-]/.test(s[i])) out+=s[i];
+            else out+="\\"+s[i];
+        }
+        return out;
+    }
+    Object.defineProperty(globalThis,"CSS",{value:{supports,escape},writable:true,configurable:true});
+
+    // CSS Syntax 4.3.7–4.3.11. Consume escapes within an identifier so
+    // decoded punctuation cannot become a combinator or a list delimiter.
+    const trimSelectorStart=s=>s.replace(/^[ \n\t]+/,"");
+    function selectorName(text) {
+        if (!/^(?:--|-?(?:[A-Za-z_\\]|[^\x00-\x7f]))/.test(text))
+            throw new DOMException("Invalid selector name","SyntaxError");
+        let value="",offset=0;
+        while (offset<text.length) {
+            const plain=/^(?:[\w-]|[^\x00-\x7f])+/.exec(text.slice(offset));
+            if (plain) { value+=plain[0]; offset+=plain[0].length; }
+            if (text[offset]!=="\\") break;
+            offset++;
+            if (text[offset]==="\n") throw new DOMException("Invalid selector escape","SyntaxError");
+            if (offset===text.length) { value+="\uFFFD"; break; }
+            const hex=/^[0-9a-f]{1,6}/i.exec(text.slice(offset));
+            if (!hex) { value+=text[offset++]; continue; }
+            const code=parseInt(hex[0],16);
+            value+=!code || code>0x10ffff || (code>=0xd800 && code<=0xdfff)
+                ? "\uFFFD" : String.fromCodePoint(code);
+            offset+=hex[0].length;
+            if (offset<text.length && /[ \t\n]/.test(text[offset])) offset++;
+        }
+        return [value,text.slice(offset)];
+    }
     function selectorList(rest,depth,name,inHas) {
         const relative=name==="has";
-        if (relative && inHas) throw new SyntaxError("Nested :has selector");
+        if (relative && inHas) throw new DOMException("Nested :has selector","SyntaxError");
         // A comma in an attribute string or nested list is not a separator.
         let level=1, quote="", start=0, functional=false;
         const groups=[];
@@ -180,13 +221,14 @@
             if (quote) {
                 if (c==="\\") i++;
                 else if (c===quote) quote="";
-            } else if (c==='"' || c==="'") quote=c;
+            } else if (c==="\\") i++;
+            else if (c==='"' || c==="'") quote=c;
             else if (c==="(") {
                 level++;
-                if (depth+level>6) throw new SyntaxError("Selector nesting limit");
+                if (depth+level>6) throw new DOMException("Selector nesting limit","SyntaxError");
             } else if ((c===")" && --level===0) || (c==="," && level===1)) {
                 try {
-                    const branch=rest.slice(start,i).trimStart();
+                    const branch=trimSelectorStart(rest.slice(start,i));
                     const direct=relative && branch.startsWith(">");
                     const plan=compileSelector(direct ? branch.slice(1) : branch,depth+1,inHas || relative);
                     if (direct) plan.groups[0][0].direct=true;
@@ -194,30 +236,40 @@
                     functional ||= plan.functional;
                 } catch (error) {
                     // :not and :has are strict. :is and :where ignore bad branches.
-                    if (relative || name==="not" || !(error instanceof SyntaxError)) throw error;
+                    if (relative || name==="not" || !(error instanceof DOMException) || error.name!=="SyntaxError") throw error;
                 }
                 if (!level) return {groups,functional,relative,length:i+1};
                 start=i+1;
             }
         }
-        throw new SyntaxError("Unclosed selector");
+        throw new DOMException("Unclosed selector","SyntaxError");
     }
     function compileSelector(value,depth=0,inHas=false) {
-        const source=String(value).trim();
-        if (depth>6) throw new SyntaxError("Selector nesting limit");
+        const source=String(value);
+        if (depth>6) throw new DOMException("Selector nesting limit","SyntaxError");
         if (!depth && selectorCache.has(source)) return selectorCache.get(source);
-        if (!source || source.length>2048) throw new SyntaxError("Invalid selector");
+        if (!source || source.length>2048) throw new DOMException("Invalid selector","SyntaxError");
         const groups=[];
         let functional=false;
-        let rest=source, parts=[], direct=false;
+        let rest=trimSelectorStart(depth ? source :
+            source.replace(/\r\n?|\f/g,"\n").replace(/[\0\ud800-\udfff]/gu,"\uFFFD"));
+        if (!rest) throw new DOMException("Empty selector","SyntaxError");
+        let parts=[], direct=false;
         while (rest) {
             const tests=[];
-            const tag=/^(\*|[\w-]+)/.exec(rest);
-            if (tag) { tests.push(["tag",tag[1].toLowerCase()]); rest=rest.slice(tag[0].length); }
-            while (rest && !/^[\s>,]/.test(rest)) {
-                let m=/^([.#])((?:[\w-]|\\@)+)/.exec(rest);
-                if (m) tests.push([m[1],m[2].replace(/\\@/g,"@")]);
-                else if ((m=/^:(not|is|where|has)\(/i.exec(rest))) {
+            if (rest[0]==="*") { tests.push(["tag","*"]); rest=rest.slice(1); }
+            else if (!/^[.#:\[]/.test(rest)) {
+                const [name,tail]=selectorName(rest);
+                // An escaped asterisk is a literal type name, not a wildcard.
+                tests.push([name==="*" ? "literal" : "tag",name.toLowerCase()]); rest=tail;
+            }
+            while (rest && !/^[ \t\n>,]/.test(rest)) {
+                let m;
+                if (rest[0]==="." || rest[0]==="#") {
+                    const [name,tail]=selectorName(rest.slice(1));
+                    tests.push([rest[0],name]); rest=tail;
+                    continue;
+                } else if ((m=/^:(not|is|where|has)\(/i.exec(rest))) {
                     const name=m[1].toLowerCase();
                     const list=selectorList(rest.slice(m[0].length),depth,name,inHas);
                     tests.push(["list",list,name==="not"]);
@@ -228,16 +280,16 @@
                 else if ((m=/^:(scope|first-child|last-child|checked|enabled|disabled|popover-open)(?![\w-])/i.exec(rest))) tests.push([":",m[1].toLowerCase()]);
                 else if ((m=/^\[\s*([\w:-]+)\s*(?:(~=|\|=|\^=|\$=|\*=|=)\s*(?:"([^"]*)"|'([^']*)'|([\w-]+))\s*(?:\s+([is]))?)?\s*\]/i.exec(rest))) {
                     tests.push(["attr",m[1].toLowerCase(),m[2]||"",m[3]??m[4]??m[5]??"",m[6]?.toLowerCase()==="i"]);
-                } else throw new SyntaxError("Unsupported selector");
+                } else throw new DOMException("Unsupported selector","SyntaxError");
                 rest=rest.slice(m[0].length);
             }
-            if (!tests.length || parts.length>=8) throw new SyntaxError("Invalid selector");
+            if (!tests.length || parts.length>=8) throw new DOMException("Invalid selector","SyntaxError");
             parts.push({tests,direct});
+            rest=trimSelectorStart(rest); direct=false;
             if (!rest) break;
-            rest=rest.trimStart(); direct=false;
-            if (rest.startsWith(",")) { groups.push(parts); parts=[]; rest=rest.slice(1).trimStart(); }
-            else if (rest.startsWith(">")) { direct=true; rest=rest.slice(1).trimStart(); }
-            if (!rest) throw new SyntaxError("Missing selector");
+            if (rest.startsWith(",")) { groups.push(parts); parts=[]; rest=trimSelectorStart(rest.slice(1)); }
+            else if (rest.startsWith(">")) { direct=true; rest=trimSelectorStart(rest.slice(1)); }
+            if (!rest) throw new DOMException("Missing selector","SyntaxError");
         }
         groups.push(parts);
         const plan={groups, functional, id:/^#[\w-]+$/.test(source) ? source.slice(1) : null};
@@ -250,7 +302,8 @@
     // part of the class name. Avoid splitting every class on every miss.
     const tokenSpaces=/[\t\n\f\r ]+/;
     function hasToken(value,want) {
-        return value===want || !!value && value.includes(want) && value.split(tokenSpaces).includes(want);
+        return value===want ? !tokenSpaces.test(want) :
+            !!value && value.includes(want) && value.split(tokenSpaces).includes(want);
     }
     function attributeMatches(value,op,want,insensitive) {
         if (value==null) return false;
@@ -271,6 +324,7 @@
         const attrs=state(n).attrs;
         for (const [kind,key,op,value,flag] of tests) {
             if (kind==="tag" && key!=="*" && n.localName!==key) return false;
+            if (kind==="literal" && n.localName!==key) return false;
             if (kind==="#" && attrs.id!==key) return false;
             if (kind==="." && !hasToken(attrs.class,key)) return false;
             if (kind==="attr" && !attributeMatches(attrs[key],op,value,flag)) return false;
@@ -1176,6 +1230,7 @@
             if (k==="id" && s.connected) { indexId(this,s.attrs.id,false); indexId(this,v,true); }
             const old=s.attrs[k] ?? null;
             s.attrs[k]=v;
+            if (!initializing && (k==="id" || k==="class")) s.changedNames=true;
             if (observing) mutation(this,"attributes",k,old);
             if (!restrictedScripts && s.owner===document && ["onclick","onload"].includes(k)) {
                 try { this[k]=Function("event",String(v)); } catch (_) { this[k]=null; }
@@ -2531,16 +2586,35 @@
             if (!activeResizes.size && !listeners.get(document)?.get("DOMContentLoaded")?.length &&
                 !listeners.get(globalThis)?.get("DOMContentLoaded")?.length &&
                 !listeners.get(globalThis)?.get("load")?.length && typeof globalThis.onload!=="function") return [];
-            const refs=new Set();
+            const refs=new Set(), names=new Set();
+            let remaining=16384;
             for (const n of byId.values()) {
                 if (n.localName==="base") return [];
+                // The host still has the parsed tree at this point. Include
+                // current identifiers changed by startup scripts for layout
+                // matching only. Never return control values or extra URLs.
+                const current=state(n);
+                if (current.changedNames && remaining>0 && names.size<512) {
+                    const {id="",class:classes=""}=current.attrs;
+                    if (id && id.length<=255 && id.length<=remaining) {
+                        names.add("#"+id);
+                        remaining-=id.length;
+                    }
+                    if (classes && classes.length<=remaining) {
+                        remaining-=classes.length;
+                        for (const token of classes.split(tokenSpaces,512)) {
+                            if (names.size>=512) break;
+                            if (token && token.length<=255) names.add("."+token);
+                        }
+                    }
+                }
                 if (n.localName!=="link" || refs.size>=64) continue;
                 const attrs=state(n).attrs;
                 if (attrs.href && attrs.href.length<=8192 && attrs.disabled===undefined &&
                     (!attrs.media || matchesWidth(attrs.media)) && hasToken(attrs.rel?.toLowerCase(),"stylesheet"))
                     refs.add(attrs.href);
             }
-            return Array.from(refs);
+            return {refs:Array.from(refs), names:Array.from(names)};
         }
         case "ready":
             document.readyState="interactive"; document.dispatchEvent(new Event("DOMContentLoaded",{bubbles:true}));

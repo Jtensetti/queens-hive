@@ -36,6 +36,62 @@ class FunctionalSelectors(unittest.TestCase):
             self.assertEqual(realm.errors,0)
             self.assertEqual(realm.command({'op':'requests'}),[])
 
+    def test_escaped_names_and_selector_lists(self):
+        self.execute(r"""
+            one.className='md:flex w-1/2 hover:bg-[#abc] part,other open) @lg';
+            check(one.matches('.md\\:flex.w-1\\/2'));
+            check(box.querySelector('.hover\\:bg-\\[\\#abc\\]')===one);
+            check(one.matches(':is(.part\\,other,.no)'));
+            check(box.matches(':has(.open\\))') && one.matches('.\\@lg'));
+            check(one.matches('.\\6d\r\nd\\:flex') && one.matches('.\\00006d d\\:flex'));
+            one.className='first second';
+            check(!one.matches('.'+CSS.escape(one.className)));
+            check(one.matches('*') && !one.matches('\\*'));
+            one.id='trailing ';
+            check(one.matches('#trailing\\ ') && one.matches(':is(#trailing\\ )'));
+            one.id='�x';
+            check(one.matches('#\\0 x') && one.matches('#\\d800 x') && one.matches('#\\110000x'));
+            for(const q of ['.123','#-2','.bad\\\nname','#-','//broken']) {
+                let error;
+                try { box.querySelector(q) } catch(e) { error=e }
+                check(error instanceof DOMException && error.name==='SyntaxError' && error.code===12);
+            }
+        """)
+
+    def test_css_escape_round_trip_without_selector_injection(self):
+        self.execute(r"""
+            check(CSS.escape("-")==="\\-" && CSS.escape("-2a")==="-\\32 a");
+            check(CSS.escape("2a")==="\\32 a" && CSS.escape("\0")==="�");
+            check(CSS.escape("\t!a")==="\\9 \\!a");
+            let missing;
+            try { CSS.escape() } catch(e) { missing=e }
+            check(missing instanceof TypeError);
+            for (const id of ["-","5ab","x, #two","x) > #two","x\\","a\"b", "sök#1",
+                              "x\u00a0","🔑",".","1:2","multi word ","name\t"]) {
+                one.id=id;
+                const selector='#'+CSS.escape(id);
+                check(box.querySelector(selector)===one);
+                check(box.querySelectorAll(':is('+selector+')').length===1);
+                check(!document.querySelector('#two').matches(selector));
+            }
+        """)
+
+    def test_escaped_classes_match_geometry_and_follow_mutation(self):
+        self.execute(r"""
+            const block=document.createElement("div"), style=document.createElement("style");
+            style.textContent='div{width:181px}.sm\\:w-1\\/2{width:93px}'+
+                '.\\31 col{width:107px}.absent\\,div{width:501px!important}';
+            document.head.appendChild(style);
+            box.appendChild(block);
+            check(block.offsetWidth===181);
+            block.className='sm:w-1/2';
+            check(block.offsetWidth===93 && block.matches('.'+CSS.escape(block.className)));
+            block.className='1col';
+            check(block.offsetWidth===107);
+            block.className='';
+            check(block.offsetWidth===181);
+        """)
+
     def test_select_and_combine(self):
         import json
         self.execute("for(const [q,expected] of "+json.dumps(CHECKS)+"""){

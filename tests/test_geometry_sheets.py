@@ -37,6 +37,72 @@ class MeasurementSheets(unittest.TestCase):
         self.assertEqual(s.status,"active")
         return s
 
+    def test_external_escaped_name_reaches_layout_without_becoming_a_selector_list(self):
+        extra = r"""
+        box.className='sm:w-1/2';
+        document.addEventListener("DOMContentLoaded",measure);
+        """
+        css = r".sm\:w-1\/2{width:93px}.missing\,div{width:501px!important}"
+        session = self.open_page({"layout.css":css},extra=extra)
+        self.assertEqual(session.render()["title"],"93")
+        self.assets.assert_called_once()
+
+    def test_ready_names_never_supply_stylesheet_urls(self):
+        extra = r"""
+        box.id='changed:id';
+        box.className='other https://outside.test/foreign.css';
+        const link=document.createElement("link");
+        link.setAttribute("rel","stylesheet");
+        link.setAttribute("href","other.css");
+        document.head.appendChild(link);
+        document.addEventListener("DOMContentLoaded",measure);
+        """
+        s = self.open_page({"layout.css":r"#changed\:id{width:93px}"},extra=extra)
+        # Before ready, only originally admitted links may be fetched.
+        self.assets.assert_called_once()
+        self.assertEqual(self.assets.call_args.args[0],[(SITE+"layout.css",SITE+"layout.css")])
+        self.assertEqual(s.render()["title"],"93")
+        # The later, ordinary render sees the newly inserted same-origin
+        # stylesheet. Neither pass may request the URL from className.
+        self.assertEqual([c.args[0] for c in self.assets.call_args_list],
+                         [[(SITE+path,SITE+path)] for path in ("layout.css","other.css")])
+
+    def test_ready_names_are_bounded_and_do_not_displace_original_classes(self):
+        extra = """
+        const other=document.createElement('div');
+        other.className=Array.from({length:600},(_,i)=>'item'+i).join(" ");
+        document.body.appendChild(other);
+        document.addEventListener("DOMContentLoaded",measure);
+        """
+        dynamic = "".join(".item%d{width:7px}" % i for i in range(512))
+        s = self.open_page({"layout.css":dynamic+".tile{width:93px}"},extra=extra)
+        self.assertEqual(s.render()["title"],"93")
+        hints=s.realm.command({"op":"readyStyleLinks"})
+        self.assertEqual(len(hints["names"]),512)
+        self.assertNotIn(".item512",hints["names"])
+
+    def test_ready_names_preserve_source_order_and_reserved_bytes(self):
+        primary, changed = {".tile"}, {".added"}
+        css = ".added{width:1px}.tile{width:2px}.added{width:3px}"
+        self.assertEqual(measurement_sheets({"s":css},primary,800,changed),[["s",css]])
+        # A long prefix of new selectors cannot evict a later sheet.
+        first = (".added"*40+"{width:7px}")*300
+        last = ".tile{width:93px}"*32
+        sent = measurement_sheets({"a":first,"b":last},primary,800,changed)
+        self.assertEqual(sent[-1],["b",last])
+        self.assertLessEqual(sum(len(s) for _,s in sent),65536)
+
+    def test_escaped_star_is_a_literal_class_in_geometry(self):
+        extra = r"""
+        box.className="tile *";
+        const before=box.offsetWidth;
+        box.classList.remove("*");
+        document.title=before+"|"+box.offsetWidth;
+        """
+        css = r"<style>.tile{width:7px}.\2a{width:93px}</style>"
+        s = self.open_page({},links=css,extra=extra)
+        self.assertEqual(s.render()["title"],"93|7")
+
     def test_resize_observer_sees_the_permitted_sheet_on_first_delivery(self):
         extra = """
         new ResizeObserver(([row])=>document.title=String(row.contentRect.width)).observe(box);

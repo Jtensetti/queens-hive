@@ -164,7 +164,10 @@ globalThis.__qhGeometry = function(dom) {
         function add(header,body) {
             // Reject whole unsupported lists before splitting. A comma inside
             // :is() or an attribute string must not introduce a global rule.
-            if (header.length>1024 || !body || !/^(?:[\w.#,*> \t\r\n-]|\\@)+$/.test(header)) return;
+            // Only admit name escapes that preserve this list's separators.
+            // In particular an escaped comma must never start another rule.
+            if (header.length>1024 || !body ||
+                !/^(?:[\w.#,*> \t\r\n-]|[^\x00-\x7f]|\\[@:\/\[\]%!+0-9a-fA-F])+$/.test(header)) return;
             const props=declarations(body);
             if (!props.length) return;
             for (const selector of header.split(",")) {
@@ -175,7 +178,7 @@ globalThis.__qhGeometry = function(dom) {
                 const parts=plan.groups[0];
                 for (const part of parts) {
                     for (const [kind,value] of part.tests) {
-                        if (value==="*") continue;
+                        if (kind==="tag" && value==="*") continue;
                         if (kind==="." || kind==="#") selectorTokens.add(kind+value);
                         rank+=kind==="#" ? 65536 : kind==="." ? 256 : 1;
                         if (part===parts.at(-1)) key=(kind==="tag" ? "" : kind)+value;

@@ -382,15 +382,58 @@ def properties(text, variables, width, resolved=None, paint=None):
     return result
 
 
+# Only escapes inside names are decoded. Escaped selector delimiters cannot be
+# represented unambiguously by Bee's compact selector format, so reject them.
+_CSS_ESCAPE = re.compile(r"\\(?:([0-9a-fA-F]{1,6})(?:\r\n|[ \t\r\n\f])?|([^\r\n\f0-9a-fA-F]))")
+_CSS_SIMPLE = r"(?:\*|[.#]?[\w-]+)(?:[.#][\w-]+)*"
+_CSS_PLAIN = re.compile(rf"{_CSS_SIMPLE}(?:(?:\s*>\s*|\s+){_CSS_SIMPLE})*")
+_CSS_TOKENS = re.compile(r"([.#]?)(\*|[\w-]+)")
+
+
+def _selector_name(source):
+    """Match the grammar on placeholders. Read names from the decoded text."""
+    if not source or len(source)>256:
+        return None
+    if "\\" not in source:
+        if not _CSS_PLAIN.fullmatch(source):
+            return None
+        return source,_CSS_TOKENS.findall(source)
+
+    # Each escape consumes one slot, including any hex terminator. Keep the
+    # spans aligned without ever feeding decoded punctuation to the grammar.
+    if source.count("\\")==source.count(r"\@"):
+        syntax = source.replace(r"\@","_")
+        decoded = source.replace(r"\@","@")
+    else:
+        syntax = _CSS_ESCAPE.sub("_",source)
+        pieces = []
+        start = 0
+        for match in _CSS_ESCAPE.finditer(source):
+            char = match[2]
+            if match[1]:
+                code = int(match[1],16)
+                char = "\ufffd" if code==0 or 0xD800<=code<=0xDFFF or code>0x10FFFF else chr(code)
+            if char in ".#>,{}*\\" or char.isspace() or ord(char)<32 or ord(char)==127:
+                return None
+            pieces.extend((source[start:match.start()],char))
+            start = match.end()
+        pieces.append(source[start:])
+        decoded = "".join(pieces)
+    if not _CSS_PLAIN.fullmatch(syntax):
+        return None
+    tokens = [(m[1],decoded[m.start(2):m.end(2)]) for m in _CSS_TOKENS.finditer(syntax)]
+    return decoded,tokens
+
+
 # A single class/id inside :is() has the same specificity as the
 # unwrapped compound. Keep its original ancestor/child constraint.
-IS_SIMPLE = re.compile(r"(?<![\\:]):is\(\s*([.#][\w-]+)\s*\)", re.I)
+IS_SIMPLE = re.compile(r"(?<![\\:]):is\(\s*([.#](?:\\[^\r\n\f]|[\w-])+)\s*\)", re.I)
 
 
 def selector_list(header):
     if ":is(" in header.lower():
         header = IS_SIMPLE.sub(r"\1",header)
-    if "(" not in header and "[" not in header:
+    if "(" not in header and "[" not in header and r"\," not in header:
         yield from header.split(",")
         return
     # Never promote one argument of a complex selector to a global rule.
@@ -417,9 +460,7 @@ def selector_list(header):
     yield header[start:]
 
 
-_SELECTOR = re.compile(r"[\w #.*>\-]+")
 _SELECTOR_TOKEN = re.compile(r"[.#]?[\w-]+")
-_AT_CLASS = re.compile(r"\.(?:[\w-]|\\@)+")
 ROOT_SELECTORS = {"html":1, ":root":10, "html:root":11}
 
 
@@ -758,27 +799,22 @@ def prepare(css, nodes, width, palette=None, margins=None, columns=None):
                   re.search(r"[0-9][vV][wW]\b",css) is not None)
     def selectors(header):
         for part in selector_list(header):
-            sel = part.strip().replace(r"\:",":").replace(r"\/", "/")
-            if len(sel)>256 or not sel:
+            source = part.strip()
+            parsed = _selector_name(source)
+            if not parsed:
                 continue
-            if "@" in sel:
-                if not _AT_CLASS.fullmatch(sel):
-                    continue
-                sel = sel.replace(r"\@", "@")
-            if sel.startswith(".") and sel[1:] in classes:
-                yield sel
-            elif _SELECTOR.fullmatch(sel):
-                for token in _SELECTOR_TOKEN.findall(sel):
-                    if token[0]==".":
-                        if token[1:] not in classes:
-                            break
-                    elif token[0]=="#":
-                        if token[1:] not in ids:
-                            break
-                    elif token.lower() not in tags:
+            sel,tokens = parsed
+            for prefix,name in tokens:
+                if prefix==".":
+                    if name not in classes:
                         break
-                else:
-                    yield sel
+                elif prefix=="#":
+                    if name not in ids:
+                        break
+                elif name!="*" and name.lower() not in tags:
+                    break
+            else:
+                yield sel
 
     paint = None
     rules = islice(blocks(css,width),24001)
@@ -975,7 +1011,7 @@ def selector_names(nodes):
     return names
 
 
-def measurement_sheets(sheets, names, width):
+def measurement_sheets(sheets, names, width, added=()):
     """Project already admitted external sheets, keyed by their DOM href."""
     # A root variable may be defined in a different sheet or after its use.
     # Bound the active input across sheets as well as the projected output.
@@ -991,9 +1027,12 @@ def measurement_sheets(sheets, names, width):
         active[href] = list(islice(blocks(css,width),blocks_left))
         blocks_left -= len(active[href])
     variables = _root_variables(rule for sheet in active.values() for rule in sheet)
-    result, budget, slots = [], 65536, 512
+    # Reserve the original projection. New DOM names can use the space
+    # left over, without changing cascade order or displacing existing rules.
+    selected, budget, slots = [], 65536, 512
+    pending, room = [], budget
+    order = 0
     for href, sheet in active.items():
-        rules = []
         for header,body in sheet:
             if not slots or budget<=0:
                 break
@@ -1001,26 +1040,49 @@ def measurement_sheets(sheets, names, width):
             for part in selector_list(header):
                 if len(part)>256 or not part.isascii():
                     continue
-                sel = " ".join(part.split())
-                if r"\@" in sel and _AT_CLASS.fullmatch(sel):
-                    # Preserve CSS escaping for the realm's selector parser.
-                    if sel.replace(r"\@","@") in names:
-                        matches.append(sel)
+                # The first CSS whitespace after a hex escape terminates that
+                # escape; a second one is a real descendant combinator.
+                sel = part.strip()
+                parsed = _selector_name(sel)
+                if not parsed:
                     continue
-                if (sel and _SELECTOR.fullmatch(sel) and
-                        all((t if t[0] in ".#" else t.lower()) in names for t in _SELECTOR_TOKEN.findall(sel))):
-                    matches.append(sel)
+                new = False
+                for prefix,name in parsed[1]:
+                    key = prefix+name if prefix else name.lower()
+                    if key=="*" or key in names:
+                        continue
+                    if key not in added or not room or len(pending)>=512:
+                        break
+                    new = True
+                else:
+                    # Preserve CSS escapes for the isolated realm's parser.
+                    matches.append((sel,new))
             if not matches:
                 continue
             props = ";".join(_box_declarations(body,variables))
             if not props:
                 continue
-            for sel in matches[:slots]:
+            for sel,new in matches:
+                if not slots or not budget:
+                    break
+                order += 1
                 rule = sel+"{"+props+"}"
-                if len(rule)<=budget:
-                    rules.append(rule)
+                if new:
+                    if len(pending)<512 and len(rule)<=room:
+                        pending.append((order,href,rule))
+                        room -= len(rule)
+                elif len(rule)<=budget:
+                    selected.append((order,href,rule))
                     slots -= 1
                     budget -= len(rule)
-        if rules:
-            result.append([href,"".join(rules)])
-    return result
+    for entry in pending:
+        if not slots or not budget:
+            break
+        if len(entry[2])<=budget:
+            selected.append(entry)
+            slots -= 1
+            budget -= len(entry[2])
+    by_href = {}
+    for _,href,rule in sorted(selected):
+        by_href.setdefault(href,[]).append(rule)
+    return [[href,"".join(rules)] for href,rules in by_href.items()]
