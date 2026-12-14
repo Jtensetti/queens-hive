@@ -863,3 +863,20 @@ Den äldre inspelningen på 17 filer saknade ett skript vars URL nu gav 404. Upp
 | 75 ms | 1 203,55 → 1 209,40 | 1 378,28 → 1 403,17 | 51 132 → 49 068 | 10/30 |
 
 Medianen försämrades vid båda fördröjningarna. Upprepa på samma maskin med hela processträdet och tid till synlig träff innan någon slutsats om användarens laddtid dras. [Status för varje plattform](STATUS.md).
+
+### Krävande webbappar, video och dokumenttid den 14 december 2026
+
+[Linux aa73f75](results/benchmark-aa73f75.json) och [prov för webbappar och media](PROVNING.md#svåra-webbappar-och-oberoende-prov). Crownboard saknade `performance.now()`. Dokumentet har nu en monoton klocka i hela millisekunder och `timeOrigin` från navigeringens start. Den räknar in nätväntan och överföringen av dokumentet. Sidan kan ersätta sina JavaScript-objekt utan att ändra skriptbudgeten, timerkön eller bildrutornas klocka. Två syntetiska bildrutor under en millisekund kan fortfarande flytta tiden framåt. Mät prestanda utanför sidan.
+
+613 lokala tester, 115 URL-fall och jQuery 3.7.1 passerade. Alla 15 tidskontroller matchade Chromium 158, Firefox 153 och WebKit 26.5 i båda Crownboard-lägena. I den bredare förkontrollen gick Crownboard från 4 till 5 av 12, mot 12 av 12 för varje referens i normalt läge. Ramdokument, Canvas 2D, WebAssembly, MediaSource, videometoder, Worker och DOMParser återstår. Inga poäng för Speedometer, JetStream eller MotionMark. YouTube är ännu inte verifierat. Selektorprovet stannade kvar på 145 av 155 registrerade fall, tio fel, fyra avbrutna filer och två uteslutna.
+
+[Återspelning med egna binärer per revision](results/replay-aa73f75.json). Alla 120 mätningar med 71 resurser gav samma ritinstruktioner, 47 länkar och noll skriptfel. Båda sökknapparna ledde till rätt GET i det separata klickprovet. Anropet stoppades före överföring. Inga bilder, ingen skärmmålning och inga levande sökresultat ingår i tiderna.
+
+| Fördröjning per TLS-anslutning | Median ms före → efter | P95 ms före → efter | Värdprocessens minnestopp i KiB, median före → efter | Snabbare par |
+| --- | ---: | ---: | ---: | ---: |
+| 0 ms | 1 097,87 → 1 098,16 | 1 251,59 → 1 260,51 | 50 598 → 49 042 | 15/30 |
+| 75 ms | 1 259,75 → 1 254,53 | 1 411,29 → 1 390,36 | 50 740 → 49 144 | 16/30 |
+
+Ingen styrkt hastighetsvinst. Utan fördröjning ökade median och p95. Med fördröjning steg värdprocessens CPU-median från 314,18 till 321,05 ms. Minnet gäller enbart värdprocessen.
+
+[Föregående bygge 123](https://github.com/Jtensetti/queens-hive/actions/runs/49362796484) tappade från tre till två av fem kommunflöden. Trelleborg klarade båda artiklarna och Bakåt utan skriptfel. Ystad klarade flödet med tre fel. Helsingborg fick nu timeout liksom Malmö. Lund skickade fortfarande inga dataanrop. Linux och Mac Intel passerade. Apple Silicon tilldelades ingen körmiljö. Nästa steg är att följa det första uteblivna dataanropet och pröva medieuppspelning i webbsidans DOM. [Samtliga 19 krav](STATUS.md) är fortsatt öppna eller underkända.

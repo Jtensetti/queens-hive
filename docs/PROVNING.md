@@ -21,6 +21,22 @@ Mät från bekräftelse till att rätt träff syns och kan öppnas. Bevisa detta
 
 Kör dessutom oförändrade, versionslåsta Speedometer, JetStream och MotionMark när de kan köras korrekt. Rapportera vilka delar som saknas tills dess. Håll isär motorfamiljer och produkter som delar motor.
 
+### Svåra webbappar och oberoende prov
+
+Behåll kommunflödena som regressionstest av sökning, dynamiska träffar och Bakåt. Förregistrera även följande uppgifter. Lås version, innehåll, kontrollsummor och förväntat synligt utfall före jämförelsen. Redovisa varje utebliven handling även om andra delar lyckas.
+
+| Prov | Vad ska fungera och mätas? |
+| --- | --- |
+| [BrowserBench](https://browserbench.org/) | Kör hela Speedometer för respons i webbappar, JetStream för JavaScript och WebAssembly och MotionMark för grafik. Spara versioner, delresultat och råutdata separat. En svit som stannar saknar giltigt resultat. |
+| [Web Platform Tests](https://github.com/web-platform-tests/wpt) och [Test262](https://github.com/tc39/test262) | Lås revision och kör webbstandarder respektive ECMAScript. Räkna fel, avbrott, uteslutningar och uteblivna delprov separat. Jämför samma test-ID i varje motor. |
+| YouTube och en andra oberoende videotjänst | Sök fram en förvald allmänt tillgänglig film, starta från träfflistan, byt kvalitet, spola, texta, gå till helskärm och tillbaka. Mät tid till första visade bild, ombuffring, tappade bildrutor, ljudsynk och energi. Logga vilka steg som faktiskt gick att nå. |
+| [Media Source](https://github.com/web-platform-tests/wpt/tree/master/media-source) och lokala testströmmar | Spela samma segment med växlande bandbredd och ett avbrott. Verifiera tidslinje, återhämtning och avkodning oberoende av annonser och liveinnehåll. Rapportera inbyggd spelare separat från webbspelaren. |
+| Kartor och redigering i webbläsaren | Panorera och zooma i en låst kartvy. Öppna ett stort testdokument, markera, redigera, ångra och kontrollera innehållet efter omladdning. Spara svarstid, långa bildrutor och minnestopp per uppgift. |
+
+Behåll normalt skydd, användarens val och alla verifieringssteg. Logga spärrar, samtycke, geografiska skillnader och olika annonser. Avstå från en tidsjämförelse när arbetet skilde sig. Mät från en extern monoton klocka till synligt resultat. En returnerad HTML-sida eller en startad spelare räcker inte.
+
+Kör `python3.15 tests/benchmark_api_compare.py --browser crownboard` som lokal förkontroll. Upprepa med `chromium`, `firefox` och `webkit` i en separat Pythonmiljö med Playwright. Provet körs utan nät. Tolv kontroller täcker enskilda anrop eller förekomst av gränssnitt. Returkod 1 visar saknat stöd. Ingen poäng beräknas och godkänd förkontroll ersätter aldrig en full svit. För uppspelning av sparade söksidor använder `tests/bench_saved_search.py --paired-engines` respektive revisions byggda motor och kontrollerar binärernas SHA-256 före och efter körningen.
+
 ### Slutprov för prestanda
 
 Kör även `python3 tests/score_performance.py --eleven plan.json runs.jsonl` på samma rådata. Den vanliga körningen mäter fortfarande delmål 6. Slutprovet i [11/10](ELVA.md) skärper kraven för alla sju mått i var och en av de 40 grupperna. Medianen ska vara minst 10 % lägre och p95 minst 5 % lägre än den bästa referensen för respektive värde. CPU, minne och energi omfattas också. En saknad, dubblerad eller felaktig observation hindrar godkänt resultat.

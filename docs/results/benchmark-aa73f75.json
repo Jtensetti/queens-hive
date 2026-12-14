@@ -1,0 +1,343 @@
+{
+  "baseline": "746b3bcf6d6e6218fd87821435d2f3ad131abb50",
+  "candidate": "aa73f75beb01367f3753b0e32288046fe622652a",
+  "clock_revision": "0d4d128631f98bf0631449d2d3d27c57edc46e89",
+  "platform": "Linux x86_64",
+  "diagnostic": "Offline, document APIs only. BrowserBench, full WPT, Test262 and live video playback were not measured. No benchmark scores.",
+  "api": [
+    {
+      "browser": "crownboard",
+      "diagnostic": "Offline API checks only. No benchmark score.",
+      "probe_sha256": "24a00039054bca052ed001aeabfa12df4e13fba0ed596115f9513163fcae1c23",
+      "sha256": "19c0cc38894068c44f371215ded910c91574eb62b244867cc47f09130adae845",
+      "results": {
+        "normal": {
+          "frame.document": false,
+          "canvas.fillRect": false,
+          "webassembly.empty": false,
+          "MediaSource": false,
+          "HTMLVideoElement": false,
+          "Worker": false,
+          "requestAnimationFrame": true,
+          "performance.now": false,
+          "DOMParser": false,
+          "CSS.escape": true,
+          "querySelector": true,
+          "fetch": true
+        },
+        "restricted": {
+          "frame.document": false,
+          "canvas.fillRect": false,
+          "webassembly.empty": false,
+          "MediaSource": false,
+          "HTMLVideoElement": false,
+          "Worker": false,
+          "requestAnimationFrame": true,
+          "performance.now": false,
+          "DOMParser": false,
+          "CSS.escape": true,
+          "querySelector": true,
+          "fetch": true
+        }
+      }
+    },
+    {
+      "browser": "crownboard",
+      "diagnostic": "Offline API checks only. No benchmark score.",
+      "probe_sha256": "24a00039054bca052ed001aeabfa12df4e13fba0ed596115f9513163fcae1c23",
+      "sha256": "b713b6390d1cec0ff3db2a58557d96ad7a8d8a463e2b8f93a3c13bd26621f918",
+      "results": {
+        "normal": {
+          "frame.document": false,
+          "canvas.fillRect": false,
+          "webassembly.empty": false,
+          "MediaSource": false,
+          "HTMLVideoElement": false,
+          "Worker": false,
+          "requestAnimationFrame": true,
+          "performance.now": true,
+          "DOMParser": false,
+          "CSS.escape": true,
+          "querySelector": true,
+          "fetch": true
+        },
+        "restricted": {
+          "frame.document": false,
+          "canvas.fillRect": false,
+          "webassembly.empty": false,
+          "MediaSource": false,
+          "HTMLVideoElement": false,
+          "Worker": false,
+          "requestAnimationFrame": true,
+          "performance.now": true,
+          "DOMParser": false,
+          "CSS.escape": true,
+          "querySelector": true,
+          "fetch": true
+        }
+      }
+    },
+    {
+      "browser": "chromium",
+      "diagnostic": "Offline API checks only. No benchmark score.",
+      "probe_sha256": "24a00039054bca052ed001aeabfa12df4e13fba0ed596115f9513163fcae1c23",
+      "version": "158.0.8127.0",
+      "results": {
+        "normal": {
+          "frame.document": true,
+          "canvas.fillRect": true,
+          "webassembly.empty": true,
+          "MediaSource": true,
+          "HTMLVideoElement": true,
+          "Worker": true,
+          "requestAnimationFrame": true,
+          "performance.now": true,
+          "DOMParser": true,
+          "CSS.escape": true,
+          "querySelector": true,
+          "fetch": true
+        }
+      }
+    },
+    {
+      "browser": "firefox",
+      "diagnostic": "Offline API checks only. No benchmark score.",
+      "probe_sha256": "24a00039054bca052ed001aeabfa12df4e13fba0ed596115f9513163fcae1c23",
+      "version": "153.0",
+      "results": {
+        "normal": {
+          "frame.document": true,
+          "canvas.fillRect": true,
+          "webassembly.empty": true,
+          "MediaSource": true,
+          "HTMLVideoElement": true,
+          "Worker": true,
+          "requestAnimationFrame": true,
+          "performance.now": true,
+          "DOMParser": true,
+          "CSS.escape": true,
+          "querySelector": true,
+          "fetch": true
+        }
+      }
+    },
+    {
+      "browser": "webkit",
+      "diagnostic": "Offline API checks only. No benchmark score.",
+      "probe_sha256": "24a00039054bca052ed001aeabfa12df4e13fba0ed596115f9513163fcae1c23",
+      "version": "26.5",
+      "results": {
+        "normal": {
+          "frame.document": true,
+          "canvas.fillRect": true,
+          "webassembly.empty": true,
+          "MediaSource": true,
+          "HTMLVideoElement": true,
+          "Worker": true,
+          "requestAnimationFrame": true,
+          "performance.now": true,
+          "DOMParser": true,
+          "CSS.escape": true,
+          "querySelector": true,
+          "fetch": true
+        }
+      }
+    }
+  ],
+  "clock": {
+    "method": "Run PROBE in tests/test_performance_clock.py in a fresh document. Boolean values in source order. The original Crownboard script failed before returning any array. Both updated Crownboard profiles assert all 15 checks. Additional native tests cover delayed fetch, tree transfer, resize, private clock, timers and frame timestamps.",
+    "references": {
+      "chromium 158.0.8127.0": [
+        true,
+        true,
+        true,
+        true,
+        true,
+        true,
+        true,
+        true,
+        true,
+        true,
+        true,
+        true,
+        true,
+        true,
+        true
+      ],
+      "firefox 153.0": [
+        true,
+        true,
+        true,
+        true,
+        true,
+        true,
+        true,
+        true,
+        true,
+        true,
+        true,
+        true,
+        true,
+        true,
+        true
+      ],
+      "webkit 26.5": [
+        true,
+        true,
+        true,
+        true,
+        true,
+        true,
+        true,
+        true,
+        true,
+        true,
+        true,
+        true,
+        true,
+        true,
+        true
+      ]
+    }
+  },
+  "selector_subset": {
+    "revision": "58cc52bbd79d7894a8783f5d7a11aab962d5c208",
+    "passed": 145,
+    "failed": 10,
+    "registered": 155,
+    "incomplete": [
+      "ParentNode-querySelector-namespace-tagname-attribute.html",
+      "ParentNode-querySelectorAll-namespace.html",
+      "ParentNode-querySelectorAll-removed-elements.html",
+      "ParentNode-querySelectors-namespaces.html"
+    ],
+    "excluded": {
+      "ParentNode-querySelector-All.html": "requires helpers and a child frame",
+      "ParentNode-querySelector-All-content.html": "frame fixture without tests"
+    }
+  },
+  "baseline_ci": {
+    "run": "https://github.com/Jtensetti/queens-hive/actions/runs/49362796484",
+    "linux": "passed",
+    "mac_intel": "passed",
+    "mac_arm64": "cancelled, no runner or steps",
+    "live": {
+      "utc": "2026-12-14T18:41:39.704677+00:00",
+      "sites": {
+        "https://www.trelleborg.se/": {
+          "flow": "municipal_tabs",
+          "stages_ms": {
+            "home": 4151,
+            "first_results": 4572.6,
+            "first_article": 5010.5,
+            "back": 4343.8,
+            "second_results": 856.8,
+            "second_article": 3805.9
+          },
+          "opened": true,
+          "restored": true,
+          "second_distinct": true,
+          "second_opened": true,
+          "requests": 1,
+          "errors": 0,
+          "error": null
+        },
+        "https://malmo.se/": {
+          "flow": "municipal_forms",
+          "stages_ms": {
+            "home": 10102.2
+          },
+          "opened": false,
+          "restored": null,
+          "second_distinct": null,
+          "second_opened": null,
+          "requests": null,
+          "errors": null,
+          "error": "TimeoutError"
+        },
+        "https://lund.se/": {
+          "flow": "municipal_forms",
+          "stages_ms": {
+            "home": 5224,
+            "first_results": 5248.9,
+            "first_article": 0.6
+          },
+          "opened": false,
+          "restored": null,
+          "second_distinct": null,
+          "second_opened": null,
+          "requests": 0,
+          "errors": 2,
+          "error": null
+        },
+        "https://helsingborg.se/": {
+          "flow": "municipal_forms",
+          "stages_ms": {
+            "home": 10115.5
+          },
+          "opened": false,
+          "restored": null,
+          "second_distinct": null,
+          "second_opened": null,
+          "requests": null,
+          "errors": null,
+          "error": "TimeoutError"
+        },
+        "https://ystad.se/": {
+          "flow": "municipal_tabs",
+          "stages_ms": {
+            "home": 5977.9,
+            "first_results": 5241.5,
+            "first_article": 5586,
+            "back": 5086.6,
+            "second_results": 4947.5,
+            "second_article": 5576
+          },
+          "opened": true,
+          "restored": true,
+          "second_distinct": true,
+          "second_opened": true,
+          "requests": 0,
+          "errors": 3,
+          "error": null
+        }
+      },
+      "id_lookup_median_ns": {
+        "Crownboard": 232.1,
+        "Google Chrome 158.0.8127.88": 50.4
+      },
+      "layout_031_then_current": {
+        "feed": {
+          "render_equal": true,
+          "wire_equal": false,
+          "wall_ms": [48.999, 33.469],
+          "peak_MiB": [12.648, 12.648]
+        },
+        "https://mdn.github.io/css-examples/css-cookbook/columns-grid--download.html": {
+          "render_equal": false,
+          "wire_equal": false,
+          "wall_ms": [6.084, 7.719],
+          "peak_MiB": [6.773, 7.773]
+        },
+        "https://news.ycombinator.com/news": {
+          "render_equal": true,
+          "wire_equal": false,
+          "wall_ms": [85.927, 60.623],
+          "peak_MiB": [16.898, 16.523]
+        },
+        "https://www.trelleborg.se/": {
+          "render_equal": false,
+          "wire_equal": false,
+          "wall_ms": [124.959, 83.594],
+          "peak_MiB": [22.742, 22.398]
+        }
+      }
+    }
+  },
+  "tests": {
+    "unit_passed": 613,
+    "url_passed": 115,
+    "url_total": 115,
+    "jquery": "3.7.1 passed, restricted scripts, live filters and Content-Type JSON Ajax"
+  }
+}
