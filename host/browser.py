@@ -507,9 +507,16 @@ class Session:
         model = tree.finish(sheets,self.width)
         # Keep clipped children in the live DOM. Only the paint input changes,
         # so a later translation can reveal the same controls and links.
+        refs = []
         if self.realm and any("translatex(" in n["style"].lower() for n in model["nodes"]):
-            self._sync_layout_styles()
-            refs = self.realm.command({"op":"clippedItems"})
+            try:
+                self._sync_layout_styles()
+                refs = self.realm.command({"op":"clippedItems"})
+            except (ValueError,OSError):
+                # Optional measurement may exceed the script budget. Keep
+                # the last admitted snapshot usable without retrying the realm.
+                self.close()
+                self.status = "stopped"
             if (not isinstance(refs,list) or len(refs)>len(tree.nodes) or
                     any(type(ref) is not int or ref<=0 or ref>2**31 for ref in refs)):
                 raise ValueError("Invalid layout references.")
@@ -535,7 +542,7 @@ class Session:
         if self.realm is None:
             inactive_search(tree,model)
         model["css"] += self.custom.get("css","")[:32768]
-        style_key = (model["css"],model["palette"])
+        style_key = (model["css"],model["palette"],tuple(refs))
         if self.realm is not None and self.layout_cache is not None and self.layout_cache[0] == style_key:
             wire = self.layout_cache[1]
         else:

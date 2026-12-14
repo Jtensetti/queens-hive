@@ -730,7 +730,7 @@ _BOX_STYLES = frozenset("solid double dashed dotted groove ridge inset outset no
 _BOX_CHOICES = {
     "display":{"none","block","inline","inline-block","flex","grid"},
     "box-sizing":{"border-box","content-box"},
-    "flex-direction":{"row","column"},
+    "flex-direction":{"row","column","row-reverse","column-reverse"},
     "flex-shrink":{"0","1"},
     "flex-wrap":{"nowrap","wrap","wrap-reverse"},
     "overflow":{"visible","hidden","clip","scroll","auto"},
@@ -738,15 +738,41 @@ _BOX_CHOICES = {
 }
 
 
-def _box_declarations(body):
+def _box_words(value):
+    """Keep a whole calc() as one length, including spaces around operators."""
+    if "(" not in value:
+        return value.split()
+    words = []
+    start = depth = 0
+    for i,c in enumerate(value):
+        if c=="(":
+            depth += 1
+        elif c==")":
+            depth -= 1
+            if depth<0:
+                return []
+        elif c==" " and depth==0:
+            words.append(value[start:i])
+            start = i+1
+    return [] if depth else words+[value[start:]]
+
+
+def _box_declarations(body, variables):
     for pair in _declarations(body):
         name, _, raw = pair.partition(":")
         name = name.strip().lower()
         if not _BOX_PROPERTY.fullmatch(name) or not raw.isascii() or len(raw)>144:
             continue
         important = IMPORTANT.search(raw)
-        value = " ".join((raw[:important.start()] if important else raw).lower().split())
-        if not value or len(value)>128:
+        raw = raw[:important.start()] if important else raw
+        if "var(" in raw.lower():
+            # Keep custom-property substitution limited to measured lengths.
+            # Resolve before case folding. Never send names or source values.
+            if name in _BOX_CHOICES or name.startswith("border"):
+                continue
+            raw = _resolve(raw,variables)
+        value = " ".join(raw.lower().split())
+        if not value or len(value)>128 or not value.isascii():
             continue
         if name in _BOX_CHOICES:
             if value not in _BOX_CHOICES[name]:
@@ -761,10 +787,10 @@ def _box_declarations(body):
             value = " ".join(words)
         elif name=="line-height" and re.fullmatch(NUM,value):
             pass
-        elif not _BOX_MATH.fullmatch(value):
-            words = value.split()
+        else:
+            words = _box_words(value)
             limit = 4 if name in ("padding","margin") else 2 if name=="gap" else 1
-            if len(words)>limit or not all(_BOX_LENGTH.fullmatch(w) or
+            if not 1<=len(words)<=limit or not all(_BOX_LENGTH.fullmatch(w) or _BOX_MATH.fullmatch(w) or
                     (w=="auto" and (name.startswith("margin") or name in ("width","height"))) for w in words):
                 continue
         yield name+":"+value+("!important" if important else "")
@@ -779,17 +805,24 @@ def selector_names(nodes):
 
 def measurement_sheets(sheets, names, width):
     """Project already admitted external sheets, keyed by their DOM href."""
-    remaining, budget, slots = 2_000_000, 65536, 512
-    result = []
+    # A root variable may be defined in a different sheet or after its use.
+    # Bound the active input across sheets as well as the projected output.
+    remaining, blocks_left = 2_000_000, 24001
+    active = {}
     for href,text in sheets.items():
-        if not remaining or not slots or budget<=0 or len(result)>=10:
+        if not remaining or not blocks_left or len(active)>=10:
             break
         if not text or len(href)>8192:
             continue
         css = re.sub(r"/\*.*?\*/","",text[:remaining],flags=re.S)
         remaining -= min(remaining,len(text))
+        active[href] = list(islice(blocks(css,width),blocks_left))
+        blocks_left -= len(active[href])
+    variables = _root_variables(rule for sheet in active.values() for rule in sheet)
+    result, budget, slots = [], 65536, 512
+    for href, sheet in active.items():
         rules = []
-        for header,body in islice(blocks(css,width),24001):
+        for header,body in sheet:
             if not slots or budget<=0:
                 break
             matches = []
@@ -802,7 +835,7 @@ def measurement_sheets(sheets, names, width):
                     matches.append(sel)
             if not matches:
                 continue
-            props = ";".join(_box_declarations(body))
+            props = ";".join(_box_declarations(body,variables))
             if not props:
                 continue
             for sel in matches[:slots]:

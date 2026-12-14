@@ -71,6 +71,35 @@ class TranslatedStrip(unittest.TestCase):
             with self.subTest(sheet=css[:170]):
                 self.assertEqual(self.links(self.open(css).render()),["Alpha","Bravo","Charlie"])
 
+    def test_keep_links_when_flex_sizes_or_order_are_unresolved(self):
+        for rule in ("article{width:auto}", "article.special{width:auto}",
+                     "section{flex-direction:row-reverse}", "section{flex-direction:column-reverse}"):
+            with self.subTest(rule=rule):
+                s=self.open(BASE.replace("<article>",'<article class="special">',1).replace("</style>",rule+"</style>"))
+                self.assertEqual(self.links(s.render()),["Alpha","Bravo","Charlie"])
+
+    def test_clipping_is_part_of_the_paint_cache_key(self):
+        session=self.open()
+        self.assertEqual(self.links(session.render()),["Alpha"])
+        with patch.object(session.realm,"command",return_value=[]):
+            self.assertEqual(self.links(session.render()),["Alpha","Bravo","Charlie"])
+        self.assertEqual(self.links(session.render()),["Alpha"])
+
+    def test_stopped_measurement_keeps_the_document_readable(self):
+        session=self.open()
+        with patch.object(session.realm,"command",side_effect=ValueError("Layout limit")):
+            page=session.render()
+        self.assertEqual(page["javascript"],"stopped")
+        self.assertIsNone(session.realm)
+        self.assertEqual(self.links(page),["Alpha","Bravo","Charlie"])
+
+    def test_shorthand_preserves_math_and_partial_links(self):
+        s=self.open(BASE.replace("width:218px; overflow-x:hidden",
+            "width:250px; box-sizing:border-box; padding:0 calc(8px * 2); overflow-x:hidden"))
+        first=s.render()
+        self.assertEqual(first["title"],"[16,246,476]")
+        self.assertEqual(self.links(first),["Alpha","Bravo"])
+
     def test_reject_invalid_clip_result(self):
         session=self.open()
         with patch.object(session.realm,"command",return_value=[False]):

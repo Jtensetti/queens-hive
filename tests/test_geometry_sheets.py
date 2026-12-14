@@ -159,6 +159,45 @@ class MeasurementSheets(unittest.TestCase):
         self.assertEqual(s.commit_search(target,"books")["title"],"37")
         self.assets.assert_not_called()
 
+    def test_responsive_container_uses_numeric_root_and_fallback_for_insets(self):
+        # The container is capped at 800 CSS pixels, with symmetric insets.
+        # The second stylesheet declares the step after its first use.
+        css = """
+            * { box-sizing:border-box }
+            body { margin:0 }
+            main { width:100%; margin:0 auto; max-width:calc(var(--Step, 4px)*100);
+                   padding:0 calc(var(--missing, 6px)*2) }
+            @media screen and (min-width:40em) {
+                main { padding:0 calc(var(--Step) * 2 + 4px) }
+            }
+        """
+        sizes = ":root{--Step:var(--unit);--unit:8px;--step:10px}"
+        s = self.open_page({"layout.css":css,"sizes.css":sizes},
+                           LINK+'<link rel="stylesheet" href="sizes.css">',
+                           extra='document.addEventListener("DOMContentLoaded",measure);')
+        self.assertEqual(s.render()["title"],"760")
+        self.assertEqual(s.resize(390)["title"],"366")
+        self.assertEqual(s.resize(720)["title"],"680")
+        self.assets.assert_called_once()
+
+    def test_root_values_remain_private_and_invalid_lengths_are_dropped(self):
+        css = """
+            :root { --url:url("/private"); --title:'secret'; --color:#ddee00;
+                    --cycle:var(--cycle); --ok:4px; --reverse:row-reverse }
+            main { padding:var(--title); width:var(--url); height:var(--color);
+                   flex-direction:var(--reverse);
+                   margin:0 calc(var(--url) * 3); column-gap:calc(10px - 2px;
+                   }
+            main { margin:0 calc(10px - 2px) var(--color);
+                   width:var(--cycle, 18px); gap:var(--ok) calc(var(--ok) * 2);
+                   flex-direction:row-reverse }
+            @media (min-width:800px) { :root { --ok:6px } }
+            .tile { flex-direction:column-reverse }
+        """
+        self.assertEqual(measurement_sheets({"a":css},{"main",".tile"},900),
+                         [["a","main{width:18px;gap:6px calc(6px * 2);flex-direction:row-reverse}"
+                               ".tile{flex-direction:column-reverse}"]])
+
     def test_projection_only_transfers_layout_values_and_known_selectors(self):
         doc = Document(SITE)
         doc.feed(MARKUP%LINK)

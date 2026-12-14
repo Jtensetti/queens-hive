@@ -54,6 +54,16 @@ class Scroll(unittest.TestCase):
         self.assertEqual(pages[1]["title"],"480:560:41")
         self.assertEqual([p.get("scrollY") for p in pages],[None,None,82,0,0])
 
+    def test_relative_scroll_does_not_jump_above_observed_native_position(self):
+        session = self.session("document.body.style.minHeight='0px'")
+        session.render()
+        for delta,expected in [(0,300),(-15,285),(10,310)]:
+            self.assertTrue(session.evaluate(f"scrollBy(0,{delta}); document.title=String(scrollY)",300))
+            session.update()
+            page=session.render()
+            self.assertEqual(page.get("scrollY"),expected)
+            self.assertEqual(page["title"],str(expected))
+
     def test_only_final_frame_can_scroll_and_last_request_wins(self):
         session = self.session('document.querySelector("section").scrollIntoView(); scrollTo(0,36)')
         previews = []

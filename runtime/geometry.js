@@ -72,6 +72,21 @@ globalThis.__qhGeometry = function(dom) {
         const n=Number(match[1])*factor;
         return Number.isFinite(n) && Math.abs(n)<=1e6 ? n : fallback;
     }
+    function components(value) {
+        if (!value.includes("(")) return value.split(/\s+/);
+        const words=[];
+        let depth=0, start=0;
+        for (let i=0;i<value.length;i++) {
+            if (value[i]==="(") depth++;
+            else if (value[i]===")") depth--;
+            else if (!depth && /\s/.test(value[i])) {
+                if (start<i) words.push(value.slice(start,i));
+                start=i+1;
+            }
+        }
+        if (start<value.length) words.push(value.slice(start));
+        return words;
+    }
     function declarations(text) {
         const result=[];
         for (const pair of text.slice(0,16384).split(";")) {
@@ -83,7 +98,7 @@ globalThis.__qhGeometry = function(dom) {
             const important=/!\s*important$/.test(value);
             if (important) value=value.replace(/!\s*important$/,"").trim();
             if (!value || value.length>128) continue;
-            const words=value.split(/\s+/);
+            const words=components(value);
             if (/^(?:min-|max-)?(?:width|height)$/.test(key) && value!=="auto" &&
                 !(key.startsWith("max-") && value==="none") &&
                 !Number.isFinite(pixels(value,100,NaN))) continue;
@@ -263,7 +278,14 @@ globalThis.__qhGeometry = function(dom) {
                         placed.strip && w>border[1]+border[3]) {
                         const start=left+border[3], end=left+w-border[1];
                         const panels=item.kids.filter(n=>fresh.has(n));
-                        if (panels.length && panels.every(n=>fresh.get(n).css["flex-shrink"]==="0")) {
+                        // Intrinsic widths depend on native text and image sizes.
+                        // One unknown panel also changes all following positions.
+                        const fixed=panels.every(n=>{
+                            const panel=fresh.get(n);
+                            return panel.css["flex-shrink"]==="0" &&
+                                pixels(panel.css.width,placed.innerW,NaN)>0;
+                        });
+                        if (fixed) {
                             for (const panel of panels) {
                                 const pos=fresh.get(panel);
                                 if (pos.w>0 && (pos.x+pos.w<=start || pos.x>=end)) outside.push(state(panel).id);
@@ -288,7 +310,8 @@ globalThis.__qhGeometry = function(dom) {
             }
             if (h===undefined) h=dimension("height",parentHeight,pt+pb,flow+pt+pb);
             const line=!flexItem && (css.display==="inline" || (!css.display && inline.test(tag)));
-            const strip=row && Number.isFinite(dx) && (!css["flex-wrap"] || css["flex-wrap"]==="nowrap");
+            const strip=row && Number.isFinite(dx) && (!css["flex-direction"] || css["flex-direction"]==="row") &&
+                (!css["flex-wrap"] || css["flex-wrap"]==="nowrap");
             fresh.set(node,{x:left,y:top,w,h,css,margin,padding,border,adjust,strip,innerW:content,innerH:h-pt-pb,
                 clientW:line ? 0 : w-border[1]-border[3],clientH:line ? 0 : h-border[0]-border[2]});
             extent=Math.max(extent,top+h);
@@ -373,8 +396,11 @@ globalThis.__qhGeometry = function(dom) {
     function scroll(value,relative) {
         const n=Number(value);
         if (!boxes) layout();
-        scriptPosition=true;
-        requested=y=Math.max(0,Math.min(bottom,Math.round((relative ? y : 0)+(Number.isFinite(n) ? n : 0))));
+        // A native offset beyond the estimated height is real (e.g. wrapped
+        // glyphs). Keep relative movement there and let the clip view clamp it.
+        const limit=relative && y>bottom ? 16_777_216 : bottom;
+        scriptPosition=limit===bottom;
+        requested=y=Math.max(0,Math.min(limit,Math.round((relative ? y : 0)+(Number.isFinite(n) ? n : 0))));
     }
     return {
         DOMRect, box, rect, scroll, computed, changed,
