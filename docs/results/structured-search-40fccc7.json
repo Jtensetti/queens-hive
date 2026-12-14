@@ -1,0 +1,138 @@
+{
+  "date": "2026-12-14",
+  "goals": [
+    "Q4",
+    "C1",
+    "C3",
+    "C4"
+  ],
+  "revision": "40fccc7b4d70ced30ddafd7a982c0ad03759a9e2",
+  "baseline": "05d4be610c66570ff11e7d0075af900d2a9eb850",
+  "baseline_ci": {
+    "run": 49322652674,
+    "job": 151769890355,
+    "engine": "success",
+    "tests_passed": 499,
+    "url_wpt_passed": 115,
+    "api_status": 200,
+    "api_response_bytes": 124607,
+    "original_matches": 0,
+    "opened": false,
+    "dom_id_ns": {
+      "crownboard": 235.4,
+      "chrome_158": 49
+    },
+    "feed": {
+      "sample_count": 11,
+      "matching_render": true,
+      "wall_ms": 33.243,
+      "cpu_ms": 43.412,
+      "peak_mib": 12.773
+    },
+    "comparison_to_previous_ci": {
+      "run": 49317563517,
+      "dom_id_ns": {
+        "crownboard": 228.1,
+        "chrome_158": 49.8
+      },
+      "first_results_step_ms": [
+        3394.3,
+        5769.6
+      ],
+      "caveat": "Single CI runs. The latter includes a new POST and neither resulted in a usable article."
+    }
+  },
+  "local": {
+    "platform": "Linux x86_64",
+    "tests_passed": 515,
+    "url_wpt": {
+      "passed": 115,
+      "total": 115,
+      "incomplete_files": 0
+    },
+    "jquery": "3.7.1 PASS",
+    "toggle_attribute": {
+      "tests_before": 0,
+      "tests_after": 4,
+      "tests_total": 4,
+      "comparison": "Five fixture outcomes (text and link targets) matched Chromium 158, Firefox 153 and Playwright WebKit 26.5 on Linux."
+    },
+    "timers": {
+      "budget_ms": 350,
+      "max_wakeups": 4,
+      "standalone_delay_ms": 200,
+      "intercepted_submit_ms": 30,
+      "ordinary_submit_waits": false,
+      "deadline_reset": false
+    },
+    "performance_gate": {
+      "cases": 11,
+      "source": "synthetic scoring tests only",
+      "product_or_engine_speed_win_claimed": false
+    },
+    "test_seconds": 44.69
+  },
+  "replay": {
+    "method": "Replay of public HTTP responses captured over HTTPS, using Crownboard with original page policy, script and style bodies, and recorded API responses at the transport boundary. No live Mac window. Saved result address reloaded to simulate Back. No cached bodies or keys committed.",
+    "starts": [
+      "homepage",
+      "direct results URL"
+    ],
+    "queries": [
+      "bibliotek",
+      "bygglov"
+    ],
+    "before": {
+      "additional_matches": [
+        0,
+        0
+      ]
+    },
+    "after": {
+      "server_reported": [
+        140,
+        154
+      ],
+      "response_bytes": [
+        124613,
+        113787
+      ],
+      "original_matches": [
+        0,
+        0
+      ],
+      "additional_matches": [
+        20,
+        20
+      ],
+      "eligible_heading_urls": [
+        2,
+        3
+      ],
+      "restored_first_hit": true,
+      "changed_address": true,
+      "opened_distinct_articles": true,
+      "script_errors": [
+        1,
+        1
+      ],
+      "failed_sources": [
+        [
+          8
+        ],
+        [
+          8
+        ]
+      ],
+      "listener_errors": [
+        0,
+        0
+      ]
+    },
+    "limitations": [
+      "The original locked observer still sees no links in the new markup. Heading navigation is separately labelled.",
+      "The result count is the server total. Only the currently rendered items were checked.",
+      "A separate script error remains. No platform, security or performance parity inferred."
+    ]
+  }
+}
