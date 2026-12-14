@@ -1,0 +1,109 @@
+{
+  "commit": "f93d511e741a401665ea176043d04dedbafbd621",
+  "date": "2026-12-14",
+  "scope": "Split stylesheet loading, CSP meta intersection and bounded visibility painting. This is not complete CSS or CSP support.",
+  "csp": {
+    "intersection": "Supported meta policies are intersected with response-header policies. upgrade-insecure-requests and block-all-mixed-content do not erase a separate effective script grant.",
+    "failClosed": "Unknown, duplicate, malformed and non-ASCII directives retain deny-all script behavior.",
+    "template": "A CSP meta element inside template content is inert.",
+    "resourceSources": "style-src-elem and img-src implement exact HTTPS host, port and path matching with their directive fallbacks."
+  },
+  "stylesheetBudget": {
+    "maximumUrls": 64,
+    "baseBytesPerUrl": 131072,
+    "maximumFileBytes": 1048576,
+    "maximumTotalBytes": 10485760,
+    "deadlineSeconds": 4,
+    "selection": "Document order remains deterministic across batches."
+  },
+  "visibility": {
+    "implemented": ["visible", "hidden", "collapse"],
+    "cascadeGuard": "An invalid inline declaration does not erase a valid stylesheet value.",
+    "knownApproximation": "hidden and collapse are removed from layout; reserved geometry and a visible descendant of a hidden ancestor are not yet represented."
+  },
+  "offlineCurrentTrelleborg": {
+    "method": "Saved current HTML and the general stylesheet/CSP pipeline, not a live Mac-window proof.",
+    "drawerStylesheetDocumentPosition": 23,
+    "visibleCloseLabels": "2 -> 0",
+    "visibleTextRuns": "140 -> 110"
+  },
+  "verification": {
+    "localProjectTests": {"passed": 467, "total": 467, "elapsedSeconds": 38.539},
+    "lockedWptUrlCases": {"passed": 115, "total": 115, "incompleteFiles": 0},
+    "jquery": "jQuery 3.7.1 passed.",
+    "review": "Two independent diff reviews found a generator race and an invalid inline visibility override; both were reproduced and fixed before the commit.",
+    "githubActions": {
+      "run": 49301279107,
+      "runNumber": 109,
+      "conclusion": "failure",
+      "engineJob": 151693944125,
+      "engine": "success: 467 project tests, history, 115 locked WPT cases, jQuery, public sites and benchmark",
+      "artifacts": [
+        {"id": 16760312389, "name": "Crownboard-live-sites", "sha256": "dd6ceeac2f8c668fc24316b7273691eb831c913251e1064e5fb6d57728f8bb6d"},
+        {"id": 16759488989, "name": "Fullscreen-arm64", "sha256": "30478620fb03e3f1eafa60b3fac989aba0ddfaf3b55fbaa9572317997f889f9e"},
+        {"id": 16760965536, "name": "Fullscreen-x86_64", "sha256": "7def9273ed668c607991f6fc5ac99815b2c1d3f4c8652d609767ee74be0b2a4f"}
+      ]
+    }
+  },
+  "liveObservation": {
+    "transportMatrix": "compatible 8/8, hybrid 6/8, strict 0/8",
+    "trelleborgHome": "Both static pages returned HTTP 200 but remained blocked-csp.",
+    "trelleborgDirectSearch": "blocked-csp, 0 data requests and 0 verified results",
+    "completeMunicipalFlows": "1/5: Ystad completed",
+    "malmo": "connect timeout",
+    "lund": "24 scripts, 2 errors, 0 data requests and 0 verified results",
+    "helsingborg": "24 scripts, 10 errors and a missing search control; 0 verified results"
+  },
+  "fixedMeasurements": {
+    "feed": {
+      "sameRender": true,
+      "referenceWallMilliseconds": 48.333,
+      "currentWallMilliseconds": 32.854,
+      "referenceCpuMilliseconds": 62.237,
+      "currentCpuMilliseconds": 43.111,
+      "referencePeakMiB": 12.648,
+      "currentPeakMiB": 12.648
+    },
+    "domLookupNanoseconds": {"crownboard": 229.4, "chrome158": 48.4},
+    "renderDifferences": ["MDN", "Trelleborg"],
+    "note": "The runner, reference revision and render output differ. No browser-wide speed improvement is claimed."
+  },
+  "visualCorpus": {
+    "workflowRunNumber": 38,
+    "crownboardCaptures": "86/100",
+    "medianSimilarityPercent": {"Chrome": 3.4, "Chromium": 4.87, "Firefox": 3.41, "WebKit": 4.015},
+    "casesAtOrAbove98Percent": 0,
+    "comparisonToRun37": "Capture and pair availability varied and similarity moved in both directions. No causal improvement or regression is claimed.",
+    "artifacts": [
+      {"id": 16759614325, "name": "visual-report", "sha256": "9035cdc33d7a30b58692968c932d9578e3e5d760ee122863389c786daf2558b4"},
+      {"id": 16759092158, "name": "reference-search-params", "sha256": "39e382937e8abf0ca2344f69b3b60c96fae196b31a0c2503e55055f067b60565"}
+    ]
+  },
+  "macFailure": {
+    "commonPassedChecks": [
+      "standalone app and transport",
+      "467 packaged engine tests",
+      "profile isolation and Keychain",
+      "fullscreen video with pause, ten-second seeks, mute and Escape",
+      "native UI and public MDN probes"
+    ],
+    "fullWidth": "The window, scroll view and canvas all used 1024 px on arm64 and 1920 px on Intel.",
+    "failure": "The Trelleborg search field remained 230 px wide and left-aligned at x=12, so the search, article and Back flow did not run.",
+    "jobs": [
+      {"architecture": "arm64", "job": 151696863473, "field": {"x": 12, "y": 1025.42857, "width": 230, "height": 24}},
+      {"architecture": "x86_64", "job": 151696863365, "field": {"x": 12, "y": 1516, "width": 230, "height": 24}}
+    ],
+    "appArtifactsCreated": false
+  },
+  "identifiedNextSteps": [
+    "treat a valid CSP without script-src, script-src-elem or default-src as neutral for scripts rather than inventing a denial",
+    "deduplicate a responsive image painted both as a cover background and as its direct image child",
+    "fetch and register a bounded same-origin static module dependency closure"
+  ],
+  "notVerified": [
+    "a working dynamic Trelleborg search, article and Back flow",
+    "complete visibility semantics or complete CSS and CSP support",
+    "visual parity with Blink, WebKit or Gecko",
+    "whole-app process-tree memory, energy or physical-device behavior"
+  ]
+}

@@ -1,0 +1,77 @@
+{
+  "commit": "dc815193f2650a88ba29461136286b1f666454c2",
+  "date": "2026-12-14",
+  "scope": "Canonical Content-Type exposure to the existing bounded Fetch and XMLHttpRequest surfaces. This is not complete Headers, Fetch or XMLHttpRequest compatibility.",
+  "runtime": {
+    "fetch": "A response can expose its host-validated canonical Content-Type.",
+    "xhr": "getResponseHeader can expose the same canonical Content-Type to JSON Ajax code.",
+    "normalization": "Duplicate or invalid Content-Type values are not exposed.",
+    "closedSurface": "All other response headers remain unavailable. Runtime code cannot inject a response Content-Type."
+  },
+  "securityBoundary": {
+    "ownership": "The host validates and serializes the value before it crosses into the restricted runtime.",
+    "unchanged": [
+      "CSP target matching",
+      "CORS and preflight checks",
+      "certificate validation",
+      "redirect checks",
+      "request, response, time and memory budgets"
+    ]
+  },
+  "verification": {
+    "localProjectTests": {"passed": 458, "total": 458},
+    "lockedWptUrlCases": {"passed": 115, "total": 115, "incompleteFiles": 0},
+    "jquery": "jQuery 3.7.1 passed, including the Content-Type JSON Ajax probe.",
+    "githubActions": {
+      "run": 49292428399,
+      "runNumber": 108,
+      "conclusion": "failure",
+      "engineJob": 151666269178,
+      "engine": "success: 458 project tests, history, 115 locked WPT cases, jQuery, public sites and benchmark",
+      "artifacts": [
+        {"id": 16754560931, "name": "Crownboard-live-sites", "sha256": "91c10816cf93b8970a45a32f24cd1d055b5821ca06c65d07818370ca04d15672"},
+        {"id": 16755595596, "name": "Fullscreen-arm64", "sha256": "0520d1c1e57b8adff0b369b6f42e3f122e909032db9fda6222f18ce93538d800"},
+        {"id": 16754936921, "name": "Fullscreen-x86_64", "sha256": "4a87f7ea8b4c096842ac0bc7efd4cb6350f0ff880683459df66257d7f4521b5b"}
+      ]
+    }
+  },
+  "liveObservation": {
+    "transportMatrix": "compatible 8/8, hybrid 6/8, strict 0/8",
+    "completeMunicipalFlows": "1/5: Ystad completed",
+    "malmo": "connect timeout",
+    "lund": "24 scripts, 2 errors, 0 data requests and 0 verified results",
+    "helsingborg": "24 initial scripts and 10 errors; later 22 scripts, 8 errors and 3 listener errors; 0 data requests and 0 verified results",
+    "trelleborgDirectSearch": "blocked-csp, 0 data requests and 0 verified results"
+  },
+  "fixedFeedBenchmark": {
+    "sameRender": true,
+    "referenceWallMilliseconds": 40.713,
+    "currentWallMilliseconds": 29.023,
+    "referenceCpuMilliseconds": 49.983,
+    "currentCpuMilliseconds": 36.909,
+    "referencePeakMiB": 12.773,
+    "currentPeakMiB": 12.773,
+    "note": "One CI runner and an older reference binary do not establish a general speed improvement."
+  },
+  "macFailure": {
+    "commonPassedChecks": [
+      "standalone app and transport",
+      "profile isolation and Keychain",
+      "fullscreen video with pause, ten-second seeks, mute and Escape",
+      "native UI and public MDN probes"
+    ],
+    "publicSiteStep": "Both jobs reached Trelleborg with HTTP 200 and blocked-csp, but kept the menu visible and the search field at 230 px. The required search, article and Back flow did not run.",
+    "jobs": [
+      {"architecture": "arm64", "job": 151668384943, "screenshotArtifact": 16755595596},
+      {"architecture": "x86_64", "job": 151668385299, "screenshotArtifact": 16754936921}
+    ],
+    "appArtifactsCreated": false
+  },
+  "notVerified": [
+    "a working Trelleborg search, article and Back flow in a Mac window",
+    "full-width native composition for the current Trelleborg page",
+    "a visible dynamic result in additional municipalities",
+    "complete response-header, Fetch or XMLHttpRequest compatibility",
+    "whole-app process-tree memory, energy or physical-device behavior"
+  ]
+}
