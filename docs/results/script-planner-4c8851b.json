@@ -1,0 +1,108 @@
+{
+  "commit": "4c8851b2d8b04756c1186d8cce365f5fbf56cbff",
+  "run": 49262750657,
+  "engineJob": 151560634672,
+  "scope": "Bounded expansion of initial script discovery, fetching and execution. This does not claim complete CSP, CORS, connect-src, module-graph or municipal-search support.",
+  "artifact": {
+    "id": 16739043125,
+    "name": "Crownboard-live-sites",
+    "sha256": "a636bd335054d446a8b4afec09f476375c73c4b9f5a79a36b509fed35555d3fc",
+    "files": {
+      "live-sites.json": "cadd42ec0b2445b89a8140d92b877d9bfde499441e3f2d8a0c391cbf8fac746e",
+      "layout-report.json": "9d5afc1f7db1d4649998e6b90c13e76f2aa73434312b7dd0d7943268da9c9eb0",
+      "dom-report.json": "edb573469f6568417fe52633a11e22296b460ba42ec1ce3574dc9eabe68d1312",
+      "wpt/crownboard-js.json": "86ab21517c3ae323eab01ad94db6979379dbfe4c2a805fdfb4ccd38921178c83"
+    }
+  },
+  "budgets": {
+    "candidateElements": 128,
+    "executedCommands": 64,
+    "uniqueExternalUrls": 24,
+    "networkBytes": "3 MiB fixed total; deterministic equal share, max 384 KiB per expandable URL and 128 KiB at 24 URLs",
+    "pinnedClassicBytes": "128 KiB per URL",
+    "executedSourceBytes": "1 MiB",
+    "networkDeadline": "4 seconds for the batch",
+    "pageCodeTime": "4 seconds aggregate; a new command starts only with its full 0.75 second allowance",
+    "moduleIdentities": 24
+  },
+  "tests": {
+    "localProject": {"passed": 425, "failed": 0},
+    "ciProject": {"passed": 425, "failed": 0},
+    "lockedUrlWpt": {"passed": 115, "failed": 0, "incompleteFiles": 0},
+    "history": "passed",
+    "jquery": "PASS jQuery 3.7.1, restricted scripts, live search filters and cancelled submission",
+    "independentDiffReviews": 2
+  },
+  "savedLundPlanner": {
+    "htmlSha256": "9829b7142c3a4aee22d3d959523aba970ef05d7ba399715d27b2b7d93bd2e5a4",
+    "headersSha256": "fa44c4553a50a34d4ee74a4d88f8fb8cb533b539f3fed4dbf031436d4e08fa51",
+    "scriptTags": 60,
+    "before": {"candidateElements": 24, "externalUrlsReached": 3},
+    "after": {
+      "nonemptyCommands": 53,
+      "externalCandidates": 29,
+      "selectedExternalUrls": 24,
+      "selectedScriptPositions": [3, 4, 5, 34, 35, 36, 37, 38, 39, 40, 41, 42, 43, 44, 45, 46, 47, 48, 51, 52, 53, 54, 55, 56],
+      "lateLocalSearchConfigurationPositions": [51, 52]
+    },
+    "method": "Saved public HTML and CSP through the real parser and policy planner, with a network-free same-origin asset double. No site-specific engine branch."
+  },
+  "live": {
+    "municipalFlows": {"previousRun": "2/5", "currentRun": "1/5"},
+    "trelleborg": {
+      "openedFirstArticle": true,
+      "restoredAfterBack": true,
+      "openedDistinctSecondArticle": true,
+      "matches": [24, 24],
+      "scriptErrors": 0,
+      "listenerErrors": 0,
+      "stageMs": {"firstResults": 5208.6, "back": 5052.9, "secondResults": 1166.3}
+    },
+    "malmo": {"completed": false, "failure": "connect timeout at home"},
+    "lund": {"completed": false, "failure": "response-header timeout at home"},
+    "helsingborg": {
+      "completed": false,
+      "matches": 0,
+      "initialExternalAttempts": 24,
+      "initialScriptErrors": 11,
+      "resultScriptErrors": 7,
+      "resultListenerErrors": 3
+    },
+    "ystad": {"completed": false, "failure": "response-header timeout at home"},
+    "transport": {"compatible": "8/8", "hybrid": "6/8", "strict": "0/8"},
+    "note": "One public run. Three municipal home-page timeouts prevent a causal before/after compatibility conclusion."
+  },
+  "performance": {
+    "domLookupNs": {"crownboard": 271.4, "chrome": 55.5},
+    "layout": {
+      "feed": {"wallMs": 37.462, "peakMiB": 12.898, "sameRenderAs031": true},
+      "hackerNews": {"wallMs": 66.366, "peakMiB": 17.023, "sameRenderAs031": true},
+      "trelleborg": {"wallMs": 68.329, "peakMiB": 20.84, "sameRenderAs031": false}
+    },
+    "note": "The layout reference is Crownboard 0.3.1, not the immediately preceding commit. Different render hashes are not speed wins."
+  },
+  "mac": {
+    "arm64": {
+      "status": "success",
+      "cancelledJob": 151562587729,
+      "job": 151572187500,
+      "packageArtifact": 16741135578,
+      "screensArtifact": 16739319039
+    },
+    "x86_64": {
+      "status": "success",
+      "job": 151562587899,
+      "packageArtifact": 16740736216,
+      "screensArtifact": 16740625792
+    },
+    "packages": "packages-4c8851b.json"
+  },
+  "remaining": [
+    "Repeat the live Lund flow after the network timeout and require a visible result and article.",
+    "Implement exact path-scoped CSP source matching before admitting Lund's cross-origin search files.",
+    "Enforce CORS and connect-src for dynamic requests and dynamically inserted scripts.",
+    "Review any resource ceiling above 384 KiB; the saved Lund result component is about 758 KiB.",
+    "Implement a bounded transitive module graph for Helsingborg.",
+    "Measure startup, whole-process memory and energy against reference browsers on fixed physical devices."
+  ]
+}
