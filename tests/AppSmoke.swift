@@ -343,8 +343,12 @@ final class Probe {
             fail("Navigation failed on public test page: " + (message.toolTip ?? message.stringValue))
         }
         if Date() > deadline {
-            let labels = views.compactMap { ($0 as? NSTextField)?.stringValue }.filter { !$0.isEmpty }
-            fail("Timed out. Windows: \(app.windows.map(\.title)). Labels: \(labels)")
+            // Hidden controls contain stale notices and sometimes user input.
+            // Report the actual settled frame without echoing any field values.
+            if let page = (app.delegate as? Browser)?.settledPage {
+                fail("Timed out after load. HTTP \(page.httpStatus ?? 0), JS \(page.javascript), errors \(page.scriptErrors), runs \(page.runs.count), fields \(page.controls.count).")
+            }
+            fail("Timed out before the document and its viewport settled.")
         }
         guard let browser = app.delegate as? Browser,
               let canvas = views.compactMap({$0 as? Canvas}).first,
