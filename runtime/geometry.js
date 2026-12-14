@@ -128,10 +128,39 @@ globalThis.__qhGeometry = function(dom) {
 
     // Only the final compound selector needs to be indexed. Reuse the DOM
     // selector engine for ancestor matching, binding it anew on each layout.
+    let lastRules;
     function indexRules(doc) {
+        // Keep only the most recent ordered sheets. Content, media queries
+        // and order can change even when no new link was inserted.
+        const sources=[];
+        let remaining=262144;
+        function collect(text) {
+            if (!text) return;
+            sources.push(text.slice(0,remaining));
+            remaining-=Math.min(remaining,text.length);
+        }
+        const todo=[doc];
+        while (todo.length && remaining>0) {
+            const n=todo.pop(), s=state(n);
+            if (n.localName==="style" && (!s.attrs.media || matchesWidth(s.attrs.media)))
+                collect(n.textContent);
+            if (n.localName==="link" && sheets.has(s.attrs.href) &&
+                /(?:^|\s)stylesheet(?:\s|$)/i.test(s.attrs.rel) && (!s.attrs.media || matchesWidth(s.attrs.media)))
+                collect(sheets.get(s.attrs.href));
+            if (n.localName!=="template")
+                for (let i=s.kids.length-1;i>=0;i--) if (state(s.kids[i]).type===1) todo.push(s.kids[i]);
+        }
+        if (lastRules && lastRules.viewport===width() && lastRules.sources.length===sources.length &&
+            sources.every((s,i)=>s===lastRules.sources[i])) {
+            // A tester can hold ancestor results from the previous DOM.
+            for (const rules of lastRules.index.values())
+                for (const rule of rules) rule.match=tester(rule.plan,doc);
+            selectorTokens=lastRules.tokens;
+            return lastRules.index;
+        }
         const index=new Map();
         selectorTokens=new Set();
-        let count=0, remaining=262144;
+        let count=0;
         function add(header,body) {
             // Reject whole unsupported lists before splitting. A comma inside
             // :is() or an attribute string must not introduce a global rule.
@@ -153,12 +182,11 @@ globalThis.__qhGeometry = function(dom) {
                     }
                 }
                 if (!index.has(key)) index.set(key,[]);
-                index.get(key).push({rank,order:count++,match:tester(plan,doc),props});
+                index.get(key).push({plan,rank,order:count++,match:tester(plan,doc),props});
             }
         }
         function sheet(text) {
-            const css=text.slice(0,remaining).replace(/\/\*[\s\S]*?\*\//g,"");
-            remaining-=Math.min(remaining,text.length);
+            const css=text.replace(/\/\*[\s\S]*?\*\//g,"");
             const stack=[];
             let start=0;
             for (const token of css.matchAll(/"(?:\\.|[^"\\])*"|'(?:\\.|[^'\\])*'|[{};]/g)) {
@@ -177,21 +205,19 @@ globalThis.__qhGeometry = function(dom) {
                 start=token.index+1;
             }
         }
-        const todo=[doc];
-        while (todo.length && remaining>0 && count<2048) {
-            const n=todo.pop(), s=state(n);
-            if (n.localName==="style" && (!s.attrs.media || matchesWidth(s.attrs.media)))
-                sheet(n.textContent);
-            if (n.localName==="link" && sheets.has(s.attrs.href) &&
-                /(?:^|\s)stylesheet(?:\s|$)/i.test(s.attrs.rel) && (!s.attrs.media || matchesWidth(s.attrs.media)))
-                sheet(sheets.get(s.attrs.href));
-            if (n.localName!=="template")
-                for (let i=s.kids.length-1;i>=0;i--) if (state(s.kids[i]).type===1) todo.push(s.kids[i]);
+        for (const text of sources) {
+            if (count>=2048) break;
+            sheet(text);
         }
+        lastRules={sources,viewport:width(),index,tokens:selectorTokens};
         return index;
     }
 
-    function computeStyle(node,attrs,index) {
+    function computeStyle(node,attrs,index,shared) {
+        // Matching still reads the live DOM. Identical matched rule
+        // sequences within this pass share the same immutable declarations.
+        const matched=[];
+        let keyList="";
         const props=Object.create(null), priorities=Object.create(null);
         function apply(items,priority) {
             for (const [key,value,important] of items) {
@@ -208,9 +234,18 @@ globalThis.__qhGeometry = function(dom) {
         for (const key of keys) {
             const rules=index.get(key);
             if (rules) for (const rule of rules)
-                if (rule.match(node)) apply(rule.props,rule.rank*2048+rule.order);
+                if (rule.match(node)) {
+                    matched.push(rule);
+                    keyList+=rule.order+",";
+                }
         }
-        if (attrs.style) apply(declarations(attrs.style),2**42);
+        const inline=attrs.style || "";
+        const cacheable=inline.length<=256 && keyList.length<=512;
+        const key=cacheable ? keyList+";"+inline : null;
+        if (cacheable && shared.has(key)) return shared.get(key);
+        for (const rule of matched) apply(rule.props,rule.rank*2048+rule.order);
+        if (inline) apply(declarations(inline),2**42);
+        if (cacheable && shared.size<1024) shared.set(key,props);
         return props;
     }
 
@@ -220,13 +255,13 @@ globalThis.__qhGeometry = function(dom) {
     function layout() {
         const doc=root(), index=indexRules(doc), fresh=new WeakMap();
         let extent=0, visited=0;
-        const outside=[];
+        const outside=[], shared=new Map();
         function block(node,x,y,available,parentHeight,depth,priorMargin=0,flexItem=false) {
             if (depth>64 || ++visited>10000) throw new RangeError("Layout limit");
             const s=state(node), attrs=s.attrs, tag=node.localName;
             if (skip.has(tag) || (tag==="input" && attrs.type==="hidden") ||
                 (tag==="dialog" && attrs.open===undefined)) return 0;
-            const css=computeStyle(node,attrs,index);
+            const css=computeStyle(node,attrs,index,shared);
             if (css.display==="none" || (attrs.hidden!==undefined && !css.display)) return 0;
             const margin=edges.map(k=>pixels(css["margin-"+k],available,tag==="body" && css["margin-"+k]===undefined ? 8 : 0));
             const padding=edges.map(k=>Math.max(0,pixels(css["padding-"+k],available)));

@@ -199,6 +199,32 @@ class Geometry(unittest.TestCase):
             self.assertIs(realm.command("bounds(a); bounds(b); a.clientWidth; b.offsetHeight;", "s"), True)
             self.assertIsNone(realm.snapshot_if_changed())
 
+    def test_cached_rules_rebind_live_ancestors_and_preserve_sheet_order(self):
+        html="""<!doctype html><title>Start</title>
+            <style>.group div{width:53px} .wide div{width:88px}</style>
+            <style>.group div{width:71px}</style>
+            <main class="group"><div></div><div style="width:29px"></div></main>"""
+        script="""
+            const group=document.querySelector("main");
+            const [a,b]=group.children;
+            const sizes=[];
+            function check() { sizes.push([a.offsetWidth,b.offsetWidth]); }
+            check();
+            group.className="wide";
+            check();
+            group.className="group";
+            const first=document.querySelector("style");
+            first.parentNode.appendChild(first);
+            check();
+            first.textContent=".group div{width:64px}";
+            check();
+            b.style.width="32px";
+            check();
+            document.title=JSON.stringify(sizes);
+        """
+        with page(html,script,800) as realm:
+            self.assertEqual(json.loads(self.title(realm)),[[71,29],[88,29],[53,29],[64,29],[64,32]])
+
     def test_css_controls(self):
         for name, (css, code, expected) in CSS_CASES.items():
             with self.subTest(case=name), page(css_html(css), measure(code), 800) as realm:
