@@ -21,6 +21,14 @@ Mät från bekräftelse till att rätt träff syns och kan öppnas. Bevisa detta
 
 Kör dessutom oförändrade, versionslåsta Speedometer, JetStream och MotionMark när de kan köras korrekt. Rapportera vilka delar som saknas tills dess. Håll isär motorfamiljer och produkter som delar motor.
 
+### Slutprov för prestanda
+
+Kör även `python3 tests/score_performance.py --eleven plan.json runs.jsonl` på samma rådata. Den vanliga körningen mäter fortfarande delmål 6. Slutprovet i [11/10](ELVA.md) skärper kraven för alla sju mått i var och en av de 40 grupperna. Medianen ska vara minst 10 % lägre och p95 minst 5 % lägre än den bästa referensen för respektive värde. CPU, minne och energi omfattas också. En saknad, dubblerad eller felaktig observation hindrar godkänt resultat.
+
+Varje omgång är ett oberoende block med en körning per produkt. Slumpa och balansera ordningen före provet. Lås versioner, bygghashar, inställningar, mätverktyg, ordning och temperaturintervall i planen. Arkivera tid, ordning, temperatur och utfallsbevis per omgång i en separat instrumentlogg med kontrollsumma. Verifiera parningen mot den loggen. Verktyget parar enbart på sida, cache och omgångsnummer.
+
+För varje mått mot varje referens ska fler vinster än slumpen rimligen förklarar kunna visas. En vinst kräver ett strikt lägre värde inom paret. Oavgjort ger ingen vinst. Använd ett ensidigt exakt binomialprov mot 50 % med högst 5 % felrisk per jämförelse. Vid 30 omgångar krävs minst 20 vinster. Rapporten visar `target`, `required_wins`, `paired_wins` och missade gränser i kompletta grupper. Alla jämförelser måste passera. Detta styrker vinstfrekvensen under provets antaganden. Det ger inget konfidensintervall för storleken på tidsvinsten. Mät motorerna i en egen serie med samma uppgift och jämförbara värdprogram.
+
 ## Säkerhet som går att pröva
 
 För varje plattform ska den egna motorn ha en dokumenterad hotmodell, en ansvarig för varje risk, ett negativt test och en logg över omprov. Jämför skydd för dokument, ursprung, profiler, lagring, tillägg, avkodare, behörigheter, certifikat, CSP, nätförfrågningar, lösenord och uppdateringar. Kontrollera att Bakåt, återställning och flikbyte aldrig upprepar ett nekat anrop automatiskt. Förkastade certifikat, nekad behörighet, skadade uppdateringar och osäker profilväxling ska stoppas även efter omstart.

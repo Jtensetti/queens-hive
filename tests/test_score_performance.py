@@ -4,7 +4,7 @@ import json
 from pathlib import Path
 import unittest
 
-from score_performance import METRICS, PAGES, score, template
+from score_performance import METRICS, PAGES, required_wins, score, template
 
 
 class PerformanceGate(unittest.TestCase):
@@ -32,8 +32,56 @@ class PerformanceGate(unittest.TestCase):
     def encode(self):
         return json.dumps(self.plan).encode()
 
-    def evaluate(self, rows):
-        return score(self.encode(), map(json.dumps, rows))
+    def evaluate(self, rows, *, eleven=False):
+        return score(self.encode(), map(json.dumps, rows), eleven=eleven)
+
+    def test_eleven_requires_savings_on_every_resource_and_tail(self):
+        rows = list(self.runs())
+        report = self.evaluate(reversed(rows), eleven=True)
+        self.assertTrue(report["passed"])
+        self.assertEqual(report["groups"][0]["paired_wins"]["firefox"]["energy_mj"], 30)
+        for row in rows[:30]:
+            row.update(cpu_ms=91, peak_mib=95)
+        rows[28]["energy_mj"] = rows[29]["energy_mj"] = 96
+        self.assertTrue(self.evaluate(rows)["passed"])
+        group = self.evaluate(rows, eleven=True)["groups"][0]
+        self.assertFalse(group["passed"])
+        self.assertCountEqual(group["missed"], ["cpu_ms.median", "peak_mib.median", "energy_mj.p95"])
+
+    def test_eleven_compares_matched_rounds_against_every_browser(self):
+        self.assertEqual((required_wins(30), required_wins(40)), (20, 26))
+        rows = list(self.runs())
+        # Firefox has a slower median but beats or ties us in eleven rounds.
+        for row in rows[60:71]:
+            row["cpu_ms"] = 90
+        report = self.evaluate(reversed(rows), eleven=True)
+        self.assertFalse(report["passed"])
+        group = report["groups"][0]
+        self.assertEqual(group["best"]["cpu_ms.median"], "chrome")
+        self.assertEqual(group["paired_wins"]["firefox"]["cpu_ms"], 19)
+        self.assertEqual(group["missed"], ["cpu_ms.paired.firefox"])
+        rows[70]["cpu_ms"] = 120
+        self.assertTrue(self.evaluate(rows, eleven=True)["passed"])
+
+    def test_eleven_extra_reference_can_block_the_last_warm_group_alone(self):
+        self.plan["browsers"]["extra"] = dict(version="1", engine="blink")
+        rows = list(self.runs())
+        for row in rows[-30:-19]:
+            row.update(dict.fromkeys(METRICS, 90))
+        report = self.evaluate(rows, eleven=True)
+        self.assertEqual(report["target"], "eleven")
+        self.assertFalse(report["passed"])
+        self.assertTrue(all(g["passed"] for g in report["groups"][:-1]))
+        self.assertCountEqual(report["groups"][-1]["missed"], [m+".paired.extra" for m in METRICS])
+
+    def test_eleven_cannot_pass_with_an_incomplete_or_failed_task(self):
+        rows = list(self.runs())
+        rows[0]["status"] = "challenge"
+        report = self.evaluate(rows[:-1], eleven=True)
+        self.assertFalse(report["passed"])
+        for group in (report["groups"][0], report["groups"][-1]):
+            self.assertFalse(group["passed"])
+            self.assertNotIn("paired_wins", group)
 
     def test_strict_boundary_and_nearest_rank_p95(self):
         fixed = Path(__file__).with_name("visual").joinpath("sites.txt").read_text().splitlines()

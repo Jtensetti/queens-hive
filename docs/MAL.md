@@ -7,6 +7,8 @@ En person ska kunna använda Queen’s Hive som enda webbläsare för vardagsupp
 
 ## Vad som krävs för att vinna
 
+**Slutmålet är 11/10 i varje kategori för både [Queen’s Hive och Crownboard](ELVA.md).** Alla tio delmål nedan ligger kvar som etapper. Bedöm produkten och motorn var för sig. Försprång ska visas mot den starkaste jämförbara referensen på varje plattform i tre kandidater i följd. Inget snitt får kompensera ett misslyckande. Läs [kraven per kategori](ELVA.md) före varje pass och uppdatera bevisen för den rad du arbetar med.
+
 **Målet är öppet.** Varje plattform måste klara samtliga tio delmål nedan i tre utgåvekandidater i rad. Ett misslyckat försök bryter serien för den berörda uppgiften. Saknade mätningar, rena läsarlägen och körningar utan fungerande referens redovisas separat. Ingen sammanvägd poäng får dölja en förlorad jämförelse. [Mätprotokollet](PROVNING.md) anger hur vi testar hastighet, säkerhet, formgivning och första användning. [Senaste prov och testbyggen](#sokning-i-alla-klienter).
 
 | Plattform | Jämför på samma enhet | Vad som återstår före ett fullständigt prov |

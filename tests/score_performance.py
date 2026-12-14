@@ -11,6 +11,10 @@ observed (task outcome), fcp_ms, lcp_ms, usable_ms, input_ms, cpu_ms, peak_mib
 and energy_mj. Keep failed attempts with their status instead of retrying or
 dropping them. Scores compare browser products, including shared engines.
 Record the actual engine on iOS, where multiple products may use WebKit.
+
+--eleven applies the stricter performance target to the same observations.
+Each round must be an independent matched block across all browsers. The tool
+cannot establish randomisation, thermal conditions or physical-device provenance.
 """
 import argparse
 import hashlib
@@ -98,7 +102,17 @@ def check_run(run, plan, digest):
         return "inconsistent timing"
 
 
-def compare(rows):
+def required_wins(rounds):
+    """Smallest k with P(Binomial(rounds, 1/2) >= k) <= 0.05, using integers."""
+    outcomes = 1 << rounds
+    tail = 0
+    for k in range(rounds, -1, -1):
+        tail += math.comb(rounds, k)
+        if 20 * tail > outcomes:
+            return k + 1
+
+
+def compare(rows, *, eleven=False):
     results, best, missed = {}, {}, []
     for browser, samples in rows.items():
         results[browser] = {}
@@ -110,16 +124,33 @@ def compare(rows):
         for stat in ("median", "p95"):
             key = f"{metric}.{stat}"
             baseline, best[key] = min((results[b][metric][stat], b) for b in refs)
-            if metric == "cpu_ms" and stat == "median":
+            if not eleven and metric == "cpu_ms" and stat == "median":
                 continue  # MAL records CPU but sets no median CPU limit.
-            limit = baseline * (.90 if metric in TIMINGS and stat == "median" else 1.05)
+            if eleven:
+                limit = baseline * (.90 if stat == "median" else .95)
+            else:
+                limit = baseline * (.90 if metric in TIMINGS and stat == "median" else 1.05)
             measured = results["crownboard"][metric][stat]
             if measured > limit and not math.isclose(measured, limit, rel_tol=1e-12):
                 missed.append(key)
-    return dict(results=results, best=best, missed=missed)
+    comparison = dict(results=results, best=best, missed=missed)
+    if eleven:
+        candidate = rows["crownboard"]
+        minimum = required_wins(len(candidate))
+        wins = {}
+        for ref in sorted(refs):
+            wins[ref] = {}
+            for metric in METRICS:
+                # Count ties as non-wins. Pair by round ID, never by file order.
+                count = sum(run[metric] < rows[ref][i][metric] for i, run in candidate.items())
+                wins[ref][metric] = count
+                if count < minimum:
+                    missed.append(f"{metric}.paired.{ref}")
+        comparison.update(required_wins=minimum, paired_wins=wins)
+    return comparison
 
 
-def score(plan_bytes, lines):
+def score(plan_bytes, lines, *, eleven=False):
     plan = json.loads(plan_bytes, object_pairs_hook=unique_fields)
     validate(plan)
     digest = hashlib.sha256(plan_bytes).hexdigest()
@@ -147,24 +178,26 @@ def score(plan_bytes, lines):
         failed = {name: sum(r is None for r in samples.values()) for name, samples in rows.items()}
         group = dict(url=url, cache=cache, missing=missing, failed=failed, passed=False)
         if not any(missing.values()) and not any(failed.values()):
-            group.update(compare(rows))
+            group.update(compare(rows, eleven=eleven))
             group["passed"] = not group["missed"]
         report.append(group)
-    return dict(passed=all(g["passed"] for g in report), plan_sha256=digest, plan=plan,
+    return dict(passed=all(g["passed"] for g in report), target="eleven" if eleven else "milestone-6",
+                plan_sha256=digest, plan=plan,
                 errors=errors, groups=report)
 
 
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("--template", choices=EXTRA)
+    parser.add_argument("--eleven", action="store_true", help="score the stricter 11/10 performance target")
     parser.add_argument("files", nargs="*", type=Path, metavar="FILE")
     args = parser.parse_args()
-    if args.template and not args.files:
+    if args.template and not args.files and not args.eleven:
         print(json.dumps(template(args.template), indent=2))
     elif not args.template and len(args.files) == 2:
         try:
             with args.files[1].open(encoding="utf-8") as lines:
-                report = score(args.files[0].read_bytes(), lines)
+                report = score(args.files[0].read_bytes(), lines, eleven=args.eleven)
             print(json.dumps(report, indent=2, allow_nan=False))
             raise SystemExit(0 if report["passed"] else 1)
         except (ValueError, KeyError, TypeError, AttributeError, OSError, OverflowError) as exc:
