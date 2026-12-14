@@ -225,6 +225,28 @@ class Geometry(unittest.TestCase):
         with page(html,script,800) as realm:
             self.assertEqual(json.loads(self.title(realm)),[[71,29],[88,29],[53,29],[64,29],[64,32]])
 
+    def test_cached_declarations_follow_moves_and_hidden_ancestors(self):
+        html="""<!doctype html><title>Start</title><style>
+            main, section{width:200px} div{width:50%} section > div{width:75%}
+            #narrow div{width:17px} .hidden{display:none} .compact div{width:26px}
+            </style><main><div></div></main><section></section>"""
+        script="""
+            const a=document.querySelector("main"), b=document.querySelector("section");
+            const item=a.firstElementChild, style=getComputedStyle(item);
+            const widths=[item.offsetWidth];
+            a.style.width="120px"; widths.push(item.offsetWidth);
+            b.appendChild(item); widths.push(item.offsetWidth);
+            b.className="hidden"; widths.push(item.offsetWidth);
+            b.id="narrow"; b.className=""; widths.push(item.offsetWidth);
+            b.removeAttribute("id"); widths.push(item.offsetWidth);
+            document.body.className="compact"; widths.push(item.offsetWidth);
+            a.appendChild(item); widths.push(item.offsetWidth);
+            document.body.removeAttribute("class"); widths.push(style.width);
+            document.title=JSON.stringify(widths);
+        """
+        with page(html,script,800) as realm:
+            self.assertEqual(json.loads(self.title(realm)),[100,60,150,0,17,150,26,26,"60px"])
+
     def test_css_controls(self):
         for name, (css, code, expected) in CSS_CASES.items():
             with self.subTest(case=name), page(css_html(css), measure(code), 800) as realm:

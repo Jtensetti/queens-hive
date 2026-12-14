@@ -156,7 +156,7 @@ globalThis.__qhGeometry = function(dom) {
             for (const rules of lastRules.index.values())
                 for (const rule of rules) rule.match=tester(rule.plan,doc);
             selectorTokens=lastRules.tokens;
-            return lastRules.index;
+            return lastRules;
         }
         const index=new Map();
         selectorTokens=new Set();
@@ -209,8 +209,8 @@ globalThis.__qhGeometry = function(dom) {
             if (count>=2048) break;
             sheet(text);
         }
-        lastRules={sources,viewport:width(),index,tokens:selectorTokens};
-        return index;
+        lastRules={sources,viewport:width(),index,tokens:selectorTokens,styles:new WeakMap()};
+        return lastRules;
     }
 
     function computeStyle(node,attrs,index,shared) {
@@ -253,15 +253,30 @@ globalThis.__qhGeometry = function(dom) {
     // descending. Auto heights follow the children, with a line-height
     // estimate for text whose native glyphs are not available in the realm.
     function layout() {
-        const doc=root(), index=indexRules(doc), fresh=new WeakMap();
+        const doc=root(), {index,styles}=indexRules(doc), fresh=new WeakMap();
         let extent=0, visited=0;
         const outside=[], shared=new Map();
-        function block(node,x,y,available,parentHeight,depth,priorMargin=0,flexItem=false) {
+        function block(node,x,y,available,parentHeight,depth,priorMargin=0,flexItem=false,parentKey) {
             if (depth>64 || ++visited>10000) throw new RangeError("Layout limit");
             const s=state(node), attrs=s.attrs, tag=node.localName;
             if (skip.has(tag) || (tag==="input" && attrs.type==="hidden") ||
                 (tag==="dialog" && attrs.open===undefined)) return 0;
-            const css=computeStyle(node,attrs,index,shared);
+            // indexRules admits only tag, class and ID tests joined by child
+            // or descendant combinators. Propagate a new identity down the
+            // subtree if any of those inputs changed, including a move.
+            // An inline size edit changes only this node's declarations.
+            // Recompute actual boxes on every layout, including percentages.
+            let entry=styles.get(node);
+            if (!entry || entry.parentKey!==parentKey || entry.tag!==tag ||
+                entry.id!==attrs.id || entry.classes!==attrs.class) {
+                entry={parentKey,key:{},tag,id:attrs.id,classes:attrs.class};
+                styles.set(node,entry);
+            }
+            if (!entry.css || entry.inline!==attrs.style) {
+                entry.css=computeStyle(node,attrs,index,shared);
+                entry.inline=attrs.style;
+            }
+            const css=entry.css;
             if (css.display==="none" || (attrs.hidden!==undefined && !css.display)) return 0;
             const margin=edges.map(k=>pixels(css["margin-"+k],available,tag==="body" && css["margin-"+k]===undefined ? 8 : 0));
             const padding=edges.map(k=>Math.max(0,pixels(css["padding-"+k],available)));
@@ -303,7 +318,7 @@ globalThis.__qhGeometry = function(dom) {
                 if (item.type===1) {
                     const spacing=flex && hasChild ? gap : 0;
                     const used=block(child,left+pl+(row ? across+spacing : 0),top+pt+(row ? 0 : flow+spacing),
-                        content,h===undefined ? NaN : h-pt-pb,depth+1,flex ? 0 : previous,flex);
+                        content,h===undefined ? NaN : h-pt-pb,depth+1,flex ? 0 : previous,flex,entry.key);
                     const placed=fresh.get(child);
                     if (!placed) continue;
                     // Clip whole, non-shrinking children of a translated strip
