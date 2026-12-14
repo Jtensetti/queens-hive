@@ -147,7 +147,8 @@ def scripts(tree, address, mode, cafile, jar=None, *, policy=None, observations=
 
 
 class Realm:
-    def __init__(self, engine, address, tree, sources, width=1280, *, restricted=False, storage=None, height=800):
+    def __init__(self, engine, address, tree, sources, width=1280, *, restricted=False,
+                 storage=None, height=800, defer_ready=False):
         command = [Path(engine).with_name("crownboard-js")]
         if restricted:
             command.append("--restrict-codegen")
@@ -189,7 +190,8 @@ class Realm:
                 if isinstance(reply, dict) and "error" in reply:
                     self.errors += 1
                     self.failed_sources.append(index)
-            self.command({"op":"ready"})
+            if not defer_ready:
+                self.command({"op":"ready"})
         except BaseException:
             self.close()
             raise

@@ -5,9 +5,9 @@ globalThis.__qhGeometry = function(dom) {
     const {state,root,compileSelector,tester,matchesWidth,width,height}=dom;
     const edges=["top","right","bottom","left"];
     const skip=new Set(["head","base","link","meta","style","script","title","template","noscript"]);
-    const dimensions=/^(?:(?:min-|max-)?(?:width|height)|box-sizing|display|flex-direction|gap|column-gap|row-gap|line-height|font-size|margin(?:-(?:top|right|bottom|left))?|padding(?:-(?:top|right|bottom|left))?|border(?:-(?:top|right|bottom|left))?(?:-width|-style)?)$/;
+    const dimensions=/^(?:(?:min-|max-)?(?:width|height)|box-sizing|display|flex-direction|flex-shrink|flex-wrap|overflow|overflow-x|transform|gap|column-gap|row-gap|line-height|font-size|margin(?:-(?:top|right|bottom|left))?|padding(?:-(?:top|right|bottom|left))?|border(?:-(?:top|right|bottom|left))?(?:-width|-style)?)$/;
     let boxes, bottom=0, y=0, requested, scriptPosition=false, sheets=new Map();
-    let selectorTokens=new Set();
+    let selectorTokens=new Set(), clipped=[];
     const inline=/^(a|b|em|i|span|strong|small|label)$/;
     // A small CSS arithmetic grammar. + and - require compatible dimensions,
     // a divisor must be a nonzero scalar. Never evaluate CSS as JavaScript.
@@ -88,7 +88,9 @@ globalThis.__qhGeometry = function(dom) {
                 !(key.startsWith("max-") && value==="none") &&
                 !Number.isFinite(pixels(value,100,NaN))) continue;
             if (/^(?:min-|max-)?(?:width|height)$/.test(key) && value.startsWith("-") && +value!==0) continue;
-            if (key==="gap") {
+            if (key==="overflow") {
+                result.push(["overflow-x",words[0],important]);
+            } else if (key==="gap") {
                 if (words.length>2) continue;
                 result.push(["row-gap",words[0],important],["column-gap",words[1] || words[0],important]);
             } else if (/^(margin|padding|border-width|border-style)$/.test(key)) {
@@ -203,6 +205,7 @@ globalThis.__qhGeometry = function(dom) {
     function layout() {
         const doc=root(), index=indexRules(doc), fresh=new WeakMap();
         let extent=0, visited=0;
+        const outside=[];
         function block(node,x,y,available,parentHeight,depth,priorMargin=0,flexItem=false) {
             if (depth>64 || ++visited>10000) throw new RangeError("Layout limit");
             const s=state(node), attrs=s.attrs, tag=node.localName;
@@ -235,7 +238,11 @@ globalThis.__qhGeometry = function(dom) {
             // Collapse adjoining vertical margins of ordinary flow siblings.
             const collapsed=Math.max(0,priorMargin,margin[0])+Math.min(0,priorMargin,margin[0]);
             const before=collapsed-priorMargin;
-            const left=x+margin[3], top=y+before;
+            // A translation moves the coordinate space of the entire subtree,
+            // without moving the next sibling or changing the element size.
+            const shift=/^translatex\(\s*([^()]+?)\s*\)$/.exec(css.transform);
+            const dx=shift ? pixels(shift[1],w,NaN) : NaN;
+            const left=x+margin[3]+(Number.isFinite(dx) ? dx : 0), top=y+before;
             const content=w-pl-pr;
             const flex=css.display==="flex" || css.display==="inline-flex";
             const row=flex && css["flex-direction"]!=="column";
@@ -249,6 +256,20 @@ globalThis.__qhGeometry = function(dom) {
                         content,h===undefined ? NaN : h-pt-pb,depth+1,flex ? 0 : previous,flex);
                     const placed=fresh.get(child);
                     if (!placed) continue;
+                    // Clip whole, non-shrinking children of a translated strip
+                    // only when its parent explicitly clips horizontal overflow.
+                    // Partially intersecting children still need native drawing.
+                    if ((css["overflow-x"]==="hidden" || css["overflow-x"]==="clip") &&
+                        placed.strip && w>border[1]+border[3]) {
+                        const start=left+border[3], end=left+w-border[1];
+                        const panels=item.kids.filter(n=>fresh.has(n));
+                        if (panels.length && panels.every(n=>fresh.get(n).css["flex-shrink"]==="0")) {
+                            for (const panel of panels) {
+                                const pos=fresh.get(panel);
+                                if (pos.w>0 && (pos.x+pos.w<=start || pos.x>=end)) outside.push(state(panel).id);
+                            }
+                        }
+                    }
                     if (row) {
                         across+=spacing+placed.margin[3]+placed.w+placed.margin[1];
                         flow=Math.max(flow,used);
@@ -267,7 +288,8 @@ globalThis.__qhGeometry = function(dom) {
             }
             if (h===undefined) h=dimension("height",parentHeight,pt+pb,flow+pt+pb);
             const line=!flexItem && (css.display==="inline" || (!css.display && inline.test(tag)));
-            fresh.set(node,{x:left,y:top,w,h,css,margin,padding,border,adjust,innerW:content,innerH:h-pt-pb,
+            const strip=row && Number.isFinite(dx) && (!css["flex-wrap"] || css["flex-wrap"]==="nowrap");
+            fresh.set(node,{x:left,y:top,w,h,css,margin,padding,border,adjust,strip,innerW:content,innerH:h-pt-pb,
                 clientW:line ? 0 : w-border[1]-border[3],clientH:line ? 0 : h-border[0]-border[2]});
             extent=Math.max(extent,top+h);
             return before+h+margin[2];
@@ -276,6 +298,7 @@ globalThis.__qhGeometry = function(dom) {
         for (const el of state(doc).kids) if (state(el).type===1)
             flow+=block(el,0,flow,width(),height(),1);
         boxes=fresh;
+        clipped=outside;
         bottom=Math.max(0,Math.max(extent,flow)-height());
         if (scriptPosition) y=Math.min(y,bottom);
         if (requested!==undefined) requested=y;
@@ -355,6 +378,7 @@ globalThis.__qhGeometry = function(dom) {
     }
     return {
         DOMRect, box, rect, scroll, computed, changed,
+        clippedItems() { if (!boxes) layout(); return clipped.slice(); },
         get y() { if (scriptPosition && !boxes) layout(); return y; },
         sync(top) { if (Number.isFinite(top)) { y=Math.max(0,top); scriptPosition=false; } },
         cancel() { requested=undefined; },

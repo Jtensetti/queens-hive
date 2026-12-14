@@ -1887,6 +1887,26 @@
             }
             return true;
         }
+        case "clippedItems":
+            return geometry.clippedItems();
+        case "readyStyleLinks": {
+            if (historyURL || replaceLocation) return [];
+            // The host intersects these with its own original, admitted links.
+            // A changed base needs the normal post-script policy evaluation.
+            if (!listeners.get(document)?.get("DOMContentLoaded")?.length &&
+                !listeners.get(globalThis)?.get("DOMContentLoaded")?.length &&
+                !listeners.get(globalThis)?.get("load")?.length && typeof globalThis.onload!=="function") return [];
+            const refs=new Set();
+            for (const n of byId.values()) {
+                if (n.localName==="base") return [];
+                if (n.localName!=="link" || refs.size>=10) continue;
+                const attrs=state(n).attrs;
+                if (attrs.href && attrs.href.length<=8192 && attrs.disabled===undefined &&
+                    (!attrs.media || matchesWidth(attrs.media)) && hasToken(attrs.rel?.toLowerCase(),"stylesheet"))
+                    refs.add(attrs.href);
+            }
+            return Array.from(refs);
+        }
         case "ready":
             document.readyState="interactive"; document.dispatchEvent(new Event("DOMContentLoaded",{bubbles:true}));
             document.readyState="complete"; globalThis.dispatchEvent(new Event("load")); return true;

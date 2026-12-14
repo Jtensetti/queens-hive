@@ -109,6 +109,7 @@ class Session:
         self.local = address in LOCAL
         self.realm = None
         self.sheets, self.pictures = {}, {}
+        self._early_failures = set()
         self._layout_sources = {}
         self._layout_base = None
         self._layout_key = None
@@ -183,7 +184,9 @@ class Session:
         if sources or handlers or self.custom.get("js"):
             try:
                 self.realm = Realm(engine, address, self.tree, sources,self.width,restricted=self.has_csp,
-                                   height=self.height,storage=self.storage_seed())
+                                   height=self.height,storage=self.storage_seed(),defer_ready=True)
+                self._prepare_ready_styles()
+                self.realm.command({"op":"ready"})
                 if not self.has_csp and self.custom.get("js"):
                     self.evaluate(self.custom["js"])
                 self.update(initial)
@@ -414,9 +417,47 @@ class Session:
             cache.update(found)
         return keyed(cache)
 
+    def _prepare_ready_styles(self):
+        # A listener may read geometry before first paint. The document process
+        # can only narrow the original set of links, never supply new requests.
+        if self.local or self.tree.has_base or not any(k=="url" for k,_ in self.tree.styles):
+            return
+        live = self.realm.command({"op":"readyStyleLinks"})
+        if (not isinstance(live,list) or not 1<=len(live)<=10 or
+                not all(isinstance(v,str) and 0<len(v)<=8192 for v in live)):
+            return
+        retained = set(live)
+        urls = {}
+        for kind,ref in self.tree.styles:
+            if kind!="url" or ref not in retained or ref in urls:
+                continue
+            try:
+                url = urljoin(self.tree.base,ref)
+                if origin(url)==origin(self.address):
+                    urls[ref] = url
+            except ValueError:
+                continue
+        if not urls:
+            return
+        sheets = self._load_styles(urls)
+        self._early_failures = set(urls.values()).difference(self.sheets)
+        if sheets:
+            self._sync_layout_styles()
+
+    def _load_styles(self, refs):
+        # A failed early URL still occupies a slot for this first render. A
+        # different spelling of the same absolute URL cannot cause a retry.
+        failed, self._early_failures = self._early_failures, set()
+        links = ((v,v) for v in refs if not failed or urljoin(self.tree.base,v) not in failed)
+        sheets = self.resources(links,self.sheets,("text/css",),10-len(failed),1024*1024)
+        if sheets!=self._layout_sources or self.tree.base!=self._layout_base:
+            self._layout_sources = sheets
+            self._layout_base = self.tree.base
+            self._layout_key = None
+        return sheets
+
     def _sync_layout_styles(self):
-        # The first render never requests sheets on behalf of JavaScript. Wait
-        # for a subsequent interaction and reuse only its admitted DOM links.
+        # Only reuse sheets the host has already loaded and admitted.
         # A click can mutate the base or remove a link before a submit event.
         if not self.realm or not (self._layout_sources or self._layout_sent):
             return
@@ -456,11 +497,7 @@ class Session:
 
     def render(self, preview=None):
         tree = self.tree
-        sheets = self.resources(((v,v) for kind,v in tree.styles if kind=="url"), self.sheets, ("text/css",),10,1024*1024)
-        if sheets!=self._layout_sources or tree.base!=self._layout_base:
-            self._layout_sources = sheets
-            self._layout_base = tree.base
-            self._layout_key = None
+        sheets = self._load_styles(v for kind,v in tree.styles if kind=="url")
         labels = {}
         for i,(_,tag,attrs,kids) in enumerate(tree.dom):
             if submitter(tag,attrs) and form_index(tree,i) is not None:
@@ -468,6 +505,17 @@ class Session:
                 if tag == "button" and (label := submit_label(attrs,kids)):
                     labels[i] = label
         model = tree.finish(sheets,self.width)
+        # Keep clipped children in the live DOM. Only the paint input changes,
+        # so a later translation can reveal the same controls and links.
+        if self.realm and any("translatex(" in n["style"].lower() for n in model["nodes"]):
+            self._sync_layout_styles()
+            refs = self.realm.command({"op":"clippedItems"})
+            if (not isinstance(refs,list) or len(refs)>len(tree.nodes) or
+                    any(type(ref) is not int or ref<=0 or ref>2**31 for ref in refs)):
+                raise ValueError("Invalid layout references.")
+            if refs:
+                clipped = set(refs)
+                model["nodes"] = [dict(n,hidden=True) if n["ref"] in clipped else n for n in model["nodes"]]
         if labels:
             # Give Bee a normal text run inside the control. Keep the DOM, form
             # values and original atom list unchanged across repeated layouts.

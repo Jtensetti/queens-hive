@@ -1,4 +1,4 @@
-"""Only reuse admitted external sizing rules, after the first real render."""
+"""Only admit original stylesheet links for early and post-render geometry."""
 from unittest.mock import patch
 import unittest
 
@@ -23,8 +23,9 @@ MARKUP = """<html><head><title>Start</title>%s</head><body>
 
 
 class MeasurementSheets(unittest.TestCase):
-    def open_page(self, sheets, links=LINK, policy=POLICY, custom=None):
-        reply = Reply(MARKUP%links,SITE,"text/html","","","",bool(policy),(policy,) if policy else ())
+    def open_page(self, sheets, links=LINK, policy=POLICY, custom=None, extra=""):
+        html = (MARKUP%links).replace("</script>",extra+"</script>")
+        reply = Reply(html,SITE,"text/html","","","",bool(policy),(policy,) if policy else ())
         network = patch("browser.fetch",return_value=reply)
         assets = patch("browser.assets",return_value={SITE+k:v for k,v in sheets.items()})
         self.network = network.start()
@@ -36,10 +37,77 @@ class MeasurementSheets(unittest.TestCase):
         self.assertEqual(s.status,"active")
         return s
 
+    def test_before_ready_and_first_render_share_one_allowed_request(self):
+        extra = """
+        const initial=box.offsetWidth;
+        document.addEventListener("DOMContentLoaded",()=>document.title=initial+"/"+box.offsetWidth);
+        window.addEventListener("load",()=>document.title+="/"+box.offsetWidth);
+        """
+        s = self.open_page({"layout.css":".tile{width:93px}"},
+                           "<style>.tile{width:37px}</style>"+LINK,extra=extra)
+        self.assets.assert_called_once()
+        self.assertEqual(self.assets.call_args.args[0],[(SITE+"layout.css",SITE+"layout.css")])
+        self.assertEqual(s.render()["title"],"37/93/93")
+        self.network.assert_called_once()
+        self.assets.assert_called_once()
+
+    def test_failed_early_request_does_not_repeat_on_first_render(self):
+        extra = """
+        document.addEventListener("DOMContentLoaded",()=>{
+            measure();
+            document.querySelector("link").setAttribute("href","./layout.css");
+        });
+        """
+        s = self.open_page({},"<style>.tile{width:37px}</style>"+LINK,extra=extra)
+        self.assets.assert_called_once()
+        self.assertEqual(s.render()["title"],"37")
+        self.assets.assert_called_once()
+
+    def test_ready_filters_links_before_requesting_a_sheet(self):
+        extra = """
+        const links=document.querySelectorAll("link");
+        links[0].remove();
+        links[1].setAttribute("href","other.css");
+        document.addEventListener("DOMContentLoaded",measure);
+        """
+        links = (LINK+'<link rel="stylesheet" href="old.css">'+
+                 '<link rel="stylesheet" href="https://elsewhere.test/other.css">'+
+                 '<link rel="stylesheet" href="keep.css">')
+        s = self.open_page({"keep.css":".tile{width:78px}"},links,extra=extra)
+        self.assertEqual(self.assets.call_args.args[0],[(SITE+"keep.css",SITE+"keep.css")])
+        self.assertEqual(s.tree.titles,["78"])
+
+    def test_csp_or_changed_base_defers_or_denies_early_styles(self):
+        extra = 'document.addEventListener("DOMContentLoaded",measure);'
+        s = self.open_page({},LINK,POLICY+"; style-src-elem 'unsafe-inline'",extra=extra)
+        self.assertEqual(s.render()["scriptErrors"],0)
+        self.assets.assert_not_called()
+        change = """
+        const base=document.createElement("base");
+        base.setAttribute("href","/different/");
+        document.head.appendChild(base);
+        """
+        t = self.open_page({},LINK,extra=change+extra)
+        self.assets.assert_not_called()
+        t.render()
+        self.assertEqual(self.assets.call_args.args[0],
+                         [(SITE+"different/layout.css",SITE+"different/layout.css")])
+
+    def test_replaced_history_defers_relative_links_to_the_new_base(self):
+        extra = """
+        history.replaceState({},"","/next/page");
+        document.addEventListener("DOMContentLoaded",measure);
+        """
+        s = self.open_page({},LINK,extra=extra)
+        self.assets.assert_not_called()
+        s.render()
+        self.assertEqual(self.assets.call_args.args[0],[(SITE+"next/layout.css",SITE+"next/layout.css")])
+
     def test_allowed_styles_follow_link_order_and_update_before_resize(self):
         sheets = {"layout.css":".tile{width:93px} @media(min-width:900px){.tile{width:211px}}"}
         links = "<style>.tile{width:37px}</style>"+LINK
         s = self.open_page(sheets,links)
+        self.assets.assert_not_called()
         with patch("browser.measurement_sheets",wraps=measurement_sheets) as project:
             page = s.render()
             project.assert_not_called()

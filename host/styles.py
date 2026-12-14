@@ -722,7 +722,7 @@ def prepare(css, nodes, width, palette=None, margins=None):
 # only needs numeric geometry and known layout keywords, never the source CSS.
 _BOX_PROPERTY = re.compile(
     r"(?:(?:min-|max-)?(?:width|height)|box-sizing|display|line-height|font-size|"
-    r"flex-direction|(?:row-|column-)?gap|(?:margin|padding)(?:-(?:top|right|bottom|left))?|"
+    r"flex-direction|flex-wrap|flex-shrink|overflow(?:-x)?|(?:row-|column-)?gap|(?:margin|padding)(?:-(?:top|right|bottom|left))?|"
     r"border(?:-(?:top|right|bottom|left))?(?:-width|-style)?)")
 _BOX_LENGTH = re.compile(rf"[+-]?(?:0|{NUM}(?:px|rem|em|%|vw|vh))",re.ASCII)
 _BOX_MATH = re.compile(r"calc\((?:[0-9.()+*/ -]|px|rem|em|%|vw|vh)+\)",re.ASCII)
@@ -731,6 +731,10 @@ _BOX_CHOICES = {
     "display":{"none","block","inline","inline-block","flex","grid"},
     "box-sizing":{"border-box","content-box"},
     "flex-direction":{"row","column"},
+    "flex-shrink":{"0","1"},
+    "flex-wrap":{"nowrap","wrap","wrap-reverse"},
+    "overflow":{"visible","hidden","clip","scroll","auto"},
+    "overflow-x":{"visible","hidden","clip","scroll","auto"},
 }
 
 
