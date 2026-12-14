@@ -155,7 +155,7 @@ import Foundation
         let page=try checkedPage(Data(html.utf8),base:url,policy:"default-src 'none', form-action 'self'",status:200,search:false)
         precondition(page.rows.count==1 && page.rows[0].link?.absoluteString=="https://town.test/services/book")
         guard let search=page.siteSearch else { preconditionFailure("GET search not found") }
-        precondition(search.label=="Sök på town.test")
+        precondition(search.label=="Sök på town.test" && search.fieldLabel=="Sökord på town.test")
         let destination=search.destination(" läs & C++ #1 *~% ")!
         precondition(destination.absoluteString=="https://town.test/find?q=l%C3%A4s+%26+C%2B%2B+%231+*%7E%25")
         precondition(search.destination("https://other.test/")?.host=="town.test")

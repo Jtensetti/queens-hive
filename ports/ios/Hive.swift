@@ -19,7 +19,7 @@ private struct SiteSearchField: View {
         HStack {
             TextField(search.label,text:$text).textFieldStyle(.roundedBorder)
                 .textInputAutocapitalization(.never).autocorrectionDisabled()
-                .submitLabel(.search).onSubmit(submit).accessibilityLabel(search.label)
+                .submitLabel(.search).onSubmit(submit).accessibilityLabel(search.fieldLabel)
             Button("Sök",action:submit).buttonStyle(.bordered).controlSize(.large)
                 .disabled(text.trimmingCharacters(in:.whitespacesAndNewlines).isEmpty)
                 .accessibilityLabel(search.label)

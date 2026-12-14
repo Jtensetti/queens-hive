@@ -92,6 +92,10 @@ struct SiteSearch: Equatable {
         "Sök på " + (action.host ?? "") + (action.port.map { ":\($0)" } ?? "")
     }
 
+    var fieldLabel: String {
+        "Sökord på " + (action.host ?? "") + (action.port.map { ":\($0)" } ?? "")
+    }
+
     func destination(_ raw: String) -> URL? {
         guard raw.utf8.count <= 4096, raw.rangeOfCharacter(from:.controlCharacters) == nil else { return nil }
         let value=raw.trimmingCharacters(in:.whitespacesAndNewlines)
