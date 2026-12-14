@@ -352,6 +352,9 @@ class Session:
         # Storage can change during an event without a DOM mutation.
         if self.storage:
             self.storage.capture(self.realm)
+        self._refresh_document()
+
+    def _refresh_document(self):
         snapshot = self.realm.snapshot_if_changed()
         if snapshot is None:
             return
@@ -751,6 +754,13 @@ class Session:
                 self.status = "stopped"
         return self.render()
 
+    def _submit_target(self, ref):
+        # A listener can detach, disable, retarget or repurpose the button.
+        i = next((i for i,e in enumerate(self.tree.nodes) if e["ref"]==ref),None)
+        if i is None or not self.forms_allowed or not submitter(*self.tree.dom[i][1:3]):
+            return None,None
+        return i,form_index(self.tree,i)
+
     def click(self, node, edits=None):
         anchor = None
         if self.links.get(node):
@@ -774,25 +784,26 @@ class Session:
             try:
                 self._sync_layout_styles()
                 allowed = self.realm.command({"op":"click","node":node,"edits":values}) is True
+                if allowed and button_ref is not None:
+                    # Check the live owner before default activation, without
+                    # running timers, animation frames or fetch responses
+                    # between click and submit. Even cancellation settles once.
+                    self._refresh_document()
+                    _,form = self._submit_target(button_ref)
+                    allowed = form is not None
+                    if allowed:
+                        self._sync_layout_styles()
+                        allowed = self.realm.command({"op":"submit","node":self.tree.dom[form][0],
+                                                      "button":button_ref}) is True
                 self.update()
             except (OSError, ValueError, RecursionError):
                 allowed = False
                 self.close()
                 self.status = "stopped"
         if allowed and button_ref is not None:
-            i = next((i for i,e in enumerate(self.tree.nodes) if e["ref"]==button_ref),None)
-            form = form_index(self.tree,i) if i is not None else None
-            if form is not None and self.forms_allowed:
+            i,form = self._submit_target(button_ref)
+            if form is not None:
                 if self.realm:
-                    self._sync_layout_styles()
-                    if not self.realm.command({"op":"submit","node":self.tree.dom[form][0],"button":button_ref}):
-                        self.update()
-                        return self.render()
-                    self.update()
-                    i = next((i for i,e in enumerate(self.tree.nodes) if e["ref"]==button_ref),None)
-                    form = form_index(self.tree,i) if i is not None else None
-                    if form is None:
-                        return self.render()
                     values = {str(ref):v for ref,v in self.tree.form_values.items()}
                 url, body = form_request(self.tree,form,i,self.document_url,values,allow_search_alias=self.allow_search_alias)
                 # A submit listener can write just before a static response,
