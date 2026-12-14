@@ -1171,8 +1171,17 @@
             preventExtensions() { return false; }
         });
     }
-    // A small formatting vocabulary for result titles and snippets. Never pass
-    // attributes to setAttribute or create an active element from fragment input.
+    // A small formatting vocabulary for result titles and snippets. Only
+    // structural elements can have attributes, limited to quoted id and class.
+    function fragmentContainer(name) {
+        return name==="div" || name==="section" || name==="span" || name==="ol" || name==="ul" || name==="li";
+    }
+    function fragmentFormatting(name) {
+        return name==="b" || name==="strong" || name==="em" || name==="i" || name==="mark" || name==="br";
+    }
+    function rawText(name) {
+        return ["style","script","xmp","iframe","noembed","noframes","plaintext"].includes(name);
+    }
     const entities={amp:"&",lt:"<",gt:">",quot:'"',apos:"'",nbsp:"\u00a0",hellip:"…",
         ndash:"–",mdash:"—",aring:"å",Aring:"Å",auml:"ä",Auml:"Ä",ouml:"ö",Ouml:"Ö"};
     function decodeText(text) {
@@ -1182,8 +1191,12 @@
             return n>0 && n<=0x10ffff && !(n>=0xd800 && n<=0xdfff) ? String.fromCodePoint(n) : "\ufffd";
         });
     }
-    function textFragment(source, markup, inert=false) {
+    function textFragment(source, markup, inert=false, context="") {
         if (source.length>65536) throw new RangeError("Fragment too large");
+        if (markup && source) {
+            if (rawText(context)) return new TextNode(source);
+            if (context==="title" || context==="textarea") return new TextNode(decodeText(source));
+        }
         const root=new DocumentFragment();
         let parent=root, count=0, depth=0, pos=0;
         function add(node) {
@@ -1193,9 +1206,11 @@
         // On unsupported markup keep the entire original as a single text node.
         // No partial parse is visible to the document, even on a budget error.
         const literal=()=>new TextNode(decodeText(source));
-        // Off-screen documents also admit structural elements without attributes.
-        const tag=inert ? /<(\/?)(b|strong|em|i|mark|br|div|span|form|section)[\t\n\f\r ]*(\/?)>/iy :
-            /<(\/?)(b|strong|em|i|mark|br)[\t\n\f\r ]*(\/?)>/iy;
+        // Most snippets only contain formatting. Finish plain tags in the
+        // same scan and allocate attribute storage only if a name follows.
+        const tag=/<(\/?)([a-zA-Z]+)(?:[\t\n\f\r ]*(\/?)>)?/y;
+        const attribute=/[\t\n\f\r ]+(id|class)[\t\n\f\r ]*=[\t\n\f\r ]*(?:"([^"<\0]*)"|'([^'<\0]*)')/iy;
+        const end=/[\t\n\f\r ]*(\/?)>/y;
         while (pos<source.length) {
             let at=source.indexOf(markup ? "<" : "\n",pos);
             if (at<0) at=source.length;
@@ -1214,32 +1229,62 @@
             if (!match) return literal();
             pos=tag.lastIndex;
             const name=match[2].toLowerCase();
+            const container=fragmentContainer(name);
+            if (!container && !fragmentFormatting(name) && !(inert && name==="form")) return literal();
+            let attrs;
+            if (match[3]===undefined) {
+                if (!container || match[1]) return literal();
+                attrs=[];
+                for (;;) {
+                    attribute.lastIndex=pos;
+                    const pair=attribute.exec(source);
+                    if (!pair) break;
+                    const key=pair[1].toLowerCase();
+                    if (attrs.length===2 || attrs[0]?.[0]===key) return literal();
+                    attrs.push([key,decodeText(pair[2] ?? pair[3])]);
+                    pos=attribute.lastIndex;
+                }
+                end.lastIndex=pos;
+                const close=end.exec(source);
+                if (!close || close[1]) return literal();
+                pos=end.lastIndex;
+            } else if (match[3] && name!=="br") return literal();
             if (match[1]) {
-                if (match[3] || parent.localName!==name) return literal();
+                if (parent.localName!==name) return literal();
                 parent=parent.parentNode;
                 depth--;
             } else if (name==="br") {
                 add(new Element("br"));
             } else {
-                if (match[3] || (name==="form" && parent.closest?.("form"))) return literal();
+                if (name==="form" && parent.closest?.("form")) return literal();
                 if (++depth>16) throw new RangeError("Fragment nested too deeply");
                 const child=makeElement(name);
+                if (attrs) for (const [k,v] of attrs) writeAttribute(child,k,v);
                 add(child);
                 parent=child;
             }
         }
         return parent===root ? root : literal();
     }
+    function fragmentEscape(value) {
+        return value.replace(/&/g,"&amp;").replace(/</g,"&lt;")
+            .replace(/>/g,"&gt;").replace(/\u00a0/g,"&nbsp;");
+    }
     function fragmentText(node, markup) {
         return children(node).map(child=>{
-            if (child.nodeType===3) return markup ? child.data.replace(/&/g,"&amp;")
-                .replace(/</g,"&lt;").replace(/>/g,"&gt;").replace(/\u00a0/g,"&nbsp;") : child.data;
+            if (child.nodeType===3) return markup && !rawText(node.localName) ? fragmentEscape(child.data) : child.data;
             const name=child.localName;
             if (name==="br") return markup ? "<br>" : "\n";
             const text=fragmentText(child,markup);
-            const allowed=["b","strong","em","i","mark"].includes(name) ||
-                (state(node).owner!==document && ["form","span","div","section","title"].includes(name));
-            return markup && allowed ? "<"+name+">"+text+"</"+name+">" : text;
+            if (!markup) return text;
+            let attrs="";
+            if (fragmentContainer(name)) {
+                for (const [key,value] of Object.entries(state(child).attrs))
+                    if (key==="id" || key==="class")
+                        attrs+=' '+key+'="'+fragmentEscape(value).replace(/"/g,"&quot;")+'"';
+            } else if (!fragmentFormatting(name) &&
+                !(state(node).owner!==document && (name==="form" || name==="title"))) return text;
+            return "<"+name+attrs+">"+text+"</"+name+">";
         }).join("");
     }
     // Namespace-aware operations preserve case. Both entry points must
@@ -1300,7 +1345,8 @@
         get innerHTML() { return fragmentText(state(this).content ?? this,true); }
         set innerHTML(value) {
             const target=state(this).content ?? this;
-            target.replaceChildren(textFragment(value===null ? "" : String(value),true,state(this).owner!==document));
+            target.replaceChildren(textFragment(value===null ? "" : String(value),true,
+                state(this).owner!==document,this.localName));
         }
         getBoundingClientRect() { return geometry.rect(geometry.box(this)); }
         getClientRects() {

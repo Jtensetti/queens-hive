@@ -49,6 +49,71 @@ class TextFragments(unittest.TestCase):
             check(!list.firstChild);
         """)
 
+    def test_search_rows_support_selection_replacement_and_live_indexes(self):
+        realm,snap=self.check_script(r"""
+            const rows=list.getElementsByClassName("hit");
+            const html='<section class="hits"><ol><li id="result" class="hit">'+
+                '<div><span class="title">Sök &amp; hitta</span></div></li>'+
+                '<li class="hit" id="result">B</li></ol></section>';
+            list.innerHTML=html;
+            check(list.innerHTML===html && rows.length===2);
+            check(list.querySelector(".hits > ol > .hit .title").textContent==="Sök & hitta");
+            const first=rows[0], second=rows[1], original=list.querySelectorAll(".hit");
+            check(document.getElementById("result")===first);
+            first.remove();
+            check(document.getElementById("result")===second && rows.length===1);
+            list.innerHTML='<ul><li class="hit" id="last">Ny träff</li></ul>';
+            check(!document.getElementById("result") && !second.isConnected);
+            check(original[0]===first && rows.length===1 && rows[0]===document.getElementById("last"));
+            check(list.innerText==="Ny träff");
+        """)
+        doc=Document.from_snapshot(URL,snap)
+        self.assertTrue(any(tag=="li" and attrs.get("id")=="last" and kids==["Ny träff"]
+                            for _,tag,attrs,kids in doc.dom))
+
+    def test_quoted_values_are_decoded_once_and_serialized_as_data(self):
+        self.check_script(r"""
+            const template=document.createElement("template");
+            template.innerHTML="<DIV ID='item&amp;1' ClAsS='a&quot; onclick=&quot;x &amp;lt; &lt;b&gt;&nbsp;'>ok</DIV>";
+            check(!document.getElementById("item&1"));
+            const child=template.content.firstElementChild;
+            check(child.id==="item&1" && child.className==='a" onclick="x &lt; <b>\u00a0');
+            const saved=template.innerHTML;
+            check(saved.includes("a&quot; onclick=&quot;x &amp;lt; &lt;b&gt;&nbsp;"));
+            list.innerHTML=saved;
+            const copy=document.getElementById("item&1");
+            check(copy!==child && copy.className===child.className && copy.textContent==="ok");
+            check(!copy.hasAttribute("onclick") && !copy.querySelector("b"));
+        """)
+
+    def test_unknown_attributes_or_markup_reject_the_entire_fragment(self):
+        self.check_script(r"""
+            for(const tail of ['<div onclick="go()"></div>', '<span href="/next"></span>',
+                    '<section style="color:red"></section>', '<li class=hit></li>',
+                    '<div class="x"id="y"></div>', '<div id="x" ID="y"></div>',
+                    '<ul></ul id="x">', '<section/>','<span id="broken></span>',
+                    '<div is="custom-item"></div>','<img src="/icon">','<form></form>']) {
+                const raw='<div id="early">OK</div>'+tail;
+                list.innerHTML=raw;
+                check(!list.firstElementChild && list.textContent===raw);
+                check(!document.getElementById("early"));
+            }
+        """)
+
+    def test_text_contexts_do_not_parse_structural_children(self):
+        self.check_script("""
+            for(const name of ["title","textarea","script","style"]){
+                const element=document.createElement(name);
+                element.innerHTML="<span>A &amp; B</span>";
+                const raw=name==="style" || name==="script";
+                check(!element.firstElementChild);
+                check(element.textContent===(raw ? "<span>A &amp; B</span>" : "<span>A & B</span>"));
+                check(element.innerHTML===(raw ? "<span>A &amp; B</span>" : "&lt;span&gt;A &amp; B&lt;/span&gt;"));
+                element.innerHTML="";
+                check(!element.firstChild);
+            }
+        """)
+
     def test_no_active_content_and_no_partial_parse(self):
         self.check_script(r"""
             for (const raw of ["<b>hit</b><img src='/pixel'>","<script>fetch('/bad')</script>",
@@ -66,7 +131,8 @@ class TextFragments(unittest.TestCase):
         self.check_script("""
             list.innerHTML="<b>old</b>";
             const old=list.firstChild;
-            for (const raw of ["x".repeat(65537),"<br>".repeat(513),"<em>".repeat(17)]) {
+            for (const raw of ["x".repeat(65537),"<br>".repeat(513),"<em>".repeat(17),
+                    '<span class="row"></span>'.repeat(513),"<section>".repeat(17)]) {
                 let rejected=false;
                 try { list.innerHTML=raw; } catch(e) { rejected=e instanceof RangeError; }
                 check(rejected && list.firstChild===old);

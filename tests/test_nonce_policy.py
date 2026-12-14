@@ -284,6 +284,34 @@ class Nonces(unittest.TestCase):
             self.assertEqual(network.call_count,1)
             assets.assert_not_called()
 
+    def test_fragment_rows_keep_the_existing_result_link_under_csp(self):
+        html="""<a id="hit" href="/library"></a><a id="direct" href="/news"></a><section id="more"></section>
+            <script nonce="Y29kZQ==">
+                const hit=document.getElementById("hit");
+                hit.addEventListener("click",()=>document.title="Vald");
+                hit.innerHTML='<span class="hit"><mark>Bibliotek</mark></span>';
+                document.getElementById("direct").innerHTML='<span>Nyheter</span>';
+                document.getElementById("more").innerHTML=
+                    '<div id="https://outside.test/" class="https://outside.test/card.css">Mer</div>';
+            </script>"""
+        with patch("browser.fetch",return_value=reply(html)) as network, patch("browser.assets") as assets:
+            s=Session(SITE,"strict",ENGINE)
+            self.addCleanup(s.close)
+            page=s.render()
+            self.assertEqual(page["scriptErrors"],0)
+            hit=next(r for r in page["runs"] if r["data"]=="Bibliotek")
+            direct=next(r for r in page["runs"] if r["data"]=="Nyheter")
+            other=next(r for r in page["runs"] if r["data"]=="Mer")
+            self.assertEqual(hit["href"],SITE+"library")
+            # Use the same target as Canvas. Ordinary links navigate directly.
+            self.assertEqual((direct["target"],direct["href"]),(-1,SITE+"news"))
+            self.assertEqual((other["target"],other["href"]),(-1,""))
+            self.assertGreaterEqual(hit["target"],0)
+            selected=s.click(hit["target"])
+            self.assertEqual((selected["title"],selected["follow"]),("Vald",SITE+"library"))
+            self.assertEqual(network.call_count,1)
+            assets.assert_not_called()
+
     def test_component_to_result_with_policy(self):
         html="""<header>Catalogue</header><catalog-search class="group" data-url="/find">
            <form><input type="search" name="s" value="bibliotek"></form>
