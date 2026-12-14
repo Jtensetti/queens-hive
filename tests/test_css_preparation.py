@@ -8,6 +8,24 @@ import styles
 
 
 class CSSPreparation(unittest.TestCase):
+    def test_overflow_keeps_responsive_and_state_rules_in_source_order(self):
+        # 5,000 nodes leave 24 slots. The long tail of unrelated descendant
+        # rules must not split a base rule from its open or wide state.
+        names=["item"+str(i) for i in range(24)]
+        nodes=[dict(tag="div",classes=["open","list"],ident="",parent=-1),
+               dict(tag="button",classes=["hidden","wide@lg","panel"]+names,ident="",parent=0)]
+        nodes.extend(dict(tag="p",classes=[],ident="",parent=0) for _ in range(4998))
+        filler="".join(".list ."+name+"{display:block}" for name in names)
+        base=".hidden{display:none}.panel{display:none}"
+        states=r".open .panel{display:block}@media(min-width:900px){.wide\@lg{display:flex}}"
+        for width in (640,1280):
+            css,_=styles.prepare(base+filler+states,nodes,width)
+            self.assertEqual(css.count("{"),24)
+            self.assertTrue(css.startswith(base))
+            self.assertTrue(css.endswith(".open .panel{display:block}"+
+                                         (".wide@lg{display:flex}" if width>=900 else "")))
+            self.assertNotIn(".item23{",css)
+
     def test_compact_media_and_escaped_class_in_screen_and_measurement_sheets(self):
         nodes=[dict(tag="button",classes=["panel@wide"],ident="action",parent=-1)]
         names=styles.selector_names(nodes)

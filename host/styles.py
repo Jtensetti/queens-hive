@@ -679,7 +679,10 @@ def prepare(css, nodes, width, palette=None, margins=None):
     cap = min(512,max(24,120_000//max(1,len(nodes))))
     def priority(selector):
         props = merged[selector][1]
-        return not any(key in props for key in ("display","visibility","grid-template-columns")), -len(props)
+        # Break ties in favour of standalone rules and state selectors
+        # targeting them. Admission never changes their cascade order.
+        return (not any(key in props for key in ("display","visibility","grid-template-columns")),
+                -len(props),selector.rsplit(" ",1)[-1] not in merged)
 
     def encode(sel,props):
         return sel+"{"+";".join(k+":"+v for k,v in props.items())+"}"
