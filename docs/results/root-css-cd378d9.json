@@ -1,0 +1,525 @@
+{
+  "baseline": "06b62d4f03bccce9287aa672fafb13c01706883e",
+  "candidate": "cd378d9d8efae01acdfbfe25d85e011c291e23e0",
+  "platform": "Linux x86_64 AMD EPYC 9V74, Python 3.15.2. 1280x800. Each host used its own built executables.",
+  "tests": {
+    "unit": 629,
+    "url": [
+      115,
+      115
+    ],
+    "jquery": "3.7.1 passed",
+    "selectors": {
+      "revision": "58cc52bbd79d7894a8783f5d7a11aab962d5c208",
+      "passed": 145,
+      "registered": 155,
+      "failed": 10,
+      "incomplete": [
+        "ParentNode-querySelector-namespace-tagname-attribute.html",
+        "ParentNode-querySelectorAll-namespace.html",
+        "ParentNode-querySelectorAll-removed-elements.html",
+        "ParentNode-querySelectors-namespaces.html"
+      ],
+      "excluded": {
+        "ParentNode-querySelector-All.html": "requires helpers and a child frame",
+        "ParentNode-querySelector-All-content.html": "frame fixture without tests"
+      }
+    },
+    "selectors_raw_sha256": "63c6518770065cd5dbca656526571bf5022110d5f6c894ff72a96e98e5e0b29b"
+  },
+  "root_css": {
+    "file": "tests/test_root_data_css.py",
+    "sha256": "bdb750258402c41bde3528a99e204c78c3f7663565d598d6582e24aff3ee5ab7",
+    "baseline": [
+      0,
+      8
+    ],
+    "candidate": [
+      8,
+      8
+    ],
+    "method": "Visible text in 8 HTML samples in source order, including 2 clicks and an alternate data-panel state. Mouse outside content at (1279,799). References in separate Playwright processes. The Crownboard unit tests additionally check links, private marker isolation and user CSS. Pointer hover, geometry and full CSSOM equivalence are not claimed.",
+    "visible_reference": {
+      "chromium 158.0.8127.0": [
+        [
+          "Find books"
+        ],
+        [
+          "Library"
+        ],
+        [],
+        [
+          "Yes",
+          "Present",
+          "Blank",
+          "Prefix"
+        ],
+        [
+          "End",
+          "Middle",
+          "Dash",
+          "Whole",
+          "Word",
+          "Comma"
+        ],
+        [
+          "Results"
+        ],
+        [],
+        [
+          "Literal"
+        ],
+        [
+          "Simple",
+          "Ancestor",
+          "Chain"
+        ],
+        [
+          "ID",
+          "Inline"
+        ],
+        [
+          "OK"
+        ]
+      ],
+      "firefox 153.0": [
+        [
+          "Find books"
+        ],
+        [
+          "Library"
+        ],
+        [],
+        [
+          "Yes",
+          "Present",
+          "Blank",
+          "Prefix"
+        ],
+        [
+          "End",
+          "Middle",
+          "Dash",
+          "Whole",
+          "Word",
+          "Comma"
+        ],
+        [
+          "Results"
+        ],
+        [],
+        [
+          "Literal"
+        ],
+        [
+          "Simple",
+          "Ancestor",
+          "Chain"
+        ],
+        [
+          "ID",
+          "Inline"
+        ],
+        [
+          "OK"
+        ]
+      ],
+      "webkit 26.5": [
+        [
+          "Find books"
+        ],
+        [
+          "Library"
+        ],
+        [],
+        [
+          "Yes",
+          "Present",
+          "Blank",
+          "Prefix"
+        ],
+        [
+          "End",
+          "Middle",
+          "Dash",
+          "Whole",
+          "Word",
+          "Comma"
+        ],
+        [
+          "Results"
+        ],
+        [],
+        [
+          "Literal"
+        ],
+        [
+          "Simple",
+          "Ancestor",
+          "Chain"
+        ],
+        [
+          "ID",
+          "Inline"
+        ],
+        [
+          "OK"
+        ]
+      ]
+    },
+    "limitations": [
+      "Only an explicit :root[data-*] compound, optionally followed by a supported descendant or child selector. Quoted values have no escapes. Word and substring scans limited to 4096 characters.",
+      "Without resetting the pointer after the click in the first sample, all references also displayed the hover paragraph in the second. Hover state is not implemented by this change."
+    ]
+  },
+  "speedometer_3_1": {
+    "script": "tests/benchmark_startup.py",
+    "method": "Local replay of 14 original responses with saved content types and policy headers. No requests to the public site. Stop 300 ms after click. Workload requests intentionally blocked. No suite or timing score.",
+    "runs": {
+      "baseline": {
+        "browser": "crownboard",
+        "url": "https://browserbench.org/Speedometer3.1/",
+        "capture_sha256": "5120909e2c2247bdb05b45ad8c1135a10209af5a5c922c2595f58bb34bd3a7a6",
+        "home_sha256": "f18968054ed41002a1e62c554d35805c34796157a63f5cc4c7eece50ce7b7c14",
+        "wait_ms": 300,
+        "startup_only": true,
+        "started": false,
+        "binaries": {
+          "hive-page": "8c88bbf1763d78a2610cf85bf843c9f9af684d6ab959e59cb053d0d9fe6d6c91",
+          "crownboard-js": "66436956cf5c8d8131b4ff8e3a383f2d17652dca9e30ea1c10bce2f6aa5a0f88"
+        },
+        "before": {
+          "section": "home",
+          "frames": 0,
+          "javascript": "active",
+          "script_errors": 1,
+          "listener_errors": 0,
+          "failed_sources": [
+            1
+          ]
+        },
+        "visible": false,
+        "clicked": false,
+        "after": {
+          "section": "home",
+          "frames": 0,
+          "javascript": "active",
+          "script_errors": 1,
+          "listener_errors": 0,
+          "failed_sources": [
+            1
+          ]
+        },
+        "script_200": 9,
+        "requests_before": 11,
+        "blocked_before": 0,
+        "blocked_after": 0
+      },
+      "candidate": {
+        "browser": "crownboard",
+        "url": "https://browserbench.org/Speedometer3.1/",
+        "capture_sha256": "5120909e2c2247bdb05b45ad8c1135a10209af5a5c922c2595f58bb34bd3a7a6",
+        "home_sha256": "f18968054ed41002a1e62c554d35805c34796157a63f5cc4c7eece50ce7b7c14",
+        "wait_ms": 300,
+        "startup_only": true,
+        "started": false,
+        "binaries": {
+          "hive-page": "4df910d1b7ae7119c1ae844d8c318102cdaea0cb06fe1825d1c0d3c70c640cbd",
+          "crownboard-js": "66436956cf5c8d8131b4ff8e3a383f2d17652dca9e30ea1c10bce2f6aa5a0f88"
+        },
+        "before": {
+          "section": "home",
+          "frames": 0,
+          "javascript": "active",
+          "script_errors": 1,
+          "listener_errors": 0,
+          "failed_sources": [
+            1
+          ]
+        },
+        "visible": true,
+        "clicked": true,
+        "after": {
+          "section": "home",
+          "frames": 0,
+          "javascript": "active",
+          "script_errors": 2,
+          "listener_errors": 1,
+          "failed_sources": [
+            1
+          ]
+        },
+        "script_200": 9,
+        "requests_before": 12,
+        "blocked_before": 0,
+        "blocked_after": 0
+      },
+      "chromium": {
+        "browser": "chromium",
+        "url": "https://browserbench.org/Speedometer3.1/",
+        "capture_sha256": "5120909e2c2247bdb05b45ad8c1135a10209af5a5c922c2595f58bb34bd3a7a6",
+        "home_sha256": "f18968054ed41002a1e62c554d35805c34796157a63f5cc4c7eece50ce7b7c14",
+        "wait_ms": 300,
+        "startup_only": true,
+        "started": true,
+        "version": "158.0.8127.0",
+        "before": {
+          "section": "home",
+          "frames": 0
+        },
+        "visible": true,
+        "clicked": true,
+        "after": {
+          "section": "running",
+          "frames": 1
+        },
+        "requests_before": 12,
+        "blocked_before": 0,
+        "blocked_after": 1
+      },
+      "firefox": {
+        "browser": "firefox",
+        "url": "https://browserbench.org/Speedometer3.1/",
+        "capture_sha256": "5120909e2c2247bdb05b45ad8c1135a10209af5a5c922c2595f58bb34bd3a7a6",
+        "home_sha256": "f18968054ed41002a1e62c554d35805c34796157a63f5cc4c7eece50ce7b7c14",
+        "wait_ms": 300,
+        "startup_only": true,
+        "started": true,
+        "version": "153.0",
+        "before": {
+          "section": "home",
+          "frames": 0
+        },
+        "visible": true,
+        "clicked": true,
+        "after": {
+          "section": "running",
+          "frames": 1
+        },
+        "requests_before": 13,
+        "blocked_before": 0,
+        "blocked_after": 1
+      },
+      "webkit": {
+        "browser": "webkit",
+        "url": "https://browserbench.org/Speedometer3.1/",
+        "capture_sha256": "5120909e2c2247bdb05b45ad8c1135a10209af5a5c922c2595f58bb34bd3a7a6",
+        "home_sha256": "f18968054ed41002a1e62c554d35805c34796157a63f5cc4c7eece50ce7b7c14",
+        "wait_ms": 300,
+        "startup_only": true,
+        "started": true,
+        "version": "26.5",
+        "before": {
+          "section": "home",
+          "frames": 0
+        },
+        "visible": true,
+        "clicked": true,
+        "after": {
+          "section": "running",
+          "frames": 1
+        },
+        "requests_before": 12,
+        "blocked_before": 0,
+        "blocked_after": 1
+      }
+    }
+  },
+  "ci125": {
+    "url": "https://github.com/Jtensetti/queens-hive/actions/runs/49371125654",
+    "commit": "06b62d4f03bccce9287aa672fafb13c01706883e",
+    "artifact": 16800431585,
+    "linux_raw_sha256": {
+      "live-sites": "4950631903d7742853cb1008a9536636d0588a61cfabe71026a61adf97041b2b",
+      "provider-search": "31955e50623c741c5725f2406b8e62d02355b885d922cf30ca9be95ffb2a3bb4",
+      "dom-report": "91983dc50935d008812bf5952717637529834b147c2fba79196687b7ab0f43e6"
+    },
+    "utc": "2026-12-14T19:22:50.522765+00:00",
+    "municipal_tabs": {
+      "https://www.trelleborg.se/": {
+        "opened": true,
+        "stages_ms": {
+          "home": 4994.9,
+          "first_results": 5146.9,
+          "first_article": 4495.1,
+          "back": 4967.9,
+          "second_results": 1050.3,
+          "second_article": 3663.1
+        },
+        "address_updated": true,
+        "errors": 0,
+        "listener_errors": 0,
+        "failed_sources": [],
+        "requests": 1,
+        "matches": 0
+      },
+      "https://malmo.se/": {
+        "opened": false,
+        "skipped": "previous_flow_incomplete"
+      },
+      "https://lund.se/": {
+        "opened": false,
+        "stages_ms": {
+          "home": 11031.6,
+          "first_results": 10945.1,
+          "first_article": 0.9
+        },
+        "script_source_limit": {
+          "candidate": 50,
+          "kind": "s",
+          "external": true,
+          "used_bytes": 772819,
+          "needed_bytes": 757896,
+          "max_bytes": 1048576
+        },
+        "address_updated": true,
+        "errors": 2,
+        "listener_errors": 0,
+        "failed_sources": [
+          34,
+          36
+        ],
+        "requests": 0,
+        "matches": 0
+      },
+      "https://helsingborg.se/": {
+        "opened": true,
+        "stages_ms": {
+          "home": 4231.1,
+          "expand_search": 444.8,
+          "first_results": 5080.3,
+          "first_article": 4827.6,
+          "back": 4977.9,
+          "second_results": 1675.5,
+          "second_article": 4441.9
+        },
+        "address_updated": true,
+        "errors": 2,
+        "listener_errors": 0,
+        "failed_sources": [
+          11,
+          15
+        ],
+        "requests": 1,
+        "matches": 0
+      },
+      "https://ystad.se/": {
+        "opened": true,
+        "stages_ms": {
+          "home": 12055.9,
+          "first_results": 10348.6,
+          "first_article": 13647.3,
+          "back": 10352.4,
+          "second_results": 10437.4,
+          "second_article": 13723.1
+        },
+        "address_updated": true,
+        "errors": 3,
+        "listener_errors": 0,
+        "failed_sources": [
+          2,
+          54,
+          56
+        ],
+        "requests": 0,
+        "matches": 5
+      }
+    },
+    "failed_forms": {
+      "https://malmo.se/": {
+        "query": "bibliotek",
+        "opened": false,
+        "stages_ms": {
+          "home": 10160.4
+        },
+        "failed_stage": "home",
+        "network_phase": "connect",
+        "error": "TimeoutError",
+        "source": "socket.py",
+        "line": 872
+      },
+      "https://lund.se/": {
+        "query": "bibliotek",
+        "opened": false,
+        "stages_ms": {
+          "home": 3056.4
+        },
+        "failed_stage": "home",
+        "redirect_reason": "limit",
+        "redirect_count": 6,
+        "error": "RedirectError",
+        "source": "transport.py",
+        "line": 365
+      },
+      "https://ystad.se/": {
+        "query": "bibliotek",
+        "opened": false,
+        "stages_ms": {
+          "home": 2868.8
+        },
+        "failed_stage": "home",
+        "redirect_reason": "limit",
+        "redirect_count": 6,
+        "error": "RedirectError",
+        "source": "transport.py",
+        "line": 365
+      }
+    },
+    "providers": {
+      "utc": "2026-12-14T19:22:29.707691+00:00",
+      "queryIndex": 0,
+      "querySetSHA256": "e22b78c74c5ff2b02d4117d55819d8529a42378f352ed1ed2b0e8d91392a02f0",
+      "mode": "compatible",
+      "scripts": false,
+      "subresources": false,
+      "providers": {
+        "Mojeek": {
+          "passed": false,
+          "stages_ms": {
+            "search": 10069.5
+          },
+          "httpStatus": 0,
+          "failed_stage": "search",
+          "outcome": "TimeoutError"
+        },
+        "Qwant": {
+          "passed": false,
+          "stages_ms": {
+            "search": 784.3
+          },
+          "httpStatus": 200,
+          "search_links": 18,
+          "outcome": "no_verified_result",
+          "failed_stage": "search"
+        },
+        "DuckDuckGo": {
+          "passed": true,
+          "stages_ms": {
+            "search": 727.9,
+            "intermediate": 71.5,
+            "article": 1593.4,
+            "back": 709.6
+          },
+          "httpStatus": 200,
+          "search_links": 11,
+          "back_links": 11,
+          "outcome": "opened_and_returned"
+        },
+        "Google": {
+          "passed": false,
+          "stages_ms": {
+            "search": 91.8
+          },
+          "httpStatus": 200,
+          "search_links": 1,
+          "outcome": "no_verified_result",
+          "failed_stage": "search"
+        }
+      }
+    },
+    "median_ns_per_id_lookup": {
+      "crownboard": 358.2,
+      "Google Chrome 158.0.8127.88": 74.6
+    }
+  }
+}

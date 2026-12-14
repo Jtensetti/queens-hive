@@ -1,0 +1,266 @@
+{
+  "baseline": "cd378d9d8efae01acdfbfe25d85e011c291e23e0",
+  "candidate": "f1caed5abdf41a6b8cfbdab8f6fe1142900c1e34",
+  "platform": "Linux x86_64 AMD EPYC 9V74, Python 3.15.2",
+  "unit_tests": 636,
+  "url": [
+    115,
+    115
+  ],
+  "jquery": "3.7.1 passed",
+  "html": {
+    "unit_before": [
+      0,
+      7
+    ],
+    "unit_after": [
+      7,
+      7
+    ],
+    "cases": "tests/test_dom_parser.py",
+    "references": {
+      "source": "6eb2a70284a4377af0ea4a92f8dab8c5b173d293188c2c13afcbb85bbbacec4e",
+      "url": "https://library.test/",
+      "engines": {
+        "chromium": {
+          "version": "158.0.8127.0",
+          "checks": {
+            "test_html_skeleton_context_and_title": 9,
+            "test_search_result_adoption_does_not_mix_id_indexes": 7,
+            "test_invalid_type_and_missing_arguments": 7
+          },
+          "observed_readyState": "complete",
+          "click": {
+            "urls": [
+              "https://library.test/",
+              "https://library.test/find?q=books"
+            ],
+            "visible_links": [
+              [
+                "Library",
+                "https://library.test/book?id=1&page=2"
+              ]
+            ]
+          }
+        },
+        "firefox": {
+          "version": "153.0",
+          "checks": {
+            "test_html_skeleton_context_and_title": 9,
+            "test_search_result_adoption_does_not_mix_id_indexes": 7,
+            "test_invalid_type_and_missing_arguments": 7
+          },
+          "observed_readyState": "uninitialized",
+          "click": {
+            "urls": [
+              "https://library.test/",
+              "https://library.test/find?q=books"
+            ],
+            "visible_links": [
+              [
+                "Library",
+                "https://library.test/book?id=1&page=2"
+              ]
+            ]
+          }
+        },
+        "webkit": {
+          "version": "26.5",
+          "checks": {
+            "test_html_skeleton_context_and_title": 9,
+            "test_search_result_adoption_does_not_mix_id_indexes": 7,
+            "test_invalid_type_and_missing_arguments": 7
+          },
+          "observed_readyState": "complete",
+          "click": {
+            "urls": [
+              "https://library.test/",
+              "https://library.test/find?q=books"
+            ],
+            "visible_links": [
+              [
+                "Library",
+                "https://library.test/book?id=1&page=2"
+              ]
+            ]
+          }
+        }
+      }
+    },
+    "method": "Run the three portable scripts from the test file and its parent-document checks in each reference engine, then route HOME and RESULT through Playwright, click Find, observe visible links. Crownboard uses mocked document and fetch responses through Session and checks the actual paint runs. No external network.",
+    "crownboard": {
+      "readyState": "complete",
+      "visible_links": [
+        [
+          "Library",
+          "https://library.test/book?id=1&page=2"
+        ]
+      ],
+      "blocked_link_schemes": [
+        "javascript",
+        "hive"
+      ]
+    },
+    "limitations": "Bounded text/html subset with literal fallback on unsupported content. No XML or SVG parser. Three negative controls for unsupported XML, inert payloads and caps are specific to Crownboard. No live search provider claim."
+  },
+  "selectors": {
+    "revision": "58cc52bbd79d7894a8783f5d7a11aab962d5c208",
+    "baseline_passed": 145,
+    "registered": 155,
+    "passed": 147,
+    "improved": [
+      [
+        "ParentNode-querySelector-dupe-id.html",
+        "Sanity: returns a non-null value"
+      ],
+      [
+        "ParentNode-querySelector-dupe-id.html",
+        "Returns a non-null value for connected cloned node with duplicated ID"
+      ]
+    ],
+    "regressions": [],
+    "remaining_failures": [
+      [
+        "ParentNode-querySelector-All-scope.html",
+        "querySelectorAll with :scope in unattached svg document"
+      ],
+      [
+        "ParentNode-querySelector-All-scope.html",
+        "querySelectorAll with :scope in document where element moved"
+      ],
+      [
+        "ParentNode-querySelector-external-siblings.html",
+        "Child-only queries return the root's descendant, not a preceding sibling's descendant"
+      ],
+      [
+        "ParentNode-querySelector-external-siblings.html",
+        "Queries match external ancestors and multiple siblings, and reflect sibling removal"
+      ],
+      [
+        "ParentNode-querySelector-host-pseudo-class.html",
+        "Using :host pseudo-class selector in shadow DOM"
+      ],
+      [
+        "ParentNode-querySelector-shadowroot-nth-child.html",
+        "div:nth-child(2) should select #first when preceded by a style inside shadow root"
+      ],
+      [
+        "ParentNode-querySelectorAll-scope-change.html",
+        "Change the scope of querySelectorAll"
+      ],
+      [
+        "ParentNode-querySelectorAll-svg-append.html",
+        "Append child nodes to svg"
+      ]
+    ],
+    "incomplete": [
+      "ParentNode-querySelector-namespace-tagname-attribute.html",
+      "ParentNode-querySelectorAll-namespace.html",
+      "ParentNode-querySelectorAll-removed-elements.html",
+      "ParentNode-querySelectors-namespaces.html"
+    ],
+    "excluded": {
+      "ParentNode-querySelector-All.html": "requires helpers and a child frame",
+      "ParentNode-querySelector-All-content.html": "frame fixture without tests"
+    },
+    "sha256": "b6492e6aea4a292c23d20fd6f10d821b1178fdb5fce68bde61166df72ef0e0e0",
+    "previous_reference_runs": {
+      "chromium": {
+        "registered": 166,
+        "passed": 166,
+        "failed": 0,
+        "incomplete": [],
+        "sha256": "b43c9277798a5b82711097ebcab5afc17a84205bf044343b8df3e31d07fda782"
+      },
+      "webkit": {
+        "registered": 166,
+        "passed": 166,
+        "failed": 0,
+        "incomplete": [],
+        "sha256": "ec2d4f913072d244645791bf9e0b800770e885cfeb8cf2d3974d947fe23a0a7e"
+      },
+      "firefox": {
+        "registered": 166,
+        "passed": 166,
+        "failed": 0,
+        "incomplete": [],
+        "sha256": "acf8a25d2a6a937340e808eda3a6555381a98deb3f603d060ffff461feb4ec15"
+      }
+    }
+  },
+  "api": {
+    "browser": "crownboard",
+    "diagnostic": "Offline API checks only. No benchmark score.",
+    "probe_sha256": "24a00039054bca052ed001aeabfa12df4e13fba0ed596115f9513163fcae1c23",
+    "sha256": "f9a56d8ad2289496e18cc524c8e7a0d8874d83c99977c45727d278b4e746029d",
+    "results": {
+      "normal": {
+        "frame.document": false,
+        "canvas.fillRect": false,
+        "webassembly.empty": false,
+        "MediaSource": false,
+        "HTMLVideoElement": false,
+        "Worker": false,
+        "requestAnimationFrame": true,
+        "performance.now": true,
+        "DOMParser": true,
+        "CSS.escape": true,
+        "querySelector": true,
+        "fetch": true
+      },
+      "restricted": {
+        "frame.document": false,
+        "canvas.fillRect": false,
+        "webassembly.empty": false,
+        "MediaSource": false,
+        "HTMLVideoElement": false,
+        "Worker": false,
+        "requestAnimationFrame": true,
+        "performance.now": true,
+        "DOMParser": true,
+        "CSS.escape": true,
+        "querySelector": true,
+        "fetch": true
+      }
+    }
+  },
+  "startup_only": {
+    "browser": "crownboard",
+    "url": "https://browserbench.org/Speedometer3.1/",
+    "capture_sha256": "5120909e2c2247bdb05b45ad8c1135a10209af5a5c922c2595f58bb34bd3a7a6",
+    "home_sha256": "f18968054ed41002a1e62c554d35805c34796157a63f5cc4c7eece50ce7b7c14",
+    "wait_ms": 300,
+    "startup_only": true,
+    "started": false,
+    "binaries": {
+      "hive-page": "4df910d1b7ae7119c1ae844d8c318102cdaea0cb06fe1825d1c0d3c70c640cbd",
+      "crownboard-js": "f9a56d8ad2289496e18cc524c8e7a0d8874d83c99977c45727d278b4e746029d"
+    },
+    "before": {
+      "section": "home",
+      "frames": 0,
+      "javascript": "active",
+      "script_errors": 1,
+      "listener_errors": 0,
+      "failed_sources": [
+        1
+      ]
+    },
+    "visible": true,
+    "clicked": true,
+    "after": {
+      "section": "home",
+      "frames": 0,
+      "javascript": "active",
+      "script_errors": 2,
+      "listener_errors": 1,
+      "failed_sources": [
+        1
+      ]
+    },
+    "script_200": 9,
+    "requests_before": 12,
+    "blocked_before": 0,
+    "blocked_after": 0
+  }
+}

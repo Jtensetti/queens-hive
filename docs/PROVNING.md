@@ -37,6 +37,8 @@ Behåll normalt skydd, användarens val och alla verifieringssteg. Logga spärra
 
 Kör `python3.15 tests/benchmark_api_compare.py --browser crownboard` som lokal förkontroll. Upprepa med `chromium`, `firefox` och `webkit` i en separat Pythonmiljö med Playwright. Provet körs utan nät. Tolv kontroller täcker enskilda anrop eller förekomst av gränssnitt. Returkod 1 visar saknat stöd. Ingen poäng beräknas och godkänd förkontroll ersätter aldrig en full svit. För uppspelning av sparade söksidor använder `tests/bench_saved_search.py --paired-engines` respektive revisions byggda motor och kontrollerar binärernas SHA-256 före och efter körningen.
 
+För att lokalisera första felet i Speedometer 3.1, kör `python3.15 tests/benchmark_startup.py <inspelning>` och upprepa med `--browser chromium`, `firefox` och `webkit` i referensmiljön. Använd samma ursprungliga HTML, CSS, moduler, bilder och svarshuvuden enligt skriptets filförteckning. Jämför kontrollsummor, synlig knapp, klick, aktiv sektion och antal ramar efter 300 ms. Redovisa fel före och efter klick. Saknad resurs före klick ogiltigförklarar starten. En efterföljande begäran om arbetslast stoppas avsiktligt. Endast en separat, oförändrad och fullföljd svit får ge en poäng.
+
 ### Slutprov för prestanda
 
 Kör även `python3 tests/score_performance.py --eleven plan.json runs.jsonl` på samma rådata. Den vanliga körningen mäter fortfarande delmål 6. Slutprovet i [11/10](ELVA.md) skärper kraven för alla sju mått i var och en av de 40 grupperna. Medianen ska vara minst 10 % lägre och p95 minst 5 % lägre än den bästa referensen för respektive värde. CPU, minne och energi omfattas också. En saknad, dubblerad eller felaktig observation hindrar godkänt resultat.
