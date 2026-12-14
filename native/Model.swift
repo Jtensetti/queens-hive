@@ -129,6 +129,16 @@ struct Page: Decodable {
 
     let scrollIndex: Int?
     let scrollY: Double?
+    let documentIndex, documentLength, documentRevision: Int?
+    // Only the live document owns its entries and JS state. No list of
+    // URLs or serialized state is transferred to the browser process.
+    var documentHistory: (index: Int, length: Int)? {
+        guard let index = documentIndex, let length = documentLength,
+              (2...32).contains(length), (0..<length).contains(index),
+              provisional != true, interactive, javascript == "active",
+              address.hasPrefix("https://"), refusal == nil else { return nil }
+        return (index, length)
+    }
     let provisional: Bool?
     let pendingSearchTargets: [Int]?
     let responsive: Bool?
@@ -159,6 +169,8 @@ enum Policy: String, CaseIterable {
 }
 
 final class Tab {
+    enum HistoryStep { case traverse, load }
+
     var history = ["hive:home"]
     var index = 0
     var requestAddress: String { history[index] }
@@ -182,7 +194,31 @@ final class Tab {
         }
     }
 
+    func historyStep(_ delta: Int) -> HistoryStep? {
+        guard delta == -1 || delta == 1 else { return nil }
+        if let page, page.address == requestAddress, error == nil,
+           let local = page.documentHistory {
+            // Wait for the committed position before interpreting a second
+            // shortcut. A missing pipe must never turn a local step into a GET.
+            guard !waiting else { return nil }
+            if (0..<local.length).contains(local.index + delta) {
+                return input == nil ? nil : .traverse
+            }
+        }
+        return history.indices.contains(index + delta) ? .load : nil
+    }
+
     func accept(_ response: Page, isSearch: Bool) {
+        // A push in an already displayed document starts a new branch.
+        // Loading a document from Back can also push during startup. Keep
+        // the external Forward destination in that case and on traversals.
+        if index + 1 < history.count, let previous = page, previous.provisional != true,
+           previous.address == requestAddress, response.navigated != true,
+           response.documentHistory != nil, let revision = response.documentRevision,
+           revision > (previous.documentRevision ?? 0) {
+            history.removeSubrange((index + 1)..<history.endIndex)
+            refusals = refusals.filter { $0.key <= index }
+        }
         // Wait for the final frame before committing a search redirect.
         // A successful redirect or a new document still gets its own URL.
         if isSearch && response.navigated != true &&

@@ -103,6 +103,36 @@ final class Probe {
         print("PASS 200 verification history and transient manual search change with limited scripts")
     }
 
+    private func testDocumentHistory(_ browser: Browser, _ navigate: (String) -> Void) {
+        let frame: [String:Any] = ["address":"https://library.test/#books","httpStatus":200,
+            "documentIndex":1,"documentLength":3,"documentRevision":2,"title":"Books",
+            "interactive":true,"javascript":"active","scriptErrors":0,"security":"TLS",
+            "controls":[String:Any](),"cookies":[],"images":[String:String](),"runs":[]]
+        guard let data = try? JSONSerialization.data(withJSONObject:frame),
+              let page = try? JSONDecoder().decode(Page.self,from:data) else { fail("History frame") }
+        for (action, delta) in [("Bakåt",-1),("Framåt",1)] {
+            browser.withTestPage(page) { sample in
+                let pipe = Pipe()
+                sample.input = pipe.fileHandleForWriting
+                sample.edits[7] = "draft"
+                let generation = sample.sequence
+                navigate(action)
+                navigate(action)
+                guard sample.waiting, sample.sequence == generation, sample.edits[7] == "draft",
+                      sample.address == page.address else { fail("Traversal replaced the live document") }
+                try? pipe.fileHandleForWriting.close()
+                sample.input = nil
+                let bytes = pipe.fileHandleForReading.readDataToEndOfFile()
+                guard let payload = try? JSONSerialization.jsonObject(with:bytes) as? [String:Any],
+                      payload["op"] as? String == "traverse", payload["delta"] as? Int == delta,
+                      payload["scrollY"] is NSNumber, payload["edits"] == nil else {
+                    fail("Incorrect same-document history message")
+                }
+            }
+        }
+        print("PASS Back and Forward use one live document message and keep drafts local")
+    }
+
     private func testStandaloneSearch(_ browser: Browser, canvas: Canvas) {
         guard resultSummary("Sökresultat\n88 träffar på bibliotek") == "träffar på",
               resultSummary("Sökresultat\n140 sökresultat hittades.\nBibliotek") == "140 sökresultat hittades.",
@@ -481,6 +511,7 @@ final class Probe {
             testProgressiveInput(in:window)
             testFilters(in:window)
             testSearchRecovery(browser,views,palette,click)
+            testDocumentHistory(browser,click)
             testStandaloneSearch(browser,canvas:canvas)
             let example = Tab()
             example.recordFailure("CERTIFICATE_VERIFY_FAILED",description:"certificate")

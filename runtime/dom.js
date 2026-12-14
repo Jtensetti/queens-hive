@@ -1782,6 +1782,21 @@
         set value(v) { if (isCheckable(this)) this.setAttribute("value",v); else super.value=v; }
         get form() { return formOwner(this); }
     }
+    // URL reflection only. A src attribute never authorizes a request or
+    // creates a child realm, and no synthetic load event is dispatched.
+    class HTMLIFrameElement extends Element {
+        constructor(token,id) {
+            if (token!==inputToken) throw new TypeError("Illegal constructor");
+            super("iframe",id);
+        }
+        get src() {
+            const value=this.getAttribute("src");
+            if (value===null) return "";
+            try { return new PageURL(value,this.ownerDocument.baseURI).href; }
+            catch (_) { return value; }
+        }
+        set src(value) { this.setAttribute("src",tokenString(value)); }
+    }
     class DialogElement extends Element {
         get open() { return this.hasAttribute("open"); }
         set open(v) { if (v) this.setAttribute("open",""); else this.removeAttribute("open"); }
@@ -1790,6 +1805,7 @@
         tag=tagInfo(String(tag),validate).local;
         if (tag==="input") return new HTMLInputElement(inputToken,id);
         if (tag==="form") return new HTMLFormElement(inputToken,id);
+        if (tag==="iframe") return new HTMLIFrameElement(inputToken,id);
         if (tag==="link" || tag==="a" || tag==="area") return new RelationElement(tag,id);
         if (tag==="dialog") return new DialogElement(tag,id);
         return new Element(tag,id);
@@ -2089,8 +2105,8 @@
         }
         return [s.id,n.localName,attrs,children(n).map(pack),clickable || popoverButton(n),n.localName === "input" ? n.value : null];
     }
-    // One entry in this realm. Its URL is used only for script-visible values
-    // and relative references. The host still checks against the loaded address.
+    // Each realm owns only its live document's entries. State objects never
+    // cross into the host or a subsequently loaded document.
     const PageURL=URL;
     function cloneHistory(value) {
         const seen=new Map();
@@ -2114,7 +2130,21 @@
         }
         return copy(value,0);
     }
-    let replaceLocation;
+    class PopStateEvent extends Event {
+        constructor(type,options={}) {
+            super(type,options);
+            this.state=Object.hasOwn(options,"state") ? options.state : null;
+        }
+    }
+    class HashChangeEvent extends Event {
+        constructor(type,options={}) {
+            super(type,options);
+            this.oldURL=tokenString(options.oldURL ?? "");
+            this.newURL=tokenString(options.newURL ?? "");
+        }
+    }
+    const historyTasks=[];
+    let replaceLocation, traverseHistory, historyPosition;
     function initHistory(initial, base) {
         loadURL=initial;
         historyURL=undefined;
@@ -2127,39 +2157,124 @@
             const ref=String(value);
             replaceLocation=ref.length<=8192 ? ref : undefined;
         }};
-        for (const key of Object.keys(initial))
-            Object.defineProperty(location,key,{get:()=>loadURL[key],enumerable:true});
+        for (const key of Object.keys(initial)) {
+            const descriptor={get:()=>loadURL[key],enumerable:true};
+            if (key==="hash") descriptor.set=setHash;
+            Object.defineProperty(location,key,descriptor);
+        }
         Object.freeze(location);
         Object.defineProperty(globalThis,"location",{value:location,enumerable:true});
         Object.defineProperties(document,{
             location:{value:location},URL:{get:()=>loadURL.href},documentURI:{get:()=>loadURL.href},
             baseURI:{get:()=>baseURL || loadURL.href}
         });
-        let saved=null;
+        let saved=null, position=0, revision=0;
+        const entries=[{url:initial,data:null}];
+        historyPosition=()=>entries.length===1 ? {} :
+            {documentIndex:position,documentLength:entries.length,documentRevision:revision};
+        function checkedURL(target) {
+            if (initial.protocol!=="https:" || target.protocol!=="https:" ||
+                    target.hostname!==initial.hostname || target.port!==initial.port || target.href.length>8192)
+                throw new DOMException("History must stay on the loaded origin","SecurityError");
+            return {...initial,href:target.href,pathname:target.pathname,search:target.search,hash:target.hash};
+        }
+        function quota() {
+            throw new DOMException("Same-document history limit reached","QuotaExceededError");
+        }
+        function push(url,data) {
+            if (position>=31 || revision>=0x7fffffff) quota();
+            entries[position].scroll=geometry.y;
+            position++;
+            entries.length=position;
+            entries.push({url,data});
+            revision++;
+        }
+        function change(data,unused,url,append) {
+            tokenString(unused); // The title is converted even though it is ignored.
+            const ref=url==null ? "" : tokenString(url);
+            // Never expose the copy retained for future traversals to script.
+            const snapshot=cloneHistory(data), next=cloneHistory(snapshot);
+            let target=loadURL;
+            if (ref) {
+                try {
+                    if (ref.length>8192) throw new TypeError();
+                    target=new PageURL(ref,baseURL || loadURL.href);
+                } catch (_) {
+                    throw new DOMException("Invalid history URL","SecurityError");
+                }
+            }
+            target=checkedURL(target);
+            if (append) push(target,snapshot);
+            else entries[position]={url:target,data:snapshot};
+            saved=next;
+            loadURL=target;
+            if (append || ref) historyURL=target.href;
+        }
+        function hashChange(oldURL,newURL) {
+            globalThis.dispatchEvent(new HashChangeEvent("hashchange",{oldURL,newURL}));
+        }
+        function fragment(url) {
+            const i=url.indexOf("#");
+            return i===-1 ? null : url.slice(i+1);
+        }
+        function setHash(value) {
+            const ref=tokenString(value);
+            if (ref.length>8192) throw new DOMException("Invalid fragment","SecurityError");
+            const target=new PageURL(loadURL.href);
+            // Location.hash keeps an empty fragment, unlike URL.hash.
+            target.hash=ref || "#";
+            const next=checkedURL(target), oldURL=loadURL.href;
+            if (next.href===oldURL) return;
+            if (historyTasks.length>=32) quota();
+            push(next,null);
+            loadURL=next;
+            historyURL=next.href;
+            saved=null;
+            historyTasks.push(()=>hashChange(oldURL,next.href));
+            let id=next.hash.slice(1);
+            try { id=decodeURIComponent(id); } catch (_) {}
+            if (!id) scroll(0,false);
+            else document.getElementById(id)?.scrollIntoView();
+            globalThis.dispatchEvent(new PopStateEvent("popstate",{state:null}));
+        }
+        traverseHistory=delta=>{
+            const index=position+delta;
+            if (!Number.isInteger(index) || !delta || index<0 || index>=entries.length) return false;
+            const oldURL=loadURL.href, entry=entries[index];
+            const restored=cloneHistory(entry.data);
+            entries[position].scroll=geometry.y;
+            position=index;
+            saved=restored;
+            loadURL=entry.url;
+            const newURL=historyURL=entry.url.href;
+            globalThis.dispatchEvent(new PopStateEvent("popstate",{state:saved}));
+            if (entry.scroll!==undefined && entry===entries[position]) scroll(entry.scroll,false);
+            if (fragment(oldURL)!==fragment(newURL))
+                hashChange(oldURL,newURL);
+            return true;
+        };
+        function go(delta) {
+            // Do not synthesize a reload or leave this document for out-of-range requests.
+            if (!delta || Math.abs(delta)>=32) return;
+            if (historyTasks.length>=32) quota();
+            historyTasks.push(()=>traverseHistory(delta));
+        }
         const history={
             get state() { return saved; },
-            get length() { return 1; },
+            get length() { return entries.length; },
+            back() { go(-1); },
+            forward() { go(1); },
+            go(delta=0) { go(delta|0); },
+            pushState(data,unused,url=null) {
+                if (arguments.length<2) throw new TypeError("Missing history arguments");
+                change(data,unused,url,true);
+            },
             replaceState(data,unused,url=null) {
                 if (arguments.length<2) throw new TypeError("Missing history arguments");
-                const ref=url==null ? "" : String(url);
-                const next=cloneHistory(data);
-                if (ref) {
-                    let target;
-                    try {
-                        if (ref.length>8192) throw new TypeError();
-                        target=new PageURL(ref,baseURL || loadURL.href);
-                    } catch (_) {
-                        throw new DOMException("Invalid history URL","SecurityError");
-                    }
-                    if (initial.protocol!=="https:" || target.protocol!=="https:" ||
-                        target.hostname!==initial.hostname || target.port!==initial.port || target.href.length>8192)
-                        throw new DOMException("History must stay on the loaded origin","SecurityError");
-                    loadURL={...initial,href:target.href,pathname:target.pathname,search:target.search,hash:target.hash};
-                    historyURL=loadURL.href;
-                }
-                saved=next;
+                change(data,unused,url,false);
             }
         };
+        Object.assign(globalThis,{PopStateEvent,HashChangeEvent});
         Object.defineProperty(globalThis,"history",{value:history,enumerable:true});
     }
     let baseURL, nextRequest=0;
@@ -2508,6 +2623,120 @@
     delete globalThis.__qhClock;
     let originTime=clock(), epoch=Date.now();
     let nextFrame=0, frameCount=0, frameTime=0, framesLeft=2;
+    function elapsedTime() {
+        const elapsed=clock()-originTime;
+        // Two frames can run in one clock tick. No measurement should
+        // precede the timestamp passed into the current callback.
+        return elapsed<frameTime ? frameTime : elapsed;
+    }
+    // This timeline only covers user-created entries in the current realm.
+    // Keep private values for sorting and resolving marks even if a page
+    // shadows a getter on one of the public wrappers.
+    const timingData=new WeakMap(), timingToken=Symbol(), lastMark=new Map();
+    const timingEntries=[];
+    let timingUnits=0;
+    const legacyTiming=new Set(("navigationStart unloadEventStart unloadEventEnd redirectStart redirectEnd "+
+        "fetchStart domainLookupStart domainLookupEnd connectStart connectEnd secureConnectionStart "+
+        "requestStart responseStart responseEnd domLoading domInteractive domContentLoadedEventStart "+
+        "domContentLoadedEventEnd domComplete loadEventStart loadEventEnd").split(" "));
+    function timingName(value) {
+        const name=tokenString(value);
+        if (name.length>8192) throw new DOMException("Timing name too long","QuotaExceededError");
+        return name;
+    }
+    function timestamp(value) {
+        const t=+value;
+        if (!Number.isFinite(t) || t<0) throw new TypeError("Invalid timestamp");
+        return t;
+    }
+    function endpoint(value) {
+        if (typeof value==="number") return timestamp(value);
+        const name=tokenString(value);
+        if (name==="navigationStart") return 0;
+        if (legacyTiming.has(name)) throw new DOMException("Unavailable navigation timing","InvalidAccessError");
+        if (!lastMark.has(name)) throw new DOMException("Unknown performance mark","SyntaxError");
+        return lastMark.get(name);
+    }
+    class PerformanceEntry {
+        constructor(token=undefined,name,entryType,startTime,duration,detail) {
+            if (token!==timingToken) throw new TypeError("Illegal constructor");
+            // Use the same bounded data clone as history. Retain no page
+            // object, callback or live DOM node in a timeline record.
+            timingData.set(this,{name,entryType,startTime,duration,detail:cloneHistory(detail ?? null)});
+        }
+        get name() { return timingData.get(this).name; }
+        get entryType() { return timingData.get(this).entryType; }
+        get startTime() { return timingData.get(this).startTime; }
+        get duration() { return timingData.get(this).duration; }
+        toJSON() {
+            const {name,entryType,startTime,duration}=timingData.get(this);
+            return {name,entryType,startTime,duration};
+        }
+    }
+    class PerformanceMark extends PerformanceEntry {
+        constructor(name,options={}) {
+            if (!arguments.length || (options!==null && !["object","function"].includes(typeof options)))
+                throw new TypeError("Expected a mark name and optional dictionary");
+            name=timingName(name);
+            if (legacyTiming.has(name)) throw new DOMException("Reserved performance mark","SyntaxError");
+            const detail=options?.detail, start=options?.startTime;
+            super(timingToken,name,"mark",start===undefined ? elapsedTime() : timestamp(start),0,detail);
+        }
+        get detail() {
+            const data=timingData.get(this);
+            if (data?.entryType!=="mark") throw new TypeError("Illegal invocation");
+            return data.detail;
+        }
+    }
+    class PerformanceMeasure extends PerformanceEntry {
+        constructor(token=undefined,name,start,duration,detail) { super(token,name,"measure",start,duration,detail); }
+        get detail() {
+            const data=timingData.get(this);
+            if (data?.entryType!=="measure") throw new TypeError("Illegal invocation");
+            return data.detail;
+        }
+    }
+    function timingCost(value,seen) {
+        if (typeof value==="string") return value.length+8;
+        if (value===null || typeof value!=="object" || seen.has(value)) return 8;
+        seen.add(value);
+        let cost=64+(Array.isArray(value) ? 4*value.length : 0);
+        for (const key of Object.keys(value)) cost+=key.length+16+timingCost(value[key],seen);
+        return cost;
+    }
+    function recordTiming(entry) {
+        const data=timingData.get(entry);
+        const units=data.name.length+(data.detail===null ? 0 : timingCost(data.detail,new Set()));
+        if (timingEntries.length>=8192 || timingUnits+units>1048576)
+            throw new DOMException("User timing buffer full","QuotaExceededError");
+        data.units=units;
+        timingUnits+=units;
+        timingEntries.push(entry);
+        if (data.entryType==="mark" && data.startTime>=(lastMark.get(data.name) ?? 0))
+            lastMark.set(data.name,data.startTime);
+        return entry;
+    }
+    function clearTiming(type,name) {
+        if (name!==undefined) name=tokenString(name);
+        if (type==="mark") {
+            if (name===undefined) lastMark.clear();
+            else lastMark.delete(name);
+        }
+        let retained=0;
+        for (const entry of timingEntries) {
+            const data=timingData.get(entry);
+            if (data.entryType===type && (name===undefined || data.name===name)) timingUnits-=data.units;
+            else timingEntries[retained++]=entry;
+        }
+        timingEntries.length=retained;
+    }
+    function entriesFor(type,name) {
+        if (type!==undefined) type=tokenString(type);
+        return timingEntries.filter(entry=>{
+            const data=timingData.get(entry);
+            return (type===undefined || data.entryType===type) && (name===undefined || data.name===name);
+        }).sort((a,b)=>timingData.get(a).startTime-timingData.get(b).startTime);
+    }
     class Performance extends EventTarget {
         constructor() { throw new TypeError("Illegal constructor"); }
         get timeOrigin() {
@@ -2516,10 +2745,52 @@
         }
         now() {
             if (this!==timeline) throw new TypeError("Illegal invocation");
-            const elapsed=clock()-originTime;
-            // Two synthetic frames can run in one clock tick. A callback
-            // must never observe a time earlier than its frame timestamp.
-            return elapsed<frameTime ? frameTime : elapsed;
+            return elapsedTime();
+        }
+        mark(name,options=undefined) {
+            if (this!==timeline || !arguments.length) throw new TypeError("Invalid mark call");
+            return recordTiming(new PerformanceMark(name,options));
+        }
+        measure(name,options=undefined,endMark=undefined) {
+            if (this!==timeline || !arguments.length) throw new TypeError("Invalid measure call");
+            name=timingName(name);
+            let start,end,duration,detail;
+            if (options!=null && (typeof options==="object" || typeof options==="function")) {
+                ({detail,duration,end,start}=options);
+                if (duration!==undefined) duration=timestamp(duration);
+                if (start!==undefined || end!==undefined || duration!==undefined || detail!==undefined) {
+                    if (endMark!==undefined || (start===undefined && end===undefined) ||
+                        (start!==undefined && end!==undefined && duration!==undefined))
+                        throw new TypeError("Invalid measure options");
+                }
+            } else if (options!=null) start=tokenString(options);
+            if (endMark!==undefined) end=tokenString(endMark);
+            if (end!==undefined) end=endpoint(end);
+            if (start!==undefined) start=endpoint(start);
+            if (end===undefined) end=duration===undefined ? elapsedTime() : start+duration;
+            if (start===undefined) start=duration===undefined ? 0 : end-duration;
+            if (!Number.isFinite(end-start)) throw new TypeError("Invalid duration");
+            return recordTiming(new PerformanceMeasure(timingToken,name,start,end-start,detail));
+        }
+        clearMarks(name=undefined) {
+            if (this!==timeline) throw new TypeError("Illegal invocation");
+            clearTiming("mark",name);
+        }
+        clearMeasures(name=undefined) {
+            if (this!==timeline) throw new TypeError("Illegal invocation");
+            clearTiming("measure",name);
+        }
+        getEntries() {
+            if (this!==timeline) throw new TypeError("Illegal invocation");
+            return entriesFor();
+        }
+        getEntriesByType(type) {
+            if (this!==timeline || !arguments.length) throw new TypeError("Expected an entry type");
+            return entriesFor(tokenString(type));
+        }
+        getEntriesByName(name,type=undefined) {
+            if (this!==timeline || !arguments.length) throw new TypeError("Expected an entry name");
+            return entriesFor(type,tokenString(name));
         }
         toJSON() {
             if (this!==timeline) throw new TypeError("Illegal invocation");
@@ -2527,16 +2798,16 @@
         }
     }
     const timeline=Object.create(Performance.prototype);
-    for (const key of ["timeOrigin","now","toJSON"])
-        Object.defineProperty(Performance.prototype,key,{enumerable:true});
-    Object.defineProperty(Performance.prototype,Symbol.toStringTag,{value:"Performance",configurable:true});
-    Object.defineProperties(globalThis,{
-        Performance:{value:Performance,writable:true,configurable:true},
-        performance:{
-            configurable:true,enumerable:true,
-            get(){return timeline;},
-            set(value){defineData(dataGlobal,"performance",{__proto__:null,value,writable:true,configurable:true,enumerable:true});}
-        }
+    for (const ctor of [Performance,PerformanceEntry,PerformanceMark,PerformanceMeasure]) {
+        for (const key of Object.getOwnPropertyNames(ctor.prototype))
+            if (key!=="constructor") Object.defineProperty(ctor.prototype,key,{enumerable:true});
+        Object.defineProperty(ctor.prototype,Symbol.toStringTag,{value:ctor.name,configurable:true});
+        Object.defineProperty(globalThis,ctor.name,{value:ctor,writable:true,configurable:true});
+    }
+    Object.defineProperty(globalThis,"performance",{
+        configurable:true,enumerable:true,
+        get(){return timeline;},
+        set(value){defineData(dataGlobal,"performance",{__proto__:null,value,writable:true,configurable:true,enumerable:true});}
     });
     function requestAnimationFrame(callback) {
         if (typeof callback!=="function") throw new TypeError("Expected a callback");
@@ -2620,6 +2891,14 @@
                 if (!measured && ids.length) {
                     measured=true;
                     if (deliverResizes()) return step;
+                }
+                // Share the existing callback limit without creating a timer
+                // ID that page code could cancel with clearTimeout.
+                if (timersLeft && historyTasks.length) {
+                    timersLeft--;
+                    try { historyTasks.shift()(); }
+                    catch (_) { listenerErrors++; }
+                    return step;
                 }
                 const timer=timersLeft && timerCount && dueTimer();
                 if (timer) {
@@ -2736,7 +3015,7 @@
     Object.assign(globalThis,{requestAnimationFrame,cancelAnimationFrame,setTimeout,clearTimeout,btoa,atob,DOMTokenList});
     for (const k of ["addEventListener","removeEventListener","dispatchEvent"])
         globalThis[k]=EventTarget.prototype[k].bind(globalThis);
-    Object.assign(globalThis,{window:globalThis,self:globalThis,parent:globalThis,customElements,Node,Element,HTMLElement:Element,HTMLInputElement,HTMLFormElement,Document,DocumentType,DOMImplementation,DOMParser,DocumentFragment,Event,EventTarget,Request,Response,fetch,XMLHttpRequest,
+    Object.assign(globalThis,{window:globalThis,self:globalThis,parent:globalThis,customElements,Node,Element,HTMLElement:Element,HTMLInputElement,HTMLFormElement,HTMLIFrameElement,Document,DocumentType,DOMImplementation,DOMParser,DocumentFragment,Event,EventTarget,Request,Response,fetch,XMLHttpRequest,
         console:{log(){},warn(){},error(){},info(){},debug(){}},devicePixelRatio:1,navigator:{platform:"",userAgent:"QueensHive/0.4",language:"sv-SE"}});
 
     const queries = new Set();
@@ -2848,8 +3127,10 @@
             globalThis.dispatchEvent(new Event("resize"));
             return true;
         case "requests":
-            if (!activeResizes.size && !(framesLeft && frameCount) && !(timersLeft && timerCount)) return takeRequests();
+            if (!activeResizes.size && !(framesLeft && frameCount) && !(timersLeft && (timerCount || historyTasks.length))) return takeRequests();
             return runCallbacks();
+        case "traverse":
+            return (message.delta===1 || message.delta===-1) && traverseHistory(message.delta);
         case "searchDelay":
             return searchDelay();
         case "response": {
@@ -2944,7 +3225,7 @@
                 if (s.definition && s.internals) states[id]=[...s.internals.states].slice(0,128);
                 if (s.indeterminate && node.type==="checkbox") mixedInputs.push(id);
             }
-            return {states,...(mixedInputs.length ? {mixedInputs} : {}),
+            return {states,...historyPosition(),...(mixedInputs.length ? {mixedInputs} : {}),
                 ...(openPopovers.size ? {openPopovers:Array.from(openPopovers,n=>state(n).id)} : {}),
                 historyURL,replaceLocation,tree:children(document).map(pack), scrollToNode, scrollY:geometry.takeScroll(), listenerErrors, rootClick:!!listeners.get(document)?.get("click")?.length ||
                 !!listeners.get(globalThis)?.get("click")?.length || typeof document.onclick==="function" || typeof globalThis.onclick==="function"};

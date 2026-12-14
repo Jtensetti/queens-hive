@@ -114,6 +114,7 @@ class Session:
         self.block_js = block_js
         self.jar = jar
         self.layout_cache = None
+        self.document_history = {}
         self.fetch_count = 0
         self.fetch_observations = []
         self.script_loads = []
@@ -437,6 +438,13 @@ class Session:
         tree = Document.from_snapshot(self.address, snapshot)
         self.replacement = snapshot.get("replaceLocation")
         replacement = snapshot.get("historyURL")
+        fields = ("documentIndex","documentLength","documentRevision")
+        history = {k:snapshot[k] for k in fields if k in snapshot}
+        if history:
+            index,length,revision = (history.get(k) for k in fields)
+            if (replacement is None or any(type(v) is not int for v in (index,length,revision))
+                    or not 0<=index<length or not 2<=length<=32 or not length-1<=revision<=0x7fffffff):
+                raise ValueError("Invalid document history.")
         if replacement is not None:
             # Treat the renderer as untrusted. Never accept its idea of the
             # origin, credentials or navigation type, including on hive: pages.
@@ -444,6 +452,7 @@ class Session:
                     or origin(replacement) != origin(self.address)):
                 raise ValueError("Invalid history replacement.")
             self.document_url = replacement
+        self.document_history = history
         self.apply_base(tree)
         self.tree = tree
         target = snapshot.get("scrollToNode")
@@ -870,6 +879,8 @@ class Session:
         pictures = self.resources(((k,v) for k,v in refs.items() if v),self.pictures,IMAGES,20,2*1024*1024,
                                   preview=publish if preview else None)
         page = frame(pictures)
+        if self.realm and self.status=="active" and not self.local and self.http_status<400:
+            page.update(self.document_history)
         if self.scroll_y is not None:
             page["scrollY"] = self.scroll_y
             self.scroll_y = None
@@ -924,6 +935,17 @@ class Session:
         if i is None or not self.forms_allowed or not submitter(*self.tree.dom[i][1:3]):
             return None,None
         return i,form_index(self.tree,i)
+
+    def traverse(self, delta):
+        # Only the active realm can restore its own entries. A failed
+        # traversal must never turn into an automatic document reload.
+        if (type(delta) is int and delta in (-1,1) and self.realm and self.status=="active"
+                and self.document_history and not self.local and self.http_status<400):
+            target = self.document_history["documentIndex"]+delta
+            if 0<=target<self.document_history["documentLength"]:
+                if self.realm.command({"op":"traverse","delta":delta}) is True:
+                    self.update()
+        return self.render()
 
     def click(self, node, edits=None):
         anchor = None
@@ -1041,6 +1063,9 @@ def main():
                     if event.get("op")=="resize":
                         session.sync_scroll(event.get("scrollY"))
                         page = session.resize(event["width"],event.get("height"))
+                    elif event.get("op")=="traverse":
+                        session.sync_scroll(event.get("scrollY"))
+                        page = session.traverse(event.get("delta"))
                     elif event.get("op")=="script" and isinstance(event.get("source"),str):
                         ok = session.evaluate(event["source"],event.get("scrollY"))
                         session.update()

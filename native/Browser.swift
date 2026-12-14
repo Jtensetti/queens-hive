@@ -491,8 +491,8 @@ final class Browser: NSObject, NSApplicationDelegate, NSWindowDelegate, NSTextFi
         if !mediaDownload.pending { pageNotice.isHidden = true }
         refreshProvider()
         refreshRail()
-        backButton.isEnabled = tab.index > 0
-        forwardButton.isEnabled = tab.index + 1 < tab.history.count
+        backButton.isEnabled = tab.historyStep(-1) != nil
+        forwardButton.isEnabled = tab.historyStep(1) != nil
         let u = URL(string:tab.address)
         origin.stringValue = tab.address.hasPrefix("hive:") ? "Queen’s Hive" : ((u?.host ?? tab.address) + (u?.port.map { ":\($0)" } ?? ""))
         origin.toolTip = tab.address + "\n" + (tab.page?.security ?? tab.mode.name)
@@ -888,8 +888,24 @@ final class Browser: NSObject, NSApplicationDelegate, NSWindowDelegate, NSTextFi
         tabs.append(restored); selected = tabs.count - 1; dismiss()
         if restored.task == nil || restored.page == nil { load(restored,restoring:true) } else { display() }
     }
-    @objc private func back() { if tab.index > 0 { tab.index -= 1; tab.y = 0; load(tab,restoring:true) } }
-    @objc private func forward() { if tab.index + 1 < tab.history.count { tab.index += 1; tab.y = 0; load(tab,restoring:true) } }
+    private func moveHistory(_ delta: Int) {
+        guard let step = tab.historyStep(delta) else { return }
+        switch step {
+        case .traverse:
+            hideTransientControls()
+            send(["op":"traverse", "delta":delta], to:tab)
+            if tab.waiting {
+                backButton.isEnabled = false
+                forwardButton.isEnabled = false
+            }
+        case .load:
+            tab.index += delta
+            tab.y = 0
+            load(tab,restoring:true)
+        }
+    }
+    @objc private func back() { moveHistory(-1) }
+    @objc private func forward() { moveHistory(1) }
     @objc private func reloadPage() { load(tab) }
     @objc private func chooseConnection() {
         let target = tab, sequence = tab.sequence

@@ -95,8 +95,60 @@ import Foundation
         }
         try redirectedSearch()
         print("PASS history and explicit retry after 403, 429, verification and ordinary responses")
+        try checkDocumentHistory()
         try checkStorage()
         try checkSubmittedStorage()
+    }
+
+    static func checkDocumentHistory() throws {
+        let base = "https://library.test/"
+        let first = base + "search", second = first + "#books", later = base + "article"
+        func frame(_ url: String, _ index: Int, _ length: Int, _ revision: Int,
+                   provisional: Bool = false, status: Int = 200, active: Bool = true) throws -> Page {
+            let data: [String:Any] = ["address":url,"httpStatus":status,"title":"Results",
+                "documentIndex":index,"documentLength":length,"documentRevision":revision,
+                "interactive":active,"javascript":active ? "active" : "none","provisional":provisional,
+                "scriptErrors":0,"security":"TLS","controls":[String:Any](),
+                "cookies":[],"images":[String:String](),"runs":[]]
+            return try JSONDecoder().decode(Page.self,from:JSONSerialization.data(withJSONObject:data))
+        }
+        let tab = Tab()
+        tab.visit(second)
+        tab.visit(later)
+        tab.index -= 1
+        precondition(tab.beginLoad(restoring:true))
+        let pipe = Pipe()
+        tab.input = pipe.fileHandleForWriting
+        tab.accept(try frame(second,1,2,1,provisional:true),isSearch:false)
+        precondition(tab.historyStep(-1) == .load)
+        tab.accept(try frame(second,1,2,1),isSearch:false)
+        tab.loading = false
+        tab.edits[1] = "draft"
+        precondition(tab.historyStep(-1) == .traverse && tab.historyStep(1) == .load)
+        precondition(tab.historyStep(0) == nil && tab.historyStep(2) == nil)
+        tab.waiting = true
+        precondition(tab.historyStep(-1) == nil && tab.historyStep(1) == nil)
+        tab.waiting = false
+        tab.accept(try frame(first,0,2,1),isSearch:false)
+        precondition(tab.historyStep(-1) == .load && tab.historyStep(1) == .traverse)
+        precondition(tab.index == 1 && tab.history == ["hive:home", first, later])
+        tab.accept(try frame(second,1,2,1),isSearch:false)
+        precondition(tab.historyStep(-1) == .traverse && tab.historyStep(1) == .load)
+        precondition(tab.input === pipe.fileHandleForWriting && tab.edits[1] == "draft")
+
+        // The same URL and history length can still be a new push after Back.
+        tab.accept(try frame(first,0,2,1),isSearch:false)
+        tab.accept(try frame(second,1,2,2),isSearch:false)
+        precondition(tab.index == 1 && tab.history == ["hive:home", second])
+        precondition(tab.historyStep(1) == nil && tab.historyStep(-1) == .traverse)
+        tab.stop()
+        precondition(tab.historyStep(-1) == nil)
+
+        let invalid = try [frame(first,-1,2,1), frame(first,2,2,1), frame(first,0,33,1),
+                           frame(first,1,2,1,status:403), frame(first,1,2,1,active:false),
+                           frame("hive:home",1,2,1)]
+        for page in invalid { precondition(page.documentHistory == nil) }
+        print("PASS live history, external boundaries, interrupted traversal and forward pruning")
     }
 
     static func checkSubmittedStorage() throws {
