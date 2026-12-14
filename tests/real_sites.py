@@ -3,6 +3,7 @@ import argparse
 from concurrent.futures import ThreadPoolExecutor
 from contextlib import contextmanager
 from datetime import datetime, timezone
+from functools import partial
 import json
 import os
 import re
@@ -168,10 +169,9 @@ def _result_context(parent, tag, attrs):
     return parent
 
 
-def additional_matches(session, page, query, primary):
-    """Count distinct links missed by the locked observer. Never visit them or log URLs."""
+def extra_rows(session, page, query, primary):
+    """Find visible result items missed by the original observer, excluding navigation."""
     known = {row["href"] for row in primary}
-    extra = set()
     contexts = {}
     for run in page["runs"]:
         if (run["kind"] != "text" or not run["href"] or run["href"] in known
@@ -184,15 +184,55 @@ def additional_matches(session, page, query, primary):
                 contexts[index] = _result_context(state, tag, attrs)
             state = contexts[index]
         if state == "item":
-            extra.add(run["href"])
-    return len(extra)
+            yield run
 
 
-def open_hit(session, page, result, engine):
+def additional_matches(session, page, query, primary):
+    return len({r["href"] for r in extra_rows(session, page, query, primary)})
+
+
+def scripted_search(session, page, word):
+    """Only reuse a unique, visible field that echoes an unambiguous URL value."""
+    fields = {r["target"] for r in page["runs"] if r["kind"] == "input" and
+              r["target"] in session.standalone_searches and r["data"] == word}
+    params = parse_qs(urlsplit(page["address"]).query, keep_blank_values=True)
+    names = [name for name, values in params.items() if name and values == [word]]
+    if len(fields) == len(names) == 1:
+        return fields.pop(), names[0]
+
+
+def observed_hits(session, page, query, stage, *, observer):
+    items = search_hits(session, page, query)
+    stage["matches"] = len({r["href"] for r in items})
+    if observer == "original" or items:
+        stage["additional_matches"] = additional_matches(session, page, query, items)
+        # Never switch observers halfway through a multi-step search.
+        return [] if observer == "headings" else items
+    extra = list(extra_rows(session, page, query, items))
+    stage["additional_matches"] = len({r["href"] for r in extra})
+    # Separate evidence for dynamic lists. A heading must be clickable, the
+    # query visible in the field and URL, and this action must have fetched data.
+    responses = stage.get("fetch_observations", [])
+    if (not responses or any(r.get("status") != 200 or r.get("error") for r in responses)
+            or not scripted_search(session, page, query)):
+        return []
+    headings = []
+    for row in extra:
+        link = urlsplit(row["href"])
+        if (row["target"] < 0 or session.links.get(row["target"]) != row["href"]
+                or origin(row["href"]) != origin(session.address) or link.query or link.fragment
+                or query not in link.path.casefold()):
+            continue
+        path = session.tree.nodes[row["node"]]["path"]
+        if any(session.tree.dom[i][1] in ("h1","h2","h3","h4","h5","h6") for i in path):
+            headings.append(row)
+    stage["heading_matches"] = len({r["href"] for r in headings})
+    return headings
+
+
+def open_hit(session, page, result, engine, *, observer="original"):
     query = result["query"]
-    items = search_hits(session,page,query)
-    result["matches"] = len({r["href"] for r in items})
-    result["additional_matches"] = additional_matches(session, page, query, items)
+    items = observed_hits(session, page, query, result, observer=observer)
     if items:
         result["first_hit_colors"] = hit_colors(session,page,items[0])
     result["opened"] = False
@@ -201,11 +241,14 @@ def open_hit(session, page, result, engine):
         if origin(href)!=origin(session.address) or urlsplit(href).query or query not in urlsplit(href).path.casefold():
             continue
         if row["target"]>=0 and checked(session.click(row["target"])).get("follow")!=href:
+            if result.get("heading_matches"):
+                return
             continue
         dest = Session(href,"compatible",engine,block_js=session.block_js,jar=session.jar)
         try:
             opened = checked(dest.render())
             result["opened"] = (origin(dest.address)==origin(session.address) and
+                (not result.get("heading_matches") or dest.address == href) and
                 query in opened["title"].casefold() and
                 any(query in r["data"].casefold() for r in opened["runs"] if r["kind"]=="text"))
             return dest.address
@@ -319,7 +362,24 @@ def stage(result, name):
         result["stages_ms"][name] = round((time.monotonic() - start) * 1000, 1)
 
 
-def search_probe(home=None, *, block_js=False, tab=False):
+def change_scripted_query(session, page, previous, result):
+    field = scripted_search(session, page, previous)
+    if not field:
+        result["error"] = "MissingSearchControl"
+        return None
+    target, name = field
+    start = len(session.fetch_observations)
+    try:
+        updated = checked(session.commit_search(target, result["query"]))
+    finally:
+        record_fetches(result, session, start, new_document=False)
+    params = parse_qs(urlsplit(updated["address"]).query, keep_blank_values=True)
+    result["address_updated"] = (origin(updated["address"]) == origin(page["address"])
+                                 and params.get(name) == [result["query"]])
+    return updated
+
+
+def search_probe(home=None, *, block_js=False, tab=False, structured=False):
     """Reload the saved search URL as Back does, then submit a different search."""
     url = home or "https://www.trelleborg.se/?s=bibliotek"
     result = dict(query="bibliotek",opened=False,stages_ms={})
@@ -350,7 +410,7 @@ def search_probe(home=None, *, block_js=False, tab=False):
                       requests=s.fetch_count,sent=s.fetch_upload_bytes,received=s.fetch_bytes,
                       components=len(s.tree.component_states))
         with stage(result, "first_article"):
-            first = open_hit(s,page,result,engine)
+            first = open_hit(s,page,result,engine,observer="auto" if structured else "original")
         if not result["opened"]:
             return result
         saved = page["address"]
@@ -360,21 +420,27 @@ def search_probe(home=None, *, block_js=False, tab=False):
             back = checked(s.render())
             record_fetches(result.setdefault("back",{}), s)
         result["restored_errors"] = back["scriptErrors"]
-        restored = search_hits(s, back, result["query"])
-        result["back"]["additional_matches"] = additional_matches(s, back, result["query"], restored)
+        scripted = bool(result.get("heading_matches"))
+        observer = "headings" if scripted else "original"
+        restored = observed_hits(s, back, result["query"], result["back"], observer=observer)
         result["restored"] = any(row["href"]==first for row in restored)
         if not result["restored"]:
             return result
         second = result["second"] = dict(query="bygglov")
         with stage(result, "second_results"):
-            new = submit_query(s,back,second,name=None if home else "s")
+            if scripted:
+                new = change_scripted_query(s,back,result["query"],second)
+            else:
+                new = submit_query(s,back,second,name=None if home else "s")
         if new is None:
             result["error"]=second["error"]
+            return result
+        if scripted and not second["address_updated"]:
             return result
         second.update(errors=new["scriptErrors"],listener_errors=s.listener_errors,
                       failed_sources=s.realm.failed_sources if s.realm else [],navigated=new.get("navigated",False))
         with stage(result, "second_article"):
-            other = open_hit(s,new,second,engine)
+            other = open_hit(s,new,second,engine,observer=observer)
         second["distinct"] = bool(other and other!=first)
     except Exception as exc:
         record_error(result, exc)
@@ -388,14 +454,14 @@ def complete_search(flow):
                 all(flow.get("second",{}).get(k) for k in ("address_updated","opened","distinct")))
 
 
-def tab_probe(job):
+def tab_probe(job, *, structured=False):
     home, prior = job
     # Never follow an HTTP refusal or re-submit a failed or unanswered query.
     # Include startup redirect failures, before a search could have been sent.
     if not (complete_search(prior) or
             (prior.get("failed_stage")=="home" and prior.get("redirect_reason")=="limit")):
         return dict(opened=False,skipped="previous_flow_incomplete")
-    return search_probe(home,tab=True)
+    return search_probe(home,tab=True,structured=structured)
 
 
 def probe_sites(sites):
@@ -417,22 +483,24 @@ if __name__=="__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--report",type=Path)
     parser.add_argument("--tab-flows",action="store_true",
-                        help="Also test from the homepage with a fresh cookie jar per town")
+                        help="Also verify scripted heading links and test from home with a fresh cookie jar per town")
     args = parser.parse_args()
     results = probe_sites(SITES)
-    report = dict(utc=datetime.now(timezone.utc).isoformat(),results=results,municipal_search=search_probe())
+    observe = partial(search_probe, structured=args.tab_flows)
+    report = dict(utc=datetime.now(timezone.utc).isoformat(),results=results,municipal_search=observe(),
+                  result_observer="original+scripted-headings" if args.tab_flows else "original")
     print("Municipal search",report["municipal_search"],flush=True)
     # Keep the original eight sites and direct result URL as separate measurements.
     towns = ["https://malmo.se/", "https://lund.se/", "https://helsingborg.se/", "https://ystad.se/"]
     with ThreadPoolExecutor(max_workers=2) as pool:
-        report["municipal_forms"] = dict(zip(towns,pool.map(search_probe,towns)))
+        report["municipal_forms"] = dict(zip(towns,pool.map(observe,towns)))
     for home, flow in report["municipal_forms"].items():
         print("Municipal form",home,flow,flush=True)
     search = report["municipal_search"]
     if args.tab_flows:
         inputs = {"https://www.trelleborg.se/":search, **report["municipal_forms"]}
         with ThreadPoolExecutor(max_workers=2) as pool:
-            report["municipal_tabs"] = tabs = dict(zip(inputs,pool.map(tab_probe,inputs.items())))
+            report["municipal_tabs"] = tabs = dict(zip(inputs,pool.map(partial(tab_probe,structured=True),inputs.items())))
         print("Homepage, search, article, Back, second search and distinct article:",
               sum(map(complete_search,tabs.values())), "of", len(tabs))
     if args.report:

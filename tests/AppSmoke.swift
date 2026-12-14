@@ -104,6 +104,15 @@ final class Probe {
     }
 
     private func testStandaloneSearch(_ browser: Browser, canvas: Canvas) {
+        guard resultSummary("Sökresultat\n88 träffar på bibliotek") == "träffar på",
+              resultSummary("Sökresultat\n140 sökresultat hittades.\nBibliotek") == "140 sökresultat hittades.",
+              resultSummary("Sökresultat\n0 sökresultat hittades.") == nil,
+              resultSummary("Sökresultat\n0 sökresultat hittades.\nFörslag på träffar på andra sidor") == nil,
+              resultSummary("Sökresultat\n-1 sökresultat hittades.") == nil,
+              resultSummary("Sökresultat\nText om 7 sökresultat hittades.") == nil,
+              resultSummary("Sökresultat\nDin sökning gav inga träffar\n1 sökresultat hittades.") == nil else {
+            fail("Incorrect search result summary detection")
+        }
         let control: [String:Any] = ["kind":"search","name":"","form":-1,"autocomplete":"",
             "placeholder":"Sök","login":false]
         let input: [String:Any] = ["kind":"input","data":"","target":7,"tracks":[],"href":"",
@@ -121,6 +130,9 @@ final class Probe {
             sample.input = pipe.fileHandleForWriting
             sample.edits[8] = "unrelated"
             canvas.fill(7,"blå")
+            guard searchField(on:page,in:canvas,value:"blå") == nil else {
+                fail("A local draft was mistaken for a restored search")
+            }
             guard !sample.waiting, NSApp.sendAction(action,to:field.target,from:field),
                   sample.waiting, sample.edits[7] == nil, sample.edits[8] == "unrelated" else {
                 fail("Standalone confirmation changed other edits")
@@ -326,11 +338,31 @@ final class Probe {
     }
 
     private func searchField(on page: Page, in canvas: Canvas, value: String) -> NSTextField? {
-        canvas.subviews.compactMap({$0 as? NSTextField}).first(where: {
-            guard let control = page.controls[String($0.tag)] else { return false }
-            return control.kind == "search" && control.name == "s" && page.submitTargets?[String(control.form)] != nil
-                && $0.stringValue == value
-        })
+        let fields = canvas.subviews.compactMap { $0 as? NSTextField }.filter { field in
+            guard let control = page.controls[String(field.tag)], control.kind == "search",
+                  field.stringValue == value, field.isEnabled, field.isEditable,
+                  !field.isHiddenOrHasHiddenAncestor, field.action != nil else { return false }
+            if control.form >= 0 {
+                return control.name == "s" && page.submitTargets?[String(control.form)] != nil
+            }
+            // After Back the page may restore the submitted query in a scripted input.
+            // Never use an unrelated empty field or a draft left over from the first edit.
+            return !value.isEmpty && control.form == -1 && control.name.isEmpty &&
+                page.interactive && page.javascript == "active" &&
+                page.runs.contains { $0.kind == "input" && $0.target == field.tag && $0.data == value }
+        }
+        return fields.count == 1 ? fields[0] : nil
+    }
+
+    private func resultSummary(_ text: String) -> String? {
+        guard text.contains("Sökresultat"), !text.contains("Din sökning gav inga träffar") else { return nil }
+        // The current summary is a separate paragraph. Match its full positive
+        // count so Find can't jump to the page heading, a snippet or a zero state.
+        if text.contains("sökresultat hittades.") {
+            guard let range = text.range(of:#"(?m)^[1-9][0-9]* sökresultat hittades\.$"#,options:.regularExpression) else { return nil }
+            return String(text[range])
+        }
+        return text.contains("träffar på") ? "träffar på" : nil
     }
 
     private func submitSearch(_ query: String, in field: NSTextField) {
@@ -348,12 +380,15 @@ final class Probe {
         let site = "https://www.trelleborg.se"
         guard page.httpStatus == 200, Workspaces.site(page.address) == site,
               URLComponents(string:page.address)?.queryItems?.filter({ $0.name == "s" }).map(\.value) == [query],
-              text.contains("Sökresultat"), text.contains("träffar på"), !text.contains("Din sökning gav inga träffar"),
+              let marker = resultSummary(text),
+              marker == "träffar på" || page.runs.contains(where: {
+                  $0.kind == "text" && $0.href.isEmpty && $0.data.trimmingCharacters(in:.whitespacesAndNewlines) == marker
+              }),
               text.lowercased().components(separatedBy:query).count > 2 else {
             fail("Wrong address or no populated results for \(query)")
         }
         let viewport = canvas.visibleRect
-        guard canvas.find("träffar på"), let summary = canvas.matchBounds, summary.intersects(viewport) else {
+        guard canvas.find(marker), let summary = canvas.matchBounds, summary.intersects(viewport) else {
             fail("Result summary outside viewport before Find")
         }
         // Only click same-site article links below the summary. Ignore the menu,

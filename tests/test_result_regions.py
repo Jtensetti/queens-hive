@@ -1,4 +1,4 @@
-"""Measure additional result markup without using it to navigate or pass a probe."""
+"""Keep the locked counts separate from opt-in dynamic heading navigation."""
 from contextlib import closing
 import json
 import os
@@ -9,7 +9,7 @@ from unittest.mock import patch
 from urllib.parse import parse_qs, urlsplit
 
 sys.path.insert(0, str(Path(__file__).parent))
-from real_sites import ROOT, Session, open_hit, search_probe
+from real_sites import ROOT, Session, complete_search, open_hit, search_probe
 from transport import Reply
 
 ENGINE = Path(os.environ.get("HIVE_ENGINE", ROOT / ".build/hive-page"))
@@ -17,6 +17,67 @@ BASE = "https://library.test/"
 
 
 class ResultRegions(unittest.TestCase):
+    def run_dynamic(self, *, structured=True, field='', region='main', heading='h2',
+                    update=True, status=200, cancel=False):
+        def reply(url, *args, **kwargs):
+            parts = urlsplit(url)
+            if parts.path == "/find":
+                word = parse_qs(parts.query)["term"][0]
+                return Reply(json.dumps(word), url, "application/json", "", "", "", status=status)
+            if parts.path != "/":
+                word = parts.path.strip("/")
+                return Reply(f"<title>{word}</title><h1>{word}</h1>", url, "text/html", "", "", "")
+            html = "<form><input type=search name=term></form>"
+            if parts.query:
+                html = f"""<input type=search value=bibliotek>{field}
+                    <{region} class="catalog-search__hits"><article>
+                      <{heading}><a></a></{heading}>
+                    </article></{region}>
+                    <script>
+                    const input=document.querySelector('input'), link=document.querySelector('a');
+                    function show(q) {{
+                        fetch('/find?term='+q).then(r=>r.json()).then(word=>{{
+                            link.textContent=word;
+                            link.href='/'+word+'/';
+                            {"history.replaceState(null,'','?term='+word);" if update else ""}
+                        }});
+                    }}
+                    link.addEventListener('click', e=>{{{"e.preventDefault()" if cancel else ""}}});
+                    input.addEventListener('input',()=>show(input.value));
+                    show(input.value);
+                    </script>"""
+            return Reply(html, url, "text/html", "", "", "")
+
+        with patch("browser.fetch", side_effect=reply) as network:
+            result = search_probe(BASE, structured=structured)
+        return result, [urlsplit(call.args[0]).path for call in network.call_args_list]
+
+    def test_strict_heading_probe_exercises_three_responses_and_keeps_old_counts(self):
+        old, visits = self.run_dynamic(structured=False)
+        self.assertFalse(complete_search(old))
+        self.assertEqual(visits, ["/", "/", "/find"])
+        result, visits = self.run_dynamic()
+        self.assertTrue(complete_search(result), result)
+        self.assertEqual(visits, ["/", "/", "/find", "/bibliotek/", "/", "/find", "/find", "/bygglov/"])
+        self.assertEqual(result["matches"], 0)
+        for stage in (result, result["back"], result["second"]):
+            self.assertEqual(stage["additional_matches"], 1)
+            self.assertEqual(stage["heading_matches"], 1)
+            self.assertEqual([o["status"] for o in stage["fetch_observations"]], [200])
+
+    def test_heading_probe_never_opens_unconfirmed_results(self):
+        for options in (dict(region="nav"), dict(region="footer"), dict(heading="div"),
+                        dict(field="<input type=search value=bibliotek>"), dict(status=403), dict(cancel=True)):
+            with self.subTest(options=options):
+                result, visits = self.run_dynamic(**options)
+                self.assertFalse(result["opened"])
+                self.assertNotIn("error", result)
+                self.assertEqual(visits, ["/", "/", "/find"])
+        result, visits = self.run_dynamic(update=False)
+        self.assertFalse(complete_search(result))
+        self.assertFalse(result["second"]["address_updated"])
+        self.assertNotIn("/bygglov/", visits)
+
     def test_recorded_shapes_render_click_and_open_even_when_not_counted(self):
         controls = json.loads((ROOT / "docs/results/observer-b8102d7.json").read_text())
         for case in controls["cases"]:
