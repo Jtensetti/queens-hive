@@ -1,0 +1,127 @@
+{
+  "commit": "ea86d0ab862b99c78940267b6096b078395a4e69",
+  "date": "2026-12-14",
+  "scope": "Target-specific connect-src, anonymous CORS, preflight and the minimal Fetch/XMLHttpRequest surface captured from Lund's Cludo search. This is not a claim of complete Fetch, CORS or XHR compatibility.",
+  "requestBoundary": {
+    "methods": ["GET", "POST"],
+    "authorHeaders": ["Accept", "Authorization", "Content-Type"],
+    "contentTypes": ["application/json", "application/x-www-form-urlencoded"],
+    "maximumHeaders": 3,
+    "maximumHeaderBytes": 4096,
+    "maximumBodyBytes": 65536,
+    "maximumDocumentUploadBytes": 262144,
+    "maximumRequestsPerDocument": 16,
+    "maximumResponseBytes": 262144,
+    "maximumDocumentResponseBytes": 1048576,
+    "crossOriginCredentials": false,
+    "preflightCache": false,
+    "responseHeadersExposed": false
+  },
+  "networkPolicy": {
+    "csp": "Every effective connect-src, or default-src fallback, must admit the exact HTTPS target. self, exact host/port/path, https: and * are the implemented subset.",
+    "corsOrigin": "The serialized origin of the final document, never the API target.",
+    "preflight": "OPTIONS shares the request's absolute deadline and CSP path. It carries no body, cookie or Authorization. A framed non-empty response body is rejected before the API request.",
+    "redirects": "Every hop remains on the original API origin and inside the admitted CSP path. Preflight redirects and redirects after a non-simple request are rejected.",
+    "cookies": "Anonymous cross-origin requests neither send cookies nor accept Set-Cookie. Same-origin requests retain the profile jar.",
+    "deliberateStrictness": "CSP paths are checked again after redirects, which is intentionally stricter than CSP3 path matching after a redirect."
+  },
+  "runtime": {
+    "fetch": "GET and POST with bounded text, JSON or URLSearchParams bodies and text/JSON responses.",
+    "xhr": "Asynchronous GET/POST; open, setRequestHeader, send and abort; readyState, status, responseURL, text/JSON response; readystatechange, load, error, abort and loadend.",
+    "base64": "Bounded Latin-1 btoa and forgiving-base64 atob. Cludo's captured Authorization construction is covered.",
+    "sharedLimits": "Fetch and XHR use the same 16-call queue, host checks, deadline, upload and response budgets.",
+    "notImplemented": [
+      "credentialed cross-origin CORS",
+      "response-header exposure and statusText",
+      "XHR upload, timeout and progress interfaces",
+      "streaming Fetch or XHR",
+      "the complete Fetch, CORS and XMLHttpRequest standards"
+    ]
+  },
+  "verification": {
+    "localProjectTests": {"passed": 456, "total": 456, "elapsedSeconds": 38.947},
+    "lockedWptUrlCases": {"passed": 115, "total": 115, "incompleteFiles": 0},
+    "jquery": "jQuery 3.7.1 passed with restricted scripts, live search filters and cancelled submission.",
+    "localPublicNetwork": "Unavailable in the execution environment because DNS resolution was blocked. No public-site result was inferred from that failure.",
+    "syntheticTls": {
+      "positive": "A two-origin TLS 1.3 document used btoa, XHR, JSON and Authorization. It completed OPTIONS then POST, exposed the visible JSON result, reported readyState 1-2-3-4 and loadend, and sent the document origin.",
+      "negative": [
+        "missing Authorization in Access-Control-Allow-Headers prevented the API request",
+        "redirected preflight and duplicate Access-Control-Allow-Origin were rejected",
+        "cross-origin withCredentials failed before API network",
+        "preflight response bytes could not create a second payload budget",
+        "cross-origin cookies and Set-Cookie were not accepted",
+        "an old XHR response could not overwrite a reopened or aborted request"
+      ]
+    },
+    "independentReview": {
+      "securityBlockersRemaining": 0,
+      "findingsFixedBeforeCommit": [
+        "GET Content-Type was preflighted but omitted from the main request",
+        "a preflight response could read outside the document response budget",
+        "a bodyless POST could take an initial GET socket",
+        "the CORS safelist check omitted the backtick byte in Accept",
+        "XHR could continue to load after abort or open from readyState handlers",
+        "Cludo stopped before XHR because btoa was absent",
+        "open reset withCredentials instead of preserving the property"
+      ]
+    },
+    "githubActions": {
+      "run": 49284829019,
+      "runNumber": 107,
+      "engine": "success: 456 tests, history, 115 locked WPT cases, jQuery, public sites and layout/memory/DOM measurements",
+      "mac": [
+        "macOS 15 arm64: success",
+        "macOS 26 Intel x86_64: success"
+      ],
+      "macChecks": [
+        "standalone app and transport",
+        "profile separation and Keychain",
+        "fullscreen video and ten-second seek controls",
+        "native UI and public MDN pages"
+      ],
+      "artifacts": [
+        {"id": 16750437226, "name": "Crownboard-live-sites", "sha256": "19e9566a9d777b302c41e27fbbae166f20be31b45d88155ba440c7edc8e83cf9"},
+        {"id": 16750987369, "name": "QueensHive-mac-arm64", "sha256": "1f894919f7fc9eba52c5753f73da937bf4c19b6128681fc31806ea99709693ac"},
+        {"id": 16751138160, "name": "QueensHive-mac-x86_64", "sha256": "3fdbfc3ad6fc90d8cfe2b69056856723d7aeeaa5b4ab0edd2075ca342c5cb04a"},
+        {"id": 16750602696, "name": "Fullscreen-arm64", "sha256": "81671f9f28fbbe310483570f0736648cf4fbaf08dbf9d5c67b3e46d0aeb5af5c"},
+        {"id": 16750608402, "name": "Fullscreen-x86_64", "sha256": "5663d5486b2e168848ec51837cd3f0df5ebbbc66488b3799d2d19fe45e500321"}
+      ]
+    }
+  },
+  "liveComparisonToA236473": {
+    "method": "One public-network CI run per revision on different runners. It records observations but does not establish a causal performance change.",
+    "transportMatrix": "compatible 8/8, hybrid 6/8, strict 0/8 on both revisions",
+    "completeMunicipalFlows": "2/5 -> 1/5; Trelleborg completed, while Ystad timed out before response headers in the new run",
+    "malmo": "connect timeout before the page loaded",
+    "lund": "timeout before response headers; the run could not test the new CORS/XHR path",
+    "helsingborg": {
+      "completeScriptResponses": 22,
+      "scriptErrors": 8,
+      "listenerErrors": 3,
+      "apiRequests": 0,
+      "verifiedMatches": 0
+    },
+    "trelleborgMilliseconds": {
+      "firstResults": "6831.5 -> 6793.8",
+      "firstArticle": "6013.4 -> 6265.6",
+      "back": "6712.5 -> 6729.9",
+      "secondResults": "1380.1 -> 1329.5",
+      "secondArticle": "5729.0 -> 5714.5"
+    },
+    "fixedFeedBenchmark": {
+      "sameRender": true,
+      "wallMilliseconds": "39.946 -> 32.423",
+      "cpuMilliseconds": "51.910 -> 42.625",
+      "peakMiB": "12.773 -> 12.773",
+      "note": "The reference binary and runner also changed speed; no speed claim is made."
+    },
+    "domLookupNanoseconds": "271.4 -> 227.9; Chrome measured 48.0 in the new run"
+  },
+  "notVerified": [
+    "a visible Lund result, opened article and Back on the public page",
+    "Helsingborg's relative module graph and search API",
+    "full Fetch, CORS or XHR compatibility",
+    "whole-app process-tree memory or energy on physical devices"
+  ]
+}
