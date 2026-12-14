@@ -1,0 +1,74 @@
+{
+  "commit": "cc166c91f140b9eef2d17fce7c816e5cdb420a09",
+  "date": "2026-12-14",
+  "platform": "Linux x86_64",
+  "python": "3.15.2",
+  "scope": "URL-specific CSP script sources and credentialless cross-origin classic scripts",
+  "verification": {
+    "projectTests": {"passed": 428, "failed": 0},
+    "lockedWptUrlCases": {"passed": 115, "failed": 0, "incompleteFiles": 0},
+    "targetedScriptTests": {"passed": 32, "failed": 0},
+    "independentReviews": 3
+  },
+  "savedLundReplay": {
+    "source": "saved HTML and response CSP captured 2026-12-14",
+    "scriptElements": 60,
+    "eligibleExternalReferences": 31,
+    "uniqueExternalReferences": 31,
+    "networkAddressCap": 24,
+    "credentiallessCrossOriginReferences": 3,
+    "sourceBoundReferences": 31,
+    "searchChainPositionsWithinUniqueReferences": {
+      "customerCludoSearchCore": 20,
+      "customerCludoResultsComponent": 21,
+      "localCludoConfiguration": 22,
+      "localExperienceConfiguration": 23
+    },
+    "searchCoreBytes": 253268,
+    "resultsComponentBytes": 757896,
+    "executed": false,
+    "visibleResultVerified": false
+  },
+  "securityBoundaries": {
+    "schemes": ["https"],
+    "hostMatching": "exact DNS host only",
+    "pathMatching": "case-sensitive exact file or component prefix after percent decoding",
+    "policyIntersection": true,
+    "thirdPartyCookies": false,
+    "redirectOriginLocked": true,
+    "redirectPathRechecked": true,
+    "crossOriginResourcePolicyEnforced": true,
+    "crossOriginModules": false,
+    "crossOriginSri": false,
+    "crossoriginAttribute": false,
+    "scriptBatchBytes": 3145728,
+    "scriptFileBytes": 393216,
+    "executedSourceBytes": 1048576,
+    "deadlineSeconds": 4
+  },
+  "lockedNegativeCases": [
+    "wrong host, port or path",
+    "wildcards, IP literals and broad scheme sources",
+    "malformed or empty ports",
+    "literal and percent-encoded dot segments",
+    "conflicting second CSP policy",
+    "same-origin and cross-origin redirects outside the allowed CSP path",
+    "CORP same-origin on a cross-origin response",
+    "cross-origin module, SRI and crossorigin modes",
+    "third-party cookie disclosure"
+  ],
+  "knownRemainingBlockers": [
+    "deterministic reuse of unused portions of the existing 3 MiB batch budget",
+    "the 1 MiB executed-source ceiling for Lund's complete script chain",
+    "connect-src URL matching and CORS response enforcement",
+    "preflight, JSON and Authorization request headers",
+    "a bounded XMLHttpRequest facade and streaming response support",
+    "a bounded transitive module graph for Helsingborg"
+  ],
+  "claims": {
+    "lundSearchWorks": false,
+    "compatibilityImproved": "The two explicitly allowed cross-origin Cludo classics are now admitted by the planner.",
+    "performanceImproved": false,
+    "releasePublished": false
+  }
+}
