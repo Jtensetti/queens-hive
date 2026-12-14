@@ -1,0 +1,343 @@
+{
+  "date": "2026-12-14",
+  "goals_open": [
+    "Q1",
+    "Q3",
+    "Q4",
+    "Q7",
+    "C1",
+    "C2",
+    "C3",
+    "C4",
+    "C6",
+    "C7"
+  ],
+  "ci": {
+    "revision": "bdd1121edc35a3460fc04ab6759786c0ab6dd726",
+    "run": 49327948872,
+    "linux": {
+      "job": 151788858422,
+      "tests_passed": 515,
+      "url_wpt_passed": 115,
+      "jquery": "3.7.1 PASS",
+      "trelleborg": {
+        "searches": [
+          "bibliotek",
+          "bygglov"
+        ],
+        "direct_ms": [
+          3964.7,
+          5125.9,
+          4093,
+          876.3,
+          3306.5
+        ],
+        "tab_home_ms": 4339.3,
+        "tab_ms": [
+          4391,
+          4958.3,
+          4134.7,
+          872.3,
+          3344.8
+        ],
+        "order": [
+          "first results",
+          "first article",
+          "Back",
+          "second results",
+          "second article"
+        ],
+        "original_matches": [
+          0,
+          0
+        ],
+        "additional_matches": [
+          20,
+          20
+        ],
+        "eligible_heading_urls": [
+          2,
+          3
+        ],
+        "restored_first_hit": true,
+        "distinct_articles": true,
+        "script_errors": [
+          1,
+          1
+        ],
+        "failed_sources": [
+          [
+            8
+          ],
+          [
+            8
+          ]
+        ]
+      },
+      "completed_municipal_flows": [
+        "Trelleborg",
+        "Ystad"
+      ],
+      "other_flows": {
+        "Malmo": "connection timeout",
+        "Lund": "no verified hits",
+        "Helsingborg": "MissingSearchControl"
+      },
+      "microbench_dom_id_ns": {
+        "crownboard": 217.4,
+        "chrome_158": 57.8
+      },
+      "feed": {
+        "sample_count": 11,
+        "matching_render": true,
+        "wall_ms": 38.179,
+        "cpu_ms": 48.883,
+        "peak_mib": 12.773,
+        "previous_ci_112": {
+          "wall_ms": 33.243,
+          "cpu_ms": 43.412,
+          "peak_mib": 12.773
+        }
+      }
+    },
+    "mac": {
+      "arm64_job": 151792736645,
+      "x86_64_job": 151792736692,
+      "viewport_pt": [
+        1024,
+        1920
+      ],
+      "native_search_two_articles_and_back": true
+    },
+    "artifacts": [
+      {
+        "id": 16778960101,
+        "name": "Fullscreen-x86_64",
+        "bytes": 1913233,
+        "sha256": "3a02530f5bd4ee3ea0a17a0cf2f37ca8ab09df9dca765710928382e70d4445e9"
+      },
+      {
+        "id": 16777412515,
+        "name": "QueensHive-mac-x86_64",
+        "bytes": 36254523,
+        "sha256": "d72059c4c071ea281e5c653763a89baceda47f4a3c359d0e476c03831e831b7b"
+      },
+      {
+        "id": 16776197628,
+        "name": "Fullscreen-arm64",
+        "bytes": 643841,
+        "sha256": "ea71da10a21bc9a0055304714cf2acf4cab225a598dc9b71aa39a167dd0d5e3b"
+      },
+      {
+        "id": 16774948070,
+        "name": "Crownboard-live-sites",
+        "bytes": 10742,
+        "sha256": "f896ca926ae2c997ce94d5c419e059c8333e27fc6224993c7a3d0415d41fbaec"
+      },
+      {
+        "id": 16774879071,
+        "name": "QueensHive-mac-arm64",
+        "bytes": 35697386,
+        "sha256": "33fae02182415234929ea1eb62eaeb29cfe2d7c1aa0aadacdfe6430e729b5a91"
+      }
+    ]
+  },
+  "local": {
+    "os": "Linux x86_64",
+    "python": "3.15.2",
+    "revisions": {
+      "token_lists": "5979deb10b6615663ccae79a01814193bcd5768b",
+      "style_reuse": "2696da015d06003187d5de6e12ce7db14efc0183",
+      "image_policy": "846ba6ca9bcdf14a96960be6b7e21ab6cb5aeee2",
+      "responsive_css": "2c114a2bf8824d8564d1ab546d5d480debc00660"
+    },
+    "tests_passed": 524,
+    "test_seconds": 45.039,
+    "url_wpt_passed": 115,
+    "incomplete_files": 0,
+    "jquery": "3.7.1 PASS",
+    "references": [
+      "Chromium 158.0.8127.0",
+      "Firefox 153.0",
+      "Playwright WebKit 26.5"
+    ],
+    "reference_checks": [
+      "Three live token list fixtures and inert form with out-of-range property access matched all three engines.",
+      "Nine geometry reads across inline changes, hidden ancestors and reparenting matched all three engines.",
+      "Compact media clause and escaped class matched at widths 1248, 1280 and 1599, missed at 1247 and 1600. Both malformed variants missed."
+    ],
+    "replay": {
+      "method": "Previously captured public responses at the transport boundary. No cookie, credentials or response bodies included.",
+      "trelleborg": {
+        "revision": "2696da015d06003187d5de6e12ce7db14efc0183",
+        "homepage_and_direct": true,
+        "first_and_second_hits": [
+          20,
+          20
+        ],
+        "heading_links": [
+          2,
+          3
+        ],
+        "active": true,
+        "first_second_and_restored_script_errors": [
+          0,
+          0,
+          0
+        ],
+        "both_articles_opened": true,
+        "back_by_url_reload": true
+      },
+      "logo": {
+        "revision": "846ba6ca9bcdf14a96960be6b7e21ab6cb5aeee2",
+        "first_attempt_missing": true,
+        "with_recorded_https_response_sanitized_svg_bytes": 8301,
+        "live_mac_verification_pending": true
+      },
+      "helsingborg": {
+        "revision": "2c114a2bf8824d8564d1ab546d5d480debc00660",
+        "before_search_fields_at_1280": 0,
+        "panel_opened_widths": [
+          1280,
+          1920
+        ],
+        "search_fields_after": 1,
+        "submitted_at_1280": true,
+        "address_updated": true,
+        "home_script_and_listener_errors": 5,
+        "results_script_and_listener_errors": 4,
+        "api_requests": 0,
+        "verified_hits": 0,
+        "limitations": "Partial snapshot. Only 13 scripts loaded on the home page and 12 on results. Search module registered but did not run successfully. No live success claimed."
+      }
+    },
+    "style_comparison": {
+      "before": "5979deb10b6615663ccae79a01814193bcd5768b",
+      "after": "2696da015d06003187d5de6e12ce7db14efc0183",
+      "before_js_sha256": "87fd2f5ad86bd9a164227fcc7972152f8d3c92d879b6f47c1bf69e30cbacce7d",
+      "after_js_sha256": "6c7fc581f1a3baca248bf11cc004a16dbf2a5823341b54cfe6b55a46429350bd",
+      "method": "Offline home replay, fresh document per attempt. time.monotonic around Realm.exchange ready, not navigation. VmHWM of crownboard-js immediately after ready, not total browser memory. Alternating order across 10 pairs. Initial diagnostic probes also saw budget exits on the old and token-only runtimes. No timeouts during this series. One standalone pre-series attempt at 621.9 ms was discarded due to harness output formatting failure.",
+      "script_state_all": "active",
+      "script_and_listener_errors_all": 0,
+      "paint_runs_all": 1181,
+      "paint_runs_sha256_sorted_json": "e844a93038bf2017cdd947aba1663f06a3b1742abf877da5f51505c241cf07a9",
+      "columns": [
+        "variant",
+        "ready_wall_ms",
+        "js_peak_kib"
+      ],
+      "measurements": [
+        [
+          "before",
+          738.3,
+          11716
+        ],
+        [
+          "after",
+          297.1,
+          12020
+        ],
+        [
+          "after",
+          320.3,
+          12020
+        ],
+        [
+          "before",
+          710.8,
+          11712
+        ],
+        [
+          "before",
+          715.2,
+          11716
+        ],
+        [
+          "after",
+          482.1,
+          12020
+        ],
+        [
+          "after",
+          340.2,
+          11992
+        ],
+        [
+          "before",
+          698.4,
+          11712
+        ],
+        [
+          "before",
+          701,
+          11712
+        ],
+        [
+          "after",
+          314.5,
+          12024
+        ],
+        [
+          "after",
+          307.1,
+          12024
+        ],
+        [
+          "before",
+          637.6,
+          11712
+        ],
+        [
+          "before",
+          633.5,
+          11712
+        ],
+        [
+          "after",
+          312,
+          12056
+        ],
+        [
+          "after",
+          323.8,
+          11988
+        ],
+        [
+          "before",
+          698,
+          11712
+        ],
+        [
+          "before",
+          716.6,
+          11708
+        ],
+        [
+          "after",
+          347.3,
+          11984
+        ],
+        [
+          "after",
+          340.8,
+          12024
+        ],
+        [
+          "before",
+          650.2,
+          11712
+        ]
+      ],
+      "median_before": [
+        699.7,
+        11712
+      ],
+      "median_after": [
+        322.05,
+        12020
+      ],
+      "peak_kib_regression": 308,
+      "full_page_or_reference_speed_win": false
+    }
+  }
+}
