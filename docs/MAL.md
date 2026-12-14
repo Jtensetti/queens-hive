@@ -2,6 +2,19 @@
 
 En person ska kunna använda Queen’s Hive som enda webbläsare för vardagsuppgifter, även på en enklare telefon. En snabb start, ett enstaka prestandaprov eller en välrenderad startsida räcker inte för att nå målet.
 
+## Vad som krävs för att vinna
+
+**Målet är öppet.** Varje plattform måste klara samtliga tio delmål nedan i tre utgåvekandidater i rad. Ett misslyckat försök bryter serien för den berörda uppgiften. Saknade mätningar, rena läsarlägen och körningar utan fungerande referens redovisas separat. Ingen sammanvägd poäng får dölja en förlorad jämförelse. [Mätprotokollet](PROVNING.md) anger hur vi testar hastighet, säkerhet, formgivning och första användning. [Senaste prov och testbyggen](#sokning-i-alla-klienter).
+
+| Plattform | Jämför på samma enhet | Vad som återstår före ett fullständigt prov |
+| --- | --- | --- |
+| macOS | Safari, Chrome och Firefox | Kontrollera både Apple Silicon och Intel med riktiga flikar, webbappar, video och inmatning. |
+| Windows | Edge, Chrome och Firefox | Anslut Crownboard till fönstret. Verifiera mus, tangentbord, skärmläsare och flera skärmskalor. |
+| Linux | Chrome och Firefox | Anslut Crownboard. Verifiera Wayland och X11, fraktionell skalning och bildskärmsbyte. |
+| iOS | Safari, Chrome och Firefox med angiven faktisk motor | Kör på fysisk iPhone, verifiera motorbehörighet, signering, tangentbord, VoiceOver och återgång ur bakgrunden. |
+| Android | Chrome och Firefox, separat Vanadium på GrapheneOS | Anslut Crownboard. Kör på en enklare och en aktuell telefon. Kontrollera TalkBack, systemets Bakåt och minnestryck. |
+| F-Droid | Samma Android-prov från ett oberoende ombygge | Kontrollera godkänd licens, beroenden, byggrecept, identiska byte och säker uppdatering med bibehållen profil. |
+
 ## Hur vi bedömer en version
 
 Testa samma uppgift och innehåll på samma hårdvara. Ange version, operativsystem, nät, skärm, antal mätningar, kall eller varm start samt bortfall. Redovisa varje motor för sig. Chrome och Chromium delar Blink och räknas som en motorfamilj. Playwright WebKit ger en indikation på motorn, Safari på en Apple-enhet är ett eget slutprov. Firefox representerar Gecko. Vanadium jämförs på en stödd Android-enhet med motsvarande skydd aktiverade. Referensmotorer ingår bara i tester.
@@ -472,3 +485,66 @@ I [senaste uppslagsprovet](results/render-ci-3b804ee.json) tog ett id-uppslag 36
 [Skärmbilderna](results/link-screens-3b804ee.json) visar hela fönsterbredden på 1 024 respektive 1 920 punkter. De sex bilderna var pixelidentiska med 5409401 på respektive plattform. Mot ec17935 skilde sig färgen på filterkontrollerna på Intel, från grå till blå. Startsidan och träfflistan var oförändrade. [Paketkontrollen](results/packages-3b804ee.json) verifierade arkiven, fyra körbara filer per processor, alla 15 Python-filer i värdprogrammet och startsidan Ny flik. [Hämta testbyggen](../ports/README.md#aktuella-testbyggen).
 
 Närmast återstår att bekräfta en synlig träff i fler kommuner och att jämföra bildspelets elementmått med referenserna. Prova sökningen igen när en tillåten skriptkedja har kunnat köras. Varken ett ändrat adressfält eller ett uteblivet skriptfel visar i sig att sidan fungerar.
+
+<a id="sokning-i-alla-klienter"></a>
+
+## Sökning i alla klienter den 14 december 2026
+
+**Delmål 1, 2, 4, 6, 7 och 9 är fortfarande öppna.** [Testbyggen och bilder](../ports/README.md#aktuella-testbyggen) finns för Mac med Crownboard samt för Windows, Linux, Android och iOS i läsläge. [Mätprotokollet](PROVNING.md) och de 30 separata kontrolluppgifterna är fastlagda. Slutprovet har inte körts.
+
+### Från sökfält till två artiklar
+
+Retur fungerar nu också i ett enkelt GET-formulär med ett synligt namngivet sökfält utan knapp. Crownboard skickar händelser för inmatning, ändring och avbrytbar formulärinlämning. Utan knapp blir `submitter` tom och inget klick skapas. Motorn läser om formuläret efter lyssnarna och kontrollerar mål och omdirigeringar mot tillåtna ursprung och CSP. En saknad omdirigeringsadress och för många omdirigeringar får olika felbesked.
+
+I [tolv kontrollerade fall](results/implicit-3cda64d.json) gav Chromium 158, Firefox 153 och WebKit 26.5 samma titel och ordnade GET-adresser i tre upprepningar på Linux. Crownboard gick från 3 till 9 överensstämmelser. Dolt filter, dold knapp och fält utan namn återstår. Provet använder fångade anrop och säger inget om nätets svarstid.
+
+[Motorprovet och båda Mac-byggena](https://github.com/Jtensetti/queens-hive/actions/runs/49235737585) klarade vardera 416 projekttester. På båda Mac-arkitekturerna gick det att öppna trelleborg.se från adressfältet, söka, öppna en artikel, gå tillbaka och välja en annan artikel efter en ny sökning. Skärm, fönster, rullvy och rityta hade samma bredd vid 1 024 respektive 1 920 punkter. Bilderna visar sökfältet över fotot och läsbara träffar utan svarta sidofält. MDN:s dynamiska kort och en offentlig MP4 fungerade. [Första paketkontrollen](results/packages-3cda64d.json) och [omprovet](results/packages-e88b061.json) omfattar arkiv, processorarkitektur, motorns värdkod och bilder.
+
+| Linux, samma ordinarie prov | Två olika artiklar | Bibliotek, ms | Bakåt, ms | Bygglov, ms |
+| --- | ---: | ---: | ---: | ---: |
+| [679c3c5](results/network-679c3c5.json) | 2/5 | 6 464,5 | 6 334,5 | 1 276,2 |
+| [3cda64d](results/network-3cda64d.json) | 1/5 | 5 180,9 | 4 942,6 | 1 184,9 |
+| [e88b061](results/network-e88b061.json) | 2/5 | 5 125,2 | 4 827,2 | 1 283,7 |
+
+Tiderna gäller Trelleborg från direktlänken till första resultatlistan. De fyra andra kommunerna provades från startsidan. Varje rad är ett enstaka nätprov. Den andra sökningen blev långsammare i sista körningen. Ystad och Lund fick tidigare fel vid omdirigering. Dessa återkom inte i sista provet. Orsaken är fortfarande oklar.
+
+Det nya tilläggsprovet börjar på startsidan med en separat kakburk per flik. I Trelleborg hittade provet 24 matchande länkar för vardera frågan, i Ystad 5 och 10. Båda klarade artikel, Bakåt och en ny artikel. Trelleborg tog 6 255 ms till startsidan, 5 488 till första listan, 5 583 tillbaka och 1 219 till andra listan. Det ordinarie provet fick tidsgräns i Malmö och noll verifierade träffar i Lund och Helsingborg. Helsingborg hade åtta skriptfel. De tre ofullständiga flödena upprepades inte automatiskt.
+
+**Webbsökning.** Första låsta frågan *bibliotek i Trelleborg* provades en gång per tjänst i [e88b061](results/network-e88b061.json) utan skript och underresurser. DuckDuckGo klarade träff, mellansida, artikel och Bakåt. Mojeek gav 403, Qwant och Google gav 200 utan verifierad träff. Det är en lyckad kedja av fyra försök. 76 av 80 kombinationer återstår i denna serie. Mojeek är fortsatt förvalt. Byte av tjänst kräver användarens val och en ny bekräftelse.
+
+### Laddtid och kompatibilitet
+
+Crownboard kan återanvända en ledig HTTPS-anslutning från skript till stilmall under begränsad tid i samma dokument, med samma ursprung, TLS-kontext och kakburk. [Det syntetiska provet](results/style-connections-3cda64d.json) gav 72,52 till 62,66 ms i median och 9 till 5 anslutningar. Med 35 ms extra per TLS-handskakning blev det 197,32 till 157,77 ms och 11 till 7 anslutningar.
+
+[Uppspelningen av sparad HTML från Trelleborg](results/saved-home-3cda64d.json) omfattade 30 par per villkor med samma motorbinärer, CSP, åtta skript och åtta stilmallar. Alla 120 körningar gav samma 1 425 ritposter, 50 länkar, sökadress och noll skriptfel. Tid till ritdata utesluter bilder, processstart och visning i fönstret. Minnet gäller enbart värdprocessen.
+
+| Extra TLS-tid | Median, ms | P95, ms | Median av högsta RSS |
+| --- | ---: | ---: | ---: |
+| 0 ms | 1 261 → 1 213 | 1 404 → 1 445 | +0,22 % |
+| 75 ms | 1 486 → 1 454 | 1 794 → 1 691 | +0,40 % |
+
+Vid 75 ms steg P95 för värdens CPU-tid från 435 till 446 ms. I de publika Trelleborgsproven registrerades ingen sådan återanvändning. Vinsten på nätet är alltså obevisad. ID-uppslag tog 268,2 ns mot Chromes 55,8 ns i senaste jämförelsen. MDN och Trelleborg hade avvikande ritresultat mot Crownboard 0.3.1 i två av fyra layoutprov. De räknas inte som hastighetsvinster.
+
+Alla tre nätkörningar gav 8/8 i kompatibelt läge, 6/8 i hybridläge och 0/8 i strikt läge. Den avgränsade WPT-serien för URLSearchParams klarade 98/98. Hela webbstandarden återstår att prova.
+
+### Läsläge och resurskostnad
+
+Windows, Linux, Android och iOS kan nu erbjuda ett tomt sökfält för en enkel HTTPS-sökning på samma ursprung. Läsaren avstår vid motstridiga formulär, dolda parametrar, otydligt mål och förbjudande policy. På Windows och Linux rullar sökfältet bort med sidan. Java och Swift klarade 80 av 80 lokala adressval vardera.
+
+På [sparade startsidor](results/reader-home-a88e99f.json) erbjöd läsarna sökning i Trelleborg och Lund. Helsingborgs dolda formulär användes inte. [Separata hämtningar](results/reader-results-a88e99f.json) gav 200 men noll nya verifierbara bibliotekslänkar i läsläget. Lund hade fyra matchande länkar redan på startsidan. Dynamiska resultat kräver fortfarande skriptstöd.
+
+[Kontroller av dubbla attribut och reparerad HTML](results/reader-cost-a88e99f.json) med spårning av källpositioner medförde en stor kostnad i Java. I 100 par steg medianen för Trelleborg från 3,32 till 6,34 ms, Lund från 2,66 till 5,13 och Helsingborg från 7,20 till 14,19. Vi behöll skydden och tog bort upprepad kompilering av reguljära uttryck vid DOM-traversering.
+
+[Omprovet](results/reader-cost-62ba0f3.json) jämför a88e99f och 62ba0f3 i samma JVM med [ett separat verktyg](../ports/qa/benchmark-reader.sh). Det kontrollerar först titel, text, rubrikmarkeringar, länkar, fortsättningsval och sökadress. Sedan följer 30 uppvärmningspar och 100 mätpar per sida i växlande ordning. Serierna har olika baslinjer. Allokering avser tillfälliga och kvarvarande byte på tolkens tråd.
+
+| Sida | Median, ms | P95, ms | Allokerat per tolkning, MB |
+| --- | ---: | ---: | ---: |
+| Trelleborg | 5,664 → 5,455 | 19,312 → 15,846 | 4,35 → 3,14 |
+| Lund | 4,461 → 4,206 | 18,067 → 10,235 | 3,46 → 2,26 |
+| Helsingborg | 11,408 → 11,470 | 26,691 → 25,939 | 9,21 → 6,81 |
+
+Helsingborg blev något långsammare i median. I förprovet försämrades även P95 där. Den tidigare tidskostnaden är ännu inte återhämtad. [Paketen från a88e99f](results/readers-a88e99f.json) och en tidigare körning gav identiska osignerade APK-filer. Två byggen i samma CI ersätter inte ett oberoende F-Droid-bygge. Licensbeslut, fysisk enhetskörning och signering återstår.
+
+[Sista paketkontrollen](results/readers-62ba0f3.json) verifierade att samtliga sex Windows- och Linux-bilder var pixelidentiska med föregående bygge. [Första Android-försöket](https://github.com/Jtensetti/queens-hive/actions/runs/49237425466/job/151475544527) stoppades av HTTP 429 hos Maven Central under hämtningen av byggberoenden. [Omprovet](https://github.com/Jtensetti/queens-hive/actions/runs/49237425466/job/151477135659) på samma revision byggde båda APK-filerna. Arkiven klarade CRC-kontroll och innehöll sökklassen i DEX. Ett oberoende ombygge av denna revision återstår.
+
+**Nästa arbetsordning.** Kontrollera Mojeeks verifieringssida från en ny profil med användarstyrd fortsättning. Spåra skriptstart och nätanrop i Lund och Helsingborg med oförändrade ursprungs- och integritetskrav. Skilj anslutningstid från rendering i Malmö. Mät verklig tid till klickbar träff och hela processträdets minne. Anslut Crownboard i övriga klienter. Utför användarstudier, säkerhetsgranskning och jämförelser på fysiska enheter innan något helhetsmål markeras som uppnått.

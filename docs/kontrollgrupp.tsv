@@ -1,0 +1,31 @@
+id	start	uppgift	kontroll
+01	https://goteborg.se/	Sök efter bibliotek och välj ett stadsbibliotek.	Detaljsida med namn och besöksadress.
+02	https://start.stockholm/	Hitta en kommunal simhall.	Namn och öppettider för vald anläggning.
+03	https://www.linkoping.se/	Sök efter bygglov och öppna informationen.	Artikel med väg till ansökan.
+04	https://www.uppsala.se/	Hitta information om förskoleplats.	Sida som beskriver hur vårdnadshavaren ansöker.
+05	https://www.krisinformation.se/	Öppna en nyhet och gå tillbaka.	Artikelns rubrik och återställd lista.
+06	https://www.transportstyrelsen.se/	Hitta uppgifter om förnyelse av körkort.	Relevant informationssida utan inloggning.
+07	https://www.sj.se/	Välj Malmö C och Stockholm Central och sök en resa nästa tisdag.	Avgångar och vald sträcka. Avsluta före bokning.
+08	https://sl.se/	Sök resa från Slussen till Odenplan.	Båda hållplatserna och ett reseförslag.
+09	https://www.skanetrafiken.se/	Sök resa från Trelleborg C till Malmö C.	Båda hållplatserna och ett reseförslag.
+10	https://www.konsumentverket.se/	Hitta vägledning om ångerrätt.	Artikel om villkor för ångerrätt.
+11	https://www.forsakringskassan.se/	Öppna information om vab.	Sida med villkor för ersättning.
+12	https://www.kronofogden.se/	Hitta kontaktuppgifter till kundservice.	Synligt telefonnummer på kontaktsidan.
+13	https://arbetsformedlingen.se/	Sök efter lärare i Platsbanken och öppna en annons.	Annonsens titel och arbetsgivare.
+14	https://www.pensionsmyndigheten.se/	Hitta information om allmän pension.	Artikel om pensionens delar.
+15	https://www.riksarkivet.se/	Öppna söktjänsten för arkiv.	Synligt och redigerbart sökfält.
+16	https://www.naturvardsverket.se/	Sök efter allemansrätten.	Artikel om vad man får göra i naturen.
+17	https://www.nationalmuseum.se/	Öppna en utställning.	Utställningens titel, bild och datum.
+18	https://www.tekniskamuseet.se/	Hitta museets biljettpriser.	Pris för vuxen. Avsluta före köp.
+19	https://www.nrm.se/	Öppna en artikel om ett djur.	Rubrik, faktatext och bild.
+20	https://www.svtplay.se/	Spela en offentlig nyhetssändning utan konto.	Bild och ljud, paus, helskärm och återgång.
+21	https://urplay.se/	Spela ett öppet textat program och slå på textningen.	Undertext syns under uppspelning och efter paus.
+22	https://www.postgresql.org/	Öppna dokumentationen för aktuell stabil version.	Versionsbeteckning och klickbar innehållsförteckning.
+23	https://www.sqlite.org/	Hitta dokumentationen för SELECT.	Syntaxbild och synlig förklaring.
+24	https://kotlinlang.org/	Öppna ett kodexempel i dokumentationen.	Kodblock med bibehållna radbrytningar.
+25	https://www.npmjs.com/	Sök efter paketet react och öppna det.	Paketets namn och versionsnummer.
+26	https://www.libreoffice.org/	Öppna nedladdningssidan och välj operativsystem.	Markerat val ändras. Ingen fil hämtas.
+27	https://www.blender.org/	Öppna en nyhet och förstora texten.	Läsbar rubrik och bild utan överlapp vid 200 procent.
+28	https://docs.djangoproject.com/en/stable/	Öppna handledningens första del och gå vidare.	Första och andra delens rubrik går att läsa.
+29	https://www.openoffice.org/support/	Följ en länk till en hjälpsida och gå tillbaka.	Rätt rubrik efter båda navigeringarna.
+30	https://www.wiktionary.org/	Välj svenska och sök efter ordet bibliotek.	Uppslagsord och svensk definition.

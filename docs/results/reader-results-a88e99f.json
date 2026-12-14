@@ -1,0 +1,38 @@
+{
+  "readerJavaGitBlob": "5d2d5f3454b69a89ec8ca212507f97b423b64e25",
+  "platform": "Linux x86_64, Temurin 17.0.21.1, jsoup 1.18.3",
+  "method": "Explicit public GET for each accepted destination with curl, QueensHiveReader/0.1, Accept text/html,text/plain. TLS verification enabled. No credentials, redirection or retries. Offline Java Reader.parse and Reader.checkedPage with the original CSP, Reader.Tab.searchSite and Reader.Tab.loaded. Count distinct HTTPS URLs whose visible label contains bibliotek, case insensitive. Exclude all URLs already linked on the starting page.",
+  "limits": "Static HTML only. No script execution, browser transport, screenshots or article clicks. A new matching label alone would still require relevance review. No HTTP 200 response counts as a successful search.",
+  "pages": [
+    {
+      "url": "https://www.trelleborg.se/?s=bibliotek",
+      "homeHTMLSHA256": "6f6991e7a2f89c2156e69f13fdb9f26f883fbb5f0bdecda2099d2b766009109d",
+      "responseHTMLSHA256": "92233b80b784a62d73a12d0d412f08912c72979718a8ab2c206d603344f0d649",
+      "dateUTC": "2026-12-14T07:25:14+00:00",
+      "status": 200,
+      "distinctHomeLinks": 54,
+      "responseRows": 55,
+      "distinctResponseLinks": 37,
+      "matches": 0,
+      "matchesAbsentFromHome": 0,
+      "siteFields": 1,
+      "queryInTitle": true,
+      "verificationDetected": false
+    },
+    {
+      "url": "https://lund.se/?searchrequest=bibliotek",
+      "homeHTMLSHA256": "9829b7142c3a4aee22d3d959523aba970ef05d7ba399715d27b2b7d93bd2e5a4",
+      "responseHTMLSHA256": "e8b2212317a3ffa254fcbe299558c110c58cb35d778b2d92c0ac98ef11ffa3a1",
+      "dateUTC": "2026-12-14T07:25:25+00:00",
+      "status": 200,
+      "distinctHomeLinks": 49,
+      "responseRows": 127,
+      "distinctResponseLinks": 49,
+      "matches": 4,
+      "matchesAbsentFromHome": 0,
+      "siteFields": 1,
+      "queryInTitle": false,
+      "verificationDetected": false
+    }
+  ]
+}

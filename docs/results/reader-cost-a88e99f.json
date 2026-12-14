@@ -1,0 +1,60 @@
+{
+  "base": "679c3c5b2d5bbf8fd7a0b995cb7f6bd764cfd832",
+  "readerJavaGitBlob": "5d2d5f3454b69a89ec8ca212507f97b423b64e25",
+  "platform": "Linux x86_64, Temurin 17.0.21.1, jsoup 1.18.3, AMD EPYC 9V74 virtual CPU, 9 logical processors, -Xms256m -Xmx256m",
+  "method": "Same JVM. Baseline class renamed LegacyReader. Saved public UTF-8 start pages with original CSP. 30 warmup pairs then 100 measured pairs per site. Rotate page order each round and alternate implementation order. System.nanoTime around Reader.parse(...).rows.size(). Nearest-rank p95. ThreadMXBean.getThreadAllocatedBytes deltas on the parser thread. jsoup errors measured separately via setTrackErrors(100).",
+  "limits": "Parsing only. Allocation counts include temporary objects, not retained heap or process RSS. No network, UI, JS or mobile hardware. Timings vary with scheduling, GC and JIT. The new reader also validates the form and tracks DOM source positions in pages containing forms. The old reader offered no site search.",
+  "pages": [
+    {
+      "address": "https://www.trelleborg.se/",
+      "htmlSHA256": "6f6991e7a2f89c2156e69f13fdb9f26f883fbb5f0bdecda2099d2b766009109d",
+      "jsoupErrors": 22,
+      "before": {
+        "rows": 123,
+        "medianMs": 3.318,
+        "p95Ms": 5.082,
+        "medianAllocatedBytes": 2776240
+      },
+      "after": {
+        "rows": 123,
+        "medianMs": 6.338,
+        "p95Ms": 19.343,
+        "medianAllocatedBytes": 4347384
+      }
+    },
+    {
+      "address": "https://lund.se/",
+      "htmlSHA256": "9829b7142c3a4aee22d3d959523aba970ef05d7ba399715d27b2b7d93bd2e5a4",
+      "jsoupErrors": 0,
+      "before": {
+        "rows": 127,
+        "medianMs": 2.655,
+        "p95Ms": 4.409,
+        "medianAllocatedBytes": 2151384
+      },
+      "after": {
+        "rows": 127,
+        "medianMs": 5.132,
+        "p95Ms": 12.033,
+        "medianAllocatedBytes": 3468880
+      }
+    },
+    {
+      "address": "https://helsingborg.se/",
+      "htmlSHA256": "60259a405bc14b59d0e976c7887a27d5b25c8e4d19e940964f9a6bb6b9d3ee67",
+      "jsoupErrors": 0,
+      "before": {
+        "rows": 205,
+        "medianMs": 7.202,
+        "p95Ms": 18.62,
+        "medianAllocatedBytes": 5368184
+      },
+      "after": {
+        "rows": 205,
+        "medianMs": 14.193,
+        "p95Ms": 25.229,
+        "medianAllocatedBytes": 9210416
+      }
+    }
+  ]
+}

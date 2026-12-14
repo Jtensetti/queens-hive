@@ -21,7 +21,9 @@ Datorpaketen innehåller en Java-miljö. Vid ombyggnad behöver du flytta undan 
 
 ## Begränsningar
 
-Träfflistor och vanliga länkar går att läsa även när de ligger inuti ett formulär. Läsaren döljer formulärfält och skickar inga formulär. En webbplats som skapar träffar med JavaScript behöver fortfarande motorstöd.
+**Sök på** följt av webbplatsens namn söker på den öppna sidan. Skriv en fråga i det tomma fältet och bekräfta den. Läsaren erbjuder det för enkla GET-formulär med ett enda sökfält på samma HTTPS-ursprung. Den skickar inga dolda fält eller förifyllda värden. Webbsökningen i adressfältet fungerar separat.
+
+Träfflistor och vanliga länkar går att läsa även när de ligger inuti ett formulär. En webbplats som skapar träffar med JavaScript behöver fortfarande motorstöd.
 
 Det här är försöksversioner för att läsa offentliga HTTPS-sidor. Använd dem inte för känsliga uppgifter. De visar text och länkar från HTML eller ren text, högst 2 MB och 500 textavsnitt i HTML. Sidor laddas om när du byter flik. Historiken finns bara i minnet. JavaScript, inloggningar, bilder, CSS-layout, lösenordsvalv och profilhantering ingår inte. Anslutningarna följer plattformens TLS-stöd. De har inte Mac-appens valbara krav på nyckelutbyte.
 
@@ -49,6 +51,23 @@ Ett sparat svar från en sökträff för den första frågan hos DuckDuckGo åte
 
 ## Aktuella testbyggen
 
+Testade den 14 december 2026. GitHub kräver inloggning och sparar paketen under begränsad tid. Packa upp det hämtade arkivet. På Mac finns appen i det inre arkivet `QueensHive-mac.zip`.
+
+| Plattform | Testpaket | Vad som har kontrollerats |
+| --- | --- | --- |
+| Mac med Apple Silicon | [Crownboard e88b061](https://github.com/Jtensetti/queens-hive/actions/runs/49235737585/artifacts/16727571497) | [AppKit och 416 tester](https://github.com/Jtensetti/queens-hive/actions/runs/49235737585/job/151471814664), [bilder vid 1 024 punkter](https://github.com/Jtensetti/queens-hive/actions/runs/49235737585/artifacts/16727481569) |
+| Mac med Intel | [Crownboard e88b061](https://github.com/Jtensetti/queens-hive/actions/runs/49235737585/artifacts/16728200051) | [AppKit och 416 tester](https://github.com/Jtensetti/queens-hive/actions/runs/49235737585/job/151471814692), [bilder vid 1 920 punkter](https://github.com/Jtensetti/queens-hive/actions/runs/49235737585/artifacts/16727084067) |
+| Windows | [Läsläge 62ba0f3](https://github.com/Jtensetti/queens-hive/actions/runs/49237425466/artifacts/16727637228) | [Fönster och navigering](https://github.com/Jtensetti/queens-hive/actions/runs/49237425466/job/151475544924), [bilder](https://github.com/Jtensetti/queens-hive/actions/runs/49237425466/artifacts/16727671832) |
+| Linux | [Läsläge 62ba0f3](https://github.com/Jtensetti/queens-hive/actions/runs/49237425466/artifacts/16727252984) | [Fönster och navigering](https://github.com/Jtensetti/queens-hive/actions/runs/49237425466/job/151475544920), [bilder](https://github.com/Jtensetti/queens-hive/actions/runs/49237425466/artifacts/16728051880) |
+| Android | [Läsläge 62ba0f3](https://github.com/Jtensetti/queens-hive/actions/runs/49237425466/artifacts/16728366925) | [Debugpaket och osignerat paket](https://github.com/Jtensetti/queens-hive/actions/runs/49237425466/job/151477135659). Enhetsprov och licensbeslut för F-Droid återstår. |
+| iOS | [Läsläge e36785f](https://github.com/Jtensetti/queens-hive/actions/runs/49234464693/artifacts/16727245830) | [Bygge och tester](https://github.com/Jtensetti/queens-hive/actions/runs/49234464693/job/151465888948), [iPhone 16 Pro-simulator](https://github.com/Jtensetti/queens-hive/actions/runs/49234464693/artifacts/16725939084). Fysisk telefon kräver signering. |
+
+Båda Mac-byggena klarade sökning på trelleborg.se, artikel, Bakåt och en ny sökning till en annan artikel. Webbplatsen fick hela fönsterbredden. I läsläget på Windows och Linux rullar webbplatsens sökfält bort med innehållet. [Paketkontroll för Mac](../docs/results/packages-e88b061.json), [kontroll av läslägen](../docs/results/readers-62ba0f3.json) och [kvarstående hinder](../docs/MAL.md#sokning-i-alla-klienter).
+
+## Tidigare testbyggen
+
+### Tidigare paket från 14 december 2026
+
 Paketen kontrollerades den 14 december 2026. Välj paket efter datorns processor eller telefonens system. GitHub kräver inloggning för hämtning och sparar paketen under begränsad tid.
 
 | Plattform | Testpaket | Vad som har kontrollerats |
@@ -62,8 +81,6 @@ Paketen kontrollerades den 14 december 2026. Välj paket efter datorns processor
 I läsläget visar adressfältet den öppna verifieringssidans adress. Välj **Byt sökmotor** om du vill redigera den ursprungliga frågan. Ett byte skickar ingen ny fråga. [Paket och bildkontroller](../docs/results/reader-archives-0107c07.json) omfattar Windows, Linux, Android och iOS.
 
 På båda Mac-datorerna gick det att söka på trelleborg.se, öppna en träff, gå tillbaka och öppna en annan artikel efter en ny sökning. Sidan fick hela fönsterbredden. Träffarna har nu 16 pixlars mellanrum. Du kan klicka i kanten av en träff eller använda Tab och Retur för att öppna den. Se [delmål och mätresultat](../docs/MAL.md).
-
-## Tidigare testbyggen
 
 ### Verifierade testbyggen 13 december 2026
 

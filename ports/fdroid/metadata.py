@@ -19,7 +19,8 @@ AutoName: Queen’s Hive
 Summary: Read text and follow links across HTTPS pages in tabs
 Description: |-
     Swedish reading mode with back and forward history in each tab.
-    It does not execute JavaScript or support forms, images or logins.
+    It offers simple HTTPS site searches. JavaScript, general forms,
+    images and logins are unavailable.
 
 RepoType: git
 Repo: https://github.com/Jtensetti/queens-hive.git

@@ -1,0 +1,115 @@
+{
+  "before": "a88e99f7edda9231567895c41f7329e59c66bc72",
+  "after": "62ba0f3398f595b0c680c3b17042920a567199a9",
+  "readerJavaGitBlob": "ae3c998333a999530f9451a8d227cee3dbb31f45",
+  "platform": "Linux x86_64, Temurin 17.0.21.1, jsoup 1.18.3, AMD EPYC 9V74 virtual CPU, 9 logical processors, -Xms256m -Xmx256m",
+  "method": "Same JVM. Baseline class renamed LegacyReader. Saved public UTF-8 start pages with original CSP. 30 warmup pairs then 100 measured pairs per site. Rotate page order each round and alternate implementation order. System.nanoTime around Reader.parse(...).rows.size(). Nearest-rank p95. ThreadMXBean.getThreadAllocatedBytes deltas on the parser thread. jsoup errors measured separately via setTrackErrors(100).",
+  "command": "bash ports/qa/benchmark-reader.sh a88e99f jsoup.jar DIR www.trelleborg.se lund.se helsingborg.se",
+  "limits": "The paired benchmark checks title, all rows (text, link, heading and continuation), and search target on the two revisions before timing. The earlier pilot measured row counts only. No UI, network or retained memory measured. JIT, GC, and scheduling affect results. Independent runs must not be chained into a time series.",
+  "pilot": [
+    {
+      "address": "https://www.trelleborg.se/",
+      "htmlSHA256": "6f6991e7a2f89c2156e69f13fdb9f26f883fbb5f0bdecda2099d2b766009109d",
+      "jsoupErrors": 22,
+      "before": {
+        "rows": 123,
+        "medianMs": 5.651,
+        "p95Ms": 16.929,
+        "medianAllocatedBytes": 4342760
+      },
+      "after": {
+        "rows": 123,
+        "medianMs": 5.403,
+        "p95Ms": 15.466,
+        "medianAllocatedBytes": 3135280
+      }
+    },
+    {
+      "address": "https://lund.se/",
+      "htmlSHA256": "9829b7142c3a4aee22d3d959523aba970ef05d7ba399715d27b2b7d93bd2e5a4",
+      "jsoupErrors": 0,
+      "before": {
+        "rows": 127,
+        "medianMs": 4.568,
+        "p95Ms": 15.523,
+        "medianAllocatedBytes": 3463584
+      },
+      "after": {
+        "rows": 127,
+        "medianMs": 4.279,
+        "p95Ms": 11.447,
+        "medianAllocatedBytes": 2258824
+      }
+    },
+    {
+      "address": "https://helsingborg.se/",
+      "htmlSHA256": "60259a405bc14b59d0e976c7887a27d5b25c8e4d19e940964f9a6bb6b9d3ee67",
+      "jsoupErrors": 0,
+      "before": {
+        "rows": 205,
+        "medianMs": 12.143,
+        "p95Ms": 22.644,
+        "medianAllocatedBytes": 9208224
+      },
+      "after": {
+        "rows": 205,
+        "medianMs": 11.637,
+        "p95Ms": 23.461,
+        "medianAllocatedBytes": 6814144
+      }
+    }
+  ],
+  "result": [
+    {
+      "address": "https://www.trelleborg.se/",
+      "htmlSHA256": "6f6991e7a2f89c2156e69f13fdb9f26f883fbb5f0bdecda2099d2b766009109d",
+      "jsoupErrors": 22,
+      "before": {
+        "rows": 123,
+        "medianMs": 5.664,
+        "p95Ms": 19.312,
+        "medianAllocatedBytes": 4345528
+      },
+      "after": {
+        "rows": 123,
+        "medianMs": 5.455,
+        "p95Ms": 15.846,
+        "medianAllocatedBytes": 3138048
+      }
+    },
+    {
+      "address": "https://lund.se/",
+      "htmlSHA256": "9829b7142c3a4aee22d3d959523aba970ef05d7ba399715d27b2b7d93bd2e5a4",
+      "jsoupErrors": 0,
+      "before": {
+        "rows": 127,
+        "medianMs": 4.461,
+        "p95Ms": 18.067,
+        "medianAllocatedBytes": 3464480
+      },
+      "after": {
+        "rows": 127,
+        "medianMs": 4.206,
+        "p95Ms": 10.235,
+        "medianAllocatedBytes": 2259720
+      }
+    },
+    {
+      "address": "https://helsingborg.se/",
+      "htmlSHA256": "60259a405bc14b59d0e976c7887a27d5b25c8e4d19e940964f9a6bb6b9d3ee67",
+      "jsoupErrors": 0,
+      "before": {
+        "rows": 205,
+        "medianMs": 11.408,
+        "p95Ms": 26.691,
+        "medianAllocatedBytes": 9207872
+      },
+      "after": {
+        "rows": 205,
+        "medianMs": 11.47,
+        "p95Ms": 25.939,
+        "medianAllocatedBytes": 6813792
+      }
+    }
+  ]
+}

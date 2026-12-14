@@ -1,0 +1,87 @@
+{
+  "base": "679c3c5b2d5bbf8fd7a0b995cb7f6bd764cfd832",
+  "readerJavaGitBlob": "5d2d5f3454b69a89ec8ca212507f97b423b64e25",
+  "platform": "Linux x86_64, Temurin 17.0.21.1, jsoup 1.18.3",
+  "method": "Replay of three public HTTPS start pages saved as UTF-8 with their original response CSP. Same bytes for both revisions. Reader.parse and Reader.checkedPage with status 200, then Tab.visit, Tab.loaded and an explicit Tab.searchSite for the offered field. No network during replay. The older reader had no native site search. Only response dates and hashes are retained, no page content, cookies or CSP values.",
+  "query": "bibliotek",
+  "limits": "This checks HTML detection, ordinary text/link counts and the URL prepared for navigation. It does not check the results page, result links, JavaScript, visual layout or a physical mobile device. Three saved pages, not the complete five-town exercise. Hidden or inert forms in the Helsingborg sample were not offered.",
+  "pages": [
+    {
+      "address": "https://www.trelleborg.se/",
+      "dateUTC": "2026-12-14T07:13:37+00:00",
+      "htmlSHA256": "6f6991e7a2f89c2156e69f13fdb9f26f883fbb5f0bdecda2099d2b766009109d",
+      "htmlBytes": 158652,
+      "cspHeaders": 1,
+      "htmlForms": 1,
+      "searchInputs": 1,
+      "before": {
+        "rows": 123,
+        "links": 87,
+        "nativeSearchFields": 0,
+        "confirmedDestination": null
+      },
+      "after": {
+        "rows": 123,
+        "links": 87,
+        "nativeSearchFields": 1,
+        "confirmedDestination": "https://www.trelleborg.se/?s=bibliotek"
+      },
+      "swiftOfflineCheck": {
+        "rows": 123,
+        "confirmedDestination": "https://www.trelleborg.se/?s=bibliotek"
+      }
+    },
+    {
+      "address": "https://lund.se/",
+      "dateUTC": "2026-12-14T07:13:42+00:00",
+      "htmlSHA256": "9829b7142c3a4aee22d3d959523aba970ef05d7ba399715d27b2b7d93bd2e5a4",
+      "htmlBytes": 84794,
+      "cspHeaders": 1,
+      "htmlForms": 2,
+      "searchInputs": 2,
+      "before": {
+        "rows": 127,
+        "links": 84,
+        "nativeSearchFields": 0,
+        "confirmedDestination": null
+      },
+      "after": {
+        "rows": 127,
+        "links": 84,
+        "nativeSearchFields": 1,
+        "confirmedDestination": "https://lund.se/?searchrequest=bibliotek"
+      },
+      "swiftOfflineCheck": {
+        "rows": 127,
+        "confirmedDestination": "https://lund.se/?searchrequest=bibliotek"
+      }
+    },
+    {
+      "address": "https://helsingborg.se/",
+      "dateUTC": "2026-12-14T07:13:46+00:00",
+      "htmlSHA256": "60259a405bc14b59d0e976c7887a27d5b25c8e4d19e940964f9a6bb6b9d3ee67",
+      "htmlBytes": 391535,
+      "cspHeaders": 1,
+      "htmlForms": 3,
+      "searchInputs": 2,
+      "before": {
+        "rows": 205,
+        "links": 134,
+        "nativeSearchFields": 0,
+        "confirmedDestination": null
+      },
+      "after": {
+        "rows": 205,
+        "links": 134,
+        "nativeSearchFields": 0,
+        "confirmedDestination": null
+      },
+      "swiftOfflineCheck": {
+        "rows": 205,
+        "confirmedDestination": null
+      }
+    }
+  ],
+  "swiftCheck": "Independent offline replay. Swift 6.1.2 x86_64 Linux. Same HTML, original CSP and status 200. Used ports/ios/Reader.swift through checkedPage and destination, adding import FoundationNetworking and excluding readPage and subsequent transport code. No network, UI or Apple device measured.",
+  "swiftBlob": "5dbed338aa568e9197a360c8cefde8e0f4886f20"
+}

@@ -1,0 +1,1167 @@
+{
+  "platform": "Linux",
+  "machine": "x86_64",
+  "python": "3.15.2",
+  "requests": 16,
+  "pairs": 30,
+  "summary": {
+    "0": {
+      "base": {
+        "ms": {
+          "median": 72.51650000000001,
+          "p95": 92.796
+        },
+        "host_peak_rss": {
+          "median": 39160.0,
+          "p95": 39288
+        },
+        "connections": {
+          "median": 9.0,
+          "p95": 9
+        },
+        "handoffs": {
+          "median": 0.0,
+          "p95": 0
+        }
+      },
+      "candidate": {
+        "ms": {
+          "median": 62.66,
+          "p95": 76.42
+        },
+        "host_peak_rss": {
+          "median": 39160.0,
+          "p95": 39288
+        },
+        "connections": {
+          "median": 5.0,
+          "p95": 5
+        },
+        "handoffs": {
+          "median": 4.0,
+          "p95": 4
+        }
+      }
+    },
+    "35": {
+      "base": {
+        "ms": {
+          "median": 197.32049999999998,
+          "p95": 261.565
+        },
+        "host_peak_rss": {
+          "median": 39160.0,
+          "p95": 39288
+        },
+        "connections": {
+          "median": 11.0,
+          "p95": 11
+        },
+        "handoffs": {
+          "median": 0.0,
+          "p95": 0
+        }
+      },
+      "candidate": {
+        "ms": {
+          "median": 157.7695,
+          "p95": 194.138
+        },
+        "host_peak_rss": {
+          "median": 39160.0,
+          "p95": 39288
+        },
+        "connections": {
+          "median": 7.0,
+          "p95": 7
+        },
+        "handoffs": {
+          "median": 4.0,
+          "p95": 4
+        }
+      }
+    }
+  },
+  "rows": [
+    {
+      "ms": 72.012,
+      "handoffs": 0,
+      "host_peak_rss": 38648,
+      "pair": 1,
+      "delay_ms": 0,
+      "variant": "base",
+      "connections": 9
+    },
+    {
+      "ms": 72.821,
+      "handoffs": 4,
+      "host_peak_rss": 38776,
+      "pair": 1,
+      "delay_ms": 0,
+      "variant": "candidate",
+      "connections": 5
+    },
+    {
+      "ms": 199.776,
+      "handoffs": 0,
+      "host_peak_rss": 38776,
+      "pair": 1,
+      "delay_ms": 35,
+      "variant": "base",
+      "connections": 11
+    },
+    {
+      "ms": 156.108,
+      "handoffs": 4,
+      "host_peak_rss": 38776,
+      "pair": 1,
+      "delay_ms": 35,
+      "variant": "candidate",
+      "connections": 7
+    },
+    {
+      "ms": 155.99,
+      "handoffs": 4,
+      "host_peak_rss": 39032,
+      "pair": 2,
+      "delay_ms": 35,
+      "variant": "candidate",
+      "connections": 7
+    },
+    {
+      "ms": 193.307,
+      "handoffs": 0,
+      "host_peak_rss": 39032,
+      "pair": 2,
+      "delay_ms": 35,
+      "variant": "base",
+      "connections": 11
+    },
+    {
+      "ms": 54.485,
+      "handoffs": 4,
+      "host_peak_rss": 39032,
+      "pair": 2,
+      "delay_ms": 0,
+      "variant": "candidate",
+      "connections": 5
+    },
+    {
+      "ms": 78.856,
+      "handoffs": 0,
+      "host_peak_rss": 39032,
+      "pair": 2,
+      "delay_ms": 0,
+      "variant": "base",
+      "connections": 9
+    },
+    {
+      "ms": 59.384,
+      "handoffs": 0,
+      "host_peak_rss": 39032,
+      "pair": 3,
+      "delay_ms": 0,
+      "variant": "base",
+      "connections": 9
+    },
+    {
+      "ms": 64.203,
+      "handoffs": 4,
+      "host_peak_rss": 39032,
+      "pair": 3,
+      "delay_ms": 0,
+      "variant": "candidate",
+      "connections": 5
+    },
+    {
+      "ms": 213.192,
+      "handoffs": 0,
+      "host_peak_rss": 39032,
+      "pair": 3,
+      "delay_ms": 35,
+      "variant": "base",
+      "connections": 11
+    },
+    {
+      "ms": 161.438,
+      "handoffs": 4,
+      "host_peak_rss": 39032,
+      "pair": 3,
+      "delay_ms": 35,
+      "variant": "candidate",
+      "connections": 7
+    },
+    {
+      "ms": 149.346,
+      "handoffs": 4,
+      "host_peak_rss": 39032,
+      "pair": 4,
+      "delay_ms": 35,
+      "variant": "candidate",
+      "connections": 7
+    },
+    {
+      "ms": 233.14,
+      "handoffs": 0,
+      "host_peak_rss": 39160,
+      "pair": 4,
+      "delay_ms": 35,
+      "variant": "base",
+      "connections": 11
+    },
+    {
+      "ms": 72.767,
+      "handoffs": 4,
+      "host_peak_rss": 39160,
+      "pair": 4,
+      "delay_ms": 0,
+      "variant": "candidate",
+      "connections": 5
+    },
+    {
+      "ms": 68.242,
+      "handoffs": 0,
+      "host_peak_rss": 39160,
+      "pair": 4,
+      "delay_ms": 0,
+      "variant": "base",
+      "connections": 9
+    },
+    {
+      "ms": 76.053,
+      "handoffs": 0,
+      "host_peak_rss": 39160,
+      "pair": 5,
+      "delay_ms": 0,
+      "variant": "base",
+      "connections": 9
+    },
+    {
+      "ms": 66.307,
+      "handoffs": 4,
+      "host_peak_rss": 39160,
+      "pair": 5,
+      "delay_ms": 0,
+      "variant": "candidate",
+      "connections": 5
+    },
+    {
+      "ms": 205.82,
+      "handoffs": 0,
+      "host_peak_rss": 39160,
+      "pair": 5,
+      "delay_ms": 35,
+      "variant": "base",
+      "connections": 11
+    },
+    {
+      "ms": 158.358,
+      "handoffs": 4,
+      "host_peak_rss": 39160,
+      "pair": 5,
+      "delay_ms": 35,
+      "variant": "candidate",
+      "connections": 7
+    },
+    {
+      "ms": 155.759,
+      "handoffs": 4,
+      "host_peak_rss": 39160,
+      "pair": 6,
+      "delay_ms": 35,
+      "variant": "candidate",
+      "connections": 7
+    },
+    {
+      "ms": 193.378,
+      "handoffs": 0,
+      "host_peak_rss": 39160,
+      "pair": 6,
+      "delay_ms": 35,
+      "variant": "base",
+      "connections": 11
+    },
+    {
+      "ms": 57.99,
+      "handoffs": 4,
+      "host_peak_rss": 39160,
+      "pair": 6,
+      "delay_ms": 0,
+      "variant": "candidate",
+      "connections": 5
+    },
+    {
+      "ms": 78.984,
+      "handoffs": 0,
+      "host_peak_rss": 39160,
+      "pair": 6,
+      "delay_ms": 0,
+      "variant": "base",
+      "connections": 9
+    },
+    {
+      "ms": 66.497,
+      "handoffs": 0,
+      "host_peak_rss": 39160,
+      "pair": 7,
+      "delay_ms": 0,
+      "variant": "base",
+      "connections": 9
+    },
+    {
+      "ms": 67.34,
+      "handoffs": 4,
+      "host_peak_rss": 39160,
+      "pair": 7,
+      "delay_ms": 0,
+      "variant": "candidate",
+      "connections": 5
+    },
+    {
+      "ms": 194.464,
+      "handoffs": 0,
+      "host_peak_rss": 39160,
+      "pair": 7,
+      "delay_ms": 35,
+      "variant": "base",
+      "connections": 11
+    },
+    {
+      "ms": 169.985,
+      "handoffs": 3,
+      "host_peak_rss": 39160,
+      "pair": 7,
+      "delay_ms": 35,
+      "variant": "candidate",
+      "connections": 7
+    },
+    {
+      "ms": 155.762,
+      "handoffs": 3,
+      "host_peak_rss": 39160,
+      "pair": 8,
+      "delay_ms": 35,
+      "variant": "candidate",
+      "connections": 7
+    },
+    {
+      "ms": 261.565,
+      "handoffs": 0,
+      "host_peak_rss": 39160,
+      "pair": 8,
+      "delay_ms": 35,
+      "variant": "base",
+      "connections": 11
+    },
+    {
+      "ms": 61.09,
+      "handoffs": 4,
+      "host_peak_rss": 39160,
+      "pair": 8,
+      "delay_ms": 0,
+      "variant": "candidate",
+      "connections": 5
+    },
+    {
+      "ms": 66.496,
+      "handoffs": 0,
+      "host_peak_rss": 39160,
+      "pair": 8,
+      "delay_ms": 0,
+      "variant": "base",
+      "connections": 9
+    },
+    {
+      "ms": 64.142,
+      "handoffs": 0,
+      "host_peak_rss": 39160,
+      "pair": 9,
+      "delay_ms": 0,
+      "variant": "base",
+      "connections": 9
+    },
+    {
+      "ms": 59.218,
+      "handoffs": 4,
+      "host_peak_rss": 39160,
+      "pair": 9,
+      "delay_ms": 0,
+      "variant": "candidate",
+      "connections": 5
+    },
+    {
+      "ms": 187.526,
+      "handoffs": 0,
+      "host_peak_rss": 39160,
+      "pair": 9,
+      "delay_ms": 35,
+      "variant": "base",
+      "connections": 11
+    },
+    {
+      "ms": 157.181,
+      "handoffs": 4,
+      "host_peak_rss": 39160,
+      "pair": 9,
+      "delay_ms": 35,
+      "variant": "candidate",
+      "connections": 7
+    },
+    {
+      "ms": 165.718,
+      "handoffs": 4,
+      "host_peak_rss": 39160,
+      "pair": 10,
+      "delay_ms": 35,
+      "variant": "candidate",
+      "connections": 7
+    },
+    {
+      "ms": 192.071,
+      "handoffs": 0,
+      "host_peak_rss": 39160,
+      "pair": 10,
+      "delay_ms": 35,
+      "variant": "base",
+      "connections": 11
+    },
+    {
+      "ms": 60.634,
+      "handoffs": 4,
+      "host_peak_rss": 39160,
+      "pair": 10,
+      "delay_ms": 0,
+      "variant": "candidate",
+      "connections": 5
+    },
+    {
+      "ms": 81.89,
+      "handoffs": 0,
+      "host_peak_rss": 39160,
+      "pair": 10,
+      "delay_ms": 0,
+      "variant": "base",
+      "connections": 9
+    },
+    {
+      "ms": 81.266,
+      "handoffs": 0,
+      "host_peak_rss": 39160,
+      "pair": 11,
+      "delay_ms": 0,
+      "variant": "base",
+      "connections": 9
+    },
+    {
+      "ms": 63.887,
+      "handoffs": 4,
+      "host_peak_rss": 39160,
+      "pair": 11,
+      "delay_ms": 0,
+      "variant": "candidate",
+      "connections": 5
+    },
+    {
+      "ms": 196.346,
+      "handoffs": 0,
+      "host_peak_rss": 39160,
+      "pair": 11,
+      "delay_ms": 35,
+      "variant": "base",
+      "connections": 11
+    },
+    {
+      "ms": 195.551,
+      "handoffs": 4,
+      "host_peak_rss": 39160,
+      "pair": 11,
+      "delay_ms": 35,
+      "variant": "candidate",
+      "connections": 7
+    },
+    {
+      "ms": 168.909,
+      "handoffs": 4,
+      "host_peak_rss": 39160,
+      "pair": 12,
+      "delay_ms": 35,
+      "variant": "candidate",
+      "connections": 7
+    },
+    {
+      "ms": 222.137,
+      "handoffs": 0,
+      "host_peak_rss": 39160,
+      "pair": 12,
+      "delay_ms": 35,
+      "variant": "base",
+      "connections": 11
+    },
+    {
+      "ms": 60.602,
+      "handoffs": 4,
+      "host_peak_rss": 39160,
+      "pair": 12,
+      "delay_ms": 0,
+      "variant": "candidate",
+      "connections": 5
+    },
+    {
+      "ms": 78.152,
+      "handoffs": 0,
+      "host_peak_rss": 39160,
+      "pair": 12,
+      "delay_ms": 0,
+      "variant": "base",
+      "connections": 9
+    },
+    {
+      "ms": 58.691,
+      "handoffs": 0,
+      "host_peak_rss": 39160,
+      "pair": 13,
+      "delay_ms": 0,
+      "variant": "base",
+      "connections": 9
+    },
+    {
+      "ms": 55.495,
+      "handoffs": 4,
+      "host_peak_rss": 39160,
+      "pair": 13,
+      "delay_ms": 0,
+      "variant": "candidate",
+      "connections": 5
+    },
+    {
+      "ms": 189.968,
+      "handoffs": 0,
+      "host_peak_rss": 39160,
+      "pair": 13,
+      "delay_ms": 35,
+      "variant": "base",
+      "connections": 11
+    },
+    {
+      "ms": 153.554,
+      "handoffs": 4,
+      "host_peak_rss": 39160,
+      "pair": 13,
+      "delay_ms": 35,
+      "variant": "candidate",
+      "connections": 7
+    },
+    {
+      "ms": 153.823,
+      "handoffs": 4,
+      "host_peak_rss": 39160,
+      "pair": 14,
+      "delay_ms": 35,
+      "variant": "candidate",
+      "connections": 7
+    },
+    {
+      "ms": 191.562,
+      "handoffs": 0,
+      "host_peak_rss": 39160,
+      "pair": 14,
+      "delay_ms": 35,
+      "variant": "base",
+      "connections": 11
+    },
+    {
+      "ms": 61.945,
+      "handoffs": 4,
+      "host_peak_rss": 39160,
+      "pair": 14,
+      "delay_ms": 0,
+      "variant": "candidate",
+      "connections": 5
+    },
+    {
+      "ms": 109.766,
+      "handoffs": 0,
+      "host_peak_rss": 39160,
+      "pair": 14,
+      "delay_ms": 0,
+      "variant": "base",
+      "connections": 9
+    },
+    {
+      "ms": 63.085,
+      "handoffs": 0,
+      "host_peak_rss": 39160,
+      "pair": 15,
+      "delay_ms": 0,
+      "variant": "base",
+      "connections": 9
+    },
+    {
+      "ms": 62.543,
+      "handoffs": 4,
+      "host_peak_rss": 39160,
+      "pair": 15,
+      "delay_ms": 0,
+      "variant": "candidate",
+      "connections": 5
+    },
+    {
+      "ms": 190.654,
+      "handoffs": 0,
+      "host_peak_rss": 39160,
+      "pair": 15,
+      "delay_ms": 35,
+      "variant": "base",
+      "connections": 11
+    },
+    {
+      "ms": 153.5,
+      "handoffs": 3,
+      "host_peak_rss": 39160,
+      "pair": 15,
+      "delay_ms": 35,
+      "variant": "candidate",
+      "connections": 7
+    },
+    {
+      "ms": 154.171,
+      "handoffs": 4,
+      "host_peak_rss": 39160,
+      "pair": 16,
+      "delay_ms": 35,
+      "variant": "candidate",
+      "connections": 7
+    },
+    {
+      "ms": 198.295,
+      "handoffs": 0,
+      "host_peak_rss": 39160,
+      "pair": 16,
+      "delay_ms": 35,
+      "variant": "base",
+      "connections": 11
+    },
+    {
+      "ms": 66.952,
+      "handoffs": 4,
+      "host_peak_rss": 39160,
+      "pair": 16,
+      "delay_ms": 0,
+      "variant": "candidate",
+      "connections": 5
+    },
+    {
+      "ms": 66.951,
+      "handoffs": 0,
+      "host_peak_rss": 39160,
+      "pair": 16,
+      "delay_ms": 0,
+      "variant": "base",
+      "connections": 9
+    },
+    {
+      "ms": 64.305,
+      "handoffs": 0,
+      "host_peak_rss": 39160,
+      "pair": 17,
+      "delay_ms": 0,
+      "variant": "base",
+      "connections": 9
+    },
+    {
+      "ms": 58.451,
+      "handoffs": 4,
+      "host_peak_rss": 39160,
+      "pair": 17,
+      "delay_ms": 0,
+      "variant": "candidate",
+      "connections": 5
+    },
+    {
+      "ms": 199.161,
+      "handoffs": 0,
+      "host_peak_rss": 39160,
+      "pair": 17,
+      "delay_ms": 35,
+      "variant": "base",
+      "connections": 11
+    },
+    {
+      "ms": 160.571,
+      "handoffs": 4,
+      "host_peak_rss": 39160,
+      "pair": 17,
+      "delay_ms": 35,
+      "variant": "candidate",
+      "connections": 7
+    },
+    {
+      "ms": 162.871,
+      "handoffs": 3,
+      "host_peak_rss": 39160,
+      "pair": 18,
+      "delay_ms": 35,
+      "variant": "candidate",
+      "connections": 7
+    },
+    {
+      "ms": 204.911,
+      "handoffs": 0,
+      "host_peak_rss": 39160,
+      "pair": 18,
+      "delay_ms": 35,
+      "variant": "base",
+      "connections": 11
+    },
+    {
+      "ms": 62.777,
+      "handoffs": 4,
+      "host_peak_rss": 39160,
+      "pair": 18,
+      "delay_ms": 0,
+      "variant": "candidate",
+      "connections": 5
+    },
+    {
+      "ms": 75.69,
+      "handoffs": 0,
+      "host_peak_rss": 39160,
+      "pair": 18,
+      "delay_ms": 0,
+      "variant": "base",
+      "connections": 9
+    },
+    {
+      "ms": 74.188,
+      "handoffs": 0,
+      "host_peak_rss": 39160,
+      "pair": 19,
+      "delay_ms": 0,
+      "variant": "base",
+      "connections": 9
+    },
+    {
+      "ms": 65.328,
+      "handoffs": 3,
+      "host_peak_rss": 39160,
+      "pair": 19,
+      "delay_ms": 0,
+      "variant": "candidate",
+      "connections": 5
+    },
+    {
+      "ms": 191.182,
+      "handoffs": 0,
+      "host_peak_rss": 39160,
+      "pair": 19,
+      "delay_ms": 35,
+      "variant": "base",
+      "connections": 11
+    },
+    {
+      "ms": 169.616,
+      "handoffs": 4,
+      "host_peak_rss": 39160,
+      "pair": 19,
+      "delay_ms": 35,
+      "variant": "candidate",
+      "connections": 7
+    },
+    {
+      "ms": 153.918,
+      "handoffs": 4,
+      "host_peak_rss": 39160,
+      "pair": 20,
+      "delay_ms": 35,
+      "variant": "candidate",
+      "connections": 7
+    },
+    {
+      "ms": 193.702,
+      "handoffs": 0,
+      "host_peak_rss": 39160,
+      "pair": 20,
+      "delay_ms": 35,
+      "variant": "base",
+      "connections": 11
+    },
+    {
+      "ms": 56.826,
+      "handoffs": 4,
+      "host_peak_rss": 39160,
+      "pair": 20,
+      "delay_ms": 0,
+      "variant": "candidate",
+      "connections": 5
+    },
+    {
+      "ms": 83.978,
+      "handoffs": 0,
+      "host_peak_rss": 39160,
+      "pair": 20,
+      "delay_ms": 0,
+      "variant": "base",
+      "connections": 9
+    },
+    {
+      "ms": 80.837,
+      "handoffs": 0,
+      "host_peak_rss": 39160,
+      "pair": 21,
+      "delay_ms": 0,
+      "variant": "base",
+      "connections": 9
+    },
+    {
+      "ms": 57.705,
+      "handoffs": 4,
+      "host_peak_rss": 39160,
+      "pair": 21,
+      "delay_ms": 0,
+      "variant": "candidate",
+      "connections": 5
+    },
+    {
+      "ms": 207.64,
+      "handoffs": 0,
+      "host_peak_rss": 39160,
+      "pair": 21,
+      "delay_ms": 35,
+      "variant": "base",
+      "connections": 11
+    },
+    {
+      "ms": 171.844,
+      "handoffs": 4,
+      "host_peak_rss": 39160,
+      "pair": 21,
+      "delay_ms": 35,
+      "variant": "candidate",
+      "connections": 7
+    },
+    {
+      "ms": 152.167,
+      "handoffs": 4,
+      "host_peak_rss": 39160,
+      "pair": 22,
+      "delay_ms": 35,
+      "variant": "candidate",
+      "connections": 7
+    },
+    {
+      "ms": 193.968,
+      "handoffs": 0,
+      "host_peak_rss": 39160,
+      "pair": 22,
+      "delay_ms": 35,
+      "variant": "base",
+      "connections": 11
+    },
+    {
+      "ms": 54.001,
+      "handoffs": 3,
+      "host_peak_rss": 39160,
+      "pair": 22,
+      "delay_ms": 0,
+      "variant": "candidate",
+      "connections": 5
+    },
+    {
+      "ms": 62.206,
+      "handoffs": 0,
+      "host_peak_rss": 39160,
+      "pair": 22,
+      "delay_ms": 0,
+      "variant": "base",
+      "connections": 9
+    },
+    {
+      "ms": 92.796,
+      "handoffs": 0,
+      "host_peak_rss": 39160,
+      "pair": 23,
+      "delay_ms": 0,
+      "variant": "base",
+      "connections": 9
+    },
+    {
+      "ms": 76.42,
+      "handoffs": 3,
+      "host_peak_rss": 39160,
+      "pair": 23,
+      "delay_ms": 0,
+      "variant": "candidate",
+      "connections": 5
+    },
+    {
+      "ms": 211.333,
+      "handoffs": 0,
+      "host_peak_rss": 39160,
+      "pair": 23,
+      "delay_ms": 35,
+      "variant": "base",
+      "connections": 11
+    },
+    {
+      "ms": 159.533,
+      "handoffs": 4,
+      "host_peak_rss": 39160,
+      "pair": 23,
+      "delay_ms": 35,
+      "variant": "candidate",
+      "connections": 7
+    },
+    {
+      "ms": 173.87,
+      "handoffs": 4,
+      "host_peak_rss": 39160,
+      "pair": 24,
+      "delay_ms": 35,
+      "variant": "candidate",
+      "connections": 7
+    },
+    {
+      "ms": 259.202,
+      "handoffs": 0,
+      "host_peak_rss": 39160,
+      "pair": 24,
+      "delay_ms": 35,
+      "variant": "base",
+      "connections": 11
+    },
+    {
+      "ms": 82.428,
+      "handoffs": 3,
+      "host_peak_rss": 39160,
+      "pair": 24,
+      "delay_ms": 0,
+      "variant": "candidate",
+      "connections": 5
+    },
+    {
+      "ms": 81.214,
+      "handoffs": 0,
+      "host_peak_rss": 39160,
+      "pair": 24,
+      "delay_ms": 0,
+      "variant": "base",
+      "connections": 9
+    },
+    {
+      "ms": 73.021,
+      "handoffs": 0,
+      "host_peak_rss": 39160,
+      "pair": 25,
+      "delay_ms": 0,
+      "variant": "base",
+      "connections": 9
+    },
+    {
+      "ms": 71.045,
+      "handoffs": 4,
+      "host_peak_rss": 39160,
+      "pair": 25,
+      "delay_ms": 0,
+      "variant": "candidate",
+      "connections": 5
+    },
+    {
+      "ms": 192.99,
+      "handoffs": 0,
+      "host_peak_rss": 39160,
+      "pair": 25,
+      "delay_ms": 35,
+      "variant": "base",
+      "connections": 11
+    },
+    {
+      "ms": 153.086,
+      "handoffs": 4,
+      "host_peak_rss": 39160,
+      "pair": 25,
+      "delay_ms": 35,
+      "variant": "candidate",
+      "connections": 7
+    },
+    {
+      "ms": 147.409,
+      "handoffs": 4,
+      "host_peak_rss": 39160,
+      "pair": 26,
+      "delay_ms": 35,
+      "variant": "candidate",
+      "connections": 7
+    },
+    {
+      "ms": 194.363,
+      "handoffs": 0,
+      "host_peak_rss": 39160,
+      "pair": 26,
+      "delay_ms": 35,
+      "variant": "base",
+      "connections": 11
+    },
+    {
+      "ms": 60.633,
+      "handoffs": 4,
+      "host_peak_rss": 39160,
+      "pair": 26,
+      "delay_ms": 0,
+      "variant": "candidate",
+      "connections": 5
+    },
+    {
+      "ms": 64.128,
+      "handoffs": 0,
+      "host_peak_rss": 39160,
+      "pair": 26,
+      "delay_ms": 0,
+      "variant": "base",
+      "connections": 9
+    },
+    {
+      "ms": 62.197,
+      "handoffs": 0,
+      "host_peak_rss": 39160,
+      "pair": 27,
+      "delay_ms": 0,
+      "variant": "base",
+      "connections": 9
+    },
+    {
+      "ms": 64.773,
+      "handoffs": 4,
+      "host_peak_rss": 39160,
+      "pair": 27,
+      "delay_ms": 0,
+      "variant": "candidate",
+      "connections": 5
+    },
+    {
+      "ms": 223.367,
+      "handoffs": 0,
+      "host_peak_rss": 39160,
+      "pair": 27,
+      "delay_ms": 35,
+      "variant": "base",
+      "connections": 11
+    },
+    {
+      "ms": 190.313,
+      "handoffs": 3,
+      "host_peak_rss": 39160,
+      "pair": 27,
+      "delay_ms": 35,
+      "variant": "candidate",
+      "connections": 7
+    },
+    {
+      "ms": 182.784,
+      "handoffs": 4,
+      "host_peak_rss": 39160,
+      "pair": 28,
+      "delay_ms": 35,
+      "variant": "candidate",
+      "connections": 7
+    },
+    {
+      "ms": 268.495,
+      "handoffs": 0,
+      "host_peak_rss": 39160,
+      "pair": 28,
+      "delay_ms": 35,
+      "variant": "base",
+      "connections": 11
+    },
+    {
+      "ms": 66.96,
+      "handoffs": 4,
+      "host_peak_rss": 39288,
+      "pair": 28,
+      "delay_ms": 0,
+      "variant": "candidate",
+      "connections": 5
+    },
+    {
+      "ms": 62.005,
+      "handoffs": 0,
+      "host_peak_rss": 39288,
+      "pair": 28,
+      "delay_ms": 0,
+      "variant": "base",
+      "connections": 9
+    },
+    {
+      "ms": 76.964,
+      "handoffs": 0,
+      "host_peak_rss": 39288,
+      "pair": 29,
+      "delay_ms": 0,
+      "variant": "base",
+      "connections": 9
+    },
+    {
+      "ms": 55.158,
+      "handoffs": 4,
+      "host_peak_rss": 39288,
+      "pair": 29,
+      "delay_ms": 0,
+      "variant": "candidate",
+      "connections": 5
+    },
+    {
+      "ms": 189.152,
+      "handoffs": 0,
+      "host_peak_rss": 39288,
+      "pair": 29,
+      "delay_ms": 35,
+      "variant": "base",
+      "connections": 11
+    },
+    {
+      "ms": 146.606,
+      "handoffs": 3,
+      "host_peak_rss": 39288,
+      "pair": 29,
+      "delay_ms": 35,
+      "variant": "candidate",
+      "connections": 7
+    },
+    {
+      "ms": 194.138,
+      "handoffs": 3,
+      "host_peak_rss": 39288,
+      "pair": 30,
+      "delay_ms": 35,
+      "variant": "candidate",
+      "connections": 7
+    },
+    {
+      "ms": 201.899,
+      "handoffs": 0,
+      "host_peak_rss": 39416,
+      "pair": 30,
+      "delay_ms": 35,
+      "variant": "base",
+      "connections": 11
+    },
+    {
+      "ms": 65.332,
+      "handoffs": 4,
+      "host_peak_rss": 39416,
+      "pair": 30,
+      "delay_ms": 0,
+      "variant": "candidate",
+      "connections": 5
+    },
+    {
+      "ms": 60.738,
+      "handoffs": 0,
+      "host_peak_rss": 39416,
+      "pair": 30,
+      "delay_ms": 0,
+      "variant": "base",
+      "connections": 9
+    }
+  ]
+}

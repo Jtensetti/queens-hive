@@ -1,0 +1,139 @@
+{
+  "commit": "a88e99f7edda9231567895c41f7329e59c66bc72",
+  "run": 49234826216,
+  "ios_commit": "e36785fb03ebe523d4bd59cb0d853dbbcb72fc19",
+  "ios_run": 49234464693,
+  "scope": "Verify archive CRCs, executable headers, bundled reader classes, HTML parser digest, screenshots, and byte equality of the unsigned Android output in two GitHub builds. No Android execution, Apple signing, or physical-device conclusions.",
+  "windows": {
+    "artifact": 16725878247,
+    "file": "QueensHive.tar.gz",
+    "bytes": 23854171,
+    "sha256": "a9a7673263f2e9dd127e87c453ec322d348f0e437646e68f3427458747ecc070",
+    "jsoup_sha256": "5be1ccd3228ae5fd6eed1bd6d827bac2bc65b91c20e9957d16ea65f739f15302",
+    "search_class_sha256": "827582104d83d54768031bed6e80f47215694e4f2281a19b0e050d798240250e",
+    "screens": [
+      {
+        "artifact": 16725159908,
+        "file": "start.png",
+        "bytes": 14089,
+        "sha256": "aeb4e2d08f28f7cf6520a62fe93d05bc1526ee36f78e2373475f3a7280a874c0",
+        "size": [
+          984,
+          681
+        ],
+        "pixel_sha256": "fd8ef9422960246654762b026a48948d8792c4a6205ba79d390f2f5aeb1e28ab"
+      },
+      {
+        "artifact": 16725159908,
+        "file": "small.png",
+        "bytes": 11360,
+        "sha256": "0817743719c78e9895f5aa8b62e8d055f9a4ccac881c2179fe2245798b8859fc",
+        "size": [
+          604,
+          391
+        ],
+        "pixel_sha256": "29abda566460aca6670c99cf5f8947ffeaee998db8edcf86022d4511bbab5d17"
+      },
+      {
+        "artifact": 16725159908,
+        "file": "site-search.png",
+        "bytes": 9866,
+        "sha256": "2a7731cdf8b07b2debc39abf6721b274d8637ac734777d3fa5d0cce971ac9ed3",
+        "size": [
+          604,
+          391
+        ],
+        "pixel_sha256": "4a9a825a5ea853cef07f333f0ddb8db4ba449a968e9336c7cfc0e36b4da6471f"
+      }
+    ]
+  },
+  "linux": {
+    "artifact": 16725608837,
+    "file": "QueensHive.tar.gz",
+    "bytes": 27985661,
+    "sha256": "df592e44685ff2af6e5ecf634c36864528777a482d5849c30b29ed955de1104f",
+    "jsoup_sha256": "5be1ccd3228ae5fd6eed1bd6d827bac2bc65b91c20e9957d16ea65f739f15302",
+    "search_class_sha256": "827582104d83d54768031bed6e80f47215694e4f2281a19b0e050d798240250e",
+    "screens": [
+      {
+        "artifact": 16726781310,
+        "file": "start.png",
+        "bytes": 17386,
+        "sha256": "90f4d09e8ebbb8c5db23db0d72459f8d11abf9eae19baaf6f98116965163353e",
+        "size": [
+          1000,
+          720
+        ],
+        "pixel_sha256": "6d86f048cea15d95e214609e2ce88a62fe45fb9f0b494a77210e50bb995ba0ab"
+      },
+      {
+        "artifact": 16726781310,
+        "file": "small.png",
+        "bytes": 14404,
+        "sha256": "79ff02815fd3c2efa7093f67e1136fbfc03acc6f5a56dfbc8a7ddf478c0bae84",
+        "size": [
+          620,
+          430
+        ],
+        "pixel_sha256": "81ed6a3df3a11e6422ac85624b4e4336a05c25e12ae4a1ffc084f7fdcea920ba"
+      },
+      {
+        "artifact": 16726781310,
+        "file": "site-search.png",
+        "bytes": 14600,
+        "sha256": "4139eeea490da5c65dd91fcec5e1a4b512532c3d4a246d0395459a6c1c421fdc",
+        "size": [
+          620,
+          430
+        ],
+        "pixel_sha256": "b88892e9f5f54c44c05f89b2acf18f382c03780db5b9b114e2f4be353ded0a1b"
+      }
+    ]
+  },
+  "ios": [
+    {
+      "artifact": 16727245830,
+      "file": "QueensHive-iphoneos.zip",
+      "bytes": 147672,
+      "sha256": "f0dea87282e4639300389e841c6342f42022fcdd64e468307bbd775870cb1999"
+    },
+    {
+      "artifact": 16727245830,
+      "file": "QueensHive-iphonesimulator.zip",
+      "bytes": 152748,
+      "sha256": "f8a0d16b0be90fb448e7c0bd544f882b0ea5e6daf3e07d3151efb556f0d1e163"
+    }
+  ],
+  "ios_first_screen": {
+    "artifact": 16725939084,
+    "file": "first.png",
+    "bytes": 338261,
+    "sha256": "92a49d032a81cd5843c8f5b3edc4b813698ec0be0dddc074b7c40eba7e8e453a",
+    "size": [
+      1206,
+      2622
+    ],
+    "pixel_sha256": "8a387544a27b86072f1eafd73e7a71cb26b5cbe634bd50a70129e59cf0b18ac2"
+  },
+  "android": [
+    {
+      "artifact": 16727030514,
+      "file": "debug/QueensHive-debug.apk",
+      "bytes": 459344,
+      "sha256": "dd4cf8a350ec991d51c19fb37decd9e520023ec2975fa6872c2792a90b43f620"
+    },
+    {
+      "artifact": 16727030514,
+      "file": "release/QueensHive-release-unsigned.apk",
+      "bytes": 397104,
+      "sha256": "9769e12cbac7752a2404bbf71d79a43bad64162bfa793f3bac15941a6a6fc663"
+    },
+    {
+      "artifact": 16725963376,
+      "file": "release/QueensHive-release-unsigned.apk",
+      "bytes": 397104,
+      "sha256": "9769e12cbac7752a2404bbf71d79a43bad64162bfa793f3bac15941a6a6fc663"
+    }
+  ],
+  "unsigned_identical_to_run": 49234464659
+}

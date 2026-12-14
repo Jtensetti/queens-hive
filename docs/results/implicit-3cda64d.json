@@ -1,0 +1,121 @@
+{
+  "day": "2026-12-14",
+  "system": "Linux x86_64",
+  "host_python": "3.15.2",
+  "reference_driver": "Playwright 1.62.0",
+  "scope": "12 synthetic HTML forms with intercepted HTTPS. Crownboard drove the host from the visible controls and their Return action. Headless reference browsers used fill and Enter, except after a field detached. No external traffic or AppKit keyboard test.",
+  "probe": "tests/reference_implicit_search.py",
+  "probe_sha256": "891bf392442cf8e70a8ca789222900be9283ba19d3a1b21684d845528453eeac",
+  "repetitions": 3,
+  "all_repetitions_equal": true,
+  "reference_versions": {
+    "chromium": "158.0.8127.0",
+    "firefox": "153.0",
+    "webkit": "26.5"
+  },
+  "distributions": [
+    "@sparticuz/chromium 158.0.1",
+    "Playwright Firefox 1538",
+    "Playwright WPE WebKit 2336"
+  ],
+  "cases": 12,
+  "columns": [
+    "title",
+    "ordered GET destinations after initial load, if any"
+  ],
+  "reference_consensus": {
+    "get": [
+      "Hit",
+      "https://library.test/find?q=bl%C3%A5+%26+vit%2B%23"
+    ],
+    "external": [
+      "Hit",
+      "https://library.test/find?q=bl%C3%A5+%26+vit%2B%23"
+    ],
+    "current": [
+      "Hit",
+      "https://library.test/?q=bl%C3%A5+%26+vit%2B%23"
+    ],
+    "cancel": [
+      "input/change/submit/blå & vit+#"
+    ],
+    "rewrite": [
+      "Hit",
+      "https://library.test/find?q=bl%C3%A5+%26+vit%2B%232"
+    ],
+    "remove": [
+      "removed"
+    ],
+    "button": [
+      "Hit",
+      "https://library.test/find?q=bl%C3%A5+%26+vit%2B%23"
+    ],
+    "disabled_button": [
+      "Start"
+    ],
+    "two_fields": [
+      "Start"
+    ],
+    "hidden_filter": [
+      "Hit",
+      "https://library.test/find?q=bl%C3%A5+%26+vit%2B%23&scope=library"
+    ],
+    "hidden_button": [
+      "Hit",
+      "https://library.test/find?q=bl%C3%A5+%26+vit%2B%23&submit=yes"
+    ],
+    "unnamed": [
+      "Hit",
+      "https://library.test/find?"
+    ]
+  },
+  "before": {
+    "commit": "679c3c5b2d5bbf8fd7a0b995cb7f6bd764cfd832",
+    "matched": 3,
+    "differences": {
+      "get": [
+        "Start"
+      ],
+      "external": [
+        "Start"
+      ],
+      "current": [
+        "Start"
+      ],
+      "cancel": [
+        "Start"
+      ],
+      "rewrite": [
+        "Start"
+      ],
+      "remove": [
+        "Start"
+      ],
+      "hidden_filter": [
+        "Start"
+      ],
+      "hidden_button": [
+        "Start"
+      ],
+      "unnamed": [
+        "Start"
+      ]
+    }
+  },
+  "after": {
+    "tree": "080cbe47e2984f4dccd78437feb5e58f72b2a3a9",
+    "matched": 9,
+    "differences": {
+      "hidden_filter": [
+        "Start"
+      ],
+      "hidden_button": [
+        "Start"
+      ],
+      "unnamed": [
+        "Start"
+      ]
+    }
+  },
+  "unmatched": "Hidden filter, hidden submitter and unnamed fields remain outside the permitted implicit search subset."
+}
