@@ -154,7 +154,8 @@ globalThis.__qhGeometry = function(dom) {
             sources.every((s,i)=>s===lastRules.sources[i])) {
             // A tester can hold ancestor results from the previous DOM.
             for (const rules of lastRules.index.values())
-                for (const rule of rules) rule.match=tester(rule.plan,doc);
+                for (const rule of rules)
+                    if (rule.plan) rule.match=tester(rule.plan,doc);
             selectorTokens=lastRules.tokens;
             return lastRules;
         }
@@ -184,8 +185,13 @@ globalThis.__qhGeometry = function(dom) {
                         if (part===parts.at(-1)) key=(kind==="tag" ? "" : kind)+value;
                     }
                 }
+                // Looking up a single class in the token index is the entire
+                // match. Rechecking it would split the same class attribute
+                // once per matching rule. Compounds still need a live tester.
+                const indexed=parts.length===1 && parts[0].tests.length===1 && parts[0].tests[0][0]===".";
                 if (!index.has(key)) index.set(key,[]);
-                index.get(key).push({plan,rank,order:count++,match:tester(plan,doc),props});
+                index.get(key).push({plan:indexed ? null : plan,rank,order:count++,
+                                     match:indexed ? null : tester(plan,doc),props});
             }
         }
         function sheet(text) {
@@ -233,11 +239,12 @@ globalThis.__qhGeometry = function(dom) {
         }
         const keys=["*",node.localName];
         if (attrs.id) keys.push("#"+attrs.id);
+        const firstClass=keys.length;
         if (attrs.class) for (const item of attrs.class.split(/[ \t\n\f\r]+/)) keys.push("."+item);
-        for (const key of keys) {
-            const rules=index.get(key);
+        for (let i=0;i<keys.length;i++) {
+            const rules=index.get(keys[i]);
             if (rules) for (const rule of rules)
-                if (rule.match(node)) {
+                if (rule.match ? rule.match(node) : i>=firstClass) {
                     matched.push(rule);
                     keyList+=rule.order+",";
                 }

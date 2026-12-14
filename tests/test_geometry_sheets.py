@@ -81,6 +81,36 @@ class MeasurementSheets(unittest.TestCase):
         self.assertEqual(len(hints["names"]),512)
         self.assertNotIn(".item512",hints["names"])
 
+    def test_indexed_classes_keep_exact_tokens_compounds_and_live_changes(self):
+        css = r"""<style>div{width:20px}.tile{width:93px}.missing.tile{width:501px}
+            .not-here .tile{width:502px}.sm\:title{width:45px}</style>"""
+        extra = """
+        const seen=[box.offsetWidth];
+        for (const name of ["sm:title", "tiles", "tile missing", "tile"]) {
+            box.className=name;
+            seen.push(box.offsetWidth);
+        }
+        box.parentNode.className="not-here";
+        seen.push(box.offsetWidth);
+        document.title=seen.join(",");
+        """
+        s = self.open_page({},links=css,extra=extra)
+        self.assertEqual(s.render()["title"],"93,45,20,501,93,502")
+
+    def test_only_a_class_key_can_satisfy_an_indexed_class(self):
+        extra = """
+        try {
+            const other=document.createElement(".tile");
+            document.body.appendChild(other);
+            document.title=String(other.offsetWidth);
+            other.remove();
+        } catch (e) {
+            if (e.name==="InvalidCharacterError") document.title="rejected";
+        }
+        """
+        s = self.open_page({},links="<style>*{width:20px}.tile{width:93px}</style>",extra=extra)
+        self.assertIn(s.render()["title"],("20","rejected"))
+
     def test_ready_names_preserve_source_order_and_reserved_bytes(self):
         primary, changed = {".tile"}, {".added"}
         css = ".added{width:1px}.tile{width:2px}.added{width:3px}"
