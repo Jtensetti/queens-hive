@@ -79,6 +79,34 @@ class Providers(unittest.TestCase):
             self.assertFalse(result["passed"])
             self.assertEqual(result["failed_stage"],"back")
 
+    def test_suggestion_or_landmark_cannot_count_as_a_result_or_restored_hit(self):
+        for wrapper in ('menu','div role="navigation"','div role="MENU"','div role="listbox"',
+                        'div role="option"','section role="contentinfo"','div aria-hidden="true"'):
+            with self.subTest(wrapper=wrapper):
+                menu=f"<{wrapper}>{HIT}</{wrapper.split()[0]}>"
+                result=self.simulate(reply(menu))
+                self.assertEqual(result["outcome"],"no_verified_result")
+                result=self.simulate(reply(HIT),reply(ARTICLE_BODY),reply(menu))
+                self.assertEqual((result["outcome"],result["failed_stage"]),("no_verified_result","back"))
+
+    def test_unrelated_chrome_cannot_verify_article(self):
+        for article in (ARTICLE_BODY.replace("<h1>","<nav><h1>").replace("</h1>","</h1></nav>"),
+                        ARTICLE_BODY.replace("bokbuss",'<span role="navigation">bokbuss</span>'),
+                        ARTICLE_BODY.replace("Anderslöv",'<button>Anderslöv</button>')):
+            with self.subTest(article=article):
+                result=self.simulate(reply(HIT),reply(article))
+                self.assertEqual((result["outcome"],result["failed_stage"]),("wrong_content","article"))
+        article=ARTICLE_BODY.replace("<h1>","<header><h1>").replace("</h1>","</h1></header>")
+        self.assertTrue(self.simulate(reply(HIT),reply(article),reply(HIT))["passed"])
+
+    def test_verification_stops_before_following_split_text(self):
+        for notice in ("Veri<strong>fy you</strong> are human","VERIFY\n you&nbsp;are human",
+                       "Verifie<span>ra att</span> du är människa", "CAP<b>TCH</b>A"):
+            with self.subTest(notice=notice):
+                result=self.simulate(reply("<p>"+notice+"</p>"+HIT))
+                self.assertEqual(result["outcome"],"verification_or_automation_block")
+                self.assertEqual(list(result["stages_ms"]),["search"])
+
     def test_no_script_subresource_or_retry(self):
         html = '<script>fetch("/data")</script><img src="/image"><link rel="stylesheet" href="/style">'
         result=self.simulate(reply(html+HIT),TimeoutError("secret"))

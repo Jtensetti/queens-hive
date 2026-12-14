@@ -64,9 +64,13 @@ def document(address, report, name):
                 raise Stop("unexpected_address")
             text = [r for r in page["runs"] if r["kind"]=="text" and r["data"].strip()]
             visible = " ".join([page["title"], *(r["data"] for r in text)]).casefold()
+            # Inline markup can split a word. Keep the existing conservative
+            # test too, even if the two text runs have no separating space.
+            inline = "".join(r["data"] if r["kind"]=="text" else " " for r in page["runs"])
+            notices = (" ".join(visible.split()), " ".join(inline.casefold().split()))
             if name in ("search","back"):
                 report[name+"_links"] = len({r["href"] for r in text if r["href"].startswith("https://")})
-            if any(word in visible for word in ("captcha","verify you are human","unusual traffic",
+            if any(word in notice for notice in notices for word in ("captcha","verify you are human","unusual traffic",
                     "verify that you are","automated queries","complete the following challenge",
                     "verifiera att du","bekräfta att du är")):
                 raise Stop("verification_or_automation_block")
@@ -75,12 +79,27 @@ def document(address, report, name):
             return page, session.tree, text
 
 
+def content_tags(tree, row):
+    """Exclude navigation, search suggestions and hidden labels from evidence."""
+    tags = set()
+    for i in tree.nodes[row["node"]]["path"]:
+        _, tag, attrs, _ = tree.dom[i]
+        roles = attrs.get("role","").casefold().split()
+        if (tag in ("nav","footer","form","button","menu","datalist") or
+                attrs.get("aria-hidden","").strip().casefold()=="true" or
+                any(role in ("navigation","contentinfo","menu","menubar","menuitem",
+                             "listbox","option","combobox","button","search") for role in roles)):
+            return set()
+        tags.add(tag)
+    return tags
+
+
 def library_result(provider, tree, text):
     for row in text:
         if row["target"] != -1 or "bibliotek" not in row["data"].casefold():
             continue
-        tags = {tree.dom[i][1] for i in tree.nodes[row["node"]]["path"]}
-        if not (tags & {"h2","h3"}) or "a" not in tags or tags & {"nav","header","footer","form","button"}:
+        tags = content_tags(tree,row)
+        if not (tags & {"h2","h3"}) or "a" not in tags or "header" in tags:
             continue
         href = row["href"]
         if href == ARTICLE:
@@ -102,9 +121,10 @@ def probe(provider):
             if page.get("continuation") != ARTICLE or not any(r["href"] == ARTICLE and r["target"] == -1 for r in text):
                 raise Stop("no_verified_continuation")
         page, tree, text = document(ARTICLE,report,"article")
+        article = [r for r in text if content_tags(tree,r)]
         heading = any(r["data"].strip().casefold()=="bibliotek" and
-                      any(tree.dom[i][1]=="h1" for i in tree.nodes[r["node"]]["path"]) for r in text)
-        body = " ".join(r["data"] for r in text).casefold()
+                      "h1" in content_tags(tree,r) for r in article)
+        body = " ".join(r["data"] for r in article).casefold()
         if (not heading or "bibliotek" not in page["title"].casefold()
                 or "anderslöv" not in body or "bokbuss" not in body):
             raise Stop("wrong_content")

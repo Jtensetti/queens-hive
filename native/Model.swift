@@ -74,16 +74,24 @@ struct Page: Decodable {
     var verificationPrompt: Bool {
         // A search or an article about CAPTCHA can mention it in the title.
         // For a normal 200 response require a challenge title or corroborating text.
-        let heading = title.trimmingCharacters(in:.whitespacesAndNewlines).lowercased()
+        let heading = title.lowercased().split(whereSeparator: { $0.isWhitespace }).joined(separator:" ")
         if ["captcha", "recaptcha", "hcaptcha", "captcha verification", "captcha required"].contains(heading) {
             return true
         }
+        let prompts = ["verify you are human", "please verify you are human", "verify that you are human",
+                       "verifiera att du är människa", "verifiera att du är en människa",
+                       "bekräfta att du är människa", "bekräfta att du är en människa"]
+        if (httpStatus == 200 || httpStatus == 202) && prompts.contains(heading) { return true }
         if httpStatus == 202 && heading.contains("captcha") { return true }
         guard httpStatus == 202 || (httpStatus == 200 && heading.contains("captcha")) else { return false }
         let phrases = ["verify you are human", "made by a human", "verify that you are",
                        "verifiera att du är", "bekräfta att du är"]
-        return runs.prefix(80).contains { run in
-            run.kind == "text" && phrases.contains(where: { run.data.localizedCaseInsensitiveContains($0) })
+        // Preserve inline word boundaries across emphasis and other spans.
+        // Never assemble a challenge from unrelated blocks or search links.
+        let groups = runs.prefix(80).split(whereSeparator: { $0.kind != "text" || !$0.href.isEmpty })
+        return groups.contains { group in
+            let text = group.map { $0.data }.joined().split(whereSeparator: { $0.isWhitespace }).joined(separator:" ")
+            return phrases.contains(where: { text.localizedCaseInsensitiveContains($0) })
         }
     }
 
