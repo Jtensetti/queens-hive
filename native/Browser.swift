@@ -388,14 +388,13 @@ final class Browser: NSObject, NSApplicationDelegate, NSWindowDelegate, NSTextFi
 
     #if QH_SMOKE
     // Exercise the real controls with an offline response in a disposable tab.
-    func withTestPage(_ page: Page, check: (Tab) -> Void) {
+    func withTestPage(_ page: Page, requested: String? = nil, check: (Tab) -> Void) {
         let old = selected
         let sample = freshTab()
-        sample.visit(page.address)
-        sample.page = page
+        sample.visit(requested ?? page.address)
         tabs.append(sample)
         selected = tabs.count - 1
-        display()
+        received(page,error:nil,in:sample)
         defer {
             dismiss()
             sample.stop()
@@ -498,7 +497,7 @@ final class Browser: NSObject, NSApplicationDelegate, NSWindowDelegate, NSTextFi
                 ["blocked-csp", "blocked-profile", "stopped"].contains(page.javascript)
         } ?? false
         let canEdit = !tab.loading && (needsRecovery || limitedScripts)
-            && editableSearch(tab.address,provider:spaces.active.searchProvider) != nil
+            && editableSearch(tab.requestAddress,provider:spaces.active.searchProvider) != nil
         changeSearch.isHidden = !canEdit || !needsRecovery
         switchSearch.isHidden = !canEdit || needsRecovery || !limitedScripts
         let emptyMessage = tab.page?.accessNotice ?? "Queen’s Hive kunde inte visa innehållet på den här sidan. Tryck ⌘R för att försöka igen eller ⌘L för att öppna en annan sida."
@@ -644,10 +643,10 @@ final class Browser: NSObject, NSApplicationDelegate, NSWindowDelegate, NSTextFi
 
     private func received(_ page: Page?, error: String?, in t: Tab) {
         guard let page else { failed(error ?? "Ogiltigt svar från dokumentprocessen.", in: t); return }
+        let isSearch = SearchProvider.originalQuery(t.requestAddress) != nil
         if page.provisional == true {
             guard t.page == nil, t.loading && t.waiting else { return }
-            t.page = page
-            t.history[t.index] = page.address
+            t.accept(page,isSearch:isSearch)
             if t === tab { display() } else { refreshRail() }
             return
         }
@@ -669,7 +668,8 @@ final class Browser: NSObject, NSApplicationDelegate, NSWindowDelegate, NSTextFi
         t.waiting = false; t.loading = false
         // A click can replace the current search URL and follow a link at once.
         // Save the replacement before visit appends the destination.
-        t.history[t.index] = page.address
+        let previousControls = t.page?.controls
+        t.accept(page,isSearch:isSearch)
         if !first, let url = page.follow {
             t.initiator = Workspaces.site(t.address) ?? ""; t.visit(url); load(t); return
         }
@@ -677,11 +677,10 @@ final class Browser: NSObject, NSApplicationDelegate, NSWindowDelegate, NSTextFi
         // A script can replace or change the type of the original password
         // control while the document process is handling a click.
         t.edits = t.edits.filter { id,_ in
-            guard let before = t.page?.controls[String(id)], before.kind == "password" else { return true }
+            guard let before = previousControls?[String(id)], before.kind == "password" else { return true }
             guard let after = page.controls[String(id)] else { return false }
             return after.kind == "password" && after.name == before.name && after.form == before.form
         }
-        t.page = page
         if t === tab {
             canvas.requestedRun = page.scrollIndex
             let preserve = !first && !completing && page.navigated != true && filterFocus?.request == t.request
@@ -699,7 +698,7 @@ final class Browser: NSObject, NSApplicationDelegate, NSWindowDelegate, NSTextFi
             } else if let notice = page.notice { showPageNotice(notice, in:t) }
             if first || completing || page.navigated == true, let notice = page.accessNotice {
                 showPageNotice(notice,in:t)
-            } else if first || completing, SearchProvider.originalQuery(t.address) != nil,
+            } else if first || completing, SearchProvider.originalQuery(t.requestAddress) != nil,
                page.verificationPrompt {
                 showPageNotice("Sökmotorn kräver verifiering.",in:t)
             }
@@ -884,7 +883,7 @@ final class Browser: NSObject, NSApplicationDelegate, NSWindowDelegate, NSTextFi
         guard !palette.isHidden, !finding else { return }
         // A provider change only prepares a new search. The user must confirm it.
         if palette.stringValue == tab.address,
-           let query = editableSearch(tab.address,provider:provider) {
+           let query = editableSearch(tab.requestAddress,provider:provider) {
             palette.stringValue = query
             palette.selectText(nil)
         }
@@ -893,7 +892,7 @@ final class Browser: NSObject, NSApplicationDelegate, NSWindowDelegate, NSTextFi
     }
 
     @objc private func editSearch() {
-        guard let query = editableSearch(tab.address,provider:spaces.active.searchProvider) else { return }
+        guard let query = editableSearch(tab.requestAddress,provider:spaces.active.searchProvider) else { return }
         openPalette()
         palette.stringValue = query
         palette.selectText(nil)

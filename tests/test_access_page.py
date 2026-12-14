@@ -26,6 +26,22 @@ def response(status, content, media="text/html"):
 
 
 class AccessPage(unittest.TestCase):
+    def test_redirected_denial_uses_response_origin_without_retry(self):
+        challenge="https://verify.test/path?token=private"
+        html=b'<a href="/info">Help</a><meta http-equiv=refresh content="0;url=/again">'
+        for status in (403,429):
+            redirect=response(302,b"")
+            redirect[1].getheader.return_value=challenge
+            with self.subTest(status=status),patch("transport._exchange",
+                    side_effect=[redirect,response(status,html)]) as network:
+                session=Session(START,"compatible",ENGINE)
+                self.addCleanup(session.close)
+                page=session.render()
+                self.assertEqual((page["address"],page["httpStatus"]),(challenge,status))
+                self.assertTrue(any(r["href"]=="https://verify.test/info" for r in page["runs"]))
+                self.assertIsNone(page["continuation"])
+                self.assertEqual(network.call_count,2)
+
     def test_denial_text_without_followup_requests(self):
         html=b"""<title>Too many requests</title>
             <link rel=stylesheet href=/style><img src=/image>

@@ -1,6 +1,46 @@
 import Foundation
 
 @main struct NavigationHistory {
+    private static func redirectedSearch() throws {
+        let query = "https://search.test/search?q=bibliotek"
+        let challenge = "https://verify.test/path?token=private"
+        let result = "https://results.test/list"
+        func frame(_ url: String, _ status: Int, provisional: Bool = false) throws -> Page {
+            let frame: [String:Any] = ["address":url,"httpStatus":status,
+                "title":url == challenge ? "Captcha" : "Results","provisional":provisional,
+                "interactive":false,"javascript":"none","scriptErrors":0,"security":"TLS",
+                "controls":[String:Any](),"cookies":[],"images":[String:String](),"runs":[]]
+            return try JSONDecoder().decode(Page.self,from:JSONSerialization.data(withJSONObject:frame))
+        }
+        for status in [403,429,202,200] {
+            let tab = Tab()
+            tab.visit(query)
+            tab.accept(try frame(challenge,status,provisional:true),isSearch:true)
+            precondition(tab.address == challenge && tab.requestAddress == query)
+            tab.accept(try frame(challenge,status),isSearch:true)
+            precondition(tab.address == challenge && tab.page?.address == challenge)
+            precondition(tab.history == ["hive:home",query])
+            tab.visit(result)
+            tab.index -= 1
+            precondition(!tab.beginLoad(restoring:true) && tab.address == query)
+            precondition(tab.page == nil && tab.error?.contains("private") == false)
+            tab.index -= 1
+            precondition(tab.beginLoad(restoring:true))
+            tab.index += 1
+            precondition(!tab.beginLoad(restoring:true) && tab.address == query)
+            precondition(tab.beginLoad(restoring:false) && tab.address == query)
+            tab.accept(try frame(result,200,provisional:true),isSearch:true)
+            tab.accept(try frame(result,200),isSearch:true)
+            precondition(tab.address == result && tab.requestAddress == result)
+            precondition(tab.beginLoad(restoring:true) && tab.address == result)
+        }
+        let other = Tab()
+        other.visit("https://library.test/")
+        other.accept(try frame(challenge,403),isSearch:false)
+        precondition(other.requestAddress == challenge)
+        print("PASS search redirects keep the document origin and retry only the original query")
+    }
+
     static func main() throws {
         let address = "https://library.test/search?q=books"
         func row(_ data: String, kind: String = "text", href: String = "") -> [String:Any] {
@@ -53,6 +93,7 @@ import Foundation
             precondition(tab.beginLoad(restoring:true))
             precondition(Tab().beginLoad(restoring:true))
         }
+        try redirectedSearch()
         print("PASS history and explicit retry after 403, 429, verification and ordinary responses")
     }
 }

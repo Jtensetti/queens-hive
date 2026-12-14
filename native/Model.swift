@@ -103,6 +103,10 @@ struct Page: Decodable {
         }
     }
 
+    var refusal: String? {
+        accessNotice ?? (verificationPrompt ? "Webbplatsen kräver verifiering." : nil)
+    }
+
     let scrollIndex: Int?
     let provisional: Bool?
     let pendingSearchTargets: [Int]?
@@ -136,18 +140,38 @@ enum Policy: String, CaseIterable {
 final class Tab {
     var history = ["hive:home"]
     var index = 0
-    var address: String { history[index] }
+    var requestAddress: String { history[index] }
+    // The displayed document always owns its real origin. A redirected
+    // verification URL belongs to that document alone, never to a retry.
+    private var redirectedSearchIndex: Int?
+    var address: String {
+        if redirectedSearchIndex == index, let page { return page.address }
+        return requestAddress
+    }
     var layoutWidth = 0
     // Keep only a fixed message per refused history entry. Do not retain
     // document frames, cookies, verification tokens or form edits here.
     private var refusals: [Int:String] = [:]
     var page: Page? {
         didSet {
+            if page == nil { redirectedSearchIndex = nil }
             if let page, page.provisional != true, page.address == address {
-                refusals[index] = page.accessNotice ?? (
-                    page.verificationPrompt ? "Webbplatsen kräver verifiering." : nil)
+                refusals[index] = page.refusal
             }
         }
+    }
+
+    func accept(_ response: Page, isSearch: Bool) {
+        // Wait for the final frame before committing a search redirect.
+        // A successful redirect or a new document still gets its own URL.
+        if isSearch && response.navigated != true &&
+            (response.provisional == true || response.refusal != nil) {
+            redirectedSearchIndex = index
+        } else {
+            redirectedSearchIndex = nil
+            history[index] = response.address
+        }
+        page = response
     }
 
     func beginLoad(restoring: Bool) -> Bool {
@@ -188,14 +212,15 @@ final class Tab {
     var title: String { page?.title ?? (URL(string: address)?.host ?? "Ny flik") }
 
     func visit(_ address: String, replacing: Bool = false) {
-        if !refusals.isEmpty && (replacing || self.address != address) {
+        redirectedSearchIndex = nil
+        if !refusals.isEmpty && (replacing || requestAddress != address) {
             let last = replacing ? index - 1 : index
             refusals = refusals.filter { $0.key <= last }
         }
         if replacing {
             history.removeSubrange((index + 1)..<history.endIndex)
             history[index] = address
-        } else if self.address != address {
+        } else if requestAddress != address {
             history.removeSubrange((index + 1)..<history.endIndex)
             history.append(address)
             index += 1

@@ -30,26 +30,37 @@ final class Probe {
             "align":"start","family":"","image":"","indent":0,"bold":false,"italic":false,
             "mono":false,"pre":false]
         func checkSwitch(_ action: NSButton, sample: Tab) {
+            let displayed = sample.address
             action.performClick(nil)
             guard !palette.isHidden, palette.stringValue == query,
                   let select = picker.action else { fail("Search query not restored") }
             for name in [SearchProvider.qwant.rawValue, original] {
                 picker.selectItem(withTitle:name)
-                guard NSApp.sendAction(select,to:picker.target,from:picker), sample.address == address,
+                guard NSApp.sendAction(select,to:picker.target,from:picker), sample.address == displayed,
+                      sample.requestAddress == address,
                       sample.task == nil, !sample.loading, palette.stringValue == query else {
                     fail("Switching providers sent a request or lost the question")
                 }
             }
         }
-        for status in [403,429,202,200] {
-            let frame: [String:Any] = ["address":address,"httpStatus":status,
+        let challenge = "https://verify.test/path?token=private"
+        for (status,finalURL) in [(403,address),(429,address),(202,address),(200,address),
+                                  (403,challenge),(202,challenge),(200,challenge)] {
+            let frame: [String:Any] = ["address":finalURL,"httpStatus":status,
                 "title":status == 200 ? "CAPTCHA – Human verification" : "Denied",
                 "interactive":false,"javascript":"blocked-http","scriptErrors":0,"security":"TLS",
                 "controls":[String:Any](),"cookies":[],"images":[String:String](),"runs":status < 400 ? [verification] : []]
             guard let data = try? JSONSerialization.data(withJSONObject:frame),
                   let page = try? JSONDecoder().decode(Page.self,from:data),
                   (status < 400 ? page.verificationPrompt : page.accessNotice != nil) else { fail("Missing access notice") }
-            browser.withTestPage(page) { sample in
+            if finalURL != address {
+                browser.withTestPage(page,requested:address) { sample in
+                    guard !button.isHidden, sample.address == finalURL, sample.page?.address == finalURL,
+                          sample.history == ["hive:home",address] else { fail("Incorrect redirect or search origin") }
+                    checkSwitch(button,sample:sample)
+                }
+            }
+            browser.withTestPage(page,requested:address) { sample in
                 guard !button.isHidden else { fail("Missing provider action") }
                 sample.visit("hive:home")
                 navigate("Bakåt")
