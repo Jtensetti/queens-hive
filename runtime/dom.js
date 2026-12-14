@@ -925,7 +925,7 @@
             } else {
                 if (match[3] || (name==="form" && parent.closest?.("form"))) return literal();
                 if (++depth>16) throw new RangeError("Fragment nested too deeply");
-                const child=new Element(name);
+                const child=makeElement(name);
                 add(child);
                 parent=child;
             }
@@ -1051,13 +1051,8 @@
         set hidden(v) { if (v) this.setAttribute("hidden",""); else this.removeAttribute("hidden"); }
         get inert() { return this.hasAttribute("inert"); }
         set inert(v) { if (v) this.setAttribute("inert",""); else this.removeAttribute("inert"); }
-        get classList() {
-            const get=()=>new Set(this.className.split(tokenSpaces).filter(Boolean));
-            const save=s=>{this.className=[...s].join(" ");};
-            return {contains:c=>get().has(c), add:(...cs)=>{const s=get(); cs.forEach(c=>s.add(c)); save(s);},
-                remove:(...cs)=>{const s=get(); cs.forEach(c=>s.delete(c)); save(s);},
-                toggle:(c,on)=>{const s=get(), v=on===undefined ? !s.has(c) : !!on; if(v)s.add(c);else s.delete(c);save(s);return v;}};
-        }
+        get classList() { return state(this).classList ??= tokenList(this,"class"); }
+        set classList(value) { this.classList.value=value; }
         matches(s) { return tester(compileSelector(s),this)(this); }
         closest(s) { const match=tester(compileSelector(s),this); for (let n=this;n;n=n.parentElement) if(match(n)) return n; return null; }
         click() { activate(this); }
@@ -1066,6 +1061,130 @@
     // Attribute toggling uses the original DOM operations even on custom elements
     // that override the public methods.
     const {setAttribute,removeAttribute}=Element.prototype;
+
+    // Parse an attribute only when its raw value changes. Iteration and indexed
+    // reads stay live, including edits made via setAttribute or className.
+    const lists=new WeakMap();
+    function listValues(list) {
+        const data=lists.get(list), raw=state(data.node).attrs[data.name] ?? "";
+        if (data.raw!==raw) {
+            data.raw=raw;
+            data.tokens=[...new Set(raw.split(tokenSpaces).filter(Boolean))];
+        }
+        return data.tokens;
+    }
+    function writeTokens(list,tokens) {
+        const {node,name}=lists.get(list);
+        if (tokens.length || state(node).attrs[name]!==undefined)
+            invoke(setAttribute,node,[name,tokens.join(" ")]);
+    }
+    function tokenString(value) {
+        if (typeof value==="symbol") throw new TypeError("Expected a string");
+        return String(value);
+    }
+    function validateTokens(values) {
+        for (const token of values) {
+            if (!token) throw new DOMException("Empty token","SyntaxError");
+            if (tokenSpaces.test(token)) throw new DOMException("Whitespace in token","InvalidCharacterError");
+        }
+    }
+    class DOMTokenList {
+        constructor() { throw new TypeError("Illegal constructor"); }
+        get length() { return listValues(this).length; }
+        get value() {
+            const {node,name}=lists.get(this);
+            return state(node).attrs[name] ?? "";
+        }
+        set value(value) {
+            const {node,name}=lists.get(this);
+            invoke(setAttribute,node,[name,tokenString(value)]);
+        }
+        toString() { return this.value; }
+        item(index) {
+            if (!arguments.length) throw new TypeError("Missing index");
+            const i=index>>>0, tokens=listValues(this);
+            return i<tokens.length ? tokens[i] : null;
+        }
+        contains(token) {
+            if (!arguments.length) throw new TypeError("Missing token");
+            const value=tokenString(token);
+            return listValues(this).includes(value);
+        }
+        supports(token) {
+            if (!arguments.length) throw new TypeError("Missing token");
+            const {node,name}=lists.get(this), key=attributeName(tokenString(token));
+            if (name!=="rel") throw new TypeError("No supported tokens for this attribute");
+            // Only advertise relations the host processes. No speculation requests.
+            return node.localName==="link" && key==="stylesheet";
+        }
+        add(...values) {
+            const tokens=values.map(tokenString);
+            validateTokens(tokens);
+            writeTokens(this,[...new Set([...listValues(this),...tokens])]);
+        }
+        remove(...values) {
+            const tokens=values.map(tokenString);
+            validateTokens(tokens);
+            const remove=new Set(tokens);
+            writeTokens(this,listValues(this).filter(t=>!remove.has(t)));
+        }
+        toggle(token,force=undefined) {
+            if (!arguments.length) throw new TypeError("Missing token");
+            token=tokenString(token);
+            validateTokens([token]);
+            const tokens=listValues(this), present=tokens.includes(token);
+            const wanted=force===undefined ? !present : !!force;
+            if (wanted!==present)
+                writeTokens(this,wanted ? [...tokens,token] : tokens.filter(t=>t!==token));
+            return wanted;
+        }
+        replace(token,replacement) {
+            if (arguments.length<2) throw new TypeError("Missing token");
+            token=tokenString(token); replacement=tokenString(replacement);
+            if (!replacement) throw new DOMException("Empty token","SyntaxError");
+            validateTokens([token,replacement]);
+            const tokens=listValues(this);
+            if (!tokens.includes(token)) return false;
+            writeTokens(this,[...new Set(tokens.map(t=>t===token ? replacement : t))]);
+            return true;
+        }
+    }
+    for (const key of ["entries","keys","values","forEach",Symbol.iterator])
+        Object.defineProperty(DOMTokenList.prototype,key,{value:Array.prototype[key],writable:true,configurable:true});
+    Object.defineProperty(DOMTokenList.prototype,Symbol.toStringTag,{value:"DOMTokenList",configurable:true});
+
+    const tokenIndex=k=>typeof k==="string" && /^(0|[1-9]\d*)$/.test(k) && Number(k)<0xffffffff;
+    const tokenProperties={
+        get(t,k,r) {
+            if (!tokenIndex(k)) return Reflect.get(t,k,r);
+            const tokens=listValues(t);
+            return Number(k)<tokens.length ? tokens[k] : undefined;
+        },
+        has(t,k) { return tokenIndex(k) ? Number(k)<listValues(t).length : Reflect.has(t,k); },
+        ownKeys(t) { return [...listValues(t).map((_,i)=>String(i)), ...Reflect.ownKeys(t)]; },
+        getOwnPropertyDescriptor(t,k) {
+            if (!tokenIndex(k)) return Reflect.getOwnPropertyDescriptor(t,k);
+            const tokens=listValues(t);
+            if (Number(k)<tokens.length) return {value:tokens[k],enumerable:true,configurable:true,writable:false};
+        },
+        set(t,k,v,r) { return !tokenIndex(k) && Reflect.set(t,k,v,r); },
+        defineProperty(t,k,d) { return !tokenIndex(k) && Reflect.defineProperty(t,k,d); },
+        deleteProperty(t,k) { return !(tokenIndex(k) && Number(k)<listValues(t).length) && Reflect.deleteProperty(t,k); },
+        preventExtensions() { return false; }
+    };
+    function tokenList(node,name) {
+        const target=Object.create(DOMTokenList.prototype), proxy=new Proxy(target,tokenProperties);
+        const data={node,name};
+        lists.set(target,data);
+        lists.set(proxy,data);
+        return proxy;
+    }
+    class RelationElement extends Element {
+        get rel() { return state(this).attrs.rel ?? ""; }
+        set rel(value) { invoke(setAttribute,this,["rel",tokenString(value)]); }
+        get relList() { return state(this).relList ??= tokenList(this,"rel"); }
+        set relList(value) { this.relList.value=value; }
+    }
 
     // Content attributes carry the defaults. Script and user edits live in the
     // input's private state, including when a filter is cloned or moved.
@@ -1204,7 +1323,7 @@
         });
     }
     const inputToken=Symbol();
-    class HTMLFormElement extends Element {
+    class HTMLFormElement extends RelationElement {
         constructor(token,id) {
             if (token!==inputToken) throw new TypeError("Illegal constructor");
             super("form",id);
@@ -1249,6 +1368,7 @@
         tag=String(tag).toLowerCase();
         if (tag==="input") return new HTMLInputElement(inputToken,id);
         if (tag==="form") return new HTMLFormElement(inputToken,id);
+        if (tag==="link" || tag==="a" || tag==="area") return new RelationElement(tag,id);
         if (tag==="dialog") return new DialogElement(tag,id);
         return new Element(tag,id);
     }
@@ -2024,7 +2144,7 @@
         areas.set(proxy,data);
         return proxy;
     }
-    Object.assign(globalThis,{requestAnimationFrame,cancelAnimationFrame,setTimeout,clearTimeout,btoa,atob});
+    Object.assign(globalThis,{requestAnimationFrame,cancelAnimationFrame,setTimeout,clearTimeout,btoa,atob,DOMTokenList});
     for (const k of ["addEventListener","removeEventListener","dispatchEvent"])
         globalThis[k]=EventTarget.prototype[k].bind(globalThis);
     Object.assign(globalThis,{window:globalThis,self:globalThis,parent:globalThis,customElements,Node,Element,HTMLElement:Element,HTMLInputElement,HTMLFormElement,Document,DocumentType,DOMImplementation,DocumentFragment,Event,EventTarget,Request,Response,fetch,XMLHttpRequest,
