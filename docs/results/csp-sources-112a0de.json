@@ -1,0 +1,70 @@
+{
+  "commit": "112a0de482bcee817120e81da80c950ccf501c2c",
+  "run": 49250989447,
+  "engineJob": 151520704658,
+  "artifact": {
+    "id": 16733328041,
+    "name": "Crownboard-live-sites",
+    "sha256": "f4697f26a5eff78f1d1d54e42f36e6448cddd2ce442da9fa8eed7c3649493203"
+  },
+  "scope": "Per-element CSP admission for exact same-origin external scripts. This does not claim complete CSP, module-graph, CORS, connect-src or municipal-search support.",
+  "tests": {
+    "localProject": {"passed": 421, "failed": 0},
+    "localFocusedCspTlsModules": {"passed": 37, "failed": 0},
+    "ciProject": {"passed": 421, "failed": 0},
+    "lockedUrlWpt": {"passed": 115, "failed": 0, "incompleteFiles": 0},
+    "jquery": "PASS jQuery 3.7.1, restricted scripts, live search filters and cancelled submission"
+  },
+  "admission": {
+    "external": "Every effective script policy must explicitly admit self or the exact document origin; the element URL must be exact same-origin HTTPS.",
+    "inline": "A matching nonce remains required.",
+    "intersection": "Multiple CSP fields intersect. A nonce-only policy blocks the source path.",
+    "strictDynamic": "Blocks the source-only path; a valid nonce remains usable.",
+    "integrity": "Verified whenever an integrity attribute is present, but no longer an extra requirement for source-authorized same-origin scripts.",
+    "responses": "TLS, exact-origin redirects, JavaScript media type, full HTTP 200 response, time and size limits are enforced before execution.",
+    "budgets": {
+      "sourceOrMixed": "8 resources x 384 KiB",
+      "sriOnly": "24 resources x 128 KiB",
+      "executedCode": "1 MiB",
+      "batchDeadline": "4 seconds"
+    }
+  },
+  "liveComparison": {
+    "baseline": "0cd89fb2a9ca5672cf705a1e93d13b6c97feaea7",
+    "municipalFlows": {"before": "2/5", "after": "2/5"},
+    "lund": {
+      "externalScriptLoadsBefore": 0,
+      "externalScriptLoadsAfter": 3,
+      "scriptErrorsAfter": 0,
+      "requestsAfter": 0,
+      "matchesAfter": 0
+    },
+    "helsingborg": {
+      "initialScriptLoadsBefore": 24,
+      "initialScriptLoadsAfter": 24,
+      "resultScriptErrorsBefore": 8,
+      "resultScriptErrorsAfter": 8,
+      "matchesAfter": 0
+    },
+    "trelleborgStageMs": {
+      "firstResults": {"before": 5998.3, "after": 5737.8},
+      "back": {"before": 5558.5, "after": 6222.4},
+      "secondResults": {"before": 1421.7, "after": 1167.7}
+    },
+    "transport": {"compatible": "8/8", "hybrid": "6/8", "strict": "0/8"},
+    "note": "One public run per revision. Network timings are observations, not causal performance evidence."
+  },
+  "domLookupNs": {
+    "baselineCrownboard": 199.5,
+    "currentCrownboard": 203.6,
+    "baselineChrome": 35.7,
+    "currentChrome": 34.4,
+    "note": "The current run is slower relative to Chrome; this host-only CSP change does not claim a DOM performance gain."
+  },
+  "remaining": [
+    "The first-24 planning ceiling still excludes Lund's later search scripts.",
+    "Lund still needs policy-authorized cross-origin Cludo scripts plus connect-src and CORS enforcement.",
+    "Helsingborg still needs inline-policy handling, a bounded transitive module graph and its external search API.",
+    "ES modules still need explicit UTF-8 response decoding coverage."
+  ]
+}

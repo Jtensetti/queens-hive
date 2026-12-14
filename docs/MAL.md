@@ -1,3 +1,6 @@
+Warning: truncated output (original token count: 31648)
+Total output lines: 584
+
 # Queens Hive ska vara bäst
 
 En person ska kunna använda Queen’s Hive som enda webbläsare för vardagsuppgifter, även på en enklare telefon. En snabb start, ett enstaka prestandaprov eller en välrenderad startsida räcker inte för att nå målet.
@@ -245,41 +248,7 @@ Med Promise.all blev 58 av 60 par snabbare. CPU-medianen för värden ökade 16,
 
 I en lokal reproduktion föll tre delprov när sidans rot eller första body skulle färga ytan utanför innehållet. [CSS-regeln för sidans bakgrund](https://www.w3.org/TR/css-backgrounds-3/#special-backgrounds) tillämpas nu för enkla enfärgade block. Bakgrundsbilder och containment omfattas inte av det nya stödet. Färg på ett senare eller inbäddat body-element får inte bli hela sidans färg. [AppKit](../tests/AppSmoke.swift) mäter båda kanterna, ytan nedanför en kort sida samt bredvid texten. Samma två exempel gav väntad färg på alla fyra mätpunkterna i Chromium 158.0.8127.0 vid bredd 390, 1 024 och 1 440. Kontrollera även den levande sidan separat.
 
-Sex andra reproduktioner gällde CSS-variabler. En regel som använde var(--warn) före definitionen i :root tappade färgen. Nu samlas rotens aktiva variabler före användning. Referenser, reservvärden och cirklar prövas med begränsad expansion. Variabler på enskilda element återstår. 234 lokala tester, jQuery och 98 URL-fall passerade. De första åtta AppKit-underlagen är oförändrade.
-
-**Kostnad för CSS.** [Första prov](results/css-palette-uncached.json) och [omprov med högst 256 sparade uttryck per stilmall](results/css-palette-cached.json). Python 3.15.2, Linux x86-64, 60 växelvisa par efter uppvärmning. Bara förbehandlingen av inbäddad CSS, separat högsta Python-allokering med tracemalloc. Mot tidigare version steg medianen på kommunens sparade startsida från 2,57 till 3,49 ms och på söksidan från 2,45 till 3,48 ms i omprovet. Utdata var identiska och minnesåtgången ökade med cirka 70 kB i båda fallen. Vid 250 regler med samma två framåtreferenser blev 250 bakgrundsfärger synliga, tidigare noll. För den nya koden sjönk medianen i detta exempel från 7,48 till 3,22 ms med återbruk. Det finns ingen mätt vinst för de två sparade sidorna.
-
-### Sökning, skriptkö och läsbarhet den 13 december 2026
-
-**Delmål 2.** [I a5bdd8a](results/network-a5bdd8a.json) öppnade Linux båda adresserna till startsidan men sökningen efter bibliotek gav noll anrop, noll sökkomponenter och noll träffar efter 10,29 s. Samma version öppnade träffar och två olika artiklar i [båda Mac-fönstren](https://github.com/Jtensetti/queens-hive/actions/runs/49169152759). Linux klarade bara Ystad av fem kommuner. I en separat lokal återspelning av den sparade kommunmallen gav borttagning av dess sökkomponent samma symtom. Med komponenten återkom två anrop och länkar med simulerade svarsdata. Den tidigare körningen saknade mätningar per skript. Orsaken till bortfallet i det nätprovet är därför fortfarande osäker.
-
-I 21b19d2 startar fyra hämtningar av skript. Om kön fortfarande väntar efter 25 ms kan två till starta parallellt. Tidsgränsen för hela gruppen är fortsatt fyra sekunder. Högst åtta olika skriptadresser inom samma ursprung, högst 384 KiB per hämtning och samma krav på CSP, certifikat och kontrollsummor. Bearbetningen behåller skriptordningen. Bilder och CSS har kvar fyra samtidiga hämtningar. [Testet](../tests/test_script_batch.py) reproducerar en kö där de första svaren dröjer och kontrollerar att dubbla referenser bara hämtas en gång. Mätningen skiljer kötid från hämtningstid och registrerar ordningsnummer efter filtrering, utan adresser, skripttext eller felmeddelanden.
-
-| En körning per version på Linux | Första träfflistan | Bakåt | Ändrad fråga | Matchande länkar | Sökträffens bakgrund |
-| --- | ---: | ---: | ---: | --- | --- |
-| [a5bdd8a](results/network-a5bdd8a.json) | 10,29 s | uteblev | uteblev | 0 | ej mätbar |
-| [21b19d2](results/network-21b19d2.json) | 5,18 s | 4,69 s | 1,09 s | 24 och 24 | `#051383` |
-| [6e8d803](results/network-6e8d803.json) | 6,61 s | 6,33 s | 1,51 s | 24 och 24 | `#e5edf0` |
-| [b8102d7](results/network-b8102d7.json) | 6,07 s | 6,10 s | 1,26 s | 24 och 24 | `#e5edf0` |
-
-I 21b19d2 och 6e8d803 hämtades samtliga åtta skript vid första laddningen och vid Bakåt. Tre körfel kvarstod för båda frågorna. Trelleborg och Ystad klarade bytet av fråga och öppnade olika artiklar. Malmö fick timeout vid anslutning, Lund gav inga verifierade träffar och Helsingborg blockerade skript genom CSP. Tiderna omfattar laddning och layout fram till data för målning. Skilda CI-maskiner och nätförhållanden gör att man inte kan tillskriva skillnaderna enskilda kodändringar.
-
-**Delmål 6.** [Lokalt HTTPS-prov](../tests/bench_script_batch.py) på Linux med Python 3.15.2, en uppvärmning och 30 växelvisa par per fall. Åtta skript à 8 KiB över HTTP/1.1 och TLS 1.3. Varje mätserie verifierade alla 960 hämtningar, inklusive ordning och innehåll. I det långsammare fallet väntade servern 35 ms för de första sex skripten. Tiden gäller skripthämtning före körning. Minnet gäller högsta RSS för hela klientprocessen.
-
-| Variant mot fyra samtidiga hämtningar | Snabba svar, median | Fördröjda svar, median | Fördröjda svar, p95 | Ändrad CPU-median vid fördröjning |
-| --- | ---: | ---: | ---: | ---: |
-| [Sex från början](results/script-batch-six.json) | 14,81 → 16,63 ms | 83,20 → 51,89 ms | 90,37 → 61,09 ms | +33,6 % |
-| [Fler vid väntan, styrt från huvudtråden](results/script-batch-submission.json) | 17,07 → 20,17 ms | 85,96 → 70,37 ms | 92,06 → 82,74 ms | +15,3 % |
-| [Vald lösning med delad kö](results/script-batch-queue.json) | 14,15 → 14,19 ms | 83,80 → 68,43 ms | 98,42 → 74,15 ms | +19,5 % |
-| [Omprov av delad kö](results/script-batch-repeat.json) | 14,14 → 14,91 ms | 82,96 → 69,57 ms | 100,38 → 82,87 ms | +28,8 % |
-
-Den delade kön behöll fyra anslutningar för snabba svar i första serien. Medianen för högsta RSS var oförändrad inom varje parserie. Omprovet visade ökad CPU-tid och 5,4 procent längre medianväntan med snabba svar. Energi och nyttan på en fysisk telefon återstår att mäta. Kör om med en arbetskopia av a5bdd8a som första argument till testprogrammet.
-
-**Delmål 3 och 4.** [Jämförelsen av startsidan](results/search-visuals-a5bdd8a.json) visar 32,81 procent bildlikhet med Chrome mot tidigare 19,88 procent. Driftmeddelandet blev gult men har kvar ett indrag. Medianen för testmängden sjönk från 3,92 till 3,835 procent. Antalet öppnade sidor steg från 87 till 88 när GNU återkom. Inget av 84 jämförbara par nådde 98 procent. Ingen av de siffrorna fångade läsbarhetsfelet på den dynamiska resultatsidan.
-
-I [Apple Silicon-bilden](https://github.com/Jtensetti/queens-hive/actions/runs/49170282404/artifacts/16700400660) var bakgrunden bakom mörk text `#051383`. Vid en direkt kontroll i Chrome av samma fråga hade dokumentroten inget värde för `--color-layer-lighter`. Både body och resultatlänken hade `#e5edf0` och den beräknade bakgrunden var rgb(229, 237, 240). Referensen visade också 24 px inre marginal, bild och avstånd mellan träffarna. Dessa layoutdetaljer återstår i Crownboard.
-
-I ed1530f avgör Bee vilken färgregel som vinner för elementet. Ett ärvt alias räknas ut där det definieras. [Första kontrollen](results/scoped-reference-ed1530f.json) omfattade 15 bakgrunder. Fyra nya [regressionstest](../tests/test_scoped_palette.py) föll sedan på oanvända regler, orelaterade mått, RGB-kanaler och en lång lista. I b8102d7 delar alla noder med samma färger en uppsättning värden. Gränserna är 64 färguttryck och 128 lokala uppsättningar. Stöd finns för enkla tagg-, klass- och id-selektorer samt tagg med en klass eller ett id. Fullständig kaskad, inlinevariabler och komplexa selektorer återstår.
+Sex andra reproduktioner gällde CSS-variabler. En regel som använde var(--warn) före definitionen i :root tappade färgen. Nu s…1648 tokens truncated…yck och 128 lokala uppsättningar. Stöd finns för enkla tagg-, klass- och id-selektorer samt tagg med en klass eller ett id. Fullständig kaskad, inlinevariabler och komplexa selektorer återstår.
 
 [Chromium 158 jämfört med b8102d7](results/scoped-reference-b8102d7.json) gav samma 18 bakgrunder och 13 uttryckligen satta textfärger. På fem element utan angiven textfärg lämnade Bee valet till klienten medan Chromium angav svart. De räknas inte som verifierade textfärger. [AppKit-provet](../tests/AppSmoke.swift) mäter dessutom en pixel i en länk som skapas av JavaScript och kontrollerar etikett, länkadress och textfärg.
 
@@ -568,3 +537,17 @@ På iOS hade webbplatsens sökfält och dess knapp samma tillgänglighetsnamn. D
 **Diagnosen för nästa kommunsteg.** Lunds 60 skriptelement placerar sökfunktionen efter det nuvarande planeringstaket och använder källor som policyn tillåter utan nonce eller integritetsvärde. Helsingborgs tomma skal behöver en modul och dess relativa beroenden samt ett externt sök-API. Nästa generella delmål är därför källmatchning för CSP per skriptelement, ett gemensamt begränsat exekveringstak, en begränsad relativ modulgraf och exakt `connect-src`- och CORS-kontroll. Inga domänundantag ska läggas till.
 
 Mojeeks adress och kodning är korrekta, men tjänsten svarar omväxlande med 403 eller en ALTCHA-sida. Den sidan behöver bland annat externa CSP-tillåtna skript, Worker, WebCrypto och XHR. Ett API kräver nyckel och är ingen transparent ersättning. Automatisk växling, förfalskad User-Agent och tyst sänkta krav ska inte användas. Börja med ett syntetiskt domänoberoende verifieringsprov innan dessa funktioner kopplas till nätet.
+
+## CSP-källor per skriptelement den 14 december 2026
+
+**Delmål 2, 4 och 7 är fortfarande öppna.** Crownboard prövar nu nonce och tillåten källa som separata alternativ för varje skriptelement. Ett externt skript kan köras när varje effektiv policy uttryckligen anger `self` eller dokumentets exakta ursprung och elementets adress är exakt same-origin HTTPS. Inlinekod kräver fortfarande rätt nonce. En andra nonce-only-policy stoppar källvägen, liksom `strict-dynamic`. Om elementet har `integrity` måste kontrollsumman vara giltig och stämma.
+
+Detta ersätter projektets tidigare extra krav på SRI för same-origin-skript som dokumentets policy redan tillåter. Det är en avsiktlig övergång till CSP:s källsemantik, inte ett påstående om att samma skydd är identiskt. Skripten kör fortsatt i den begränsade processen. Omdirigeringar måste stanna inom ursprunget; certifikat, MIME-typ, storlek och tidsgräns kontrolleras. Endast en fullständig HTTP 200-kropp får köras. Ett tidigare reproducerat 206-svar med JavaScript-typ stoppas nu. `connect-src` och CORS har inte öppnats. Vanliga eller blandade batcher behåller 8 × 384 KiB, rena SRI-batcher 24 × 128 KiB, högst 1 MiB körd kod och fyra sekunders deadline.
+
+[Linux-jobbet](https://github.com/Jtensetti/queens-hive/actions/runs/49250989447/job/151520704658) klarade 421 projekttester, historikprovet, jQuery 3.7.1 och 115 av 115 låsta URL-fall. [Det avgränsade resultatet](results/csp-sources-112a0de.json) innehåller säkerhetsgränser, testantal och före/efter-data. Lokalt klarades samma 421 projektfall och 37 riktade CSP-, TLS- och modulfall.
+
+I Lund laddades tre same-origin-skript där föregående nätprov inte redovisade någon extern skriptladdning. De kördes utan skriptfel, men gav fortfarande noll dataanrop och noll verifierade träffar. Två av fem kommuner klarade hela flödet både före och efter. Helsingborg låg kvar på 24 planerade skript, åtta fel efter sökningen och noll träffar. Trelleborg gick från 5 998,3 till 5 737,8 ms till första listan och från 1 421,7 till 1 167,7 ms till den andra; **Bakåt försämrades från 5 558,5 till 6 222,4 ms**. Detta är ett nätprov per revision och belägger ingen hastighetsvinst. DOM-uppslaget försämrades från 199,5 till 203,6 ns medan Chrome gick från 35,7 till 34,4 ns på respektive CI-maskin.
+
+Nästa kommunsteg är att ersätta det blinda taket vid de första 24 elementen med ett gemensamt begränsat exekveringsutrymme, därefter pröva explicita externa CSP-källor med full `connect-src`- och CORS-kontroll. Helsingborg kräver dessutom en begränsad transitiv modulgraf och korrekt UTF-8-avkodning av moduler. Inget domänundantag ska införas. Synlig träff, öppnad artikel och fungerande Bakåt krävs innan en kommun räknas.
+
+[Apple Silicon och Intel](https://github.com/Jtensetti/queens-hive/actions/runs/49250989447) klarade vardera 421 projekttester, profilisolering, nyckelring, video, AppKit-flöden och de publika MDN-proven. Det första arm64-jobbet avbröts innan en runner startade; samma avgränsade jobb kördes om och passerade. [Paketkontrollen](results/packages-112a0de.json) verifierar CRC, processorarkitektur, de fyra körbara komponenterna och alla 15 värdkällor mot 112a0de. De sex bilderna från båda processorerna är byteidentiska med 0cd89fb och visar fortsatt hela sidbredden. Testpaketen är länkade i [portöversikten](../ports/README.md#aktuella-testbyggen). Ingen release gjordes.
