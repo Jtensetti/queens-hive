@@ -130,7 +130,7 @@ class Document(HTMLParser):
         self.counters = {}
         self.start("document", {})
 
-    def start(self, tag, attrs, ref=None, listener=False, value=None):
+    def start(self, tag, attrs, ref=None, listener=False, value=None, *, popover_open=False):
         if len(self.nodes) >= 10_000 or len(self.stack) >= 64:
             raise PageTooLarge("Document exceeds the element or nesting limit.")
         self.cost += len(self.stack) + 1
@@ -173,7 +173,9 @@ class Document(HTMLParser):
                     editable = "disabled" not in attrs and "readonly" not in attrs
         self.nodes.append(dict(editable=editable, tag=tag, ident=attrs.get("id", ""), classes=attrs.get("class", "").split()[:64],
                                style=attrs.get("style", "")[:4096], href=attrs.get("href", ""),
-                               hidden=closed or "hidden" in attrs, ordinal=number, ref=ref, listener=listener,
+                               hidden=closed or "hidden" in attrs or ("popover" in attrs and not popover_open),
+                               ordinal=number, ref=ref, listener=listener or (
+                                   tag=="button" and "popovertarget" in attrs),
                                parent=parent, children=[], path=self.stack.copy()))
         if tag == "input" and value is not None:
             self.form_values[ref] = value
@@ -288,6 +290,13 @@ class Document(HTMLParser):
             raise ValueError("Invalid DOM snapshot.")
         doc = cls(address)
         seen = set()
+        showing = snapshot.get("openPopovers",[])
+        if (not isinstance(showing,list) or len(showing)>10000 or
+                not all(type(ref) is int and 0<ref<=2**31 for ref in showing)):
+            raise ValueError("Invalid popover state.")
+        if len(set(showing))!=len(showing):
+            raise ValueError("Duplicate popover state.")
+        showing = set(showing)
 
         def add(row):
             if isinstance(row, str):
@@ -303,7 +312,9 @@ class Document(HTMLParser):
                 raise ValueError("Invalid DOM node data.")
             seen.add(ref)
             doc.note(tag, attrs)
-            doc.start(tag, attrs, ref, listener, value)
+            doc.start(tag, attrs, ref, listener, value, popover_open=ref in showing)
+            if ref in showing and "popover" in attrs:
+                showing.remove(ref)
             if tag == "noscript":
                 doc.nodes[-1]["hidden"] = True
             for child in kids:
@@ -313,6 +324,8 @@ class Document(HTMLParser):
         doc.nodes[0]["listener"] = snapshot.get("rootClick") is True
         for row in snapshot["tree"]:
             add(row)
+        if showing:
+            raise ValueError("Unknown open popover.")
         mixed = snapshot.get("mixedInputs",[])
         if (not isinstance(mixed,list) or len(mixed)>len(seen) or
                 any(type(ref) is not int or ref not in seen for ref in mixed)):

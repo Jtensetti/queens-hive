@@ -259,7 +259,8 @@ globalThis.__qhGeometry = function(dom) {
         function block(node,x,y,available,parentHeight,depth,priorMargin=0,flexItem=false,parentKey) {
             if (depth>64 || ++visited>10000) throw new RangeError("Layout limit");
             const s=state(node), attrs=s.attrs, tag=node.localName;
-            if (skip.has(tag) || (tag==="input" && attrs.type==="hidden") ||
+            if (skip.has(tag) || (attrs.popover!==undefined && !s.popoverOpen) ||
+                (tag==="input" && attrs.type==="hidden") ||
                 (tag==="dialog" && attrs.open===undefined)) return 0;
             // indexRules admits only tag, class and ID tests joined by child
             // or descendant combinators. Propagate a new identity down the
@@ -279,9 +280,9 @@ globalThis.__qhGeometry = function(dom) {
             const css=entry.css;
             if (css.display==="none" || (attrs.hidden!==undefined && !css.display)) return 0;
             const margin=edges.map(k=>pixels(css["margin-"+k],available,tag==="body" && css["margin-"+k]===undefined ? 8 : 0));
-            const padding=edges.map(k=>Math.max(0,pixels(css["padding-"+k],available)));
+            const padding=edges.map(k=>Math.max(0,pixels(css["padding-"+k],available,s.popoverOpen ? 4 : 0)));
             const border=edges.map(k=>{
-                const style=css["border-"+k+"-style"];
+                const style=css["border-"+k+"-style"] ?? (s.popoverOpen ? "solid" : "");
                 return !style || style==="none" || style==="hidden" ? 0 :
                     Math.max(0,Math.floor(pixels(css["border-"+k+"-width"],available,3)));
             });
@@ -435,7 +436,7 @@ globalThis.__qhGeometry = function(dom) {
                 if (!before.has(token) && selectorTokens.has("."+token)) { boxes=undefined; return; }
         } else if (name==="id") {
             if (selectorTokens.has("#"+oldValue) || selectorTokens.has("#"+value)) boxes=undefined;
-        } else if (name==="style" || name==="hidden" || name==="open" || name==="type" ||
+        } else if (name==="style" || name==="hidden" || name==="open" || name==="type" || name==="popover" ||
                    name==="media" || (node.localName==="link" && (name==="href" || name==="rel"))) {
             boxes=undefined;
         }

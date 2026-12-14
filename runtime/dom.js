@@ -54,6 +54,7 @@
     let controlsRevision=0, collectionRevision=0;
     function changed(node, name, oldValue, value) {
         if (oldValue!==value) geometry.changed(node,name,oldValue,value);
+        if (name==="popover" && popoverMode(oldValue)!==popoverMode(value)) dropPopover(node);
         if (name==="class" && oldValue!==value) collectionRevision++;
         if (name==="id" || name==="form" || name==="type" || name==="name") controlsRevision++;
         if (node instanceof HTMLInputElement) {
@@ -129,6 +130,7 @@
         const s = state(node), wasConnected=s.connected;
         s.connected = on;
         s.owner = owner;
+        if (!on && s.popoverOpen) dropPopover(node);
         if (s.type === 1 && owner===document && (on || wasConnected)) {
             if (on) byId.set(s.id,node); else byId.delete(s.id);
             indexId(node,s.attrs.id,on);
@@ -223,7 +225,7 @@
                     rest=rest.slice(m[0].length+list.length);
                     continue;
                 }
-                else if ((m=/^:(scope|first-child|last-child|checked|enabled|disabled)(?![\w-])/.exec(rest))) tests.push([":",m[1]]);
+                else if ((m=/^:(scope|first-child|last-child|checked|enabled|disabled|popover-open)(?![\w-])/i.exec(rest))) tests.push([":",m[1].toLowerCase()]);
                 else if ((m=/^\[\s*([\w:-]+)\s*(?:(~=|\|=|\^=|\$=|\*=|=)\s*(?:"([^"]*)"|'([^']*)'|([\w-]+))\s*(?:\s+([is]))?)?\s*\]/i.exec(rest))) {
                     tests.push(["attr",m[1].toLowerCase(),m[2]||"",m[3]??m[4]??m[5]??"",m[6]?.toLowerCase()==="i"]);
                 } else throw new SyntaxError("Unsupported selector");
@@ -275,7 +277,9 @@
             if (kind==="list" && lists.get(key)(n)===op) return false;
             if (kind===":") {
                 if (key==="scope" && n!==scope) return false;
-                if (key==="checked") {
+                if (key==="popover-open") {
+                    if (!state(n).popoverOpen) return false;
+                } else if (key==="checked") {
                     if (n.localName==="option" ? !(n.selected ?? n.hasAttribute("selected")) :
                             !(isCheckable(n) && n.checked)) return false;
                 } else if (key==="enabled" || key==="disabled") {
@@ -440,6 +444,15 @@
     }
     Object.defineProperty(CustomEvent.prototype,Symbol.toStringTag,{value:"CustomEvent",configurable:true});
     Object.defineProperty(globalThis,"CustomEvent",{value:CustomEvent,writable:true,configurable:true});
+    class ToggleEvent extends Event {
+        constructor(type,options={}) {
+            super(type,options ?? {});
+            this.oldState=String(options?.oldState ?? "");
+            this.newState=String(options?.newState ?? "");
+            this.source=options?.source ?? null;
+        }
+    }
+    Object.defineProperty(globalThis,"ToggleEvent",{value:ToggleEvent,writable:true,configurable:true});
     function removeListener(group,row) {
         const index=group.indexOf(row);
         if (index<0) return;
@@ -1177,6 +1190,14 @@
         set id(v) { this.setAttribute("id",v); }
         get className() { return this.getAttribute("class") || ""; }
         set className(v) { this.setAttribute("class",v); }
+        get popover() { return popoverMode(state(this).attrs.popover); }
+        set popover(v) { if (v===null) this.removeAttribute("popover"); else this.setAttribute("popover",v); }
+        showPopover(options) { changePopover(this,true,options?.source ?? null); }
+        hidePopover() { changePopover(this,false,null); }
+        togglePopover(options) {
+            const force=options && typeof options==="object" ? options.force : options;
+            return changePopover(this,force===undefined ? !state(this).popoverOpen : !!force,options?.source ?? null);
+        }
         get hidden() { return this.hasAttribute("hidden"); }
         set hidden(v) { if (v) this.setAttribute("hidden",""); else this.removeAttribute("hidden"); }
         get inert() { return this.hasAttribute("inert"); }
@@ -1502,8 +1523,66 @@
         if (tag==="dialog") return new DialogElement(tag,id);
         return new Element(tag,id);
     }
+    const openPopovers=new Set();
+    function popoverMode(value) {
+        if (value==null) return null;
+        const mode=value.toLowerCase();
+        return mode==="" || mode==="auto" ? "auto" : mode==="hint" ? "hint" : "manual";
+    }
+    function dropPopover(n) {
+        const s=state(n);
+        if (!s.popoverOpen) return;
+        openPopovers.delete(n);
+        s.popoverOpen=false;
+        geometry.invalidate(n);
+    }
+    function changePopover(n,show,source) {
+        const s=state(n), mode=popoverMode(s.attrs.popover);
+        if (!mode) throw new DOMException("Missing popover attribute","NotSupportedError");
+        if (show===!!s.popoverOpen || s.changingPopover) return !!s.popoverOpen;
+        if (!s.connected || s.owner!==document)
+            throw new DOMException("Disconnected popover","InvalidStateError");
+        if (source!==null && state(source)?.type!==1) throw new TypeError("Expected Element source");
+        const oldState=show ? "closed" : "open", newState=show ? "open" : "closed";
+        s.changingPopover=true;
+        try {
+            const event=new ToggleEvent("beforetoggle",{oldState,newState,source,cancelable:show});
+            if (!n.dispatchEvent(event) || !s.connected || popoverMode(s.attrs.popover)!==mode)
+                return !!s.popoverOpen;
+            if (show && mode!=="manual") {
+                for (const other of [...openPopovers].reverse()) {
+                    const kind=popoverMode(state(other).attrs.popover);
+                    if (kind && kind!=="manual" && (mode==="auto" || kind==="hint") &&
+                            !other.contains(n) && !(source && other.contains(source)))
+                        changePopover(other,false,null);
+                }
+                if (!s.connected || popoverMode(s.attrs.popover)!==mode) return false;
+            }
+            if (show) {
+                openPopovers.add(n);
+                s.popoverOpen=true;
+                geometry.invalidate(n);
+            } else dropPopover(n);
+            // Coalesce changes before the next task. The author sees their
+            // own attributes throughout, including while the panel is open.
+            const first=s.toggleTask?.first ?? oldState;
+            if (s.toggleTask) clearTimeout(s.toggleTask.id);
+            const id=setTimeout(()=>{
+                s.toggleTask=null;
+                n.dispatchEvent(new ToggleEvent("toggle",{oldState:first,newState,source}));
+            });
+            s.toggleTask={id,first};
+            return !!s.popoverOpen;
+        } finally { s.changingPopover=false; }
+    }
+    function popoverButton(n) {
+        if (state(n).attrs.popovertarget===undefined) return false;
+        if (n.localName==="input") return n.type==="button";
+        return n.localName==="button" && (n.getAttribute("type")?.toLowerCase()==="button" || !formOwner(n));
+    }
     function inactiveForUser(n) {
         for (;n;n=n.parentElement) {
+            if (n.hasAttribute("popover") && !state(n).popoverOpen) return true;
             if (n.hasAttribute("inert") || (n.localName==="dialog" && !n.hasAttribute("open"))) return true;
         }
         return false;
@@ -1520,6 +1599,16 @@
         if (fromCanvas && inactiveForUser(n)) return false;
         const event=new Event("click",{bubbles:true,cancelable:true});
         if (!isCheckable(n)) {
+            const button=n.closest?.("button,input");
+            if (button && popoverButton(button)) {
+                if (disabledState(button) || !n.dispatchEvent(event)) return false;
+                if (!button.isConnected || !popoverButton(button) || disabledState(button)) return true;
+                const panel=document.getElementById(button.getAttribute("popovertarget"));
+                if (!panel?.hasAttribute("popover")) return true;
+                const action=button.getAttribute("popovertargetaction")?.toLowerCase();
+                changePopover(panel,action==="show" || (action!=="hide" && !state(panel).popoverOpen),button);
+                return true;
+            }
             const label=n.closest?.("label");
             if (!label || n.closest("a,button,input,select,textarea,summary,video,audio")) return n.dispatchEvent(event);
             if (!n.dispatchEvent(event)) return false;
@@ -1678,7 +1767,7 @@
             attrs={...attrs};
             if (n.checked) attrs.checked=""; else delete attrs.checked;
         }
-        return [s.id,n.localName,attrs,children(n).map(pack),clickable,n.localName === "input" ? n.value : null];
+        return [s.id,n.localName,attrs,children(n).map(pack),clickable || popoverButton(n),n.localName === "input" ? n.value : null];
     }
     // One entry in this realm. Its URL is used only for script-visible values
     // and relative references. The host still checks against the loaded address.
@@ -2475,7 +2564,9 @@
                 if (s.definition && s.internals) states[id]=[...s.internals.states].slice(0,128);
                 if (s.indeterminate && node.type==="checkbox") mixedInputs.push(id);
             }
-            return {states,...(mixedInputs.length ? {mixedInputs} : {}),historyURL,replaceLocation,tree:children(document).map(pack), scrollToNode, scrollY:geometry.takeScroll(), listenerErrors, rootClick:!!listeners.get(document)?.get("click")?.length ||
+            return {states,...(mixedInputs.length ? {mixedInputs} : {}),
+                ...(openPopovers.size ? {openPopovers:Array.from(openPopovers,n=>state(n).id)} : {}),
+                historyURL,replaceLocation,tree:children(document).map(pack), scrollToNode, scrollY:geometry.takeScroll(), listenerErrors, rootClick:!!listeners.get(document)?.get("click")?.length ||
                 !!listeners.get(globalThis)?.get("click")?.length || typeof document.onclick==="function" || typeof globalThis.onclick==="function"};
         }
         default: throw new Error("Unknown document command");

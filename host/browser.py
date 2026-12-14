@@ -181,6 +181,7 @@ class Session:
         self.standalone_searches = set()
         self.implicit_searches = {}
         self.toggle_targets = {}
+        self.popover_buttons = {}
         self.text_edits = {}
         self.listener_errors = 0
         self.scroll_ref = None
@@ -656,15 +657,25 @@ class Session:
         self.standalone_searches.clear()
         submit_nodes = {}
         self.toggle_targets = {}
+        self.popover_buttons.clear()
         filters = []
         controls = {}
         indices = {n["ref"]:i for i,n in enumerate(tree.nodes)}
         # Keep the original text/image targets when extending a link would
         # swallow an inactive descendant, nested link or separate control.
         partial_links = set()
+        static_panels = {}
         for i,node in enumerate(tree.nodes):
             if i in tree.inactive or node["tag"] in ("a","input","button","select","textarea","video","audio"):
                 partial_links.update(j for j in node["path"][:-1] if tree.nodes[j]["tag"]=="a")
+            if (self.realm is None and not self.local and self.http_status<400 and node["tag"]=="button"
+                    and i not in tree.inactive):
+                attrs = tree.dom[i][2]
+                panel = tree.ids.get(attrs.get("popovertarget"))
+                if (panel is not None and "popover" in tree.dom[panel][2] and
+                        "hidden" not in tree.dom[panel][2] and enabled(tree,i)
+                        and (attrs.get("type","").lower()=="button" or form_index(tree,i) is None)):
+                    static_panels[i] = panel,attrs.get("popovertargetaction","").lower()
         margins = tree.top_margins.copy()
         for r in runs:
             if margins and r["kind"] in ("item","block") and r["node"] in margins:
@@ -737,7 +748,17 @@ class Session:
                 if r["kind"]=="text" and r["target"]!=submit:
                     r["submitTarget"] = submit
             elif self.realm is None:
+                # Declarative buttons can still toggle an existing panel with
+                # page scripting off. No handler or navigation is executed.
                 r["target"] = -1
+                if static_panels and not r["href"] and r["kind"] in ("text","image"):
+                    for j in reversed(tree.nodes[r["node"]]["path"]):
+                        if j in static_panels:
+                            r["target"] = tree.nodes[j]["ref"]
+                            self.popover_buttons[r["target"]] = static_panels[j]
+                            break
+                        if tree.nodes[j]["tag"] in ("a","button","input","select","textarea","video","audio"):
+                            break
             if r["target"] >= 0:
                 self.links[r["target"]] = r["href"]
         refs = decorate(self,runs) if not self.local and self.http_status < 400 else {}
@@ -810,7 +831,7 @@ class Session:
                     r["image"] = url if url in images else ""
             return dict(httpStatus=self.http_status,continuation=destination,scrollIndex=None if provisional else scroll_index,
                         responsive=tree.responsive or self.realm is not None,submitTargets=submit_targets,address=self.document_url,title=title or urlsplit(self.address).hostname or self.address,
-                        security=self.security,runs=painted,images=images,interactive=self.realm is not None or bool(self.form_buttons or self.toggle_targets or self.implicit_searches), controls=controls,
+                        security=self.security,runs=painted,images=images,interactive=self.realm is not None or bool(self.form_buttons or self.toggle_targets or self.popover_buttons or self.implicit_searches), controls=controls,
                         cookies=self.jar.drain() if self.jar and not provisional else [],
                         javascript=self.status,scriptErrors=(self.realm.errors if self.realm else 0) + self.listener_errors)
 
@@ -902,6 +923,17 @@ class Session:
                                if self.tree.nodes[i]["tag"] == "a" and self.tree.nodes[i]["href"]), None)
         values = {k:v[:4096] for k,v in (edits or {}).items() if k in self.fields and isinstance(v,str)}
         if self.realm is None:
+            if node in self.popover_buttons:
+                panel,action = self.popover_buttons[node]
+                tree = self.tree
+                show = action=="show" or (action!="hide" and tree.nodes[panel]["hidden"])
+                if show and tree.dom[panel][2]["popover"].lower() in ("","auto","hint"):
+                    for j,(_,_,attrs,_) in enumerate(tree.dom):
+                        if attrs.get("popover","manual").lower() in ("","auto","hint") and j not in tree.nodes[panel]["path"]:
+                            tree.nodes[j]["hidden"] = True
+                tree.nodes[panel]["hidden"] = not show
+                self.text_edits.update((key,value) for key,value in values.items() if key not in self.password_fields)
+                return self.render()
             if node in self.toggle_targets:
                 # The native view sends pending edits with every activation.
                 # Preserve text locally, never passwords or synthetic toggle values.
