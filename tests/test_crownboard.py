@@ -33,6 +33,27 @@ class Crownboard(unittest.TestCase):
         run_with(s.resize(390),"false 390 390")
         run_with(s.resize(1080),"true 1080 1080")
 
+    def test_responsive_escaped_class_agrees_with_script_and_paint(self):
+        s=self.open(r"""<style>
+            .off{display:none}
+            @media screen and (min-width:78em)and (max-width:99.9375em) {
+                .action\@wide{display:flex}
+            }
+        </style><div class="off action@wide">Search</div><p></p><script>
+            const item=document.querySelector(".action\\@wide");
+            const q=matchMedia("screen and (min-width:78em)and (max-width:99.9375em)");
+            const invalid=matchMedia("(min-width:1px)and(max-width:9999px)");
+            const show=()=>document.querySelector("p").textContent=
+                [q.matches,invalid.matches,getComputedStyle(item).display].join("/");
+            show(); window.addEventListener("resize",show);
+        </script>""")
+        for width,visible in ((1280,True),(1247,False),(1248,True),(1599,True),(1600,False)):
+            with self.subTest(width=width):
+                page=s.render() if width==1280 else s.resize(width)
+                self.assertEqual(page["scriptErrors"],0)
+                run_with(page,"true/false/flex" if visible else "false/false/none")
+                self.assertEqual(any(r["data"]=="Search" for r in page["runs"]),visible)
+
     def test_connected_id_index_and_fragment(self):
         s = self.open("""<main><i id=x>A</i><i id=x>B</i></main><p></p><script>
             const main=document.querySelector('main'), [a,b]=main.children;

@@ -164,7 +164,7 @@ globalThis.__qhGeometry = function(dom) {
         function add(header,body) {
             // Reject whole unsupported lists before splitting. A comma inside
             // :is() or an attribute string must not introduce a global rule.
-            if (header.length>1024 || !body || !/^[\w.#,*> \t\r\n-]+$/.test(header)) return;
+            if (header.length>1024 || !body || !/^(?:[\w.#,*> \t\r\n-]|\\@)+$/.test(header)) return;
             const props=declarations(body);
             if (!props.length) return;
             for (const selector of header.split(",")) {

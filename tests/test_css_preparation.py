@@ -8,6 +8,24 @@ import styles
 
 
 class CSSPreparation(unittest.TestCase):
+    def test_compact_media_and_escaped_class_in_screen_and_measurement_sheets(self):
+        nodes=[dict(tag="button",classes=["panel@wide"],ident="action",parent=-1)]
+        names=styles.selector_names(nodes)
+        query="screen and (min-width:78em)and (max-width:99.9375em)"
+        css="@media "+query+r"{.panel\@wide{display:flex}}"
+        for width,expected in ((1247,False),(1248,True),(1280,True),(1599,True),(1600,False)):
+            with self.subTest(width=width):
+                self.assertEqual(styles.screen(query,width),expected)
+                self.assertEqual(styles.prepare(css,nodes,width),(".panel@wide{display:flex}" if expected else "",True))
+                self.assertEqual(styles.measurement_sheets({"s":css},names,width),
+                                 [["s",r".panel\@wide{display:flex}"]] if expected else [])
+        for bad in (query.replace(")and (",")and("),query.replace("screen and (","screen and(")):
+            self.assertFalse(styles.screen(bad,1280))
+        for bad in (".panel@wide",r".panel\\@wide",r".panel\@missing"):
+            rule=bad+"{display:flex}"
+            self.assertEqual(styles.prepare(rule,nodes,1280)[0],"")
+            self.assertFalse(styles.measurement_sheets({"s":rule},names,1280))
+
     def test_delimiters_in_comments_strings_and_escapes(self):
         css = r""".a{content:';}';x:"{\"";}/*{;}*/.b\;c{color:red}"""
         self.assertEqual([m[0] for m in styles.TOKEN.finditer(css)],

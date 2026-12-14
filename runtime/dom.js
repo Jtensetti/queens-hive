@@ -208,8 +208,8 @@
             const tag=/^(\*|[\w-]+)/.exec(rest);
             if (tag) { tests.push(["tag",tag[1].toLowerCase()]); rest=rest.slice(tag[0].length); }
             while (rest && !/^[\s>,]/.test(rest)) {
-                let m=/^([.#])([\w-]+)/.exec(rest);
-                if (m) tests.push([m[1],m[2]]);
+                let m=/^([.#])((?:[\w-]|\\@)+)/.exec(rest);
+                if (m) tests.push([m[1],m[2].replace(/\\@/g,"@")]);
                 else if ((m=/^:(not|is|where)\(/i.exec(rest))) {
                     const negate=m[1].toLowerCase()==="not";
                     const list=selectorList(rest.slice(m[0].length),depth,negate);
@@ -2152,7 +2152,8 @@
 
     const queries = new Set();
     function matchesWidth(media) {
-        return media.toLowerCase().split(",").some(q => q.trim().split(/\s+and\s+/).every(term => {
+        return media.toLowerCase().split(",").some(q => q.trim().split(/(?<=[)\s])and\s+/).every(term => {
+            term=term.trim();
             if (["screen","only screen","all",""].includes(term)) return true;
             const m = /^\(\s*(min-width:|max-width:|width>=|width<=|width>|width<|width:)([\d.]+)(px|rem|em)\)$/.exec(term.replace(/\s/g,""));
             if (!m) return false;

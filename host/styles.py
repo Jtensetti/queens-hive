@@ -147,7 +147,10 @@ def pixels(value):
 def screen(query, width):
     for alternative in query.lower().split(","):
         valid = True
-        for part in re.split(r"\s+and\s+", alternative.strip()):
+        # A closing parenthesis ends a CSS token by itself. The following
+        # "and" still needs separation from "(" to avoid a function token.
+        for part in re.split(r"(?<=[)\s])and\s+", alternative.strip()):
+            part = part.strip()
             if part in ("", "screen", "all", "only screen"):
                 continue
             term = part.strip(" ()")
@@ -416,6 +419,7 @@ def selector_list(header):
 
 _SELECTOR = re.compile(r"[\w #.*>\-]+")
 _SELECTOR_TOKEN = re.compile(r"[.#]?[\w-]+")
+_AT_CLASS = re.compile(r"\.(?:[\w-]|\\@)+")
 ROOT_SELECTORS = {"html":1, ":root":10, "html:root":11}
 
 
@@ -612,6 +616,10 @@ def prepare(css, nodes, width, palette=None, margins=None):
             sel = part.strip().replace(r"\:",":").replace(r"\/", "/")
             if len(sel)>256 or not sel:
                 continue
+            if "@" in sel:
+                if not _AT_CLASS.fullmatch(sel):
+                    continue
+                sel = sel.replace(r"\@", "@")
             if sel.startswith(".") and sel[1:] in classes:
                 yield sel
             elif _SELECTOR.fullmatch(sel):
@@ -834,6 +842,11 @@ def measurement_sheets(sheets, names, width):
                 if len(part)>256 or not part.isascii():
                     continue
                 sel = " ".join(part.split())
+                if r"\@" in sel and _AT_CLASS.fullmatch(sel):
+                    # Preserve CSS escaping for the realm's selector parser.
+                    if sel.replace(r"\@","@") in names:
+                        matches.append(sel)
+                    continue
                 if (sel and _SELECTOR.fullmatch(sel) and
                         all((t if t[0] in ".#" else t.lower()) in names for t in _SELECTOR_TOKEN.findall(sel))):
                     matches.append(sel)
