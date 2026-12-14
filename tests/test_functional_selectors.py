@@ -127,6 +127,40 @@ class FunctionalSelectors(unittest.TestCase):
             check(one.querySelectorAll('div:has(.found)').length===519);
         """)
 
+    def test_single_anchor_has_keeps_direct_scope_and_sibling_order(self):
+        self.execute("""
+            const target=document.createElement("span");
+            target.className="answer";
+            one.appendChild(target);
+            check(one.matches(':has(> .answer)'));
+            check(box.matches(':is(:has(.answer))') && !box.matches(':has(> .answer)'));
+            check(!box.matches(':has(:scope)') && !target.matches(':has(*)'));
+            check(target.matches('section:has(.answer) span'));
+            check(box.matches(':has(> section, > aside)'));
+            check(box.matches(':has(> a[id=four])'));
+            box.appendChild(target);
+            check(!one.matches(':has(.answer)') && box.matches(':has(> .answer)'));
+            check(!target.matches('section:has(.answer) span'));
+        """)
+
+    def test_append_rejects_self_and_ancestor_without_moving_nodes(self):
+        self.execute("""
+            const root=document.createElement("div"), leaf=document.createElement("span");
+            const reject=(parent,node)=>{
+                let error;
+                try { parent.appendChild(node) } catch(e) { error=e }
+                check(error?.message==="HierarchyRequestError");
+            };
+            reject(leaf,leaf);
+            root.appendChild(leaf);
+            reject(leaf,root);
+            root.contains=()=>false;
+            reject(leaf,root);
+            check(root.parentNode===null && leaf.parentNode===root && root.firstChild===leaf);
+            one.appendChild(leaf);
+            check(root.firstChild===null && leaf.parentNode===one);
+        """)
+
     def test_exact_class_tokens_use_html_spaces_across_queries_and_mutations(self):
         self.execute(r"""
             one.className='cards card-extra discard';

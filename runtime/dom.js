@@ -325,7 +325,17 @@
         }
         return n=>from(n,0);
     }
-    function tester(plan,scope,work) {
+    function predicate(tests,scope,lists) {
+        // Bind a single predicate once. Always read live attributes.
+        if (tests.length===1) {
+            const [kind,key,op,value,flag]=tests[0];
+            if (kind===".") return n=>hasToken(state(n).attrs.class,key);
+            if (kind==="tag") return n=>key==="*" || n.localName===key;
+            if (kind==="attr") return n=>attributeMatches(state(n).attrs[key],op,value,flag);
+        }
+        return n=>compoundMatches(n,tests,scope,lists);
+    }
+    function tester(plan,scope,work,single=false) {
         if (scope instanceof Document) scope=scope.documentElement;
         // Only the syntax tree is cached. Rebind :scope and ancestor caches
         // for nested lists on every query, including queries after mutation.
@@ -335,20 +345,17 @@
             lists=new Map();
             for (const group of plan.groups) for (const part of group)
                 for (const [kind,list] of part.tests)
-                    if (kind==="list") lists.set(list,tester(list,scope,work));
+                    if (kind==="list") lists.set(list,tester(list,scope,work,single && group.length===1));
         }
         const groups=plan.groups.map(group=>{
-            if (plan.relative) return relativeTester(group,scope,lists,work);
+            // Element.matches has just one anchor until an ancestor or path
+            // combinator introduces more. A one-step :has on this anchor will
+            // never read a subtree cache. Stop at the first matching child.
+            if (plan.relative && (!single || group.length!==1))
+                return relativeTester(group,scope,lists,work);
             if (group.length===1) {
-                const tests=group[0].tests;
-                // Bind a single predicate once. Always read live attributes.
-                if (tests.length===1) {
-                    const [kind,key,op,value,flag]=tests[0];
-                    if (kind===".") return n=>hasToken(state(n).attrs.class,key);
-                    if (kind==="tag") return n=>key==="*" || n.localName===key;
-                    if (kind==="attr") return n=>attributeMatches(state(n).attrs[key],op,value,flag);
-                }
-                return n=>compoundMatches(n,tests,scope,lists);
+                const match=predicate(group[0].tests,scope,lists);
+                return plan.relative ? n=>descendants(n,match,true,work,group[0].direct)!==null : match;
             }
             // Share ancestor matches within this traversal, then discard them on return.
             const memo=group.map(()=>new WeakMap());
@@ -381,7 +388,7 @@
         }
         return descendants(root,tester(plan,root),first);
     }
-    function descendants(root,match,first) {
+    function descendants(root,match,first,work,direct=false) {
         // Iterative preorder avoids suspending a generator at every ancestor.
         // Keep only this traversal's path. No document index can go stale.
         const found=[], path=[];
@@ -392,12 +399,16 @@
                 i=path.pop(); kids=path.pop();
                 continue;
             }
+            // Charge every examined child, including text, just as on the
+            // memoized path. Alternatives draw from the same query budget.
+            if (work && --work.remaining<0) throw new RangeError("Relative selector work limit");
             const node=kids[i++];
             if (!element(node)) continue;
             if (match(node)) {
                 if (first) return node;
                 found.push(node);
             }
+            if (direct) continue;
             const nested=children(node);
             if (nested.length) {
                 path.push(kids,i);
@@ -877,11 +888,17 @@
         set textContent(value) { this.replaceChildren(...(value == null || value === "" ? [] : [String(value)])); }
         appendChild(node) { return this.insertBefore(node,null); }
         insertBefore(node, ref) {
-            if (!(node instanceof Node) || node.nodeType === 9 || node.contains(this) ||
+            if (!(node instanceof Node) || node.nodeType === 9 || node===this ||
                     this.nodeType === 3 || this.nodeType === 10 ||
                     (node.nodeType===10 && (this.nodeType!==9 || this===document || this.doctype ||
                                             (this.documentElement && ref!==this.documentElement))))
                 throw new Error("HierarchyRequestError");
+            // A leaf cannot be an ancestor. For a subtree, use the actual
+            // parent chain even when a page overrides contains().
+            if (children(node).length) {
+                for (let p=this; p; p=state(p).parent)
+                    if (p===node) throw new Error("HierarchyRequestError");
+            }
             if (ref != null && ref.parentNode !== this) throw new Error("NotFoundError");
             if (node === ref) return node;
             if (node.nodeType === 11) {
@@ -1204,7 +1221,7 @@
         set inert(v) { if (v) this.setAttribute("inert",""); else this.removeAttribute("inert"); }
         get classList() { return state(this).classList ??= tokenList(this,"class"); }
         set classList(value) { this.classList.value=value; }
-        matches(s) { return tester(compileSelector(s),this)(this); }
+        matches(s) { return tester(compileSelector(s),this,undefined,true)(this); }
         closest(s) { const match=tester(compileSelector(s),this); for (let n=this;n;n=n.parentElement) if(match(n)) return n; return null; }
         click() { activate(this); }
     }
