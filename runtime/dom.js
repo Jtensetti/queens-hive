@@ -2498,7 +2498,10 @@
         const ms=delay|0;
         if (timerCount>=128 || nextTimer>=0x7fffffff)
             throw new DOMException("Timer limit reached","QuotaExceededError");
-        timers[++nextTimer]={callback,args,due:clock()+(ms>0 ? ms : 0)};
+        // The private clock truncates to whole milliseconds. Count positive
+        // delays from the next tick so we never consume a partial first ms.
+        // Zero-delay callbacks must remain eligible in this checkpoint.
+        timers[++nextTimer]={callback,args,due:clock()+(ms>0 ? ms+1 : 0)};
         timerCount++;
         return nextTimer;
     }

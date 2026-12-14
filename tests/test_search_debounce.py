@@ -58,6 +58,24 @@ class DebouncedSearch(unittest.TestCase):
         """, connect="'none'")
         self.assertEqual(page["title"], "blocked")
 
+    def test_short_timers_do_not_count_a_partial_millisecond_as_elapsed(self):
+        source = """<title>none</title><input type=search><script>
+            const field=document.querySelector("input"), now=Date.now;
+            field.addEventListener("change",()=>{
+                const start=now(), q=field.value;
+                setTimeout(()=>document.title=q+" "+(now()-start),8);
+            });
+        </script>"""
+        reply = Reply(source,SITE,"text/html","","","")
+        with patch("browser.fetch",return_value=reply), closing(Session(SITE,"compatible",ENGINE)) as session:
+            target, = session.render()["controls"]
+            for index in range(12):
+                query = f"books{index}"
+                row = session.commit_search(int(target),query)
+                term,elapsed = row["title"].split()
+                self.assertEqual(term,query)
+                self.assertGreaterEqual(int(elapsed),8)
+
     def test_idle_canceled_long_and_preexisting_timers_do_not_delay_search(self):
         with patch("browser.sleep") as pause:
             page, _ = self.commit("""
