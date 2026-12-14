@@ -1,0 +1,84 @@
+{
+  "commit": "a236473b15ee1e74b4d8ad91179290704a7f9a1c",
+  "date": "2026-12-14",
+  "scope": "Deterministic reuse of the existing script-response budget. This is a bounded compatibility test, not a live Lund search result or a browser-wide memory benchmark.",
+  "acceptedRepresentationBudget": {
+    "uniqueUrls": 24,
+    "baseBytesPerUrl": 131072,
+    "totalBytes": 3145728,
+    "reuseOrder": "Only unused credit from a completed prefix in document order is published.",
+    "failureCreditBytes": 0,
+    "ordinaryOrModuleFileBytes": 1048576,
+    "classicSriFileBytes": 393216,
+    "cspSourceOnlyClassicFileBytes": 131072,
+    "executedUtf8SourceBytes": 1048576,
+    "unframedValidationOverhead": "At most one read or decompressed byte per attempted response beyond the accepted-representation limit. It is not retained, returned or executed."
+  },
+  "scheduling": {
+    "ordinaryWorkers": "4 initially, up to 6 after 25 ms",
+    "waitingReplacement": "One bounded replacement for each rank that actually waits for earlier budget credit",
+    "maximumWorkers": 24,
+    "deterministicRaceTest": "Two later consumers competed for one earlier credit in both wake-up orders; the earlier document rank won in both runs.",
+    "starvationTest": "Five growth waiters could not prevent a later small script from starting."
+  },
+  "deadline": {
+    "seconds": 4,
+    "covered": [
+      "connect and TLS after name resolution",
+      "request transmission",
+      "response headers",
+      "each body read, including a detached Connection: close socket",
+      "decompression and decoding",
+      "cookie acceptance"
+    ],
+    "perIoPhaseSecondsForOrdinaryAssets": 3,
+    "knownLimitation": "The synchronous operating-system DNS resolver is not cancellable by Python's socket timeout. It can delay return, but no response bytes, cookies or scripts are accepted after the absolute deadline."
+  },
+  "syntheticLateLargeResponse": {
+    "responses": 24,
+    "prefix": "18 responses of 90 KiB",
+    "largeResponseBytes": 776192,
+    "suffix": "5 responses of 20 KiB",
+    "acceptedHttp200": 24,
+    "totalBodyBytes": 2537472,
+    "executedSourceStayedWithinBytes": 1048576,
+    "note": "This shape proves that a late 758 KiB response can reuse only earlier unused reservations. Lund's previously captured files were 253268 and 757896 bytes, but the live search flow was not rerun here."
+  },
+  "verification": {
+    "python": "3.15.2",
+    "projectTests": {
+      "passed": 442,
+      "total": 442,
+      "elapsedSeconds": 30.943,
+      "maximumResidentSetKiB": 65936,
+      "method": "A parent Python process ran unittest discovery and read RUSAGE_CHILDREN after completion. This is the test process peak, not the complete native app process tree."
+    },
+    "lockedWptUrlCases": {
+      "passed": 115,
+      "total": 115,
+      "incompleteFiles": 0
+    },
+    "independentReview": {
+      "securityBlockersRemaining": 0,
+      "findingsFixedBeforeCommit": [
+        "classic SRI limit regression",
+        "exact unframed boundary rejection",
+        "deadline bypass during decompression",
+        "worker starvation behind budget waiters",
+        "shared-URL per-tag encoded-byte inheritance",
+        "deadline reuse across connect, request, headers and body",
+        "detached Connection: close socket deadline",
+        "expired header cookie side effect",
+        "non-script UTF-8 budget regression"
+      ]
+    }
+  },
+  "notVerified": [
+    "a visible Lund or Helsingborg result, opened article and Back",
+    "cross-origin API access, CORS preflight, Authorization or XHR",
+    "transitive module fetching",
+    "whole application process-tree memory on physical devices",
+    "a hard wall-clock bound for a stalled operating-system DNS resolver",
+    "GitHub Actions and packaged Mac builds for this commit"
+  ]
+}
