@@ -600,7 +600,152 @@ def _local_colors(rules, nodes, root, palette, selectors):
     return token
 
 
-def prepare(css, nodes, width, palette=None, margins=None):
+_PERCENT = r"([0-9]{0,3}\.[0-9]{1,12}|[0-9]{1,3})"
+_EQUAL_BASIS = re.compile(r"0\s+0\s+" + _PERCENT + r"%")
+_GAPPED_BASIS = re.compile(
+    r"0\s+0\s+calc\(\s*" + _PERCENT + r"%\s+-\s+calc\(\s*var\(\s*(--[\w-]+)\s*\)"
+    r"\s*\*\s*" + _PERCENT + r"\s*\)\s*\)")
+_WRAP_SELECTOR = re.compile(r"[.#]?[\w@-]+(?:\s*>\s*\*)?")
+_WRAP_KEYS = {"display","width","flex","flex-wrap","flex-direction","flex-flow","gap",
+              "column-gap","flex-basis","flex-grow","flex-shrink"}
+
+
+def _column_count(item, parent):
+    """Recognize 1/n of a row minus (n-1)/n of the same column gap."""
+    if "flex" not in item:
+        return 1 if item.get("width")=="100%" else None
+    gap = parent.get("gap","0")
+    direct = _EQUAL_BASIS.fullmatch(item["flex"])
+    if direct:
+        if gap not in ("0","0px") and float(direct[1])!=100:
+            return None
+        percent, share = float(direct[1]), 0
+    elif adjusted := _GAPPED_BASIS.fullmatch(item["flex"]):
+        if gap!=f"var({adjusted[2]})" or not parent.get(adjusted[2]) or adjusted[2] in item:
+            return None
+        percent, share = float(adjusted[1]), float(adjusted[3])
+    else:
+        return None
+    n = round(100/percent) if percent else 0
+    # Allow rounded thirds, but do not turn an arbitrary percentage into a grid.
+    if 1<=n<=12 and abs(n*percent-100)<.00001 and (direct or abs(n*share-(n-1))<.00001):
+        return n
+    return None
+
+
+def _wrapping_rows(rules, nodes):
+    # Keep these hints outside the painter's selector budget. Bee only uses a
+    # column hint when display:flex and flex-wrap:wrap win the actual cascade.
+    by_key, uncertain = {}, {}
+    budget = 32768
+    for order,(selectors,body) in enumerate(rules):
+        for pair in _declarations(body):
+            key,colon,val = pair.partition(":")
+            key = key.strip()
+            if not key.startswith("--"):
+                key = key.lower()
+            if not colon or (key not in _WRAP_KEYS and not key.startswith("--")):
+                continue
+            budget -= len(selectors)
+            if budget<0:
+                return {}
+            important = IMPORTANT.search(val)
+            value = val[:important.start()] if important else val
+            value = value.strip() if len(value)<=512 else ""
+            for sel in selectors:
+                if not _WRAP_SELECTOR.fullmatch(sel):
+                    # A compound sizing rule is ambiguous only for rows that
+                    # could be in its scope. Keep independent rows intact.
+                    if key in _WRAP_KEYS:
+                        parts = sel.replace(">"," ").split()
+                        target = _SELECTOR_TOKEN.findall(parts[-1]) if parts else []
+                        if target:
+                            ancestors = frozenset(_SELECTOR_TOKEN.findall(" ".join(parts[:-1])))
+                            uncertain.setdefault(target[0],set()).add((frozenset(target),ancestors))
+                    continue
+                rank = 100 if sel.startswith("#") else 10 if sel.startswith(".") else 1
+                entry = (rank+1000*bool(important),order,value)
+                props = by_key.setdefault("".join(sel.split()),{})
+                if key not in props or entry[:2]>=props[key][:2]:
+                    props[key] = entry
+    if not any("flex-wrap" in row for row in by_key.values()):
+        return {}
+
+    def keys(node):
+        return [node["tag"],"#"+node["ident"],*("."+c for c in node["classes"])]
+
+    def ambiguous(node,names):
+        nonlocal budget
+        scope = None
+        for name in names:
+            for target,ancestors in uncertain.get(name,()):
+                budget -= len(names)+len(ancestors)
+                if budget<0:
+                    return True
+                if not target.issubset(names):
+                    continue
+                if not ancestors:
+                    return True
+                if scope is None:
+                    scope = set()
+                    for i in node["path"][:-1]:
+                        budget -= 2+len(nodes[i]["classes"])
+                        if budget<0:
+                            return True
+                        scope.update(keys(nodes[i]))
+                if ancestors.issubset(scope):
+                    return True
+        return False
+
+    def values(names):
+        nonlocal budget
+        best = {}
+        for name in names:
+            props = by_key.get(name,{})
+            budget -= 1+len(props)
+            if budget<0:
+                return {}
+            for key,entry in props.items():
+                if key not in best or entry[:2]>best[key][:2]:
+                    best[key] = entry
+        return {key:v[2] for key,v in best.items()}
+
+    rows = {}
+    for index,node in enumerate(nodes):
+        if budget<0:
+            return {}
+        children = node.get("children",[])
+        if len(children)<2 or node["style"]:
+            continue
+        names = keys(node)
+        parent = values(names)
+        if (parent.get("display")!="flex" or parent.get("flex-wrap")!="wrap" or
+                parent.get("flex-direction","row")!="row" or "column-gap" in parent or "flex-flow" in parent or
+                ambiguous(node,names)):
+            continue
+        defaults = [k+">*" for k in names]
+        columns = None
+        for i in children:
+            child = nodes[i]
+            if child["hidden"]:
+                continue
+            child_keys = keys(child)
+            if child["style"] or ambiguous(child,child_keys):
+                break
+            item = values(defaults+child_keys)
+            if any(k in item for k in ("flex-basis","flex-grow","flex-shrink")):
+                break
+            count = _column_count(item,parent)
+            if not count or (columns and count!=columns):
+                break
+            columns = count
+        else:
+            if columns:
+                rows[index] = columns
+    return rows if budget>=0 else {}
+
+
+def prepare(css, nodes, width, palette=None, margins=None, columns=None):
     css = css[:2_000_000]
     css = re.sub(r"/\*.*?\*/","",css,flags=re.S)
     classes = {name for node in nodes for name in node["classes"]}
@@ -637,6 +782,8 @@ def prepare(css, nodes, width, palette=None, margins=None):
 
     paint = None
     rules = islice(blocks(css,width),24001)
+    wrapping = [] if columns is not None and "flex-wrap" in css.lower() else None
+    wrap_slots = 1024
     if "var(" in css.lower():
         rules = list(rules)
         variables = _root_variables(rules)
@@ -647,10 +794,18 @@ def prepare(css, nodes, width, palette=None, margins=None):
         if spacing is not None and ">" in header:
             spacing.add(header,body)
         admitted = None
-        if paint and "var(" in body.lower():
+        lowered = body.lower() if wrapping is not None or paint else ""
+        inspect_row = wrapping is not None and any(k in lowered for k in ("flex","width","gap","display","--"))
+        if inspect_row or (paint and "var(" in lowered):
             admitted = list(selectors(header))
             if not admitted:
                 continue
+            if inspect_row:
+                wrap_slots -= len(admitted)
+                if wrap_slots<0:
+                    wrapping = None
+                else:
+                    wrapping.append((admitted,body))
         props = properties(body,variables,width,resolved,paint)
         if not props:
             continue
@@ -728,6 +883,8 @@ def prepare(css, nodes, width, palette=None, margins=None):
         for index,props in earlier.items():
             out[index,sel] = props | out.get((index,sel),{})
         budget -= cost
+    if wrapping:
+        columns.update(_wrapping_rows(wrapping,nodes))
     if spacing is not None:
         margins.update(spacing.resolve(nodes))
     return "".join(encode(sel,out[i,sel]) for i,sel in sorted(out,key=lambda item:item[0])),responsive

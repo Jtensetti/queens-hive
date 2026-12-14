@@ -338,7 +338,8 @@ class Document(HTMLParser):
         parts = [v if kind == "text" else sheets.get(v, "") for kind, v in self.styles]
         palette = {}
         self.top_margins = {}
-        css, self.responsive = prepare("\n".join(parts),self.nodes,width,palette,self.top_margins)
+        wrapping = {}
+        css, self.responsive = prepare("\n".join(parts),self.nodes,width,palette,self.top_margins,wrapping)
         nodes = self.nodes.copy()
         for i,node in enumerate(self.nodes):
             attrs = self.dom[i][2]
@@ -376,6 +377,8 @@ class Document(HTMLParser):
                     item = nodes[child]
                     if item["tag"]=="li" and "display" not in item["style"]:
                         nodes[child] = dict(item,style="-qh-display:inline;"+item["style"])
+            elif i in wrapping and not columns:
+                nodes[i] = dict(nodes[i],style=f"-qh-columns:repeat({wrapping[i]},1fr);"+node["style"])
             if nodes[i]["style"]:
                 style, fluid = inline_font_sizes(nodes[i]["style"],width)
                 self.responsive |= fluid
