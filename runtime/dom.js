@@ -1319,6 +1319,22 @@
         return [ns,tokenString(args[1])];
     }
     let pendingScroll;
+    // DOM local names permit a wider suffix after an ASCII letter.
+    // https://dom.spec.whatwg.org/#valid-element-local-name
+    const validElementName=/^(?:[A-Za-z][^\0\t\n\f\r />]*|[:_\u0080-\u{10ffff}][A-Za-z0-9._:\u0080-\u{10ffff}-]*)$/u;
+    const tagNames=new Map();
+    function tagInfo(name,validate=false) {
+        const known=tagNames.get(name);
+        if (known) return known;
+        const valid=validElementName.test(name);
+        if (validate && !valid) throw new DOMException("Invalid element name","InvalidCharacterError");
+        const info=/[^\x00-\x7f]/.test(name)
+            ? {local:attributeName(name),upper:name.replace(/[a-z]/g,c=>c.toUpperCase())}
+            : {local:name.toLowerCase(),upper:name.toUpperCase()};
+        // Store only short, valid spellings in this realm. Never retain nodes.
+        if (valid && name.length<=48 && tagNames.size<128) tagNames.set(name,info);
+        return info;
+    }
     class Element extends Node {
         constructor(tag,id) {
             const def=constructors.get(new.target);
@@ -1330,7 +1346,10 @@
             }
             if (def) tag=def.name;
             if (def || id===undefined) id=nextId++;
-            super(1); this.localName=String(tag).toLowerCase(); this.tagName=this.localName.toUpperCase();
+            super(1);
+            const info=tagInfo(String(tag));
+            this.localName=info.local;
+            this.tagName=info.upper;
             Object.assign(state(this),{id,attrs:Object.create(null)});
             this.style=cssStyle(this);
             if (def) state(this).definition=def;
@@ -1750,8 +1769,8 @@
         get open() { return this.hasAttribute("open"); }
         set open(v) { if (v) this.setAttribute("open",""); else this.removeAttribute("open"); }
     }
-    function makeElement(tag,id) {
-        tag=String(tag).toLowerCase();
+    function makeElement(tag,id,validate=false) {
+        tag=tagInfo(String(tag),validate).local;
         if (tag==="input") return new HTMLInputElement(inputToken,id);
         if (tag==="form") return new HTMLFormElement(inputToken,id);
         if (tag==="link" || tag==="a" || tag==="area") return new RelationElement(tag,id);
@@ -1958,7 +1977,8 @@
         }
         createDocumentFragment() { const n=new DocumentFragment(); state(n).owner=this; return n; }
         createElement(tag) {
-            const n=makeElement(tag);
+            if (!arguments.length) throw new TypeError("Expected an element name");
+            const n=makeElement(tokenString(tag),undefined,true);
             state(n).owner=this;
             if (this===document) upgradeElement(n,definitions.get(n.localName));
             return n;

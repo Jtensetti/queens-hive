@@ -109,7 +109,7 @@ class MeasurementSheets(unittest.TestCase):
         }
         """
         s = self.open_page({},links="<style>*{width:20px}.tile{width:93px}</style>",extra=extra)
-        self.assertIn(s.render()["title"],("20","rejected"))
+        self.assertEqual(s.render()["title"],"rejected")
 
     def test_ready_names_preserve_source_order_and_reserved_bytes(self):
         primary, changed = {".tile"}, {".added"}
