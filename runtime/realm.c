@@ -65,6 +65,7 @@ static const char dom[] = {
 #include "dom.inc"
 };
 static double deadline;
+enum { PAGE_SCRIPT_SECONDS = 4 };
 static double now(void) {
     struct timespec t;
     clock_gettime(CLOCK_MONOTONIC, &t);
@@ -325,12 +326,27 @@ int main(int argc, char **argv) {
     char *line=NULL;
     size_t capacity=0;
     ssize_t n;
+    double page_script_left = PAGE_SCRIPT_SECONDS;
     while ((n=getline(&line,&capacity,stdin))>0) {
         if (n<2 || n>4*1024*1024) return 4;
-        deadline=now()+0.75;
+        double started = now();
+        int page_script = line[0]=='s' || line[0]=='m' || line[0]=='x';
+        /* Never start page code without its full per-command allowance. This
+           preserves the realm after the aggregate budget is spent instead of
+           interrupting a partially executed script with a tiny deadline. */
+        if (page_script && page_script_left < 0.75) {
+            puts("{\"error\":\"JavaScript budget\"}");
+            if (fflush(stdout)) return 5;
+            continue;
+        }
+        deadline=started+0.75;
         alarm(3);
         if (respond(ctx,rt,&table,driver,line,(size_t)n)<0) return 5;
         alarm(0);
+        if (page_script) {
+            page_script_left -= now()-started;
+            if (page_script_left < 0) page_script_left = 0;
+        }
     }
     for (size_t i=0; i<table.count; i++) {
         JS_FreeCString(ctx,table.entries[i].path);

@@ -3,6 +3,7 @@ import base64
 from email.message import Message
 import gzip
 import hashlib
+import io
 import os
 from pathlib import Path
 import sys
@@ -39,7 +40,8 @@ def response(data, encoding="identity", media="text/javascript", status=200, loc
         headers["Location"]=location
     res=Mock(status=status, headers=headers, length=None)
     res.getheader.side_effect=headers.get
-    res.read1.side_effect=[data,b""]
+    stream=io.BytesIO(data)
+    res.read1.side_effect=stream.read
     return Mock(),res,"X25519","TLSv1.3","TLS_AES_128_GCM_SHA256"
 
 
@@ -110,11 +112,18 @@ class ScriptIntegrity(unittest.TestCase):
             self.assertEqual(self.plan(tag(digest),status=status),([],1))
         large=b"x"*(384*1024+1)
         self.assertEqual(self.plan(tag(sri(large)),gzip.compress(large),encoding="gzip"),([],1))
-        batch="".join(tag(digest,f"/{i}.js") for i in range(9))
-        self.assertEqual(self.plan(batch),([("s",CODE.decode())]*8,8))
-        self.assertEqual(self.plan(tag(digest)*25),([("s",CODE.decode())]*24,1))
+        batch="".join(tag(digest,f"/{i}.js") for i in range(25))
+        self.assertEqual(self.plan(batch),([("s",CODE.decode())]*24,24))
+        self.assertEqual(self.plan(tag(digest)*65),([("s",CODE.decode())]*64,1))
         chunk=b"x"*(360*1024)
         self.assertEqual(self.plan(tag(sri(chunk))*3,chunk),([("s",chunk.decode())]*2,1))
+
+    def test_late_external_script_survives_earlier_nonce_elements(self):
+        inline="".join(f'<script nonce="Y29kZQ==">I{i}</script>' for i in range(30))
+        plan,calls=self.plan(inline+tag(sri(CODE),"/late.js"),
+                             policy="script-src 'nonce-Y29kZQ==' 'self'")
+        self.assertEqual(plan,[("s",f"I{i}") for i in range(30)]+[("s",CODE.decode())])
+        self.assertEqual(calls,1)
 
     def test_verified_module_executes_in_restricted_realm(self):
         markup="<p>Stängt</p>"+tag(sri(CODE),extra='nonce="Y29kZQ==" type="module"')

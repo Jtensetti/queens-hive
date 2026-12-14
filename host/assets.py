@@ -86,7 +86,8 @@ class _ScriptBudget:
 
 
 def assets(refs, base, page, mode, cafile, *, media, count, size, jar=None, preview=None, raw_keys=(), startup=None,
-           observations=None, module_keys=(), module_ceiling=0, module_addresses=None):
+           observations=None, module_keys=(), module_ceiling=0, module_addresses=None,
+           expanded_keys=(), expanded_ceiling=0):
     site = origin(page)
     urls = {}
     for key, href in refs:
@@ -102,9 +103,12 @@ def assets(refs, base, page, mode, cafile, *, media, count, size, jar=None, prev
             continue
     if not urls:
         return {}
-    # Only the already verified-origin group may share its 3 MiB. A
-    # duplicate URL is charged once regardless of how many tags use it.
-    budget = _ScriptBudget((count-len(urls))*size) if module_keys else None
+    # Give every admitted script URL a fixed, equal share. Up to eight URLs
+    # retain the old 384 KiB ceiling; larger batches divide the same 3 MiB.
+    # Unlike a completion-driven pool, admission cannot change with network
+    # timing. A failed attempt is not backfilled and duplicates cost one share.
+    eligible_ceiling = max(module_ceiling,expanded_ceiling,size)
+    batch_ceiling = max(size,min(eligible_ceiling,count*size//len(urls)))
     connections = startup if startup is not None else AssetPool()
     tls = connections.begin(page,mode,cafile,jar,media)
     progressive = media == IMAGES and preview is not None
@@ -118,13 +122,10 @@ def assets(refs, base, page, mode, cafile, *, media, count, size, jar=None, prev
         try:
             target = origin(url)
             raw = raw_keys and any(key in raw_keys for key in urls[url])
-            options = {}
-            if budget is not None:
-                options["_budget"] = budget
-                if any(key in module_keys for key in urls[url]):
-                    options["_ceiling"] = module_ceiling
-            reply = fetch(url,mode,cafile,within=target,deadline=deadline,media_types=media,max_bytes=size,_batch=tls,
-                          _pool=connections, **options, **({"raw_body":True} if raw else {}),
+            expanded = any(key in module_keys or key in expanded_keys for key in urls[url])
+            limit = batch_ceiling if expanded else size
+            reply = fetch(url,mode,cafile,within=target,deadline=deadline,media_types=media,max_bytes=limit,_batch=tls,
+                          _pool=connections, **({"raw_body":True} if raw else {}),
                           **({"jar":jar} if jar and target==site else {}))
             if row is not None:
                 row["status"] = reply.status
@@ -143,9 +144,10 @@ def assets(refs, base, page, mode, cafile, *, media, count, size, jar=None, prev
                 # One download can serve tags with different integrity metadata,
                 # and ordinary scripts which keep their existing charset handling.
                 keys = urls[url]
-                if budget is not None and len(reply.body)>size:
-                    # A classic tag sharing a module URL cannot borrow.
-                    keys = [key for key in keys if key in module_keys]
+                if len(reply.body)>size:
+                    # A fixed-share tag sharing a larger response cannot
+                    # inherit another element's expanded allowance.
+                    keys = [key for key in keys if key in module_keys or key in expanded_keys]
                 plain = [key for key in keys if key not in raw_keys]
                 batch = dict.fromkeys(plain, decode_text(reply.body,reply.charset)) if plain else {}
                 if reply.status == 200:

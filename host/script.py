@@ -12,6 +12,13 @@ from transport import origin
 from assets import JS_MEDIA, assets
 
 MAX_WIRE = 4 * 1024 * 1024
+MAX_SCRIPT_CANDIDATES = 128
+MAX_SCRIPT_COMMANDS = 64
+MAX_EXTERNAL_SCRIPTS = 24
+MAX_MODULE_PATHS = 24
+MAX_SCRIPT_BYTES = 1024 * 1024
+SCRIPT_SHARE_BYTES = 128 * 1024
+SCRIPT_FILE_BYTES = 384 * 1024
 
 
 class ScriptPlan(list):
@@ -97,26 +104,27 @@ def scripts(tree, address, mode, cafile, jar=None, *, policy=None, observations=
             if source_allowed and "nonce" not in attrs:
                 pinned_refs.add(ref)
         planned.append((ref, "m" if kind == "module" else "s", attrs, kids))
-        if len(planned) == 24:
+        if len(planned) == MAX_SCRIPT_CANDIDATES:
             break
     refs = [(ref, attrs["src"]) for ref, _, attrs, _ in planned if attrs.get("src")]
-    # Same 3 MiB aggregate resource budget and one four-second batch.
-    # Preserve the larger ordinary per-file allowance whenever any fetched
-    # element relies on a nonce or an origin source without integrity.
+    # One four-second batch may attempt 24 unique URLs. It divides a fixed
+    # 3 MiB deterministically: 384 KiB each through eight URLs, decreasing to
+    # 128 KiB at 24. Pinned classic scripts remain fixed at 128 KiB.
     external_refs = {ref for ref,_,attrs,_ in planned if attrs.get("src")}
-    pinned_batch = bool(external_refs) and external_refs <= pinned_refs
-    count, size = (24,128*1024) if pinned_batch else (8,384*1024)
-    module_keys = {ref for ref,kind,_,_ in planned if kind=="m"} if pinned_batch else set()
+    module_keys = {ref for ref,kind,attrs,_ in planned if kind=="m" and attrs.get("src")}
+    expanded_keys = (external_refs - pinned_refs) | module_keys
     addresses = {}
-    options = {"module_keys":module_keys,"module_ceiling":384*1024} if module_keys else {}
+    options = {"module_keys":module_keys, "module_ceiling":SCRIPT_FILE_BYTES,
+               "expanded_keys":expanded_keys, "expanded_ceiling":SCRIPT_FILE_BYTES}
     if (any(kind=="m" and attrs.get("src") for _,kind,attrs,_ in planned)
             and not any(tag=="script" and attrs.get("type","").strip().lower()=="importmap"
                         for _,tag,attrs,_ in tree.dom)):
         options["module_addresses"] = addresses
-    fetched = assets(refs, tree.base, address, mode, cafile, media=JS_MEDIA, count=count, size=size,
+    fetched = assets(refs, tree.base, address, mode, cafile, media=JS_MEDIA,
+                     count=MAX_EXTERNAL_SCRIPTS, size=SCRIPT_SHARE_BYTES,
                      jar=jar, raw_keys=integrity.keys(), observations=observations, startup=startup, **options) if refs else {}
     immediate, deferred = [], []
-    size = 0
+    source_bytes = 0
     for ref, kind, attrs, kids in planned:
         source = fetched.get(ref, "") if "src" in attrs else "".join(x for x in kids if isinstance(x,str))
         if ref in integrity:
@@ -127,8 +135,8 @@ def scripts(tree, address, mode, cafile, jar=None, *, policy=None, observations=
                 source = source.decode("utf-8-sig")
             except UnicodeDecodeError:
                 continue
-        size += len(source.encode("utf-8"))
-        if size > 1024*1024:
+        source_bytes += len(source.encode("utf-8"))
+        if source_bytes > MAX_SCRIPT_BYTES:
             break
         if source.strip():
             # Classic inline scripts ignore defer. Modules and deferred external classics
@@ -138,12 +146,19 @@ def scripts(tree, address, mode, cafile, jar=None, *, policy=None, observations=
     plan = ScriptPlan()
     bindings = {}
     for kind,source,ref in immediate + deferred:
+        path = _module_path(addresses[ref]) if kind=="m" and ref in addresses else None
+        if path is not None and path not in bindings and len(bindings) == MAX_MODULE_PATHS:
+            # Do not let a 25th identity abort the realm or block a later
+            # classic script. It was fetched within the same bounded batch.
+            continue
         plan.append((kind,source))
-        if kind=="m" and ref in addresses and (path := _module_path(addresses[ref])):
+        if path is not None:
             plan.module_paths[len(plan)] = path
             if bindings.setdefault(path,source) != source:
                 # Two URL spellings returned different bodies for one identity.
                 bindings[path] = None
+        if len(plan) == MAX_SCRIPT_COMMANDS:
+            break
     plan.module_paths = {i:path for i,path in plan.module_paths.items() if bindings[path] is not None}
     return plan, handlers
 

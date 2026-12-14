@@ -3,6 +3,7 @@ import json
 import os
 from pathlib import Path
 import subprocess
+import time
 import unittest
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -68,3 +69,20 @@ class RealmLock(unittest.TestCase):
         for args in [("--unknown",), (LOCK,"--unknown")]:
             result = subprocess.run([BINARY,*args], input=b"", capture_output=True, timeout=5)
             self.assertEqual(result.returncode,64)
+
+    def test_page_scripts_share_one_wall_clock_budget(self):
+        source = "{const end=Date.now()+450;while(Date.now()<end){}}"
+        messages = [INIT] + [("s",source)]*12 + [("d",{"op":"snapshot"})]
+        wire = "".join(kind + json.dumps(value) + "\n" for kind,value in messages)
+        started = time.monotonic()
+        run = subprocess.run([BINARY],input=wire,text=True,capture_output=True,env={},timeout=6)
+        elapsed = time.monotonic()-started
+        # Every individual loop is below 0.75 s. Later scripts are rejected
+        # near four seconds while an ordinary DOM command proves the realm lives.
+        self.assertEqual(run.returncode,0,run.stderr)
+        self.assertGreater(elapsed,2.5)
+        self.assertLess(elapsed,5.25)
+        answers = [json.loads(line) for line in run.stdout.splitlines()]
+        self.assertEqual(len(answers),len(messages))
+        self.assertTrue(any(answer=={"error":"JavaScript budget"} for answer in answers))
+        self.assertIn("tree",answers[-1])

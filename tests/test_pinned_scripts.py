@@ -130,8 +130,8 @@ class PinnedScripts(unittest.TestCase):
         self.assertEqual(self.run_page(tag(sri(large)),data=large),("blocked-csp",1,["Stängt"]))
 
     def test_source_only_batch_keeps_the_ordinary_resource_budgets(self):
-        bundle="".join(f'<script src="/{n}.js"></script>' for n in range(9))
-        self.assertEqual(self.run_page(bundle),("active",8,["Öppet"]))
+        bundle="".join(f'<script src="/{n}.js"></script>' for n in range(25))
+        self.assertEqual(self.run_page(bundle),("active",24,["Öppet"]))
         large=CODE+b" "*(384*1024)
         self.assertEqual(self.run_page('<script src="/large.js"></script>',data=large),
                          ("blocked-csp",1,["Stängt"]))

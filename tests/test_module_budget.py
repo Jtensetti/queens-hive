@@ -87,13 +87,13 @@ class ModuleBudget(unittest.TestCase):
             self.assertEqual(plan,[("m",CODE.decode())])
             self.assertEqual(obs[1]["status"],200)
 
-    def test_full_batch_reclaims_small_scripts_and_keeps_source_order(self):
+    def test_full_batch_uses_fixed_shares_and_keeps_source_order(self):
         data=padded(250*K)
         markup="".join(module(CODE,f"/{i}.js") for i in range(23))+module(data)
         def deliver(key,pool,target,*args):
             return stream(data if target=="/module.js" else CODE,known=True)
         plan,obs=self.plan(markup,deliver)
-        self.assertEqual(plan,[("m",CODE.decode())]*23+[("m",data.decode())])
+        self.assertEqual(plan,[("m",CODE.decode())]*23)
         self.assertEqual([r["id"] for r in obs],list(range(1,25)))
 
     def test_large_scripts_do_not_expand_total_code_allowance(self):
