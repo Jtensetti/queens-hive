@@ -175,7 +175,8 @@ def _exchange(key, pool, target, method, body, headers, deadline, fetch_api):
 
 def fetch(address, mode, cafile=None, *, media_types=("text/html", "text/plain"),
           max_bytes=MAX_BYTES, within=None, deadline=None, jar=None, body=None, fetch_api=False, navigation=False, raw_body=False,
-          _batch=None, _pool=None, _initial=None, _budget=None, _ceiling=0, form_origin=None):
+          _batch=None, _pool=None, _initial=None, _budget=None, _ceiling=0, form_origin=None, url_policy=None,
+          resource_origin=None):
     if _initial is not None and body is None and (navigation or (fetch_api and within is not None)):
         ctx = _initial.context(mode,cafile)
     else:
@@ -186,6 +187,8 @@ def fetch(address, mode, cafile=None, *, media_types=("text/html", "text/plain")
     show_denial = navigation and body is None and within is None and media_types == ("text/html", "text/plain")
     for hop in range(6):
         p = validate(address)
+        if url_policy is not None and url_policy(address) is not True:
+            raise ValueError("Subresource left its content security policy.")
         if within is not None and origin(address) != within:
             raise ValueError("Subresource changed origin.")
         # A restricted navigation can still display a refusal. Check each hop
@@ -225,6 +228,10 @@ def fetch(address, mode, cafile=None, *, media_types=("text/html", "text/plain")
                 continue
             if response.status >= 400 and not fetch_api and not (show_denial and response.status in (403,429)):
                 raise ValueError(f"Server returned HTTP {response.status}.")
+            if resource_origin is not None and origin(address)!=resource_origin:
+                policies = response.headers.get_all("Cross-Origin-Resource-Policy", [])
+                if policies and (len(policies)!=1 or policies[0].strip().lower()!="cross-origin"):
+                    raise ValueError("Cross-origin resource policy blocks the response.")
             media = response.headers.get_content_type()
             if media not in media_types and "*/*" not in media_types:
                 raise ValueError(f"Unsupported content type: {media}.")

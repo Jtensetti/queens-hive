@@ -87,8 +87,10 @@ class _ScriptBudget:
 
 def assets(refs, base, page, mode, cafile, *, media, count, size, jar=None, preview=None, raw_keys=(), startup=None,
            observations=None, module_keys=(), module_ceiling=0, module_addresses=None,
-           expanded_keys=(), expanded_ceiling=0):
+           expanded_keys=(), expanded_ceiling=0, anonymous_keys=(), source_keys=(), url_policy=None):
     site = origin(page)
+    anonymous_keys = frozenset(anonymous_keys)
+    source_keys = frozenset(source_keys)
     urls = {}
     for key, href in refs:
         try:
@@ -97,7 +99,8 @@ def assets(refs, base, page, mode, cafile, *, media, count, size, jar=None, prev
             # Passive media may be hosted on the www counterpart. Do not send cookies across origins.
             counterpart = (media == IMAGES and target[1]==site[1]==443 and
                            (target[0]=="www."+site[0] or site[0]=="www."+target[0]))
-            if (target == site or counterpart) and (url in urls or len(urls) < count):
+            anonymous = media==JS_MEDIA and key in anonymous_keys
+            if (target == site or counterpart or anonymous) and (url in urls or len(urls) < count):
                 urls.setdefault(url, []).append(key)
         except (ValueError, UnicodeError):
             continue
@@ -123,10 +126,13 @@ def assets(refs, base, page, mode, cafile, *, media, count, size, jar=None, prev
             target = origin(url)
             raw = raw_keys and any(key in raw_keys for key in urls[url])
             expanded = any(key in module_keys or key in expanded_keys for key in urls[url])
+            constrained = any(key in source_keys for key in urls[url])
             limit = batch_ceiling if expanded else size
             reply = fetch(url,mode,cafile,within=target,deadline=deadline,media_types=media,max_bytes=limit,_batch=tls,
                           _pool=connections, **({"raw_body":True} if raw else {}),
-                          **({"jar":jar} if jar and target==site else {}))
+                          **({"jar":jar} if jar and target==site else {}),
+                          **({"url_policy":url_policy} if constrained and url_policy else {}),
+                          **({"resource_origin":site} if target!=site else {}))
             if row is not None:
                 row["status"] = reply.status
             # Script bodies execute only after a complete successful response.

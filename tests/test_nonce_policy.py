@@ -57,13 +57,64 @@ class Nonces(unittest.TestCase):
         mixed="script-src 'nonce-Y29kZQ==' 'self'"
         policy=NoncePolicy.from_headers([mixed],Document(SITE))
         self.assertTrue(policy.grants(TOKEN))
-        self.assertTrue(policy.permits_script_origin(("library.test",443)))
+        self.assertTrue(policy.permits_script_url(SITE,SITE+"app.js"))
         nonce_only=NoncePolicy.from_headers([mixed,"script-src 'nonce-Y29kZQ=='"],Document(SITE))
         self.assertTrue(nonce_only.grants(TOKEN))
-        self.assertFalse(nonce_only.permits_script_origin(("library.test",443)))
+        self.assertFalse(nonce_only.permits_script_url(SITE,SITE+"app.js"))
         strict=NoncePolicy.from_headers([mixed+" 'strict-dynamic'"],Document(SITE))
         self.assertTrue(strict.grants(TOKEN))
-        self.assertFalse(strict.permits_script_origin(("library.test",443)))
+        self.assertFalse(strict.permits_script_url(SITE,SITE+"app.js"))
+
+    def test_exact_https_host_port_and_path_sources(self):
+        def permits(source,target,second=None):
+            headers=["script-src "+source]
+            if second is not None:
+                headers.append("script-src "+second)
+            policy=NoncePolicy.from_headers(headers,Document(SITE))
+            return policy is not None and policy.permits_script_url(SITE,target)
+
+        for source,target in (
+                ("https://CDN.test/scripts/","https://cdn.test/scripts/app.js"),
+                ("cdn.test/scripts/","https://cdn.test/scripts/nested/app.js?version=1#part"),
+                ("https://cdn.test:8443/app.js","https://cdn.test:8443/app.js?q=1"),
+                ("https://cdn.test/a%2Fb/","https://cdn.test/a%2fb/app.js"),
+                ("'self'",SITE+"app.js"),
+                ("https://cdn.test/app.js","https://cdn.test/app.js")):
+            with self.subTest(source=source,target=target):
+                self.assertTrue(permits(source,target))
+
+        for source,target in (
+                ("https://cdn.test/scripts/","https://cdn.test/scripts-evil/app.js"),
+                ("https://cdn.test/app.js","https://cdn.test/app.js/child"),
+                ("https://cdn.test/App.js","https://cdn.test/app.js"),
+                ("https://cdn.test/a%2Fb/","https://cdn.test/a/b/app.js"),
+                ("https://cdn.test:8443/app.js","https://cdn.test/app.js"),
+                ("https://cdn.test:0/app.js","https://cdn.test/app.js"),
+                ("https://cdn.test:/app.js","https://cdn.test/app.js"),
+                ("https:/cdn.test/app.js","https://cdn.test/app.js"),
+                ("https://*.test/scripts/","https://cdn.test/scripts/app.js"),
+                ("https:","https://cdn.test/scripts/app.js"),
+                ("https://127.0.0.1/app.js","https://127.0.0.1/app.js"),
+                ("http://cdn.test/app.js","https://cdn.test/app.js")):
+            with self.subTest(source=source,target=target):
+                self.assertFalse(permits(source,target))
+        for escaped in ("..",".","%2e%2e","%2E.",".%2e","%2e"):
+            self.assertFalse(permits("https://cdn.test/scripts/",
+                                     f"https://cdn.test/scripts/{escaped}/private.js"))
+        self.assertFalse(permits("https://cdn.test/scripts/","https://cdn.test/scripts/app.js",
+                                 "https://cdn.test/other/"))
+
+    def test_script_source_precedence_and_default_fallback_keep_path_case(self):
+        target="https://cdn.test/Exact/app.js"
+        allowed=("default-src https://cdn.test/Exact/; style-src 'unsafe-inline'",
+                 "script-src https://blocked.test; script-src-elem https://cdn.test/Exact/")
+        for header in allowed:
+            policy=NoncePolicy.from_headers([header],Document(SITE))
+            self.assertTrue(policy.permits_script_url(SITE,target))
+        policy=NoncePolicy.from_headers([
+            "script-src https://cdn.test/Exact/",
+            "default-src https://cdn.test/exact/; style-src 'unsafe-inline'"],Document(SITE))
+        self.assertFalse(policy.permits_script_url(SITE,target))
 
     def test_no_matching_script_or_disabled_profile(self):
         markup='<script nonce="Y29kZQ==" src="/bundle.js"></script>'

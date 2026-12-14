@@ -1,7 +1,7 @@
 """A hash in markup must never substitute for the document policy."""
 from contextlib import closing
 import unittest
-from unittest.mock import patch
+from unittest.mock import Mock, patch
 from test_page import ENGINE
 from test_script_integrity import SITE, CODE, tag, sri, response
 from browser import Session
@@ -99,6 +99,51 @@ class PinnedScripts(unittest.TestCase):
                         {"status":302,"location":"https://other.test/app.js"}):
             with self.subTest(options=options):
                 self.assertEqual(self.run_page(plain,**options),("blocked-csp",1,["Stängt"]))
+
+    def test_explicit_cross_origin_classic_is_credentialless_and_path_bound(self):
+        classic='<script src="https://cdn.test/scripts/app.js"></script>'
+        policy="script-src https://cdn.test/scripts/"
+        self.assertEqual(self.run_page(classic,policy),("active",1,["Öppet"]))
+        for markup,rule in (
+                ('<script src="https://cdn.test/scripts-evil/app.js"></script>',policy),
+                (classic,"script-src https://cdn.test/other/"),
+                (classic,(policy,"script-src https://other.test/scripts/"))):
+            policies=(rule,) if isinstance(rule,str) else rule
+            with self.subTest(markup=markup,policies=policies):
+                self.assertEqual(self.run_page(markup,*policies),("blocked-csp",0,["Stängt"]))
+
+        for extra in ('type="module"','crossorigin','integrity="'+sri(CODE)+'"'):
+            markup=f'<script src="https://cdn.test/scripts/app.js" {extra}></script>'
+            with self.subTest(extra=extra):
+                self.assertEqual(self.run_page(markup,policy),("blocked-csp",0,["Stängt"]))
+
+        # A redirect is rechecked before a second request. Crownboard is
+        # intentionally stricter than CSP3 here and keeps the source path.
+        self.assertEqual(self.run_page(classic,policy,status=302,
+                                      location="https://cdn.test/private/app.js"),
+                         ("blocked-csp",1,["Stängt"]))
+        local='<script src="/scripts/app.js"></script>'
+        self.assertEqual(self.run_page(local,"script-src https://library.test/scripts/",status=302,
+                                      location="https://library.test/private.js"),
+                         ("blocked-csp",1,["Stängt"]))
+        self.assertEqual(self.run_page(classic,policy,corp="same-origin"),
+                         ("blocked-csp",1,["Stängt"]))
+        self.assertEqual(self.run_page(classic,policy,corp="cross-origin"),
+                         ("active",1,["Öppet"]))
+
+        seen=[]
+        def exchange(key,*args):
+            seen.append(key)
+            return response(CODE)
+        jar=Mock()
+        jar.drain.return_value=[]
+        page=Reply(HTML+classic,SITE,"text/html","","","",True,(policy,))
+        with patch("browser.fetch",return_value=page), patch("assets.context",return_value=object()), \
+                patch("transport._exchange",side_effect=exchange), \
+                closing(Session(SITE,"compatible",ENGINE,jar=jar)) as session:
+            self.assertEqual(session.render()["javascript"],"active")
+        self.assertEqual(len(seen),1)
+        self.assertIsNone(seen[0][4])
 
     def test_second_origin_module_opens_the_real_form_in_a_restricted_realm(self):
         source = b"""const b=document.querySelector('button'), f=document.querySelector('form');

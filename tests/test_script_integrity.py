@@ -32,12 +32,14 @@ def tag(integrity, url="/app.js", extra=""):
     return f'<script src="{url}" integrity="{integrity}" {extra}></script>'
 
 
-def response(data, encoding="identity", media="text/javascript", status=200, location=None):
+def response(data, encoding="identity", media="text/javascript", status=200, location=None, corp=None):
     headers=Message()
     headers["Content-Type"]=media
     headers["Content-Encoding"]=encoding
     if location:
         headers["Location"]=location
+    if corp:
+        headers["Cross-Origin-Resource-Policy"]=corp
     res=Mock(status=status, headers=headers, length=None)
     res.getheader.side_effect=headers.get
     stream=io.BytesIO(data)

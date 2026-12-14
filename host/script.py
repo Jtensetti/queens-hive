@@ -72,19 +72,23 @@ def scripts(tree, address, mode, cafile, jar=None, *, policy=None, observations=
     handlers = False
     # CSP alternatives apply per element. A nonce can admit inline code while
     # an explicit origin admits a different external element in the same page.
-    origin_allowed = policy is not None and policy.permits_script_origin(origin(address))
     pinned_refs = set()
+    anonymous_refs = set()
+    source_refs = set()
     for i, (ref, tag, attrs, kids) in enumerate(tree.dom):
         if any(tree.nodes[p]["tag"] in ("iframe", "template", "noscript", "svg", "math", "object")
                for p in tree.nodes[i]["path"][:-1]):
             continue
         source_allowed = False
+        source_cross_origin = False
         if policy is not None:
             if tag!="script" or ref in tree.ineligible_nonces:
                 continue
-            if origin_allowed and attrs.get("src") and attrs["src"].strip()==attrs["src"]:
+            if attrs.get("src") and attrs["src"].strip()==attrs["src"]:
                 try:
-                    source_allowed = origin(urljoin(tree.base,attrs["src"])) == origin(address)
+                    resolved = urljoin(tree.base,attrs["src"])
+                    source_allowed = policy.permits_script_url(address,resolved)
+                    source_cross_origin = origin(resolved) != origin(address)
                 except ValueError:
                     pass
             if not source_allowed and not policy.grants(attrs.get("nonce")):
@@ -96,6 +100,17 @@ def scripts(tree, address, mode, cafile, jar=None, *, policy=None, observations=
         kind = attrs.get("type", "").lower().strip()
         if kind not in ("", "module", *JS_MEDIA):
             continue
+        # Cross-origin modules, CORS-settings and SRI require response CORS
+        # validation which is not yet exposed by the transport. Ordinary
+        # classics are loaded credentiallessly: third-party cookies never
+        # leave the profile and every redirect remains CSP-constrained.
+        if (source_allowed and source_cross_origin and
+                (kind=="module" or "crossorigin" in attrs or "integrity" in attrs)):
+            continue
+        if source_allowed and source_cross_origin:
+            anonymous_refs.add(ref)
+        if source_allowed:
+            source_refs.add(ref)
         if "integrity" in attrs:
             check = _integrity(attrs["integrity"])
             if not check or not attrs.get("src","").strip():
@@ -116,6 +131,11 @@ def scripts(tree, address, mode, cafile, jar=None, *, policy=None, observations=
     addresses = {}
     options = {"module_keys":module_keys, "module_ceiling":SCRIPT_FILE_BYTES,
                "expanded_keys":expanded_keys, "expanded_ceiling":SCRIPT_FILE_BYTES}
+    if anonymous_refs:
+        options["anonymous_keys"] = anonymous_refs
+    if source_refs:
+        options.update(source_keys=source_refs,
+                       url_policy=lambda url: policy.permits_script_url(address,url))
     if (any(kind=="m" and attrs.get("src") for _,kind,attrs,_ in planned)
             and not any(tag=="script" and attrs.get("type","").strip().lower()=="importmap"
                         for _,tag,attrs,_ in tree.dom)):

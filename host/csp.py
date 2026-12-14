@@ -1,10 +1,11 @@
-"""Conservative admission for nonce scripts and same-origin external files.
+"""Conservative admission for nonce scripts and explicit HTTPS sources.
 
 A grant is per element, never a document-wide permission to run arbitrary JS.
-Only the host sees the original token. Apart from HTTPS images the network
-boundary continues to be the document origin, even for more permissive CSPs.
+Only the host sees the original token. An explicit host/path may admit a
+credentialless cross-origin classic; modules and CORS modes remain blocked.
 """
 import re
+from urllib.parse import unquote_to_bytes, urlsplit
 
 _NONCE = re.compile(r"[A-Za-z0-9+/_-]+={0,2}")
 _KNOWN = frozenset("""
@@ -46,6 +47,68 @@ def _sources(policy, *names):
     return next((policy[n] for n in names if n in policy), None)
 
 
+def _url_parts(address):
+    """Return the canonical HTTPS origin and serialized path, or fail closed."""
+    if (not isinstance(address,str) or len(address)>8192 or "\\" in address or
+            any(ord(c)<32 or ord(c)==127 for c in address)):
+        return None
+    try:
+        parsed = urlsplit(address)
+        specified_port = parsed.port
+    except (ValueError,UnicodeError):
+        return None
+    if (parsed.scheme.lower()!="https" or not parsed.hostname or parsed.username is not None
+            or parsed.password is not None or specified_port==0 or parsed.netloc.endswith(":")):
+        return None
+    try:
+        host = parsed.hostname.encode("idna").decode("ascii").lower()
+    except UnicodeError:
+        return None
+    path = parsed.path or "/"
+    if any(unquote_to_bytes(piece) in (b".",b"..") for piece in path.split("/")):
+        return None
+    return host,specified_port if specified_port is not None else 443,path
+
+
+def _source_parts(token):
+    """Parse the deliberately narrow, exact-host subset of CSP host-source."""
+    if not token or not token.isascii() or "\\" in token:
+        return None
+    match = re.fullmatch(
+        r"(?:(?:https)://)?([a-z0-9.-]+)(?::([0-9]+))?(/[^?#]*)?",
+        token,re.I|re.ASCII)
+    if not match:
+        return None
+    host,raw_port,path = match.groups()
+    port = int(raw_port) if raw_port is not None else 443
+    path = path or ""
+    if (not 0<port<=65535 or ".." in host or not host.split(".")[-1].isalpha() or
+            any(unquote_to_bytes(piece) in (b".",b"..") for piece in path.split("/"))):
+        return None
+    return host.lower(),port,path
+
+
+def _path_matches(source, target):
+    """CSP path matching splits before percent-decoding and keeps case."""
+    if not source:
+        return True
+    exact = not source.endswith("/")
+    left, right = source.split("/"), target.split("/")
+    if len(left)>len(right) or (exact and len(left)!=len(right)):
+        return False
+    if not exact:
+        left.pop()
+    return all(unquote_to_bytes(a)==unquote_to_bytes(b) for a,b in zip(left,right))
+
+
+def _matches_source(token, document, target):
+    lowered = token.lower()
+    if lowered=="'self'":
+        return document[:2]==target[:2]
+    source = _source_parts(token)
+    return bool(source and source[:2]==target[:2] and _path_matches(source[2],target[2]))
+
+
 class NoncePolicy:
     def __init__(self, policies):
         self.policies = policies
@@ -80,31 +143,20 @@ class NoncePolicy:
                 return False
         return True
 
-    def permits_script_origin(self, site):
-        """Require an explicit source in every effective script list.
+    def permits_script_url(self, document_url, target_url):
+        """Require an exact URL source in every effective script list.
 
-        Nonces and hashes are independent alternatives, not origin grants.
-        The caller checks an external HTTPS URL, same origin at every hop and
-        any supplied integrity metadata. Host sources here have no wildcard
-        or path.
+        Nonces and hashes remain independent per-element alternatives.
+        Broad schemes, wildcards, IP literals and parser-inserted
+        ``strict-dynamic`` source-only elements deliberately fail closed.
         """
-        host, port = site
-        accepted = {"'self'"}
-        if (len(host)<=253 and re.fullmatch(r"[a-z0-9.-]+",host,re.ASCII)
-                and host.split(".")[-1].isalpha() and ".." not in host):
-            for prefix in ("", "https://"):
-                accepted.add(f"{prefix}{host}:{port}")
-                if port==443:
-                    accepted.add(prefix+host)
+        document, target = _url_parts(document_url), _url_parts(target_url)
+        if not document or not target:
+            return False
         for policy in self.policies:
             sources = _sources(policy,"script-src-elem","script-src","default-src")
-            if not sources:
-                return False
-            tokens = {t.lower() for t in sources}
-            # A nonce or hash does not cancel an explicit origin source.
-            # strict-dynamic deliberately keeps source-only elements blocked.
-            if (not accepted.intersection(tokens)
-                    or {"'none'","'strict-dynamic'"}.intersection(tokens)):
+            if (not sources or any(t.lower() in ("'none'","'strict-dynamic'") for t in sources)
+                    or not any(_matches_source(token,document,target) for token in sources)):
                 return False
         return bool(self.policies)
 
