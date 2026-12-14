@@ -651,9 +651,10 @@ final class Browser: NSObject, NSApplicationDelegate, NSWindowDelegate, NSTextFi
 
     private func received(_ page: Page?, error: String?, in t: Tab) {
         guard var page else { failed(error ?? "Ogiltigt svar från dokumentprocessen.", in: t); return }
-        if page.webStorage != nil {
-            let site = Workspaces.site(page.address)
-            t.acceptStorage(from:&page, site:site, blocked:spaces.active.blockJS == true)
+        if page.webStorage != nil || page.submittedStorage != nil {
+            let previous = t.page.flatMap { Workspaces.site($0.address) }
+            t.acceptStorage(from:&page, site:Workspaces.site(page.address), submittedSite:previous,
+                            blocked:spaces.active.blockJS == true)
         }
         let isSearch = SearchProvider.originalQuery(t.requestAddress) != nil
         if page.provisional == true {

@@ -88,7 +88,7 @@ struct WebStorage: Decodable {
 }
 
 struct Page: Decodable {
-    var webStorage: WebStorage?
+    var webStorage, submittedStorage: WebStorage?
     let httpStatus: Int?
     var verificationPrompt: Bool {
         // A search or an article about CAPTCHA can mention it in the title.
@@ -270,10 +270,19 @@ final class Tab {
         return ["site":stored.site, "local":stored.local, "session":stored.session]
     }
 
-    func acceptStorage(from page: inout Page, site: String?, blocked: Bool) {
-        guard let incoming = page.webStorage else { return }
-        page.webStorage = nil
-        guard !blocked, page.provisional != true, page.javascript == "active",
+    func acceptStorage(from page: inout Page, site: String?, submittedSite: String? = nil, blocked: Bool) {
+        defer { page.submittedStorage = nil; page.webStorage = nil }
+        guard !blocked, page.provisional != true else { return }
+        // Only the outgoing document can authorize a submit listener’s write.
+        // Apply the destination last in case its script changed the same key.
+        if page.navigated == true, let previous = self.page, let delta = page.submittedStorage {
+            store(delta, from:previous, site:submittedSite)
+        }
+        if let delta = page.webStorage { store(delta, from:page, site:site) }
+    }
+
+    private func store(_ incoming: WebStorage, from page: Page, site: String?) {
+        guard page.provisional != true, page.javascript == "active",
               page.httpStatus == 200, page.accessNotice == nil, !page.verificationPrompt,
               let site, site.hasPrefix("https://"), site.utf8.count <= 8192,
               incoming.site.utf8.elementsEqual(site.utf8),

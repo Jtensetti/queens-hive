@@ -77,6 +77,7 @@ _DOCUMENT_LIMIT = 1024 * 1024
 class Session:
     def __init__(self, address, mode, engine, resources=RESOURCES, *, cafile=None, jar=None, body=None, custom=None, block_js=False, width=1280, storage=None):
         self.storage = storage
+        self.submitted_storage = None
         with closing(InitialConnection()) as initial:
             self._open(address,mode,engine,resources,cafile,jar,body,custom,block_js,width,initial)
 
@@ -651,7 +652,14 @@ class Session:
                         return self.render()
                     values = {str(ref):v for ref,v in self.tree.form_values.items()}
                 url, body = form_request(self.tree,form,i,self.document_url,values,allow_search_alias=self.allow_search_alias)
-                other = Session(url,*self.options,cafile=self.cafile,jar=self.jar,body=body,custom=self.custom,block_js=self.block_js,width=self.width,storage=self.storage)
+                # A submit listener can write just before a static response,
+                # a policy change or a redirect. Keep those changes bound to
+                # the submitting document, separate from destination scripts.
+                seed = self.storage.next_document(url) if self.storage else None
+                other = Session(url,*self.options,cafile=self.cafile,jar=self.jar,body=body,custom=self.custom,
+                                block_js=self.block_js,width=self.width,storage=seed)
+                if self.storage and self.status == "active":
+                    other.submitted_storage = self.storage.take()
                 self.close()
                 self.__dict__.update(other.__dict__)
                 page = self.render()
@@ -682,6 +690,9 @@ def main():
     session = Session(job["address"],job["mode"],Path(sys.argv[1]).resolve(),jar=jar,custom=job.get("custom"),block_js=job.get("blockJS") is True,width=job.get("width",1280),storage=storage)
     try:
         def emit(page):
+            if session.submitted_storage and page.get("navigated") and not page.get("provisional"):
+                page = dict(page,submittedStorage=session.submitted_storage)
+                session.submitted_storage = None
             if session.storage and session.status == "active" and not page.get("provisional"):
                 update = session.storage.take()
                 if update:

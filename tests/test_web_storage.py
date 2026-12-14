@@ -91,7 +91,7 @@ class Storage(unittest.TestCase):
 
 
 class Bridge(unittest.TestCase):
-    def live(self, script, *, address=URL, status=200, policy=POLICY, events=(), **options):
+    def live(self, script, *, address=URL, status=200, policy=POLICY, events=(), form="", destination=None, **options):
         import browser
         import io
         import sys
@@ -99,14 +99,15 @@ class Bridge(unittest.TestCase):
         from types import SimpleNamespace
         job={"address":URL,"mode":"compatible","live":True,"webStorage":START,**options}
         raw=b"".join(json.dumps(line).encode()+b"\n" for line in (job,*events))
-        markup=('<base href="https://elsewhere.test/"><title>Search</title><p>Results</p>'
+        markup=((form or '<base href="https://elsewhere.test/">')+'<title>Search</title><p>Results</p>'
                 + (f'<script nonce="Y29kZQ==">{script}</script>' if script else ''))
         reply=Reply(markup,address,"text/html","","","",bool(policy),(policy,) if policy else (),status)
+        replies=[reply,destination] if destination else [reply]
         output=io.StringIO()
         with patch.object(sys,"argv",["test",str(ENGINE)]),patch.object(sys,"stdin",SimpleNamespace(buffer=io.BytesIO(raw))), \
-                patch("browser.fetch",return_value=reply) as fetch,redirect_stdout(output):
+                patch("browser.fetch",side_effect=replies) as fetch,redirect_stdout(output):
             browser.main()
-        fetch.assert_called_once()
+        self.assertEqual(fetch.call_count,len(replies))
         return [json.loads(line) for line in output.getvalue().splitlines()]
 
     def test_seed_and_dirty_only_end_to_end(self):
@@ -175,3 +176,30 @@ class Bridge(unittest.TestCase):
         state.capture(renderer)
         self.assertEqual(state.take(),dict(renderer.command.return_value,site=SITE))
         self.assertIsNone(state.take())
+
+    def test_submit_update_belongs_to_source_even_when_target_is_static(self):
+        from browser import Session
+        from contextlib import closing
+        form='<form action="/find"><input name="q" value="test"><button>Find</button></form>'
+        script='document.querySelector("form").addEventListener("submit",()=>{localStorage.theme="green"})'
+        source=Reply(form+f'<script nonce="Y29kZQ==">{script}</script>',URL,"text/html","","","",True,(POLICY,))
+        with patch("browser.fetch",return_value=source),closing(Session(URL,"compatible",ENGINE)) as probe:
+            button=next(iter(probe.render()["submitTargets"].values()))
+        options=dict(form=form,events=[dict(op="click",node=button)])
+        for address,policy,code in ((SITE+"/find","",None),(SITE+"/find","script-src 'none'",None),
+                    ("https://elsewhere.test/","",'if(localStorage.length)throw Error();localStorage.theme="other"'),
+                    (SITE+"/find","",'if(localStorage.theme!=="green")throw Error();localStorage.theme="later"')):
+            target=Reply("<p>Results</p>"+(f"<script>{code}</script>" if code else ""),
+                         address,"text/html","","","",bool(policy),(policy,) if policy else ())
+            first,second=self.live(script,destination=target,**options)
+            self.assertNotIn("submittedStorage",first)
+            self.assertTrue(second["navigated"])
+            self.assertEqual(second["submittedStorage"],dict(START,local=[["theme","green"]]))
+            self.assertEqual(second["scriptErrors"],0)
+            if code and address.startswith(SITE+"/"):
+                self.assertEqual(second["webStorage"],dict(START,local=[["theme","later"]]))
+            else:
+                self.assertNotIn("webStorage",second)
+            if address.startswith(SITE+"/") and not policy and not code:
+                page,=self.live('if(localStorage.theme!=="green") throw Error()',webStorage=second["submittedStorage"])
+                self.assertEqual(page["scriptErrors"],0)

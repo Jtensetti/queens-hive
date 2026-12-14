@@ -42,6 +42,15 @@ class WebStorage:
             self.areas = validate_areas(update)
             self.dirty = True
 
+    def next_document(self, address):
+        if not self.accepts(address):
+            return None
+        # A capture replaces the whole pair of areas. Give the next document
+        # the same initial values but its own pending update.
+        other = WebStorage(address)
+        other.areas = self.areas
+        return other
+
     def take(self):
         if self.dirty:
             self.dirty = False

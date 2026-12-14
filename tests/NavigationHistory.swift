@@ -96,6 +96,53 @@ import Foundation
         try redirectedSearch()
         print("PASS history and explicit retry after 403, 429, verification and ordinary responses")
         try checkStorage()
+        try checkSubmittedStorage()
+    }
+
+    static func checkSubmittedStorage() throws {
+        let site = "https://library.test"
+        let other = site + ":8443"
+        func frame(_ address: String, _ js: String, _ title: String) -> [String:Any] {
+            ["address":address,"httpStatus":200,"title":title,"interactive":js == "active",
+             "javascript":js,"scriptErrors":0,"security":"TLS","controls":[String:Any](),
+             "cookies":[],"images":[String:String](),"runs":[]]
+        }
+        func decode(_ frame: [String:Any]) throws -> Page {
+            try JSONDecoder().decode(Page.self,from:JSONSerialization.data(withJSONObject:frame))
+        }
+        func snapshot(_ origin: String, _ value: String) -> [String:Any] {
+            ["site":origin,"local":[["theme",value]],"session":[["query",value]]]
+        }
+        func submit(_ expected: String?, title: String = "Search", claimed: String? = nil,
+                    navigated: Bool? = true, destinationWrites: Bool = false, blocked: Bool = false) throws {
+            let tab = Tab()
+            tab.visit(site + "/search")
+            tab.page = try decode(frame(tab.address,"active",title))
+            var result = frame(site + "/find",destinationWrites ? "active" : "none","Results")
+            if let navigated { result["navigated"] = navigated }
+            result["submittedStorage"] = snapshot(claimed ?? site,"submit")
+            if destinationWrites { result["webStorage"] = snapshot(site,"destination") }
+            var page = try decode(result)
+            tab.acceptStorage(from:&page,site:site,submittedSite:site,blocked:blocked)
+            precondition(page.submittedStorage == nil && page.webStorage == nil)
+            let seed = tab.storageSeed(for:site,blocked:false)
+            if let expected {
+                precondition(seed?["local"] as? [[String]] == [["theme",expected]])
+                precondition(seed?["session"] as? [[String]] == [["query",expected]])
+            } else {
+                precondition(seed == nil)
+            }
+            precondition(tab.storageSeed(for:other,blocked:false) == nil)
+        }
+        // A static results page has no script of its own to repeat the write.
+        try submit("submit")
+        try submit("destination",destinationWrites:true)
+        try submit(nil,title:"CAPTCHA")
+        try submit(nil,claimed:other)
+        try submit(nil,navigated:nil)
+        try submit(nil,navigated:false)
+        try submit(nil,blocked:true)
+        print("PASS submit storage uses the previous document policy and precedes destination writes")
     }
 
     static func checkStorage() throws {
@@ -114,7 +161,7 @@ import Foundation
                 "provisional":provisional,"webStorage":storage]
             let data = try JSONSerialization.data(withJSONObject:frame)
             var page = try JSONDecoder().decode(Page.self,from:data)
-            tab.acceptStorage(from:&page,site:origin,blocked:blocked)
+            tab.acceptStorage(from:&page,site:origin,submittedSite:nil,blocked:blocked)
             precondition(page.webStorage == nil)
         }
         try receive(site,local:keys,session:full)
