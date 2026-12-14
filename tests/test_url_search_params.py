@@ -111,6 +111,16 @@ CASES = {
         check(u.href === "aaa://other:99/b" && u.origin === "null");
         u.pathname=String.raw`/b\\c`;
         check(u.href === String.raw`aaa://other:99/b\\c`);
+        check(new URL("aaa://host:80/").href === "aaa://host:80/");
+        const hostname = new URL("aaa:/b");
+        hostname.hostname="other";
+        check(hostname.href === "aaa://other/b");
+        const emptyPath = new URL("aaa://host/x");
+        emptyPath.pathname="";
+        check(emptyPath.href === "aaa://host" && emptyPath.pathname === "");
+        const guardedPath = new URL("aaa:/x");
+        guardedPath.pathname="//b";
+        check(guardedPath.href === "aaa:/.//b" && guardedPath.pathname === "//b");
         check(new URL("aaa:b").pathname === "b" && !URL.canParse("/x","aaa:b"));
     """,
     "invalid": r"""

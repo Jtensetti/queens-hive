@@ -202,7 +202,8 @@
     function portText(value, protocol) {
         if (value === "") return "";
         if (!/^\d+$/.test(value) || Number(value) > 65535) throw new TypeError("Invalid port");
-        return Number(value) === (protocol === "https:" ? 443 : 80) ? "" : String(Number(value));
+        const defaults = {"ftp:":21,"http:":80,"https:":443,"ws:":80,"wss:":443};
+        return Number(value) === defaults[protocol] ? "" : String(Number(value));
     }
     function authority(value, protocol, defaultPort = "") {
         const match = /^([a-z0-9._-]+)(?::(\d*))?$/i.exec(value);
@@ -321,7 +322,6 @@
         get hostname() { return this.#parts.hostname; }
         set hostname(value) {
             value = clean(value);
-            if (this.#parts.nonSpecial && !this.#parts.hostname) return;
             if (!value.includes(":")) this.host = value;
         }
         get port() { return this.#parts.port; }
@@ -338,7 +338,10 @@
         }
         get pathname() { return this.#parts.pathname; }
         set pathname(value) {
-            if (!this.#parts.opaque) this.#parts.pathname = pathText(clean(value),!this.#parts.nonSpecial);
+            if (this.#parts.opaque) return;
+            value = clean(value);
+            this.#parts.pathname = this.#parts.nonSpecial && this.#parts.authority && value === "" ? "" :
+                pathText(value,!this.#parts.nonSpecial);
         }
         get hash() { return this.#parts.hash === "#" ? "" : this.#parts.hash; }
         set hash(value) {
@@ -361,7 +364,8 @@
         get href() {
             const prefix = this.#parts.opaque ? this.protocol : this.#parts.nonSpecial ?
                 this.protocol + (this.#parts.authority ? "//" + this.host : "") : this.origin;
-            return prefix + this.pathname + this.#parts.search + this.#parts.hash;
+            const guard = this.#parts.nonSpecial && !this.#parts.authority && this.pathname.startsWith("//") ? "/." : "";
+            return prefix + guard + this.pathname + this.#parts.search + this.#parts.hash;
         }
         set href(value) {
             this.#parts = resolve(value);
