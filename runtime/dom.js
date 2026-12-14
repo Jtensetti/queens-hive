@@ -167,7 +167,9 @@
         return false;
     }
     Object.defineProperty(globalThis,"CSS",{value:{supports},writable:true,configurable:true});
-    function selectorList(rest,depth,negate) {
+    function selectorList(rest,depth,name,inHas) {
+        const relative=name==="has";
+        if (relative && inHas) throw new SyntaxError("Nested :has selector");
         // A comma in an attribute string or nested list is not a separator.
         let level=1, quote="", start=0, functional=false;
         const groups=[];
@@ -182,20 +184,23 @@
                 if (depth+level>6) throw new SyntaxError("Selector nesting limit");
             } else if ((c===")" && --level===0) || (c==="," && level===1)) {
                 try {
-                    const plan=compileSelector(rest.slice(start,i),depth+1);
+                    const branch=rest.slice(start,i).trimStart();
+                    const direct=relative && branch.startsWith(">");
+                    const plan=compileSelector(direct ? branch.slice(1) : branch,depth+1,inHas || relative);
+                    if (direct) plan.groups[0][0].direct=true;
                     groups.push(...plan.groups);
                     functional ||= plan.functional;
                 } catch (error) {
-                    // :not uses a strict list, :is and :where ignore bad branches.
-                    if (negate || !(error instanceof SyntaxError)) throw error;
+                    // :not and :has are strict. :is and :where ignore bad branches.
+                    if (relative || name==="not" || !(error instanceof SyntaxError)) throw error;
                 }
-                if (!level) return {groups,functional,length:i+1};
+                if (!level) return {groups,functional,relative,length:i+1};
                 start=i+1;
             }
         }
         throw new SyntaxError("Unclosed selector");
     }
-    function compileSelector(value,depth=0) {
+    function compileSelector(value,depth=0,inHas=false) {
         const source=String(value).trim();
         if (depth>6) throw new SyntaxError("Selector nesting limit");
         if (!depth && selectorCache.has(source)) return selectorCache.get(source);
@@ -210,10 +215,10 @@
             while (rest && !/^[\s>,]/.test(rest)) {
                 let m=/^([.#])((?:[\w-]|\\@)+)/.exec(rest);
                 if (m) tests.push([m[1],m[2].replace(/\\@/g,"@")]);
-                else if ((m=/^:(not|is|where)\(/i.exec(rest))) {
-                    const negate=m[1].toLowerCase()==="not";
-                    const list=selectorList(rest.slice(m[0].length),depth,negate);
-                    tests.push(["list",list,negate]);
+                else if ((m=/^:(not|is|where|has)\(/i.exec(rest))) {
+                    const name=m[1].toLowerCase();
+                    const list=selectorList(rest.slice(m[0].length),depth,name,inHas);
+                    tests.push(["list",list,name==="not"]);
                     functional=true;
                     rest=rest.slice(m[0].length+list.length);
                     continue;
@@ -283,18 +288,53 @@
         }
         return true;
     }
-    function tester(plan,scope) {
+    function relativeTester(group,scope,lists,work) {
+        // Follow each relative path from its anchor. Cache the remaining
+        // suffix per subtree, never the outer query's result or a DOM node
+        // in the shared parse plan. Only the bounded selector steps recurse.
+        const memo=group.map(()=>new WeakMap());
+        function from(root,i) {
+            const seen=memo[i], part=group[i];
+            if (seen.has(root)) return seen.get(root);
+            const path=[root], offsets=[0];
+            while (path.length) {
+                const d=path.length-1, n=path[d], kids=children(n);
+                if (offsets[d]>=kids.length) {
+                    seen.set(n,false);
+                    path.pop(); offsets.pop();
+                    continue;
+                }
+                if (--work.remaining<0) throw new RangeError("Relative selector work limit");
+                const child=kids[offsets[d]++];
+                if (!element(child)) continue;
+                if ((!part.direct && seen.get(child)) ||
+                    (compoundMatches(child,part.tests,scope,lists) &&
+                     (i+1===group.length || from(child,i+1)))) {
+                    for (const ancestor of path) seen.set(ancestor,true);
+                    return true;
+                }
+                if (!part.direct && !seen.has(child)) {
+                    path.push(child); offsets.push(0);
+                }
+            }
+            return false;
+        }
+        return n=>from(n,0);
+    }
+    function tester(plan,scope,work) {
         if (scope instanceof Document) scope=scope.documentElement;
         // Only the syntax tree is cached. Rebind :scope and ancestor caches
         // for nested lists on every query, including queries after mutation.
         let lists;
         if (plan.functional) {
+            work ??= {remaining:131072};
             lists=new Map();
             for (const group of plan.groups) for (const part of group)
                 for (const [kind,list] of part.tests)
-                    if (kind==="list") lists.set(list,tester(list,scope));
+                    if (kind==="list") lists.set(list,tester(list,scope,work));
         }
         const groups=plan.groups.map(group=>{
+            if (plan.relative) return relativeTester(group,scope,lists,work);
             if (group.length===1) {
                 const tests=group[0].tests;
                 // Bind a single predicate once. Always read live attributes.

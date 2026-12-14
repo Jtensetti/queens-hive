@@ -68,6 +68,65 @@ class FunctionalSelectors(unittest.TestCase):
             }
         """)
 
+    def test_has_relative_paths_alternatives_and_nested_filters(self):
+        self.execute("""
+            const list=one.parentNode;
+            check(box.matches('main:has(a[hidden])'));
+            check(!box.matches('main:has(> a[hidden])'));
+            check(box.matches('main:has(> .missing, > section > a[hidden])'));
+            check(!list.matches('section:has(main a, section a)'));
+            check(one.closest('section:has(> :is(#two,#three):not(.card))')===list);
+            check(document.querySelector('main:HAS([title="a),b"])')===box);
+            check(box.querySelector(':scope > :where(section:has(> #one))')===list);
+            check(box.querySelector('section:not(:has([hidden]))')===null);
+            check(box.matches(':has(.list):has(> #four)'));
+            check(box.querySelector('a:has(*)')===null);
+            check(!one.matches(':has(#one)'));
+        """)
+
+    def test_has_strict_list_and_invalid_nesting(self):
+        self.execute("""
+            for(const q of [':has()',':has(>)',':has(>> a)',':has(.a,)',':has(, .card)',
+                           ':has(.card, :unknown)',':has(.card, >)',':has(a',
+                           ':has(:has(a))',':has(:not(section:has(a)))',':has(::before)']) {
+                let error;
+                try {box.querySelector(q)} catch(e) {error=e}
+                check(error?.name==='SyntaxError');
+            }
+            check(one.matches(':is(:has(>), #one)'));
+            check(box.matches(':has(:where(:unknown, .card))'));
+        """)
+
+    def test_has_rebinds_after_attribute_changes_and_moves(self):
+        self.execute("""
+            const q='[data-js-mod-menu-item]:has([data-js-mod-menu-expandable-wrapper])';
+            const a=one.parentNode, b=box.querySelector('#four');
+            for(const n of [a,b]) n.setAttribute('data-js-mod-menu-item','');
+            check(document.querySelector(q)===null);
+            one.setAttribute('data-js-mod-menu-expandable-wrapper','');
+            const old=document.querySelectorAll(q);
+            check(old.length===1 && old[0]===a);
+            b.appendChild(one);
+            check(!a.matches(q) && one.closest(q)===b);
+            check(document.querySelector(q)===b && old[0]===a);
+            one.removeAttribute('data-js-mod-menu-expandable-wrapper');
+            check(document.querySelector(q)===null);
+        """)
+
+    def test_has_reuses_subtree_results_and_limits_work_per_query(self):
+        self.execute("""
+            let child=one;
+            for(let i=0;i<520;i++) child=child.appendChild(document.createElement('div'));
+            // Repeatedly descending the whole chain would exceed the search budget.
+            check(one.querySelectorAll('div:has(.missing)').length===0);
+            let error;
+            try { one.matches(':has('+Array(260).fill('.bad').join(',')+')') }
+            catch(e) { error=e }
+            check(error?.name==='RangeError');
+            child.className='found';
+            check(one.querySelectorAll('div:has(.found)').length===519);
+        """)
+
     def test_exact_class_tokens_use_html_spaces_across_queries_and_mutations(self):
         self.execute(r"""
             one.className='cards card-extra discard';
