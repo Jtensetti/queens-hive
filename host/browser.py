@@ -22,6 +22,7 @@ import media
 import continuation
 from visuals import decorate, inactive_search, menu_label
 from document import Document
+from styles import measurement_sheets, selector_names
 from csp import NoncePolicy, split_policies, allows_link_offer
 from script import Realm, scripts
 from transport import fetch, origin, validate, InitialConnection
@@ -108,6 +109,10 @@ class Session:
         self.local = address in LOCAL
         self.realm = None
         self.sheets, self.pictures = {}, {}
+        self._layout_sources = {}
+        self._layout_base = None
+        self._layout_key = None
+        self._layout_sent = []
         self.status = "none"
         self.http_status = 200
         if self.local:
@@ -233,6 +238,7 @@ class Session:
         if self.realm is None:
             self.realm = Realm(self.engine,self.address,self.tree,[],self.width,height=self.height,storage=self.storage_seed())
         try:
+            self._sync_layout_styles()
             self.sync_scroll(scroll_y)
             result = self.realm.command(source,"s")
         except (ValueError,OSError) as exc:
@@ -371,6 +377,8 @@ class Session:
         if self.realm:
             self.realm.close()
             self.realm = None
+            self._layout_sent = []
+            self._layout_key = None
 
     def resolve(self, href):
         if self.address == "hive:home" and href in {"hive:open", "hive:new", "hive:tabs", "hive:profiles", "hive:style"}:
@@ -406,12 +414,42 @@ class Session:
             cache.update(found)
         return keyed(cache)
 
+    def _sync_layout_styles(self):
+        # The first render never requests sheets on behalf of JavaScript. Wait
+        # for a subsequent interaction and reuse only its admitted DOM links.
+        # A click can mutate the base or remove a link before a submit event.
+        if not self.realm or not (self._layout_sources or self._layout_sent):
+            return
+        approved = {}
+        if self._layout_base==self.tree.base:
+            for kind,ref in self.tree.styles:
+                if kind=="url" and ref in self._layout_sources and ref not in approved:
+                    try:
+                        if origin(urljoin(self.tree.base,ref))==origin(self.address):
+                            approved[ref] = self._layout_sources[ref]
+                    except ValueError:
+                        continue
+                if len(approved)==10:
+                    break
+        # Editing text and values does not affect the set of selectors that
+        # can apply. The realm resolves the full selectors against its live DOM.
+        names = selector_names(self.tree.nodes) if approved else set()
+        key = self.width,tuple(approved),names
+        if key==self._layout_key:
+            return
+        payload = measurement_sheets(approved,names,self.width) if approved else []
+        if payload!=self._layout_sent:
+            self.realm.command({"op":"layoutStyles","sheets":payload})
+            self._layout_sent = payload
+        self._layout_key = key
+
     def resize(self, width, height=None):
         self.width = max(240,min(8192,int(width)))
         if height is not None:
             self.height = _viewport_height(height)
         self.layout_cache = None
         if self.realm:
+            self._sync_layout_styles()
             self.realm.command({"op":"resize","width":self.width,"height":self.height})
             self.update()
         return self.render()
@@ -419,6 +457,10 @@ class Session:
     def render(self, preview=None):
         tree = self.tree
         sheets = self.resources(((v,v) for kind,v in tree.styles if kind=="url"), self.sheets, ("text/css",),10,1024*1024)
+        if sheets!=self._layout_sources or tree.base!=self._layout_base:
+            self._layout_sources = sheets
+            self._layout_base = tree.base
+            self._layout_key = None
         labels = {}
         for i,(_,tag,attrs,kids) in enumerate(tree.dom):
             if submitter(tag,attrs) and form_index(tree,i) is not None:
@@ -646,6 +688,7 @@ class Session:
         if (self.realm and node in self.standalone_searches and isinstance(value,str)
                 and len(value)<=4096):
             try:
+                self._sync_layout_styles()
                 if self.realm.command({"op":"commitSearch","node":node,"value":value}) is True:
                     self.update()
             except (OSError, ValueError, RecursionError):
@@ -674,6 +717,7 @@ class Session:
         allowed = button is not None
         if self.realm and node in self.links:
             try:
+                self._sync_layout_styles()
                 allowed = self.realm.command({"op":"click","node":node,"edits":values}) is True
                 self.update()
             except (OSError, ValueError, RecursionError):
@@ -685,6 +729,7 @@ class Session:
             form = form_index(self.tree,i) if i is not None else None
             if form is not None and self.forms_allowed:
                 if self.realm:
+                    self._sync_layout_styles()
                     if not self.realm.command({"op":"submit","node":self.tree.dom[form][0],"button":button_ref}):
                         self.update()
                         return self.render()

@@ -716,3 +716,97 @@ def prepare(css, nodes, width, palette=None, margins=None):
     if spacing is not None:
         margins.update(spacing.resolve(nodes))
     return "".join(encode(sel,out[i,sel]) for i,sel in sorted(out,key=lambda item:item[0])),responsive
+
+
+# This is a separate allow-list from the painter. The isolated script process
+# only needs numeric geometry and known layout keywords, never the source CSS.
+_BOX_PROPERTY = re.compile(
+    r"(?:(?:min-|max-)?(?:width|height)|box-sizing|display|line-height|font-size|"
+    r"flex-direction|(?:row-|column-)?gap|(?:margin|padding)(?:-(?:top|right|bottom|left))?|"
+    r"border(?:-(?:top|right|bottom|left))?(?:-width|-style)?)")
+_BOX_LENGTH = re.compile(rf"[+-]?(?:0|{NUM}(?:px|rem|em|%|vw|vh))",re.ASCII)
+_BOX_MATH = re.compile(r"calc\((?:[0-9.()+*/ -]|px|rem|em|%|vw|vh)+\)",re.ASCII)
+_BOX_STYLES = frozenset("solid double dashed dotted groove ridge inset outset none hidden".split())
+_BOX_CHOICES = {
+    "display":{"none","block","inline","inline-block","flex","grid"},
+    "box-sizing":{"border-box","content-box"},
+    "flex-direction":{"row","column"},
+}
+
+
+def _box_declarations(body):
+    for pair in _declarations(body):
+        name, _, raw = pair.partition(":")
+        name = name.strip().lower()
+        if not _BOX_PROPERTY.fullmatch(name) or not raw.isascii() or len(raw)>144:
+            continue
+        important = IMPORTANT.search(raw)
+        value = " ".join((raw[:important.start()] if important else raw).lower().split())
+        if not value or len(value)>128:
+            continue
+        if name in _BOX_CHOICES:
+            if value not in _BOX_CHOICES[name]:
+                continue
+        elif name.startswith("border"):
+            # Never include a color (including a named color) in the payload.
+            words = value.split()
+            if not name.endswith(("-width","-style")):
+                words = [w for w in words if w not in NAMED_COLORS and not re.fullmatch(r"#[\da-f]{3,8}",w)]
+            if not 1<=len(words)<=4 or not all(w in _BOX_STYLES or _BOX_LENGTH.fullmatch(w) for w in words):
+                continue
+            value = " ".join(words)
+        elif name=="line-height" and re.fullmatch(NUM,value):
+            pass
+        elif not _BOX_MATH.fullmatch(value):
+            words = value.split()
+            limit = 4 if name in ("padding","margin") else 2 if name=="gap" else 1
+            if len(words)>limit or not all(_BOX_LENGTH.fullmatch(w) or
+                    (w=="auto" and (name.startswith("margin") or name in ("width","height"))) for w in words):
+                continue
+        yield name+":"+value+("!important" if important else "")
+
+
+def selector_names(nodes):
+    names = {node["tag"] for node in nodes}
+    names.update("#"+node["ident"] for node in nodes if 0<len(node["ident"])<256)
+    names.update("."+c for node in nodes for c in node["classes"] if len(c)<256)
+    return names
+
+
+def measurement_sheets(sheets, names, width):
+    """Project already admitted external sheets, keyed by their DOM href."""
+    remaining, budget, slots = 2_000_000, 65536, 512
+    result = []
+    for href,text in sheets.items():
+        if not remaining or not slots or budget<=0 or len(result)>=10:
+            break
+        if not text or len(href)>8192:
+            continue
+        css = re.sub(r"/\*.*?\*/","",text[:remaining],flags=re.S)
+        remaining -= min(remaining,len(text))
+        rules = []
+        for header,body in islice(blocks(css,width),24001):
+            if not slots or budget<=0:
+                break
+            matches = []
+            for part in selector_list(header):
+                if len(part)>256 or not part.isascii():
+                    continue
+                sel = " ".join(part.split())
+                if (sel and _SELECTOR.fullmatch(sel) and
+                        all((t if t[0] in ".#" else t.lower()) in names for t in _SELECTOR_TOKEN.findall(sel))):
+                    matches.append(sel)
+            if not matches:
+                continue
+            props = ";".join(_box_declarations(body))
+            if not props:
+                continue
+            for sel in matches[:slots]:
+                rule = sel+"{"+props+"}"
+                if len(rule)<=budget:
+                    rules.append(rule)
+                    slots -= 1
+                    budget -= len(rule)
+        if rules:
+            result.append([href,"".join(rules)])
+    return result
