@@ -135,8 +135,48 @@ public class ReaderTest {
         System.out.println("PASS HTTP 403/429 guidance, saved search and explicit retry");
     }
 
+    private static void verification() throws Exception {
+        String query="bibliotek i Trelleborg", challenge="https://verify.test/path?token=private";
+        for(int status:new int[]{200,202}) {
+            Reader.Tab tab=new Reader.Tab();
+            tab.submit(query,Reader.SearchEngine.Mojeek);
+            String original=tab.current();
+            String html=(status==200?"<title>Search CAPTCHA</title>":"<title>Search</title>")+
+                "<p>Verify <strong>you are</strong> human</p><form><input value=private></form>";
+            Reader.Page page=Reader.checkedPage(Reader.parse(html,challenge),status,true);
+            tab.loaded(page);
+            assert page.rows.size()==1 && page.rows.get(0).text.equals("Verify you are human");
+            String message=tab.refusal();
+            assert message!=null && message.contains("verifiering") && message.contains("Byt sökmotor");
+            assert !message.contains("private") && !message.contains(query) && !message.contains("Verify");
+            tab.visit("https://help.test/");
+            assert tab.refusal()==null;
+            tab.position--;
+            assert tab.refusal().equals(message) && tab.query().equals(query) && tab.current().equals(original);
+            tab.retry();
+            assert tab.refusal()==null && tab.current().equals(original);
+        }
+        for(String title:new String[]{" CAPTCHA ","Verifiera att du är en människa","Verify&nbsp;you are human"}){
+            String html="<title>"+title+"</title>";
+            assert Reader.checkedPage(Reader.parse(html,challenge),200,true).verification;
+            assert !Reader.checkedPage(Reader.parse(html,challenge),200,false).verification;
+        }
+        for(String html:new String[]{"<title>How CAPTCHA works</title><p>What is CAPTCHA?</p>",
+            "<title>CAPTCHA search</title><a href='/result'>Verify you are human</a>",
+            "<title>CAPTCHA search</title><p>Verify you</p><p>are human</p>",
+            "<title>Search results</title><p>Verify you are human</p>"}) {
+            assert !Reader.checkedPage(Reader.parse(html,challenge),200,true).verification;
+        }
+        try {
+            Reader.checkedPage(Reader.parse("<title>Processing</title>",challenge),202,true);
+            throw new AssertionError("Unexpected success for pending response");
+        } catch(java.io.IOException expected) { assert !(expected instanceof Reader.AccessRefused); }
+        System.out.println("PASS HTTP 200/202 verification, first instructions, Back and explicit retry");
+    }
+
     public static void main(String[] args) throws Exception {
         refusals();
+        verification();
         continuation();
         assert Reader.address(" example.org ").equals("https://example.org");
         for(String bad:new String[]{"","file:///tmp/x","http://example.org","https://user@example.org","javascript:bad","//example.org","https://a:70000"}) {

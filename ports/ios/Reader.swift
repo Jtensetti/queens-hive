@@ -3,11 +3,15 @@ import libxml2
 
 enum AccessRefused: Int, Error {
     case forbidden = 403, tooManyRequests = 429
+    case verification = -1 // Derived from the document, never an HTTP status.
 
     func advice(search: Bool) -> String {
-        let reason = self == .forbidden
-            ? "Webbplatsen nekade åtkomst."
-            : "Webbplatsen har fått för många förfrågningar. Försök igen senare."
+        let reason: String
+        switch self {
+        case .forbidden: reason = "Webbplatsen nekade åtkomst."
+        case .tooManyRequests: reason = "Webbplatsen har fått för många förfrågningar. Försök igen senare."
+        case .verification: reason = "Sökmotorn kräver verifiering. Läsläget kan inte skicka formulär."
+        }
         return reason + (search ? " Du kan välja Byt sökmotor och sedan trycka på Sök." : "")
     }
 }
@@ -39,6 +43,12 @@ struct Tab: Identifiable {
         history.removeSubrange((index+1)...)
         history[index]=(url,nil,nil)
     }
+
+    mutating func loaded(_ page: ReaderPage) {
+        // Keep the original search, not a redirected verification token.
+        refusal = page.refusal
+        if refusal == nil { history[index].url = page.url }
+    }
 }
 
 struct Row: Identifiable {
@@ -47,6 +57,12 @@ struct Row: Identifiable {
     let link: URL?
     let heading: Bool
     var continuation = false
+}
+
+struct ReaderPage {
+    let url: URL
+    let rows: [Row]
+    var refusal: AccessRefused? = nil
 }
 
 func secure(_ url: URL?) -> URL? {
@@ -277,14 +293,29 @@ private func continuationRows(_ root: xmlNodePtr?, page: URL, policy: String?) -
     return rows
 }
 
-func parse(_ data: Data, base: URL, policy: String? = nil) -> [Row] {
-    guard !data.isEmpty, data.count <= 2_000_000 else { return [] }
+private func documentTitle(_ root: xmlNodePtr?) -> String {
+    func child(_ parent: xmlNodePtr?, _ tag: String) -> xmlNodePtr? {
+        var cursor=parent?.pointee.children
+        while let node=cursor {
+            cursor=node.pointee.next
+            if node.pointee.type==XML_ELEMENT_NODE, let name=node.pointee.name,
+               String(cString:name).lowercased()==tag, xmlHasProp(node,"hidden")==nil { return node }
+        }
+        return nil
+    }
+    guard let title=child(child(root,"head"),"title"), let value=xmlNodeGetContent(title) else { return "" }
+    defer { xmlFree(value) }
+    return String(cString:value)
+}
+
+private func parseDocument(_ data: Data, base: URL, policy: String?) -> (title:String,rows:[Row]) {
+    guard !data.isEmpty, data.count <= 2_000_000 else { return ("",[]) }
     let flags = HTML_PARSE_NONET.rawValue | HTML_PARSE_NOERROR.rawValue | HTML_PARSE_NOWARNING.rawValue
-    guard let context=htmlNewParserCtxt() else { return [] }
+    guard let context=htmlNewParserCtxt() else { return ("",[]) }
     defer { htmlFreeParserCtxt(context) }
     guard let doc = data.withUnsafeBytes({ buf in
         htmlCtxtReadMemory(context,buf.baseAddress!.assumingMemoryBound(to:CChar.self), Int32(data.count), nil, "UTF-8", Int32(flags))
-    }) else { return [] }
+    }) else { return ("",[]) }
     defer { xmlFreeDoc(doc) }
     let targetBase=linkBase(xmlDocGetRootElement(doc),page:base,policy:policy)
     var rows = [Row](), buffer = ""
@@ -324,9 +355,39 @@ func parse(_ data: Data, base: URL, policy: String? = nil) -> [Row] {
     // libxml2 repairs malformed tags and discards duplicate attributes.
     // Keep reading ordinary content, but never offer an ambiguous target.
     if rows.isEmpty && context.pointee.wellFormed==1 {
-        return continuationRows(xmlDocGetRootElement(doc),page:base,policy:policy)
+        rows=continuationRows(xmlDocGetRootElement(doc),page:base,policy:policy)
     }
-    return rows
+    return (documentTitle(xmlDocGetRootElement(doc)),rows)
+}
+
+func parse(_ data: Data, base: URL, policy: String? = nil) -> [Row] {
+    parseDocument(data,base:base,policy:policy).rows
+}
+
+// Keep in sync with native/Model.swift. Search links and unrelated blocks
+// must not combine into a verification request.
+private func verificationPrompt(_ title: String, rows: [Row], status: Int) -> Bool {
+    let heading=title.lowercased().split(whereSeparator:{ $0.isWhitespace }).joined(separator:" ")
+    if ["captcha","recaptcha","hcaptcha","captcha verification","captcha required",
+        "verify you are human","please verify you are human","verify that you are human",
+        "verifiera att du är människa","verifiera att du är en människa",
+        "bekräfta att du är människa","bekräfta att du är en människa"].contains(heading) { return true }
+    if status==202 && heading.contains("captcha") { return true }
+    guard status==202 || heading.contains("captcha") else { return false }
+    let phrases=["verify you are human","made by a human","verify that you are",
+                 "verifiera att du är","bekräfta att du är"]
+    return rows.prefix(80).contains { row in
+        row.link == nil && phrases.contains(where:{ row.text.localizedCaseInsensitiveContains($0) })
+    }
+}
+
+func checkedPage(_ data: Data, base: URL, policy: String? = nil, status: Int, search: Bool) throws -> ReaderPage {
+    let doc=parseDocument(data,base:base,policy:policy)
+    if search && (status==200 || status==202) && verificationPrompt(doc.title,rows:doc.rows,status:status) {
+        return ReaderPage(url:base,rows:doc.rows,refusal:.verification)
+    }
+    guard status==200 else { throw URLError(.badServerResponse) }
+    return ReaderPage(url:base,rows:doc.rows)
 }
 
 final class Redirects: NSObject, URLSessionTaskDelegate {
@@ -336,7 +397,7 @@ final class Redirects: NSObject, URLSessionTaskDelegate {
     }
 }
 
-func readPage(_ url: URL) async throws -> (URL,[Row]) {
+func readPage(_ url: URL, search: Bool) async throws -> ReaderPage {
     let config = URLSessionConfiguration.ephemeral
     config.httpShouldSetCookies = false
     config.urlCache = nil
@@ -349,7 +410,8 @@ func readPage(_ url: URL) async throws -> (URL,[Row]) {
         throw URLError(.badServerResponse)
     }
     if let refusal = AccessRefused(rawValue:http.statusCode) { throw refusal }
-    guard http.statusCode == 200, ["text/html","text/plain"].contains(response.mimeType ?? ""),
+    guard http.statusCode == 200 || (search && http.statusCode == 202 && response.mimeType == "text/html"),
+          ["text/html","text/plain"].contains(response.mimeType ?? ""),
           response.expectedContentLength <= 2_000_000 else {
         throw URLError(.badServerResponse)
     }
@@ -358,6 +420,9 @@ func readPage(_ url: URL) async throws -> (URL,[Row]) {
         guard data.count < 2_000_000 else { throw URLError(.dataLengthExceedsMaximum) }
         data.append(byte)
     }
-    if response.mimeType == "text/plain" { return (final,[Row(id:0,text:String(decoding:data,as:UTF8.self),link:nil,heading:false)]) }
-    return (final,parse(data,base:final,policy:http.value(forHTTPHeaderField:"Content-Security-Policy")))
+    if response.mimeType == "text/plain" {
+        return ReaderPage(url:final,rows:[Row(id:0,text:String(decoding:data,as:UTF8.self),link:nil,heading:false)])
+    }
+    return try checkedPage(data,base:final,policy:http.value(forHTTPHeaderField:"Content-Security-Policy"),
+                           status:http.statusCode,search:search)
 }

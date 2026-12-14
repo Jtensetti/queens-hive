@@ -100,8 +100,51 @@ import Foundation
         print("PASS iOS HTTP 403/429 guidance, saved search and explicit retry")
     }
 
+    static func checkVerification() throws {
+        let query="bibliotek i Trelleborg", challenge=address("https://verify.test/path?token=private")!
+        let original=SearchEngine.mojeek.destination(query)!
+        for status in [200,202] {
+            var tab=Tab()
+            tab.visit(original,query:query)
+            let html=(status==200 ? "<title>Search CAPTCHA</title>" : "<title>Search</title>") +
+                "<p>Verify <strong>you are</strong> human</p><form><input value=private></form>"
+            let page=try checkedPage(Data(html.utf8),base:challenge,status:status,search:true)
+            tab.loaded(page)
+            precondition(page.rows.count==1 && page.rows[0].text=="Verify you are human")
+            precondition(tab.refusal == .verification)
+            let message=tab.refusal!.advice(search:true)
+            precondition(message.contains("verifiering") && message.contains("Byt sökmotor"))
+            precondition(!message.contains("private") && !message.contains(query) && !message.contains("Verify"))
+            tab.visit(address("https://help.test/")!)
+            precondition(tab.refusal==nil)
+            tab.index -= 1
+            precondition(tab.refusal == .verification && tab.query==query && tab.url==original)
+            tab.refusal=nil
+            precondition(tab.refusal==nil && tab.url==original)
+        }
+        for title in [" CAPTCHA ","Verifiera att du är en människa","Verify&nbsp;you are human"] {
+            let data=Data(("<title>"+title+"</title>").utf8)
+            let search=try checkedPage(data,base:challenge,status:200,search:true)
+            let article=try checkedPage(data,base:challenge,status:200,search:false)
+            precondition(search.refusal == .verification && article.refusal==nil)
+        }
+        for html in ["<title>How CAPTCHA works</title><p>What is CAPTCHA?</p>",
+                     "<title>CAPTCHA search</title><a href='/result'>Verify you are human</a>",
+                     "<title>CAPTCHA search</title><p>Verify you</p><p>are human</p>",
+                     "<title>Search results</title><p>Verify you are human</p>"] {
+            let page=try checkedPage(Data(html.utf8),base:challenge,status:200,search:true)
+            precondition(page.refusal==nil)
+        }
+        do {
+            _ = try checkedPage(Data("<title>Processing</title>".utf8),base:challenge,status:202,search:true)
+            preconditionFailure("Unexpected success for pending response")
+        } catch let error as URLError { precondition(error.code == .badServerResponse) }
+        print("PASS iOS HTTP 200/202 verification, first instructions, Back and explicit retry")
+    }
+
     static func main() throws {
         checkRefusals()
+        try checkVerification()
         let data = try Data(contentsOf:URL(fileURLWithPath:"tests/search-queries.sv.json"))
         let suite = try JSONDecoder().decode(Suite.self,from:data)
         let digest = SHA256.hash(data:data).map { String(format:"%02x",$0) }.joined()

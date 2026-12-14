@@ -284,13 +284,14 @@ public final class Hive {
         }
         if(tab.refusal()!=null){message("Sidan kunde inte öppnas",tab.refusal());return;}
         message("Öppnar sidan…",URI.create(url).getHost());
+        boolean search=!tab.query().isEmpty();
         job=new SwingWorker<>(){
-            protected Reader.Page doInBackground() throws Exception {return Reader.load(url);}
+            protected Reader.Page doInBackground() throws Exception {return Reader.load(url,search);}
             protected void done(){
                 if(ticket!=serial)return;
                 try{
                     Reader.Page page=get();
-                    tab.history.set(tab.position,page.url);if(!bar.isVisible())input.setText(page.url);
+                    tab.loaded(page);if(!bar.isVisible())input.setText(tab.current());
                     window.setTitle(URI.create(page.url).getHost()+" · Queen’s Hive");
                     render(page);
                 }catch(Exception e){
@@ -303,7 +304,7 @@ public final class Hive {
         job.execute();
     }
     void render(Reader.Page p) throws BadLocationException {
-        if(p.rows.isEmpty()){message("Ingen läsbar text","Sidan kan kräva JavaScript.");return;}
+        if(p.rows.isEmpty() && !p.verification){message("Ingen läsbar text","Sidan kan kräva JavaScript.");return;}
         if(p.rows.size()==1 && p.rows.get(0).continuation){
             Reader.Row choice=p.rows.get(0);
             long ticket=serial;
@@ -331,6 +332,12 @@ public final class Hive {
         JTextPane text=new JTextPane(); text.setEditable(false);text.setBackground(paper);
         text.setMargin(new Insets(12,8,12,8));
         StyledDocument doc=text.getStyledDocument();
+        if(p.verification) {
+            SimpleAttributeSet notice=new SimpleAttributeSet();
+            StyleConstants.setFontFamily(notice,"SansSerif");
+            StyleConstants.setFontSize(notice,17);StyleConstants.setBold(notice,true);
+            doc.insertString(0,tab.refusal()+"\n\n",notice);
+        }
         for(Reader.Row row:p.rows){
             SimpleAttributeSet attrs=new SimpleAttributeSet();
             StyleConstants.setFontFamily(attrs,row.heading?"Serif":"SansSerif");

@@ -151,13 +151,15 @@ public final class Hive extends Activity {
         }
         if(tab.refusal()!=null){showFailure();return;}
         text("Öppnar sidan…",20);
+        boolean search=!tab.query().isEmpty();
         job=pool.submit(()->{
             try{
-                Reader.Page p=Reader.load(url);
+                Reader.Page p=Reader.load(url,search);
                 runOnUiThread(()->{
                     if(ticket!=serial)return;
-                    tab.history.set(tab.position,p.url);if(!bar.isShown())input.setText(p.url);prepareBody();
-                    if(p.rows.isEmpty())text("Ingen läsbar text. Sidan kan kräva JavaScript.",18);
+                    tab.loaded(p);if(!bar.isShown())input.setText(tab.current());prepareBody();
+                    if(p.verification)text(tab.refusal(),18);
+                    else if(p.rows.isEmpty())text("Ingen läsbar text. Sidan kan kräva JavaScript.",18);
                     for(Reader.Row row:p.rows){
                         if(row.link.isEmpty())text(row.text,row.heading?25:17);
                         else{
@@ -167,7 +169,9 @@ public final class Hive extends Activity {
                             body.addView(b,lp);
                         }
                     }
-                    body.addView(button("Ladda om sidan",false,this::show));
+                    body.addView(button(p.verification?"Försök igen":"Ladda om sidan",false,()->{
+                        if(ticket==serial){tab.retry();show();}
+                    }));
                 });
             }catch(Exception e){runOnUiThread(()->{
                 if(ticket!=serial)return;

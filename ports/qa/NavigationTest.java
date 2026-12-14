@@ -101,8 +101,27 @@ public class NavigationTest {
                 click(app,"Bakåt");
                 if(!app.tab.current().equals(results) || !app.tab.query().equals("25% av 360 kronor"))
                     throw new AssertionError("Back should restore the original search");
+                Reader.Page challenge=Reader.checkedPage(Reader.parse(
+                    "<title>CAPTCHA</title><p>Verify you are human</p>","https://verify.test/?token=private"),200,true);
+                app.tab.loaded(challenge);
+                app.render(challenge);
+                app.window.validate();
+                JScrollPane scroll=(JScrollPane)((BorderLayout)app.body.getLayout()).getLayoutComponent(BorderLayout.CENTER);
+                String visible=((JTextPane)scroll.getViewport().getView()).getText();
+                if(!visible.contains("verifiering") || !visible.contains("Verify you are human"))
+                    throw new AssertionError("Missing verification guidance");
+                lastRequest=app.job;
                 click(app,"Bakåt");
                 if(!app.input.isShowing())throw new AssertionError("Home after search");
+                click(app,"Framåt");
+                if(app.job!=lastRequest || app.tab.refusal()==null || !app.tab.current().equals(results))
+                    throw new AssertionError("Forward repeated a verification request");
+                app.tab.visit("https://help.test/");
+                app.tab.refuse(new Reader.AccessRefused("Offline"));
+                app.show();
+                click(app,"Bakåt");
+                if(app.job!=lastRequest || app.tab.refusal()==null || !app.tab.current().equals(results))
+                    throw new AssertionError("Back repeated a verification request");
             }catch(Exception e){throw new RuntimeException(e);}
             finally{
                 app.window.dispose();

@@ -30,6 +30,7 @@ public final class Reader {
     public static final class Page {
         public final String url, title;
         public final List<Row> rows = new ArrayList<>();
+        boolean verification;
         Page(String u,String t){ url=u; title=t; }
     }
     static final class AccessRefused extends IOException {
@@ -40,6 +41,35 @@ public final class Reader {
         if(status==403) throw new AccessRefused("Webbplatsen nekade åtkomst.");
         if(status==429) throw new AccessRefused("Webbplatsen har fått för många förfrågningar. Försök igen senare.");
         if(status!=200) throw new IOException();
+    }
+    // Keep in sync with native/Model.swift. An article or search about
+    // CAPTCHA is not a request for verification. Do not join separate rows.
+    private static String normalized(String text){
+        return text.replaceAll("[\\p{Z}\\s]+"," ").trim().toLowerCase(Locale.ROOT);
+    }
+    private static boolean verificationPrompt(Page page,int status){
+        String title=normalized(page.title);
+        if(Arrays.asList("captcha","recaptcha","hcaptcha","captcha verification","captcha required",
+            "verify you are human","please verify you are human","verify that you are human",
+            "verifiera att du är människa","verifiera att du är en människa",
+            "bekräfta att du är människa","bekräfta att du är en människa").contains(title)) return true;
+        if(status==202 && title.contains("captcha")) return true;
+        if(status!=202 && !title.contains("captcha")) return false;
+        for(int i=0;i<Math.min(80,page.rows.size());i++) {
+            Row row=page.rows.get(i);
+            if(!row.link.isEmpty()) continue;
+            String text=normalized(row.text);
+            if(text.contains("verify you are human") || text.contains("made by a human") ||
+               text.contains("verify that you are") || text.contains("verifiera att du är") ||
+               text.contains("bekräfta att du är")) return true;
+        }
+        return false;
+    }
+    static Page checkedPage(Page page,int status,boolean search) throws IOException {
+        if(search && (status==200 || status==202) && verificationPrompt(page,status)) {
+            page.verification=true;
+        } else checkStatus(status);
+        return page;
     }
     public static final class Tab {
         // Remember refusals per entry. Switching tabs or going Back must not
@@ -58,6 +88,12 @@ public final class Reader {
         void refuse(AccessRefused error){
             entries.get(position).refusal=error.advice+(query().isEmpty() ? "" :
                 " Du kan välja Byt sökmotor och sedan trycka på Sök.");
+        }
+        void loaded(Page page){
+            // Only the first view may display the response. A challenge URL
+            // can contain a token, so keep the original search for Reload.
+            if(page.verification) refuse(new AccessRefused("Sökmotorn kräver verifiering. Läsläget kan inte skicka formulär."));
+            else history.set(position,page.url);
         }
         void retry(){if(position>=0)entries.get(position).refusal=null;}
         public void visit(String url){visit(url,"");}
@@ -151,6 +187,10 @@ public final class Reader {
     }
 
     public static Page load(String raw) throws IOException {
+        return load(raw,false);
+    }
+
+    static Page load(String raw,boolean search) throws IOException {
         String url=address(raw);
         for(int i=0;i<6;i++) {
             HttpsURLConnection c=(HttpsURLConnection)new URL(url).openConnection();
@@ -168,10 +208,10 @@ public final class Reader {
                     url=address(URI.create(url).resolve(target).toString());
                     continue;
                 }
-                checkStatus(status);
+                if(status!=202 || !search) checkStatus(status);
                 if(c.getContentLengthLong()>LIMIT) throw new IOException();
                 String mime=String.valueOf(c.getContentType()).split(";")[0].trim().toLowerCase(Locale.ROOT);
-                if(!mime.equals("text/html")&&!mime.equals("text/plain")) throw new IOException();
+                if(!mime.equals("text/html") && !(status==200 && mime.equals("text/plain"))) throw new IOException();
                 try(InputStream input=c.getInputStream()){
                     ByteArrayOutputStream data=new ByteArrayOutputStream();
                     byte[] buf=new byte[8192];
@@ -186,7 +226,7 @@ public final class Reader {
                     for(var header:c.getHeaderFields().entrySet()) {
                         if("Content-Security-Policy".equalsIgnoreCase(header.getKey())) policies.addAll(header.getValue());
                     }
-                    return parse(html,url,policies);
+                    return checkedPage(parse(html,url,policies),status,search);
                 }
             } finally { c.disconnect(); }
         }

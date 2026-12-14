@@ -72,7 +72,8 @@ struct Browser: View {
                                     .accessibilityHint(url.host ?? "")
                             } else { Text(row.text).font(row.heading ? .title2.bold() : .body).textSelection(.enabled) }
                         }
-                        Button("Ladda om sidan") {
+                        Button(current.refusal == nil ? "Ladda om sidan" : "Försök igen") {
+                            guard page == ticket else { return }
                             tabs[selected].refusal = nil
                             show()
                         }.frame(minHeight:44)
@@ -143,13 +144,13 @@ struct Browser: View {
             guard let url=current.url, current.refusal == nil else { return }
             let id=ticket
             do {
-                let (final,items) = try await readPage(url)
+                let result = try await readPage(url,search:current.query != nil)
                 guard ticket==id, !Task.isCancelled else { return }
-                let index = current.index
-                tabs[selected].history[index].url = final
-                if !editing { field=final.absoluteString }
-                rows=items
-                if rows.isEmpty { message="Ingen läsbar text. Sidan kan kräva JavaScript." }
+                tabs[selected].loaded(result)
+                if !editing { field=current.url?.absoluteString ?? "" }
+                rows=result.rows
+                if let refusal=result.refusal { message=refusal.advice(search:current.query != nil) }
+                else if rows.isEmpty { message="Ingen läsbar text. Sidan kan kräva JavaScript." }
             } catch {
                 guard ticket==id, !Task.isCancelled else { return }
                 if let refusal = error as? AccessRefused {
