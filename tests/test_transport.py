@@ -54,6 +54,11 @@ class Handler(BaseHTTPRequestHandler):
             self.send_response(200)
             self.send_header("Content-Type","text/html")
             self.send_header("Content-Security-Policy","script-src 'self'")
+        elif self.path == "/framed":
+            self.send_response(200)
+            self.send_header("Content-Type","text/html")
+            self.send_header("Content-Security-Policy","frame-ancestors 'self'")
+            self.send_header("X-Frame-Options","SAMEORIGIN")
         elif self.path in ("/site.css", "/image.png"):
             self.send_response(200)
             self.send_header("Content-Type", "text/css" if self.path.endswith(".css") else "image/png")
@@ -72,6 +77,8 @@ class Handler(BaseHTTPRequestHandler):
             self.wfile.write('{"name":"Räksmörgås"}'.encode("utf-8-sig"))
         elif self.path in ("/script", "/policy"):
             self.wfile.write(b'<button>Counter</button><p>Idle</p><script src="/defer.js" defer></script>')
+        elif self.path == "/framed":
+            self.wfile.write(b'<p>Framed</p>')
         elif self.path == "/defer.js":
             self.wfile.write(b'const b=document.querySelector("button");b.addEventListener("click",()=>document.querySelector("p").textContent="External click");')
         elif self.path == "/site.css":
@@ -648,6 +655,12 @@ class TLS(unittest.TestCase):
                 data = fetch(base+"/data", "strict", self.cert, media_types=("*/*",), fetch_api=True)
                 self.assertEqual(data.body, '{"name":"Räksmörgås"}')
                 self.assertEqual(reply.group.lower(), "secp384r1mlkem1024")
+                framed = fetch(base+"/framed","strict",self.cert)
+                self.assertEqual(framed.policies,("frame-ancestors 'self'",))
+                self.assertEqual(framed.frame_options,("SAMEORIGIN",))
+                with self.assertRaises(PermissionError):
+                    fetch(base+"/framed","strict",self.cert,
+                          response_policy=lambda *_: False)
                 engine = Path(os.environ.get("HIVE_ENGINE", ROOT / ".build/hive-page"))
                 page = navigate(base + "/redirect", "strict", engine, cafile=self.cert)
                 self.assertEqual((page["title"], page["address"]), ("Räksmörgås", base + "/page"))

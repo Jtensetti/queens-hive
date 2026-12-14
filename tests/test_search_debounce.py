@@ -113,7 +113,8 @@ class DebouncedSearch(unittest.TestCase):
             with self.subTest(hint=hint):
                 session = Session.__new__(Session)
                 session.realm = Mock()
-                session.realm.command.side_effect = iter([[],hint]*5)
+                session.realm.command.side_effect = iter(
+                    [{"requests":[],"frames":[]},hint]*5)
                 slept = []
                 with patch("browser.monotonic", side_effect=lambda: sum(slept)), \
                         patch("browser.sleep", side_effect=slept.append):

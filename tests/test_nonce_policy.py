@@ -8,7 +8,7 @@ from unittest.mock import patch
 ROOT=Path(__file__).resolve().parents[1]
 sys.path.insert(0,str(ROOT/"host"))
 from browser import Session
-from csp import NoncePolicy, split_policies
+from csp import NoncePolicy, allows_embedding, split_policies
 from document import Document
 from script import scripts
 from transport import Reply
@@ -24,6 +24,29 @@ def reply(html,*policies):
 
 
 class Nonces(unittest.TestCase):
+    def test_frame_source_fallback_and_response_embedding_rules(self):
+        tree=Document(SITE)
+        def permits(policy,target=SITE+"frame"):
+            parsed=NoncePolicy.from_headers([policy+"; style-src 'unsafe-inline'"],tree)
+            return parsed is not None and parsed.permits_url("frame-src",SITE,target)
+        self.assertTrue(permits("frame-src 'self'"))
+        self.assertTrue(permits("child-src 'self'"))
+        self.assertTrue(permits("default-src 'self'"))
+        self.assertFalse(permits("frame-src 'none'; child-src 'self'"))
+        self.assertFalse(permits("child-src 'none'; default-src 'self'"))
+        self.assertFalse(permits("default-src 'none'"))
+        self.assertFalse(permits("frame-src https://frames.test/",SITE+"frame"))
+        self.assertTrue(permits("frame-src https://frames.test/","https://frames.test/page"))
+
+        self.assertTrue(allows_embedding((),SITE+"frame",SITE))
+        self.assertTrue(allows_embedding(("frame-ancestors 'self'",),SITE+"frame",SITE,
+                                         ("SAMEORIGIN",)))
+        self.assertFalse(allows_embedding(("frame-ancestors 'none'",),SITE+"frame",SITE))
+        self.assertFalse(allows_embedding(("frame-ancestors https://other.test",),SITE+"frame",SITE))
+        self.assertFalse(allows_embedding((),SITE+"frame",SITE,("DENY",)))
+        self.assertFalse(allows_embedding((),"https://frames.test/page",SITE,("SAMEORIGIN",)))
+        self.assertFalse(allows_embedding((),SITE+"frame",SITE,("ALLOW-FROM https://library.test",)))
+
     def test_upgrade_image_before_source_check_and_reuse_https_copy(self):
         logo=SITE+"assets/logo.svg?q=blue"
         html="""<img alt="first" src="http://library.test:80/assets/logo.svg?q=blue">

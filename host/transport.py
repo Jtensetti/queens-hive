@@ -40,6 +40,7 @@ class Reply:
     charset: str | None = None
     resource_bytes: int = 0
     cors_headers: tuple = ()
+    frame_options: tuple = ()
 
 
 def decode_text(data, charset):
@@ -255,7 +256,7 @@ def fetch(address, mode, cafile=None, *, media_types=("text/html", "text/plain")
           max_bytes=MAX_BYTES, within=None, deadline=None, jar=None, body=None, fetch_api=False, navigation=False, raw_body=False,
           _batch=None, _pool=None, _initial=None, _budget=None, _ceiling=0, form_origin=None, url_policy=None,
           resource_origin=None, request_method=None, request_headers=None, document_origin=None,
-          allow_redirects=True, _preflight=False):
+          allow_redirects=True, response_policy=None, _preflight=False):
     method = (request_method or ("POST" if body is not None else "GET")).upper()
     if _initial is not None and method=="GET" and body is None and (navigation or (fetch_api and within is not None)):
         ctx = _initial.context(mode,cafile)
@@ -385,6 +386,14 @@ def fetch(address, mode, cafile=None, *, media_types=("text/html", "text/plain")
             media = response.headers.get_content_type()
             if media not in media_types and "*/*" not in media_types:
                 raise ValueError(f"Unsupported content type: {media}.")
+            policies = tuple(response.headers.get_all("Content-Security-Policy", []))
+            frame_options = tuple(response.headers.get_all("X-Frame-Options", []))
+            # A trusted host policy can reject the final response from headers
+            # alone. Do this before reading or decompressing an unexposable
+            # body (for example a document that forbids this frame ancestor).
+            if response_policy is not None and response_policy(
+                    address,policies,frame_options) is not True:
+                raise PermissionError("Response policy blocks this resource.")
             encoding = response.getheader("Content-Encoding", "identity").lower().strip()
             if encoding not in ("identity","gzip","deflate"):
                 raise ValueError("Unsupported content encoding.")
@@ -451,14 +460,13 @@ def fetch(address, mode, cafile=None, *, media_types=("text/html", "text/plain")
                 _fetch_timeout(deadline)
             if (media.startswith("image/") or media=="video/mp4") and "*/*" not in media_types:
                 reply = Reply(data, address, media, tls, group, cipher, status=response.status,
-                              cors_headers=selected)
+                              cors_headers=selected,frame_options=frame_options)
             else:
                 charset = "utf-8-sig" if fetch_api else (response.headers.get_content_charset() or "utf-8")
                 # SRI covers the representation after decompressing, before any text conversion.
                 decoded = data if raw_body else decode_text(data, charset)
-                policies = tuple(response.headers.get_all("Content-Security-Policy", []))
                 reply = Reply(decoded, address, media, tls, group, cipher, bool(policies), policies, response.status,
-                              charset if raw_body else None,cors_headers=selected)
+                              charset if raw_body else None,cors_headers=selected,frame_options=frame_options)
             reply.resource_bytes = preflight_bytes+max(len(chunks),len(data))
             if deadline is not None:
                 _fetch_timeout(deadline)

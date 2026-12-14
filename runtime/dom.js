@@ -1,6 +1,7 @@
 (() => {
     "use strict";
     const nodes = new WeakMap(), byId = new Map(), listeners = new WeakMap();
+    const pendingFrames = new Map(), initialFrames = new Set(), MAX_FRAME_REQUESTS = 16;
     let nextId = 1, document, loadURL, historyURL, listenerErrors = 0;
     let restrictedScripts = false;
     let viewport=1280, viewportHeight=800;
@@ -134,6 +135,7 @@
         if (s.type === 1 && owner===document && (on || wasConnected)) {
             if (on) byId.set(s.id,node); else byId.delete(s.id);
             indexId(node,s.attrs.id,on);
+            if (!initializing && node.localName==="iframe") scheduleFrame(node);
         }
         if (reactions && s.type===1 && on!==wasConnected && (s.definition || definitions.has(node.localName)))
             reactions.push(node);
@@ -1317,6 +1319,7 @@
             try { node[k]=Function("event",String(v)); } catch (_) { node[k]=null; }
         }
         changed(node,k,old,v);
+        if (!initializing && (k==="src" || k==="srcdoc") && node.localName==="iframe") scheduleFrame(node);
     }
     function deleteAttribute(node,k) {
         const s=state(node);
@@ -1328,6 +1331,7 @@
         if (k==="onclick" || k==="onload") node[k]=null;
         if (observing) mutation(node,"attributes",k,old);
         changed(node,k,old,null);
+        if (!initializing && (k==="src" || k==="srcdoc") && node.localName==="iframe") scheduleFrame(node);
     }
     function exactAttribute(node,args,count) {
         if (!state(node)?.attrs || args.length<count)
@@ -1796,6 +1800,8 @@
             catch (_) { return value; }
         }
         set src(value) { this.setAttribute("src",tokenString(value)); }
+        get srcdoc() { return this.getAttribute("srcdoc") ?? ""; }
+        set srcdoc(value) { this.setAttribute("srcdoc",tokenString(value)); }
     }
     class DialogElement extends Element {
         get open() { return this.hasAttribute("open"); }
@@ -2091,6 +2097,11 @@
         nextId=Math.max(nextId,id+1);
         for(const [k,v] of Object.entries(attrs)) n.setAttribute(k,v);
         for(const k of kids) (state(n).content ?? n).appendChild(unpack(k));
+        // Collect candidates without spending the actual navigation queue.
+        // Connection and srcdoc are only authoritative after the complete
+        // parser tree, including template contents, has been reconstructed.
+        if (tag==="iframe" && state(n).attrs.src && state(n).attrs.srcdoc==null)
+            initialFrames.add(n);
         return n;
     }
     function pack(n) {
@@ -2108,6 +2119,43 @@
     // Each realm owns only its live document's entries. State objects never
     // cross into the host or a subsequently loaded document.
     const PageURL=URL;
+    function scheduleFrame(node) {
+        const s=state(node);
+        if (!s.connected || s.owner!==document || !s.attrs.src || s.attrs.srcdoc!=null) {
+            pendingFrames.delete(node);
+            s.frameURL=undefined;
+            return;
+        }
+        let url;
+        try { url=new PageURL(s.attrs.src,document.baseURI).href; }
+        catch (_) {
+            // The realm's deliberately small URL implementation is not the
+            // network authority and may reject a valid IDN. Preserve the raw
+            // bounded proposal; the host resolves and validates the final DOM
+            // snapshot before any request.
+            url=s.attrs.src;
+        }
+        if (!url || url.length>8192) { pendingFrames.delete(node); s.frameURL=undefined; return; }
+        if (url===s.frameURL) { pendingFrames.delete(node); return; }
+        if (pendingFrames.has(node) || pendingFrames.size<MAX_FRAME_REQUESTS)
+            pendingFrames.set(node,url);
+    }
+    function takeFrameRequests() {
+        const result=[];
+        for (const [node,url] of pendingFrames) {
+            const s=state(node);
+            if (!s.connected || s.owner!==document || s.attrs.src==null) continue;
+            let current;
+            try { current=new PageURL(s.attrs.src,document.baseURI).href; }
+            catch (_) { current=s.attrs.src; }
+            if (current!==url || current===s.frameURL) continue;
+            s.frameURL=current;
+            s.frameRevision=(s.frameRevision ?? 0)+1;
+            result.push({node:s.id,generation:s.frameRevision,url:current});
+        }
+        pendingFrames.clear();
+        return result;
+    }
     function cloneHistory(value) {
         const seen=new Map();
         let budget=65536, count=0;
@@ -3096,6 +3144,8 @@
             });
             if (!document.head) { const head=new Element("head"); const old=html.childNodes; html.replaceChildren(head,...old); }
             if (!document.body) { const body=new Element("body"); const old=html.childNodes.filter(n=>n!==document.head); html.appendChild(body); body.append(...old); }
+            for (const node of initialFrames) scheduleFrame(node);
+            initialFrames.clear();
             initializing=false;
             if (hasRadios) initialRadios();
             return true;
@@ -3129,6 +3179,18 @@
         case "requests":
             if (!activeResizes.size && !(framesLeft && frameCount) && !(timersLeft && (timerCount || historyTasks.length))) return takeRequests();
             return runCallbacks();
+        case "requestBatch": {
+            const requests=!activeResizes.size && !(framesLeft && frameCount) &&
+                !(timersLeft && (timerCount || historyTasks.length)) ? takeRequests() : runCallbacks();
+            // runCallbacks yields a function after each callback so the shell
+            // can drain Promise jobs between them. Preserve that continuation
+            // protocol and add frame proposals only to the final array result.
+            const finish=value=>typeof value==="function" ? ()=>finish(value()) :
+                ({requests:Array.isArray(value) ? value : [],frames:takeFrameRequests()});
+            return finish(requests);
+        }
+        case "frameRequests":
+            return takeFrameRequests();
         case "traverse":
             return (message.delta===1 || message.delta===-1) && traverseHistory(message.delta);
         case "searchDelay":

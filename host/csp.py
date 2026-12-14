@@ -227,6 +227,7 @@ class NoncePolicy:
             "connect-src": ("connect-src","default-src"),
             "img-src": ("img-src","default-src"),
             "style-src-elem": ("style-src-elem","style-src","default-src"),
+            "frame-src": ("frame-src","child-src","default-src"),
         }.get(directive)
         if names is None:
             return False
@@ -255,3 +256,45 @@ class NoncePolicy:
                 continue
             return False
         return True
+
+
+def allows_embedding(headers, child_url, parent_url, frame_options=()):
+    """Apply response-side frame restrictions to one immediate HTTPS parent.
+
+    Crownboard does not create nested browsing contexts yet, so the complete
+    ancestor chain currently consists of this one parent.  Unsupported or
+    malformed frame restrictions fail closed.  X-Frame-Options is intersected
+    with CSP instead of weakening either response header.
+    """
+    child, parent = _url_parts(child_url), _url_parts(parent_url)
+    if not child or not parent:
+        return False
+    if not isinstance(frame_options,(tuple,list)) or len(frame_options)>4:
+        return False
+    for raw in frame_options:
+        if not isinstance(raw,str) or not raw.isascii() or len(raw)>128:
+            return False
+        values = [value.strip().lower() for value in raw.split(",")]
+        if not values or any(value not in ("deny","sameorigin") for value in values):
+            return False
+        if "deny" in values or ("sameorigin" in values and child[:2] != parent[:2]):
+            return False
+
+    for raw in split_policies(headers):
+        if not isinstance(raw,str) or not raw.isascii() or re.search(r"[^\t -~]",raw):
+            return False
+        found = []
+        for part in raw.split(";"):
+            words = part.split()
+            if words and words[0].lower()=="frame-ancestors":
+                found.append(words[1:])
+        if not found:
+            continue
+        if len(found)!=1:
+            return False
+        sources = found[0]
+        if (not sources or any(token.lower()=="'none'" for token in sources) or
+                not any(token.lower() in ("https:","*") or
+                        _matches_source(token,child,parent) for token in sources)):
+            return False
+    return True

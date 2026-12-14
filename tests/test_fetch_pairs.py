@@ -27,8 +27,8 @@ class FetchPairs(unittest.TestCase):
         batches = iter([*groups,[]])
         log = []
         def command(item):
-            if item["op"]=="requests":
-                return next(batches)
+            if item["op"]=="requestBatch":
+                return {"requests":next(batches),"frames":[]}
             log.append(item)
         s.realm = Mock(command=command)
         initial = object()

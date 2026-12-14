@@ -126,7 +126,7 @@ class HistoryReplace(unittest.TestCase):
         with patch("browser.fetch",return_value=Reply("<p>Page</p>",START,"text/html","","","")):
             session=Session(START,"strict",ENGINE)
         with patch.object(session,"realm") as realm:
-            realm.command.return_value=[]
+            realm.command.return_value={"requests":[],"frames":[]}
             realm.errors=0
             for bad in ("hive:home","https://library.test:444/","http://library.test:8080/x",
                         "https://other.test:8080/", "https://user@library.test:8080/",

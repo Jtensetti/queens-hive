@@ -474,10 +474,12 @@ static int respond(JSContext *ctx, JSRuntime *rt, Registry *table, JSValue drive
     } else {
         answer = JS_Call(ctx,driver,JS_UNDEFINED,1,&arg);
     }
-    /* Only the private requests handler may yield a continuation. Page
-       evaluation results are discarded above. Each timer or animation
-       callback gets a full microtask checkpoint within this same command. */
-    int checkpoint = line[0]=='d' && JS_IsFunction(ctx,answer) && command_is(ctx,arg,"requests");
+    /* Only the private request handlers may yield a continuation. Page
+       evaluation results are discarded above. requestBatch preserves the
+       same callback checkpoints while returning frame proposals alongside
+       the final fetch queue. */
+    int checkpoint = line[0]=='d' && JS_IsFunction(ctx,answer) &&
+        (command_is(ctx,arg,"requests") || command_is(ctx,arg,"requestBatch"));
     JS_FreeValue(ctx,arg);
     JSContext *job_ctx = ctx;
     int jobs = 0, callbacks = 0;

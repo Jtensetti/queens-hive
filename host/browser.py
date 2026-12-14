@@ -11,7 +11,7 @@ import json
 from pathlib import Path
 import subprocess
 import sys
-from urllib.parse import urljoin, urlsplit
+from urllib.parse import urldefrag, urljoin, urlsplit
 
 from forms import (checked_controls, enabled, form_index, implicit_searches, submit_label, submitter, toggle,
                    action as form_action, request as form_request)
@@ -23,7 +23,7 @@ import continuation
 from visuals import decorate, inactive_search, menu_label
 from document import Document
 from styles import measurement_sheets, selector_names
-from csp import NoncePolicy, document_policies, split_policies, allows_link_offer
+from csp import NoncePolicy, allows_embedding, document_policies, split_policies, allows_link_offer
 from script import Realm, scripts
 from transport import fetch, origin, validate, validated_author_headers, InitialConnection
 from network_phase import network_phase
@@ -79,6 +79,10 @@ _STYLE_URLS = 64
 _STYLE_SHARE = 128 * 1024
 _STYLE_FILE = 1024 * 1024
 _STYLE_TOTAL = 10 * 1024 * 1024
+_FRAME_FILE = 256 * 1024
+_FRAME_TOTAL = 1024 * 1024
+_FRAME_REQUESTS = 16
+_FRAME_SECONDS = 2
 
 
 def _response_content_type(value):
@@ -121,6 +125,11 @@ class Session:
         self.script_source_limit = None
         self.fetch_bytes = 0
         self.fetch_upload_bytes = 0
+        self.frame_loads = []
+        self._frame_seen = set()
+        self._frame_request_count = 0
+        self._frame_bytes = 0
+        self._frame_deadline = None
         self.custom = custom or {}
         self.options = (mode,engine,resources)
         self.engine, self.mode, self.cafile = Path(engine), mode, cafile
@@ -216,6 +225,10 @@ class Session:
             except (OSError, ValueError, RecursionError):
                 self.close()
                 self.status = "stopped"
+        else:
+            # Parser-created frames navigate even when the parent has no
+            # scripts and therefore needs no Realm process of its own.
+            self.settle_frames(self._initial_frame_requests())
 
     def storage_seed(self):
         if self.local or self.blocked or self.http_status != 200:
@@ -378,14 +391,21 @@ class Session:
         # network deadline. Bound even zero-delay hints from an untrusted realm.
         wait_until = start + _SEARCH_WAIT_MS/1000
         wakeups = 4 if wait_search else 0
+        frames = []
         while True:
-            requests = self.realm.command({"op":"requests"})
+            batch = self.realm.command({"op":"requestBatch"})
+            if (not isinstance(batch,dict) or set(batch)!={"requests","frames"} or
+                    not isinstance(batch["frames"],list)):
+                raise ValueError("Invalid document request batch.")
+            requests = batch["requests"]
+            if len(frames)<_FRAME_REQUESTS:
+                frames.extend(batch["frames"][:_FRAME_REQUESTS-len(frames)])
             if not requests:
                 if not wakeups or monotonic()>=wait_until:
-                    return
+                    return frames
                 delay = self.realm.command({"op":"searchDelay"})
                 if type(delay) is not int or not 0<=delay<=_SEARCH_WAIT_MS or monotonic()+delay/1000>wait_until:
-                    return
+                    return frames
                 wakeups -= 1
                 if delay:
                     sleep(delay/1000)
@@ -424,11 +444,119 @@ class Session:
                     self.realm.command(reply)
 
     def update(self,initial=None,*,wait_search=False):
-        self.settle_fetches(initial,wait_search=wait_search)
+        frames = self.settle_fetches(initial,wait_search=wait_search)
         # Storage can change during an event without a DOM mutation.
         if self.storage:
             self.storage.capture(self.realm)
         self._refresh_document()
+        self.settle_frames(frames)
+
+    def _initial_frame_requests(self):
+        requests = []
+        for index,(ref,tag,attrs,_) in enumerate(self.tree.dom):
+            if (len(requests)>=_FRAME_REQUESTS or tag!="iframe" or
+                    index in self.tree.template_content or "srcdoc" in attrs or not attrs.get("src")):
+                continue
+            try:
+                target = urljoin(self.tree.base,attrs["src"])
+            except ValueError:
+                # Keep malformed parser input inside the bounded host queue.
+                # settle_frames records the rejected proposal without letting
+                # one frame abort construction of the complete document.
+                target = attrs["src"]
+            if len(target)>8192:
+                # The proposal URL is only bounded trigger data. Preserve the
+                # complete current attribute in the host DOM so settle_frames
+                # can reject and record it inside the per-frame boundary.
+                target = ""
+            requests.append({"node":ref,"generation":1,
+                             "url":target})
+        return requests
+
+    def settle_frames(self, requests):
+        """Validate and fetch queued frame documents without creating a child realm.
+
+        The script process proposes navigation after DOM changes.  The host
+        checks the final connected iframe, its current URL, both CSP sides and
+        strict per-document budgets.  A successful response is deliberately
+        discarded until isolated child documents and load events exist.
+        """
+        if not isinstance(requests,list) or len(requests)>_FRAME_REQUESTS:
+            raise ValueError("Invalid frame navigation queue.")
+        if not requests:
+            return
+        frames = {ref:(index,attrs) for index,(ref,tag,attrs,_) in enumerate(self.tree.dom)
+                  if tag=="iframe" and index not in self.tree.template_content}
+        if self._frame_deadline is None:
+            self._frame_deadline = monotonic()+_FRAME_SECONDS
+        deadline = self._frame_deadline
+        batch = set()
+        for request in requests:
+            if (not isinstance(request,dict) or set(request)!={"node","url","generation"} or
+                    type(request["node"]) is not int or type(request["generation"]) is not int or
+                    not isinstance(request["url"],str) or len(request["url"])>8192 or
+                    not 0<request["node"]<=2**31 or
+                    not 0<request["generation"]<=2**31):
+                raise ValueError("Invalid frame navigation request.")
+            key = request["node"],request["generation"]
+            if key in batch:
+                raise ValueError("Duplicate frame navigation request.")
+            batch.add(key)
+            if key in self._frame_seen or self._frame_request_count>=_FRAME_REQUESTS:
+                continue
+            self._frame_seen.add(key)
+            self._frame_request_count += 1
+            row = {"node":request["node"],"generation":request["generation"]}
+            current = frames.get(request["node"])
+            try:
+                if current is None or "srcdoc" in current[1]:
+                    raise ValueError("Frame is not connected to this document.")
+                raw = current[1].get("src","")
+                expected = urldefrag(urljoin(self.tree.base,raw))[0]
+                validate(expected)
+                # The final host snapshot is the sole network authority. The
+                # realm uses WHATWG URL serialization for deduplication, which
+                # is not text-identical to urllib for spaces, IDNs, host case
+                # or default ports. No page callback can run between the
+                # drained request batch and this snapshot.
+                if self.nonce_policy and not self.nonce_policy.permits_url(
+                        "frame-src",self.address,expected):
+                    raise PermissionError("Document policy blocks the frame.")
+                remaining = _FRAME_TOTAL-self._frame_bytes
+                if remaining<=0 or monotonic()>=deadline:
+                    raise TimeoutError("Frame navigation budget exhausted.")
+                def admitted(url):
+                    try:
+                        return (not self.nonce_policy or self.nonce_policy.permits_url(
+                                "frame-src",self.address,url))
+                    except ValueError:
+                        return False
+                limit = min(_FRAME_FILE,remaining)
+                def response_admitted(url,policies,frame_options):
+                    return allows_embedding(policies,url,self.document_url,frame_options)
+                try:
+                    reply = fetch(expected,self.mode,self.cafile,navigation=True,jar=None,
+                                  max_bytes=limit,deadline=deadline,url_policy=admitted,
+                                  response_policy=response_admitted)
+                except PermissionError:
+                    # The final response was rejected from headers before its
+                    # representation was read, so it consumes no byte budget.
+                    raise
+                except (HTTPException,OSError,ValueError):
+                    # Transport cannot always report partial bytes on failure.
+                    # Reserve the complete per-response allowance so repeated
+                    # failures cannot evade the document's shared read cap.
+                    self._frame_bytes += limit
+                    raise
+                body = reply.body.encode("utf-8") if isinstance(reply.body,str) else reply.body
+                used = max(len(body),reply.resource_bytes)
+                if used>remaining:
+                    raise ValueError("Frame document exceeds shared budget.")
+                self._frame_bytes += used
+                row.update(status=reply.status,bytes=used,admitted=reply.status==200)
+            except (HTTPException,OSError,ValueError) as exc:
+                row.update(error=type(exc).__name__,network_phase=network_phase(exc),admitted=False)
+            self.frame_loads.append(row)
 
     def _refresh_document(self):
         snapshot = self.realm.snapshot_if_changed()
