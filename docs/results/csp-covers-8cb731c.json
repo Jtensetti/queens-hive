@@ -1,0 +1,101 @@
+{
+  "commit": "8cb731cd6ca8d96c94a16b5f57987b4f5afceacb",
+  "date": "2026-12-14",
+  "scope": "Neutral script policy when a valid CSP has no script directive, plus a bounded responsive cover-image selection. This file records CI and visual comparison results; it does not claim complete CSP, CSS, JavaScript, dynamic search or browser parity.",
+  "localVerification": {
+    "projectTests": "470/470",
+    "lockedUrlWpt": "115/115, 0 incomplete",
+    "jquery": "PASS jQuery 3.7.1, restricted scripts, live filters and Content-Type JSON Ajax",
+    "responsiveFixture": "At a 1024 px viewport the saved Trelleborg hero selected its 1024w candidate once, suppressed the duplicate direct image child and retained the search input."
+  },
+  "ci110": {
+    "run": 49307816843,
+    "status": "failure",
+    "engine": {
+      "job": 151716928799,
+      "projectTests": "470/470",
+      "lockedUrlWpt": "115/115",
+      "jquery": "PASS",
+      "transport": {"compatible": "8/8", "hybrid": "6/8", "strict": "0/8"},
+      "completeMunicipalFlows": "1/5",
+      "municipalities": {
+        "trelleborg": "The direct search changed from blocked-csp to active. It reached the empty result page in 4475.0 ms with 12 complete script responses, 4 script errors, 0 data requests and 0 verified matches.",
+        "ystad": "complete",
+        "malmo": "connect timeout",
+        "lund": "24 scripts, 2 errors, 0 data requests and 0 matches",
+        "helsingborg": "24 scripts, 10 errors and no search control"
+      },
+      "artifact": {
+        "id": 16763186788,
+        "name": "Crownboard-live-sites",
+        "sha256": "38d9640e6b074bfabed734cb23bc568e40c6e4a209f076825b4b0521606759b6"
+      }
+    },
+    "fixedMeasurements": {
+      "feed": {
+        "referenceWallMilliseconds": 53.208,
+        "currentWallMilliseconds": 37.292,
+        "referenceCpuMilliseconds": 65.979,
+        "currentCpuMilliseconds": 46.569,
+        "referencePeakMiB": 12.648,
+        "currentPeakMiB": 12.648,
+        "sameRender": true
+      },
+      "domLookupNanoseconds": {"crownboard": 272.9, "chrome158": 59.4},
+      "note": "The reference is an older Crownboard binary on a CI runner. The values do not establish browser-wide speed, energy or memory leadership."
+    },
+    "mac": {
+      "arm64": {
+        "job": 151720136385,
+        "widths": {"screen": 1024, "window": 1024, "root": 1024, "scroll": 1024, "canvas": 1024},
+        "searchField": {"x": 260, "y": 212, "width": 408, "height": 26},
+        "menuHidden": true,
+        "failure": "The actual /Sökresultat page opened but had no populated result for bibliotek.",
+        "fullscreenArtifact": {"id": 16763246025, "sha256": "b083297f7589f78e98856344c164c0aaded3cdae00bbc81c2ec616686c565555"}
+      },
+      "x86_64": {
+        "job": 151720136616,
+        "widths": {"screen": 1920, "window": 1920, "root": 1920, "scroll": 1920, "canvas": 1920},
+        "searchField": {"x": 708, "y": 324, "width": 408, "height": 26},
+        "menuHidden": true,
+        "failure": "The actual /Sökresultat page opened but had no populated result for bibliotek.",
+        "fullscreenArtifact": {"id": 16761934269, "sha256": "8eb754a564c64828ae98a371b523cd553b5e5b7c9106e22fa559564c04a4e9ff"}
+      },
+      "passedBeforeFailure": [
+        "packaged engine and transport",
+        "profiles and Keychain",
+        "native UI",
+        "public MDN form and JSON flows",
+        "public MP4 and fullscreen play, pause, ten-second seeks, mute, Escape and cleanup",
+        "Trelleborg full-width geometry, centered search field and hidden drawer"
+      ],
+      "appArtifactsCreated": false
+    }
+  },
+  "visual39": {
+    "run": 49307816713,
+    "status": "success",
+    "captures": {"crownboard": 86, "chrome": 93, "chromium": 85, "webkit": 93, "firefox": 94},
+    "medianSimilarityPercent": {"chrome": 3.79, "chromium": 4.05, "firefox": 3.41, "webkit": 3.895},
+    "comparablePairs": {"chrome": 85, "chromium": 80, "firefox": 85, "webkit": 84},
+    "casesAtOrAbove98Percent": {"chrome": 0, "chromium": 0, "firefox": 0, "webkit": 0},
+    "trelleborgSimilarityPercent": {
+      "chrome": {"before": 1.36, "after": 3.38},
+      "chromium": {"before": 1.39, "after": 3.38},
+      "webkit": {"before": 1.34, "after": 3.35},
+      "firefox": {"before": 1.35, "after": 3.37}
+    },
+    "note": "Reference-to-reference Trelleborg values were unchanged, so the local hero change improved Crownboard's image. The exact-pixel metric is sensitive to small shifts and 3.35-3.38 percent remains far from visual parity. Corpus pairs changed between runs, so no broad causal improvement or regression is claimed.",
+    "artifacts": [
+      {"id": 16762133857, "name": "visual-report", "sha256": "d1cb2abae6a2f48083fc382e530d33794f530efab6f2285096e8197281013812"},
+      {"id": 16761348893, "name": "reference-search-params", "sha256": "d9b32b25edfb5adb9a7108f46984442c3e55e615982098a2429a81e5860d8f81"}
+    ]
+  },
+  "notVerified": [
+    "a populated dynamic Trelleborg result, article and Back flow",
+    "visual parity with Blink, Gecko or WebKit",
+    "whole-app process-tree memory or energy against reference browsers",
+    "equivalent Crownboard apps outside macOS",
+    "a signed, notarized or published build"
+  ]
+}
