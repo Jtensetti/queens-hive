@@ -58,6 +58,49 @@
     "diff_check": "passed",
     "swift_navigation_history": "not run: swiftc unavailable"
   },
+  "ci_128": {
+    "run_id": 49398780657,
+    "head": "f29348e481b93fb247c5b48d0b215250a3f7f3bb",
+    "engine": {
+      "conclusion": "success",
+      "python_unittest": "663/663",
+      "swift_navigation_history": "passed",
+      "locked_url_wpt": "115/115",
+      "jquery_3_7_1": "passed",
+      "live_site_step": "passed as a diagnostic"
+    },
+    "mac_intel": {
+      "conclusion": "success",
+      "packaged_engine": "passed",
+      "profile_and_keychain": "passed",
+      "fullscreen_video": "passed",
+      "native_ui": "passed",
+      "public_mdn": "passed",
+      "app_artifact": {
+        "id": 16813755236,
+        "name": "QueensHive-mac-x86_64",
+        "sha256": "c9dce3164888dffede26d99c83dc6814bafb30a13809a6dd771bfb9b7575b7ea"
+      }
+    },
+    "mac_arm64": {
+      "conclusion": "cancelled",
+      "runner": null,
+      "note": "No runner was assigned during the 15 minute queue window; no test executed."
+    },
+    "missing_optional_probes": {
+      "provider_search": "skipped because the pushed commit message lacked [search-probe]",
+      "municipal_tab_flows": "not run because the pushed commit message lacked [tab-probe]",
+      "visual_snapshots": "skipped because the pushed commit message lacked [screens]"
+    },
+    "unqualified_live_diagnostic": {
+      "trelleborg_direct_result": "20 additional links observed but no article opened by the original locked observer",
+      "malmo_form": "connect timeout",
+      "lund_form": "result URL without an opened article",
+      "helsingborg_form": "one data request and 20 additional links without an opened article",
+      "ystad_form": "complete two-query, two-article and Back flow",
+      "comparison": "Not comparable to build 126, which enabled the opt-in tab-flow and scripted-heading observer."
+    }
+  },
   "frame_policy": {
     "request_cap_per_document": 16,
     "response_bytes": 262144,
