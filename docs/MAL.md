@@ -952,3 +952,15 @@ Medianerna ökade med 0,4 respektive 0,6 procent. CPU-medianen i värdprocessen 
 | 126 → 10fb4f3, 75 ms | 1 243,08 → 1 262,53 | 1 434,77 → 1 333,73 | 9/30 |
 
 Senaste ändringen ökade medianen 0,4 respektive 1,6 %. Värdprocessens CPU-median ökade från 325,22 till 326,47 ms respektive 322,95 till 335,00 ms. Minnestoppens median sjönk 216 respektive 132 KiB. Ingen styrkt hastighetsvinst. Alla 19 slutkrav är öppna.
+
+### 14 december 2026 • första säkra ramdokumentbegäran (C3, C4, C6 och C8)
+
+[8967b4f och hela lokala protokollet](results/frame-navigation-8967b4f.json) för ramdokument genom en begränsad kö från Crownboards DOM till värdprocessen. Värdprocessens slutliga DOM-snapshot bestämmer nätadressen. Endast HTTPS tillåts. `srcdoc` vinner över `src`; borttagning och återanslutning skapar en ny generation. Parserramar, dynamiska ramar, IDN, blanksteg, standardportar, trasiga och överlånga adresser går genom samma gräns utan att stoppa föräldradokumentet.
+
+Förälderns CSP följer `frame-src` → `child-src` → `default-src` och kontrolleras på varje omdirigering. Barnets `frame-ancestors` och X-Frame-Options kontrolleras från svarshuvudena innan kroppen läses. Förfrågningarna saknar kakburk. Högst 16 förslag, 256 KiB per svar, 1 MiB per dokument och två sekunder från första förslaget tillåts. Misslyckade läsningar reserverar sin svarskvot. Ett senare barnträd får inte införas förrän full förfäderskedja, egen budget och isolering finns.
+
+I samma låsta Speedometer 3.1-capture gick baslinjen från startsidan till `running` med en ram men utan dokumentbegäran. Kandidaten gjorde exakt begäran om `resources/todomvc/vanilla-examples/javascript-es5/dist/index.html`, med noll skript- och lyssnarfel före stoppet. Capturen saknar avsiktligt detta dokument. Därför laddades ingen arbetslast, ingen bild målades i ramen och ingen poäng finns. Det här stänger den första blockeraren men inte C3 eller C6.
+
+663 enhetstester, 115/115 låsta URL-fall och jQuery 3.7.1 passerade på Linux. `swiftc` saknades lokalt, så Mac-historikprovet återstår till CI. I 61 alternerande par på ett ramfritt dokument med 6 001 element var baslinjens median 142,076 ms och kandidatens 140,314 ms. Medianen av parskillnaderna var −2,811 ms; kandidaten vann 34 par och baslinjen 27. Spannet −65,891 till +65,852 ms är för brett för ett hastighetsanspråk. Ingen initregression påvisades.
+
+**Delmålen förblir öppna.** Nästa steg är ett separat, budgeterat barn-`Document` och en isolerad barn-`Realm` för samma ursprung, följt av `load` först efter godkänd policy. Därefter ska den oförändrade fullständiga Speedometer-arbetslasten köras. Barnsvaret kastas i dagens kandidat; `contentDocument`, målning, nästlade ramar, referensomprov, levande webbplatser och samtliga plattformsprov saknas.

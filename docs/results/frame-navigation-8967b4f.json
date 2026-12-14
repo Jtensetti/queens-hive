@@ -1,0 +1,119 @@
+{
+  "date": "2026-12-14",
+  "branch": "ux/first-navigation",
+  "candidate": "8967b4fd72d85e65f764001a66364fb5577ca749",
+  "baseline": "674d839b8e40138904747a6f8decfffa874f38c8",
+  "platform": {
+    "os": "Linux",
+    "architecture": "x86_64",
+    "python": "3.15.2",
+    "swift": "unavailable in this executor"
+  },
+  "scope": "First bounded request for an iframe document; no child browsing context",
+  "speedometer_startup": {
+    "url": "https://browserbench.org/Speedometer3.1/",
+    "capture_sha256": "5120909e2c2247bdb05b45ad8c1135a10209af5a5c922c2595f58bb34bd3a7a6",
+    "home_sha256": "f18968054ed41002a1e62c554d35805c34796157a63f5cc4c7eece50ce7b7c14",
+    "wait_ms": 300,
+    "baseline": {
+      "runner_created": true,
+      "frame_requested": false,
+      "started": false,
+      "blocked_before": 0,
+      "blocked_after": 0
+    },
+    "candidate": {
+      "runner_created": true,
+      "frame_requested": true,
+      "started": true,
+      "script_200": 9,
+      "requests_before": 12,
+      "blocked_before": 0,
+      "blocked_after": 1,
+      "uncaptured_documents": [
+        "https://browserbench.org/Speedometer3.1/resources/todomvc/vanilla-examples/javascript-es5/dist/index.html"
+      ],
+      "script_errors": 0,
+      "listener_errors": 0
+    },
+    "binaries": {
+      "hive-page_sha256": "4df910d1b7ae7119c1ae844d8c318102cdaea0cb06fe1825d1c0d3c70c640cbd",
+      "crownboard-js_sha256": "ee23ae0bdbd45a8d9ad9cec50ad1d4999ff5f44af8a94efccd7083c173854a05"
+    },
+    "interpretation": "The exact first workload document is requested. The locked capture intentionally omits that document, so no workload is loaded and no score exists."
+  },
+  "tests": {
+    "python_unittest": {
+      "passed": 663,
+      "failed": 0
+    },
+    "locked_url_wpt": {
+      "passed": 115,
+      "total": 115,
+      "incomplete_files": 0
+    },
+    "jquery_3_7_1": "passed",
+    "node_syntax": "passed",
+    "python_compile": "passed",
+    "diff_check": "passed",
+    "swift_navigation_history": "not run: swiftc unavailable"
+  },
+  "frame_policy": {
+    "request_cap_per_document": 16,
+    "response_bytes": 262144,
+    "total_bytes_per_document": 1048576,
+    "deadline_seconds_from_first_proposal": 2,
+    "credentials": "none",
+    "schemes": [
+      "https"
+    ],
+    "parent_policy_fallback": [
+      "frame-src",
+      "child-src",
+      "default-src"
+    ],
+    "response_policy": [
+      "frame-ancestors",
+      "X-Frame-Options"
+    ],
+    "redirect_policy": "checked before each request",
+    "srcdoc": "takes precedence over src",
+    "network_authority": "final host DOM snapshot"
+  },
+  "initialization_probe": {
+    "kind": "diagnostic only",
+    "pairs": 61,
+    "elements": 6001,
+    "frames": 0,
+    "baseline_median_ms": 142.076,
+    "candidate_median_ms": 140.314,
+    "median_paired_delta_ms": -2.811,
+    "ratio_of_medians": 0.98760,
+    "candidate_wins": 34,
+    "baseline_wins": 27,
+    "ties": 0,
+    "paired_delta_range_ms": [
+      -65.891,
+      65.852
+    ],
+    "interpretation": "No initialization regression detected. The spread is too wide for a speedup claim.",
+    "raw_samples": "not retained; this result is not release evidence"
+  },
+  "known_limits": [
+    "The accepted child response is discarded; there is no child Document or Realm.",
+    "No load event, contentDocument, frame painting or nested frame exists.",
+    "Only the immediate parent is checked; nesting remains disabled until full ancestor-chain policy exists.",
+    "Frame requests are credentialless, including same-origin frames.",
+    "No Speedometer workload or score was produced.",
+    "No live-site, physical-device or current reference-engine run was performed.",
+    "The macOS Swift history test remains for CI because swiftc was unavailable locally."
+  ],
+  "status": {
+    "C3": "open",
+    "C4": "open",
+    "C6": "underqualified",
+    "C8": "underqualified",
+    "eleven_of_ten": "not met"
+  },
+  "next_step": "Create a separately budgeted same-origin child document and Realm, dispatch load only after policy admission, then replay the unchanged complete Speedometer workload before measuring a score."
+}

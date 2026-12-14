@@ -1,6 +1,6 @@
 # Queen’s Hive och Crownboard • 14 december 2026
 
-[Senaste lokala prov](results/history-10fb4f3.json) på [10fb4f3](https://github.com/Jtensetti/queens-hive/commit/10fb4f373c0fbb78fb8c567a47ee0ccd9d469130) och [tidigare bedömning](results/status-05ee629.md). **Ingen utgåvekandidat är verifierad.** Varje cell bedöms separat mot [kraven](ELVA.md). Ö betyder öppen. U betyder underkänd på ett känt delprov. En saknad jämförelse lämnas öppen även när ett enskilt funktionsprov lyckas. Äldre resultat gäller den angivna versionen och måste upprepas.
+[Senaste lokala prov](results/frame-navigation-8967b4f.json) på [8967b4f](https://github.com/Jtensetti/queens-hive/commit/8967b4fd72d85e65f764001a66364fb5577ca749), [föregående prov](results/history-10fb4f3.json) och [tidigare bedömning](results/status-05ee629.md). **Ingen utgåvekandidat är verifierad.** Varje cell bedöms separat mot [kraven](ELVA.md). Ö betyder öppen. U betyder underkänd på ett känt delprov. En saknad jämförelse lämnas öppen även när ett enskilt funktionsprov lyckas. Äldre resultat gäller den angivna versionen och måste upprepas.
 
 ## Queen’s Hive
 
@@ -26,12 +26,12 @@ Mät mot bästa tillgängliga produkt på samma enhet. På Mac och iOS ingår Sa
 | --- | --- | --- | --- | --- | --- | --- | --- |
 | C1 HTML och DOM | Ö | Ö | U | Ö | Ö | Ö | [Linux f1caed5](results/parsed-f1caed5.json) klarar 147/155 registrerade selektorfall mot tidigare 145/155. Referenserna klarar 166/166. Två fall med dubbla ID:n fungerar med DOMParser. XML, namnrymder och skuggträd återstår. |
 | C2 Layout och grafik | U | Ö | Ö | Ö | Ö | Ö | [Åtta CSS-prov](results/root-css-cd378d9.json) går från 0 till 8 godkända. Hovring återstår. [Mac-bildprov 44](results/visual-746b3bc.json) når 98 % på 0/84 par mot Chrome, 0/80 mot Chromium, 0/85 mot Firefox och 0/84 mot WebKit. |
-| C3 JavaScript och webb-API:er | Ö | Ö | U | Ö | Ö | Ö | [Historik och tidtagning](results/history-10fb4f3.json) klarar 28 steg och 34 tidskontroller i fyra motorer. 6/12 bredare API-prov i Crownboard. Första dokumentet i Speedometers ram laddas inte. Lund och Test262 återstår. |
-| C4 Nät och skydd | Ö | Ö | Ö | Ö | Ö | Ö | Kontrollera protokoll, isolering, policyer och avvisade anslutningar mot samma motparter. |
+| C3 JavaScript och webb-API:er | Ö | Ö | U | Ö | Ö | Ö | [Första ramdokumentbegäran](results/frame-navigation-8967b4f.json) når exakt TodoMVC-adress i den låsta Speedometer-starten. Svaret kastas ännu; barn-DOM, Realm, `load`, målning, Lund och Test262 återstår. |
+| C4 Nät och skydd | Ö | Ö | Ö | Ö | Ö | Ö | Det lokala ramprovet kontrollerar HTTPS, omdirigeringar, CSP, `frame-ancestors`, XFO, `srcdoc` och hårda resursgränser före exponering. Processisolering, kakor och jämförelser mot samma motparter saknas. |
 | C5 Media | Ö | Ö | U | Ö | Ö | Ö | [Linuxprovet](results/benchmark-aa73f75.json) saknar MediaSource och videometoder i sidans DOM. Mät även HLS, spår och hårdvaruavkodning. |
-| C6 Prestanda | Ö | Ö | U | Ö | Ö | Ö | [Startprov 10fb4f3](results/history-10fb4f3.json) saknar giltig Speedometer-poäng. Bygge 126 mätte ID-uppslag till 204,9 ns mot Chromes 42,3 ns. Hela sviter och 20 sidor saknas. |
+| C6 Prestanda | Ö | Ö | U | Ö | Ö | Ö | Startprovet når nu första arbetslastens dokumentbegäran men laddar inte arbetslasten och har ingen Speedometer-poäng. Ett 61-pars diagnostiskt initprov fann ingen regression; hela sviter och 20 sidor saknas. |
 | C7 Resurser | Ö | Ö | Ö | Ö | Ö | Ö | [Sparad söksida](results/equal-10fb4f3.json) gav 216 respektive 132 KiB lägre median för värdprocessens minnestopp. CPU-medianen ökade i båda serierna. Mät hela processträdet och energi. |
-| C8 Testtäckning | Ö | Ö | U | Ö | Ö | Ö | Fyra filer i DOM-provet avbryts. Två ramfiler utesluts från alla fyra motorer. Genomför även långprovet med kontrollerade avbrott. |
+| C8 Testtäckning | Ö | Ö | U | Ö | Ö | Ö | 663 lokala tester och 115/115 låsta URL-fall passerar, inklusive ramkö, policy, budget, IDN, `srcdoc` och statiska ramar. Två WPT-ramfiler är fortfarande uteslutna och långprovet saknas. |
 
 [Försöksserier och kontrollsummor för 05ee629](results/structural-05ee629.json) omfattar Chromium 158.0.8127.0, Firefox 153.0 och WebKit 26.5 på Linux x86-64. [Bildprovet](https://github.com/Jtensetti/queens-hive/actions/runs/49338502586/artifacts/16787417525) använder andra versioner på macOS. Inga tider eller resultat flyttas mellan plattformar. Referensmotorerna körs separat.
 
