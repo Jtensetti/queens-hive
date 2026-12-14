@@ -1,0 +1,151 @@
+{
+  "css_characters": 970312,
+  "css_sha256": "a1193c9adc5ddf8b4b5d4067f40be9ad4998a64d1d6bd6f7674f6cf6ba59f0a5",
+  "nodes": 391,
+  "python": "3.15.2",
+  "width": 1280,
+  "measurements": "30 alternating pairs of styles.prepare, two warmup pairs excluded, process_time_ns in milliseconds, fresh palette and margins; one process, fixed CSS and nodes, PYTHONHASHSEED=0",
+  "source_sha256": {
+    "baseline": "779b6fe81b66a49ee946f215dbda41012221cfa7763fd9f91550ec1e08edcb58",
+    "candidate": "6985bd82cf8004f6a31a3d8e7a9d3a69b87c0bfec15855bc64ce2f4c7fcb7941"
+  },
+  "equivalence": {
+    "390": {
+      "blocks": 4548,
+      "layout_bytes": 6478,
+      "responsive": true,
+      "colors": 4,
+      "margins": 16,
+      "layout_sha256": "7b01737b327a06b85844ae921515c300d47558c56a18cbe38c6f14e259b46b60",
+      "media_evaluations_before": 3242,
+      "media_evaluations_after": 31
+    },
+    "768": {
+      "blocks": 3938,
+      "layout_bytes": 6478,
+      "responsive": true,
+      "colors": 4,
+      "margins": 16,
+      "layout_sha256": "7b01737b327a06b85844ae921515c300d47558c56a18cbe38c6f14e259b46b60",
+      "media_evaluations_before": 3242,
+      "media_evaluations_after": 31
+    },
+    "1024": {
+      "blocks": 4006,
+      "layout_bytes": 6415,
+      "responsive": true,
+      "colors": 4,
+      "margins": 16,
+      "layout_sha256": "7e097909b5e4a78cbcfb274ae8d708809d190e6b2c7b95b86ec4c9f4bfc694dc",
+      "media_evaluations_before": 3242,
+      "media_evaluations_after": 31
+    },
+    "1280": {
+      "blocks": 4058,
+      "layout_bytes": 6415,
+      "responsive": true,
+      "colors": 4,
+      "margins": 16,
+      "layout_sha256": "7e097909b5e4a78cbcfb274ae8d708809d190e6b2c7b95b86ec4c9f4bfc694dc",
+      "media_evaluations_before": 3242,
+      "media_evaluations_after": 31
+    },
+    "1440": {
+      "blocks": 4058,
+      "layout_bytes": 6415,
+      "responsive": true,
+      "colors": 4,
+      "margins": 16,
+      "layout_sha256": "7e097909b5e4a78cbcfb274ae8d708809d190e6b2c7b95b86ec4c9f4bfc694dc",
+      "media_evaluations_before": 3242,
+      "media_evaluations_after": 31
+    },
+    "1920": {
+      "blocks": 4716,
+      "layout_bytes": 6415,
+      "responsive": true,
+      "colors": 4,
+      "margins": 16,
+      "layout_sha256": "7e097909b5e4a78cbcfb274ae8d708809d190e6b2c7b95b86ec4c9f4bfc694dc",
+      "media_evaluations_before": 3242,
+      "media_evaluations_after": 31
+    }
+  },
+  "randomized_css_equivalence_cases": 2000,
+  "prepare_cpu_ms": {
+    "before": {
+      "median": 75.803175,
+      "p95": 78.53463,
+      "samples": [
+        73.67099,
+        72.88723,
+        73.73984,
+        77.96449,
+        71.97799,
+        75.8384,
+        71.37704,
+        76.40959,
+        78.53463,
+        75.98459,
+        74.27182,
+        77.31556,
+        75.76795,
+        75.02805,
+        76.10958,
+        73.20542,
+        77.61585,
+        75.59807,
+        71.36638,
+        75.56485,
+        77.52594,
+        76.65702,
+        81.63064,
+        77.47172,
+        78.1095,
+        78.18223,
+        75.44326,
+        74.33544,
+        76.94151,
+        73.60786
+      ]
+    },
+    "after": {
+      "median": 44.010185,
+      "p95": 48.40504,
+      "samples": [
+        44.58789,
+        42.13823,
+        43.79826,
+        46.72613,
+        43.47281,
+        44.62935,
+        44.3575,
+        43.50936,
+        42.62938,
+        45.19658,
+        44.96905,
+        42.96782,
+        42.32018,
+        42.29181,
+        41.77166,
+        44.9594,
+        43.4739,
+        43.17389,
+        44.82195,
+        42.87133,
+        44.31004,
+        43.62675,
+        44.91283,
+        43.40348,
+        48.40504,
+        45.47918,
+        44.22211,
+        46.56428,
+        60.98875,
+        42.35087
+      ]
+    }
+  },
+  "pairs_faster": 30,
+  "median_change_percent": -41.94
+}
