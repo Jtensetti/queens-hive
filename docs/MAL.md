@@ -334,3 +334,62 @@ I [c92b6b2](results/search-visuals-c92b6b2.json) gav samma 88 adresser som i b81
 På [1 024 × 768](https://github.com/Jtensetti/queens-hive/actions/runs/49177892743/artifacts/16703486680) och [1 920 × 1 080](https://github.com/Jtensetti/queens-hive/actions/runs/49177892743/artifacts/16701944879) var skärm, fönster, rullvy och målyta lika breda. [Pixelprovet](results/link-screens-c92b6b2.json) visar 16 vita pixlar mellan träffarna vid båda bredderna. Före ändringen saknades sådana mellanrum på samma mätlinje. Båda [testpaketen](../ports/README.md#aktuella-testbyggen) hämtades och [kontrollerades](results/packages-c92b6b2.json) efter bygget, inklusive arkivets CRC, processorarkitektur, startsida och de 14 Python-filerna.
 
 **Nästa godkännande.** Följ en bekräftad fråga hela vägen till ett öppningsbart svar och Bakåt hos den valda söktjänsten. Separera nekad åtkomst från felaktig rendering. För kommunerna är första reproducerbara stoppet i Helsingborg storleken på en enskild modul trots att hela gruppen ryms. Behåll gränserna för sammanlagd trafik, körbar kod, tid och ursprung. Kontrollera sedan beroenden, konfiguration, verklig resultatlista och en öppnad artikel. Mät om de 20 länkarna och jämför med en verklig resultatsida före nästa prestandabeslut.
+
+## Verifiering, moduler och Trelleborgs söksida den 14 december 2026
+
+**Delmål 1 och 7.** Bakåt kunde upprepa en sökning om tjänsten delade upp sin kontrollfråga i flera textelement. Mac känner nu igen fler sådana uppmaningar. Historikprovet ökade från 8 till 16 fall. [Läsläget i a0a2726](results/readers-a0a2726.json) behåller läsbara instruktioner vid första visningen och ett fast besked för historiken. Med simulerade HTTP-svar i Java gav Bakåt och återgång till fliken noll extra anrop för både 200 och 202. Försök igen gav ett anrop till den ursprungliga sökadressen. Testerna omfattar även vanliga artiklar om CAPTCHA.
+
+[Sökprovet](results/provider-replay-f2edb1d.json) godkände tidigare fyra ogiltiga förlopp, bland annat en artikel där nyckelorden bara stod i menyn. Nu avvisas alla fyra och det giltiga förloppet godkänns. Återspelning av fyra sparade svar för den separata frågan *bibliotek* gav två verifieringskrav och två svar utan verifierad träff. Ingen ny sökfråga skickades till tjänsterna. Det tidigare skarpa provet av första låsta frågan står kvar på 0 av 4. De övriga 76 kombinationerna är oprövade. Mojeek är fortfarande förvalt.
+
+**Delmål 2 och 4.** [Helsingborgs sparade resultatsida](results/module-search-f2edb1d.json) innehöll 406 300 byte skript i 22 resurser. Fil 12 var 251 424 byte, över 128 KiB per fil. En verifierad modul kan nu använda ledigt utrymme upp till 384 KiB inom samma 3 MiB. Varje adress får först sin grundandel. Största storleken före och efter dekomprimering räknas. Gränserna på fyra sekunder och 1 MiB källkod per sida är oförändrade.
+
+En godkänd modul kan använda en annan redan godkänd modul från samma dokument. Samma sökväg med samma frågedel körs en gång. Importen utlöser ingen extra hämtning. AbortSignal stoppar väntande anrop i JavaScript-kön och sena svar ignoreras. En överföring som värdprocessen redan tagit över kan fortsätta.
+
+| Återspelning i Helsingborg | Resurser lästa | Skriptfel, varav lyssnarfel | Dataanrop | Träffar |
+| --- | ---: | ---: | ---: | ---: |
+| f942805 | 21 av 22 | 10, varav 6 | 0 | 0 |
+| f2edb1d | 22 av 22 | 11, varav 6 | 0 | 0 |
+| [ec17935](results/script-replay-ec17935.json) | 22 av 22 | 9, varav 4 | 0 | 0 |
+
+Den extra inlästa modulen stannar vid en hjälpfil utan egen godkänd källa. Ett isolerat experiment med hjälpfil och konfiguration visade också behov av timers. Med syntetisk konfiguration och virtuell klocka stannade två försök i Request innan något skickades. Kvar är bland annat behandling av standardvärden, begäranshuvuden och CORS. Ett tomt resultatmeddelande räknas aldrig som bevis för en genomförd sökning.
+
+**Referenser.** I [14 lokala jämförelser](results/module-comparison-f2edb1d.json) ökade antalet matchande sidtitlar från 2 till 10. Chrome, Chromium, Firefox och WebKit fick 14 var. Återstående fall gäller en import utan eget skriptelement, en cykel, en absolut URL och ett mellanliggande `..`. De [98 låsta URLSearchParams-fallen](results/wpt-f2edb1d.json) gav 98 för Crownboard och WebKit och 96 för var och en av de andra tre. Ingen fil var ofullständig.
+
+I [25 ytterligare lokala prov mot Chromium](results/dom-ec17935.json) ökade överensstämmelsen från 0 till 19. Alla nio DOM-selektorer och den observerade följden av ändringar stämde. CSS.supports avvek för sex deklarationer eller villkor. Ändringar i borttagna underträd före leverans och ordningen vid komplexa omflyttningar av webbkomponenter är inte verifierade. Högst 4 096 ändringsposter får vänta och återkoppling begränsas till 128 omgångar.
+
+**Delmål 3 och 6.** [Bildprovet i f2edb1d](results/search-visuals-f2edb1d.json) gav samma 88 av 100 adresser som i c92b6b2. Chrome, Chromium, Firefox och WebKit gav 93, 86, 94 respektive 93 bilder. Medianen mot Chrome sjönk från 4,41 till 3,99 procent. Inget av 86 bildpar nådde 98 procent. Trelleborgs startsida fick 33,49 procent. I [Mac-bilderna](results/link-screens-f2edb1d.json) fyllde sidan bredden vid 1 024 och 1 920 punkter. Länkarna och varningsfältet i sidhuvudet skiljer sig från referenserna. [Träffkorten vid tre bredder](results/link-spacing-f2edb1d.json) behöll sina marginaler i det lokala provet.
+
+[Första mätningen](results/search-time-68726f0.json) med 20 länkar utan skript och [nästa](results/search-time-f2edb1d.json) gav −3,57 respektive +3,57 procent i median mot f942805. Med enbart sökkomponenten blev motsvarande skillnad +0,78 och +0,43 procent. Mätningarna använder nya processer och kan ha varm operativsystemscache.
+
+Följande prov använder sparad HTML, CSP, alla åtta tillåtna externa skript och sju stilmallar från Trelleborg. Två simulerade datasvar gav fyra syntetiska träffar varje gång. Linux, 1 280 punkter, en uppvärmning och 30 växelvisa par per serie. Tider till första bilddata utan nät eller AppKit. Processernas högsta RSS mäts separat.
+
+| ec17935 mot f942805 | Median i ms | p95 i ms | CPU-median i ms | Värdprocessens högsta RSS i median, KiB |
+| --- | ---: | ---: | ---: | ---: |
+| [Första serien](results/trelleborg-timing-first-ec17935.json) | 401,74 → 411,14 | 493,61 → 490,62 | 446,84 → 451,31 | 41 328 → 41 400 |
+| [Omprov med källpositioner](results/trelleborg-timing-ec17935.json) | 408,70 → 426,55 | 489,25 → 504,43 | 448,81 → 470,29 | 41 328 → 41 360 |
+
+Medianen försämrades 2,34 och 4,37 procent. Första serien läste ut källpositionerna för sent. Omprovet bekräftar att fel i skript 7 och 17 försvann. Skript 2 läser en saknad plattformsuppgift. Det nådde även ett krav på lokal lagring i ett separat experiment. De 693 ritkommandona skiljde sig i interna nodnummer och blanksteg runt ordet Språk. Alla andra fält stämde. [CI i f2edb1d](results/render-ci-f2edb1d.json) gav 373,1 ns per DOM-uppslag mot 87,1 i Chrome. Layouten skilde sig från 1806188 för MDN och Trelleborg.
+
+**Delmål 9.** [Windows och Linux](https://github.com/Jtensetti/queens-hive/actions/runs/49183356632) klarade fönsterproven. Android-bygget stoppades först av HTTP 429 hos Maven Central. Omprov av enbart Android gav båda APK-filerna. [iOS](https://github.com/Jtensetti/queens-hive/actions/runs/49183356680) startade i iPhone 16 Pro-simulator. Samtliga sju hämtade arkiv för läsläget och dess skärmbilder stämde med GitHubs SHA-256. Java och Swift klarade vardera 80 lokala adressval. Android har provats med simulerade vyer. Full motor, fysiska enheter, verifierad distribution och licensbeslut för F-Droid återstår.
+
+### Nätprovet och nästa kontroll
+
+Sekunder från start av respektive steg till bilddata i CI. Nätet och maskinerna skiftar mellan körningarna. Den sista körningen tog längre tid än c92b6b2 i alla tre stegen.
+
+| Trelleborg | Bibliotek | Bakåt | Bygglov | Skriptfel per fråga |
+| --- | ---: | ---: | ---: | ---: |
+| [c92b6b2](results/network-c92b6b2.json) | 5,05 | 5,37 | 1,16 | 3 |
+| [f2edb1d](results/network-f2edb1d.json) | 8,18 | 8,18 | 1,63 | 3 |
+| [ec17935](results/network-ec17935.json) | 6,40 | 6,44 | 1,39 | 1 |
+
+I ec17935 klarade **2 av 5 kommuner** hela flödet. Trelleborg gav 24 laddade träfflänkar för vardera frågan och Ystad 5 respektive 10. Båda öppnade två olika artiklar med Bakåt däremellan. Malmö fick timeout vid anslutning. Lund och Helsingborg ändrade adress men saknade verifierade träffar. Helsingborg hade nio skriptfel även i nätprovet.
+
+[Linux-jobbet](https://github.com/Jtensetti/queens-hive/actions/runs/49183780830/job/151302561920) klarade 333 tester, historikprovet, jQuery 3.7.1 och [98 av 98 URLSearchParams-fall](results/wpt-ec17935.json). Referensresultaten är från f2edb1d med identisk WPT-revision och fallordning. Bland de åtta fasta webbplatserna klarade kompatibelt läge 8, hybrid 6 och strikt läge 0. De återstående TLS-handskakningarna avvisades. Inget läge växlades automatiskt. [DOM-uppslag](results/render-ci-ec17935.json) tog 371,5 ns mot 76,0 i Chrome. Layoutmätningen av Trelleborg visade annan rendering och högre minnestopp än 1806188, 22,02 mot 19,70 MiB.
+
+Nästa mätbara steg är att förklara och minska CPU-tiden i de åtta skripten, klara det återstående felet utan att läcka sparade val mellan ursprung eller profiler och kontrollera att träffarna går att använda även efter Bakåt. För Helsingborg måste en modul och dess beroenden kunna godkännas enligt dokumentets policy, begäran valideras och en verklig artikel öppnas. Den externa sökmatrisen, de övriga standardgrupperna, säkerhetsjämförelsen och proven på fysiska enheter är fortfarande öppna.
+
+**Var väntan uppstår.** I [20 ytterligare växelvisa par](results/trelleborg-stages-ec17935.json) tog öppning av dokumentet 164,55 → 183,55 ms i median och efterföljande rendering 266,55 → 255,48 ms. Utförandet av sidans skript tog 84,68 → 97,23 ms inklusive processkommunikation och mikrouppgifter. Skript 7 tog 4,37 → 12,87 ms när det kunde fortsätta förbi selektorn. Skript 2 tog 50,83 → 50,93 ms. Det behöver provas med korrekt lagringsisolering innan stöd för webblagring aktiveras. Faserna överlappar och ska inte summeras.
+
+**Byggbesked.** Både [f2edb1d](https://github.com/Jtensetti/queens-hive/actions/runs/49182687805) och [ec17935](https://github.com/Jtensetti/queens-hive/actions/runs/49183780830) klarade Linux, Apple Silicon och Intel med 322 respektive 333 tester per plattform. I det sista bygget klarade de båda Mac-apparna även profilisolering, nyckelring, MP4, sökning i Trelleborg och två olika artiklar efter Bakåt och ny fråga. Skärm, fönster, rullvy och rityta var lika breda vid 1 024 respektive 1 920 punkter. Alla [sex RGB-jämförelser](results/link-screens-ec17935.json) mellan dessa två byggen var identiska för startsida, träfflista och filter på respektive Mac. Det visar att just dessa vyer behöll utseendet. 100-adressprovet gäller fortfarande f2edb1d.
+
+[Första](results/packages-f2edb1d.json) och [andra Mac-paketens](results/packages-ec17935.json) CRC, processorarkitektur, fjorton Python-filer och inbyggda startsida kontrollerades. [Testbyggen för samtliga plattformar](../ports/README.md#aktuella-testbyggen) finns på utvecklingsgrenen. Ingen release gjordes.

@@ -4,6 +4,8 @@ Skriv **trelleborg.se** i fältet mitt på skärmen och välj **Öppna**. Skriv 
 
 En sökning skickas först när du väljer **Sök** eller trycker på retur. Vissa sökmotorer kräver JavaScript eller en verifiering som läsläget saknar. Välj då **Byt sökmotor**, välj en annan tjänst och tryck på **Sök** igen. Appen behåller den inskrivna sökningen i flikens tillfälliga historik. Ett byte av sökmotor skickar ingen ny sökning.
 
+När läsläget känner igen en begäran om verifiering visas webbplatsens läsbara instruktioner. **Bakåt** och flikbyte visar därefter ett besked utan att skicka frågan igen. **Försök igen** skickar din ursprungliga sökning på nytt.
+
 Ibland leder en sökträff till en tom mellansida. Om den innehåller en entydig HTTPS-adress för omedelbar vidarebefordran kan du välja **Fortsätt till** följt av webbplatsens namn. Kontrollera namnet innan du väljer. **Bakåt** tar dig direkt till träfflistan.
 
 Fältet försvinner när du öppnar sidan. Välj **Webbadress** eller Ctrl+L på datorn, **Adress** på Android eller sidans namn överst på iPhone för att visa fältet igen. På Android finns **Ny flik** under **Flikar**. Följ en länk. Välj **Bakåt** för att gå tillbaka. **Ny flik** öppnar en tom sida och **Flikar** visar dina öppna sidor.
@@ -47,15 +49,15 @@ Ett sparat svar från en sökträff för den första frågan hos DuckDuckGo åte
 
 ## Aktuella testbyggen
 
-Mac-paketen kontrollerades den 14 december 2026. Välj paket efter datorns processor eller telefonens system. GitHub kräver inloggning för hämtning och sparar paketen under begränsad tid.
+Paketen kontrollerades den 14 december 2026. Välj paket efter datorns processor eller telefonens system. GitHub kräver inloggning för hämtning och sparar paketen under begränsad tid.
 
 | Plattform | Testpaket | Vad som har kontrollerats |
 | --- | --- | --- |
-| Mac med Apple Silicon | [Hämta Crownboard c92b6b2](https://github.com/Jtensetti/queens-hive/actions/runs/49177892743/artifacts/16703580906) | [AppKit och 292 tester](https://github.com/Jtensetti/queens-hive/actions/runs/49177892743/job/151286238146), [bilder vid 1 024 punkter](https://github.com/Jtensetti/queens-hive/actions/runs/49177892743/artifacts/16703486680) |
-| Mac med Intel | [Hämta Crownboard c92b6b2](https://github.com/Jtensetti/queens-hive/actions/runs/49177892743/artifacts/16702348680) | [AppKit och 292 tester](https://github.com/Jtensetti/queens-hive/actions/runs/49177892743/job/151284701945), [bilder vid 1 920 punkter](https://github.com/Jtensetti/queens-hive/actions/runs/49177892743/artifacts/16701944879) |
-| Windows och Linux | [Windows](https://github.com/Jtensetti/queens-hive/actions/runs/49160415828/artifacts/16694654256) och [Linux](https://github.com/Jtensetti/queens-hive/actions/runs/49160415828/artifacts/16695491612) i läsläge 463879f | [Nekad åtkomst, Bakåt och nytt försök](https://github.com/Jtensetti/queens-hive/actions/runs/49160415828) |
-| Android | [Läsläge 463879f](https://github.com/Jtensetti/queens-hive/actions/runs/49160415828/artifacts/16695522533) | Byggt debugpaket och osignerat paket. Enhetsprov och licensbeslut för F-Droid återstår. |
-| iOS | [Läsläge 463879f](https://github.com/Jtensetti/queens-hive/actions/runs/49160415833/artifacts/16695399581) | [Start på iPhone 16 Pro-simulator](https://github.com/Jtensetti/queens-hive/actions/runs/49160415833/artifacts/16696019830). Fysisk telefon kräver signering. |
+| Mac med Apple Silicon | [Hämta Crownboard ec17935](https://github.com/Jtensetti/queens-hive/actions/runs/49183780830/artifacts/16705831242) | [AppKit och 333 tester](https://github.com/Jtensetti/queens-hive/actions/runs/49183780830/job/151304015751), [bilder vid 1 024 punkter](https://github.com/Jtensetti/queens-hive/actions/runs/49183780830/artifacts/16706060407) |
+| Mac med Intel | [Hämta Crownboard ec17935](https://github.com/Jtensetti/queens-hive/actions/runs/49183780830/artifacts/16705486739) | [AppKit och 333 tester](https://github.com/Jtensetti/queens-hive/actions/runs/49183780830/job/151304015722), [bilder vid 1 920 punkter](https://github.com/Jtensetti/queens-hive/actions/runs/49183780830/artifacts/16704818883) |
+| Windows och Linux | [Windows](https://github.com/Jtensetti/queens-hive/actions/runs/49183356632/artifacts/16705455454) och [Linux](https://github.com/Jtensetti/queens-hive/actions/runs/49183356632/artifacts/16705295982) i läsläge a0a2726 | [Verifieringskrav, Bakåt och nytt försök](https://github.com/Jtensetti/queens-hive/actions/runs/49183356632) |
+| Android | [Läsläge a0a2726](https://github.com/Jtensetti/queens-hive/actions/runs/49183356632/artifacts/16705123542) | Byggt debugpaket och osignerat paket. Enhetsprov och licensbeslut för F-Droid återstår. |
+| iOS | [Läsläge a0a2726](https://github.com/Jtensetti/queens-hive/actions/runs/49183356680/artifacts/16704363599) | [Start på iPhone 16 Pro-simulator](https://github.com/Jtensetti/queens-hive/actions/runs/49183356680/artifacts/16705361703). Fysisk telefon kräver signering. |
 
 På båda Mac-datorerna gick det att söka på trelleborg.se, öppna en träff, gå tillbaka och öppna en annan artikel efter en ny sökning. Sidan fick hela fönsterbredden. Träffarna har nu 16 pixlars mellanrum. Du kan klicka i kanten av en träff eller använda Tab och Retur för att öppna den. Se [delmål och mätresultat](../docs/MAL.md).
 
