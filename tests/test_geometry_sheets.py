@@ -37,6 +37,14 @@ class MeasurementSheets(unittest.TestCase):
         self.assertEqual(s.status,"active")
         return s
 
+    def test_resize_observer_sees_the_permitted_sheet_on_first_delivery(self):
+        extra = """
+        new ResizeObserver(([row])=>document.title=String(row.contentRect.width)).observe(box);
+        """
+        s=self.open_page({"layout.css":".tile{width:218px}"},extra=extra)
+        self.assertEqual(s.render()["title"],"218")
+        self.assets.assert_called_once()
+
     def test_before_ready_and_first_render_share_one_allowed_request(self):
         extra = """
         const initial=box.offsetWidth;

@@ -630,7 +630,97 @@
             Object.freeze(this);
         }
     }
-    for (const ctor of [MutationObserver,MutationRecord]) {
+    // No polling or host calls. Read every observed block from the same
+    // layout before running any author callback for this rendering step.
+    const resizeData=new WeakMap(), activeResizes=new Set(), sizeKey={};
+    let resizeTargets=0;
+    class ResizeObserverSize {
+        constructor(key,inlineSize,blockSize) {
+            if (key!==sizeKey) throw new TypeError("Illegal constructor");
+            this.inlineSize=inlineSize;
+            this.blockSize=blockSize;
+            Object.freeze(this);
+        }
+    }
+    function sizes(w,h) {
+        return Object.freeze([new ResizeObserverSize(sizeKey,w,h)]);
+    }
+    class ResizeObserverEntry {
+        constructor(key,target,box,w,h) {
+            if (key!==sizeKey) throw new TypeError("Illegal constructor");
+            this.target=target;
+            this.contentRect=Object.freeze(new geometry.DOMRect(box?.padding[3] ?? 0,box?.padding[0] ?? 0,w,h));
+            this.contentBoxSize=sizes(w,h);
+            this.borderBoxSize=sizes(box?.w ?? 0,box?.h ?? 0);
+            // The script viewport currently exposes one device unit per CSS pixel.
+            this.devicePixelContentBoxSize=sizes(Math.round(w),Math.round(h));
+            Object.freeze(this);
+        }
+    }
+    function resizeRegistrations(receiver) {
+        const data=resizeData.get(receiver);
+        if (!data) throw new TypeError("Expected a ResizeObserver");
+        return data.targets;
+    }
+    class ResizeObserver {
+        constructor(callback) {
+            if (typeof callback!=="function") throw new TypeError("Expected a callback");
+            resizeData.set(this,{callback,targets:new Map()});
+        }
+        observe(node,options) {
+            const targets=resizeRegistrations(this);
+            if (state(node)?.type!==1) throw new TypeError("Expected an Element");
+            const value=options?.box;
+            const mode=value===undefined ? "content-box" : `${value}`;
+            if (mode!=="content-box" && mode!=="border-box" && mode!=="device-pixel-content-box")
+                throw new TypeError("Invalid observed box");
+            if (!targets.has(node)) {
+                if (resizeTargets>=512 || (!targets.size && activeResizes.size>=128))
+                    throw new DOMException("Observer registration limit reached","QuotaExceededError");
+                resizeTargets++;
+            }
+            targets.set(node,{mode,w:-1,h:-1});
+            activeResizes.add(this);
+        }
+        unobserve(node) {
+            const targets=resizeRegistrations(this);
+            if (state(node)?.type!==1) throw new TypeError("Expected an Element");
+            if (targets.delete(node)) resizeTargets--;
+            if (!targets.size) activeResizes.delete(this);
+        }
+        disconnect() {
+            const targets=resizeRegistrations(this);
+            resizeTargets-=targets.size;
+            targets.clear();
+            activeResizes.delete(this);
+        }
+    }
+    function deliverResizes() {
+        if (!activeResizes.size) return false;
+        const batches=[];
+        for (const observer of activeResizes) {
+            const {callback,targets}=resizeData.get(observer), rows=[];
+            for (const [node,record] of targets) {
+                const measured=geometry.box(node);
+                const box=measured?.line ? undefined : measured;
+                const cw=box?.innerW ?? 0, ch=box?.innerH ?? 0;
+                const border=record.mode==="border-box", device=record.mode==="device-pixel-content-box";
+                const w=border ? box?.w ?? 0 : device ? Math.round(cw) : cw;
+                const h=border ? box?.h ?? 0 : device ? Math.round(ch) : ch;
+                if (record.w===w && record.h===h) continue;
+                record.w=w;
+                record.h=h;
+                rows.push(new ResizeObserverEntry(sizeKey,node,box,cw,ch));
+            }
+            if (rows.length) batches.push([observer,callback,rows]);
+        }
+        for (const [observer,callback,rows] of batches) {
+            try { invoke(callback,observer,[rows,observer]); }
+            catch (_) { listenerErrors++; }
+        }
+        return batches.length>0;
+    }
+    for (const ctor of [MutationObserver,MutationRecord,ResizeObserver,ResizeObserverEntry,ResizeObserverSize]) {
         Object.defineProperty(ctor.prototype,Symbol.toStringTag,{value:ctor.name,configurable:true});
         Object.defineProperty(globalThis,ctor.name,{value:ctor,configurable:true,writable:true});
     }
@@ -2028,8 +2118,10 @@
     function runCallbacks() {
         // Yield to the same realm after every callback. A single await
         // would interleave the next callback with nested Promise reactions.
-        let ids=[], pos=0;
+        let ids=[], pos=0, measured=false, remaining=timerLimit+2*128;
         function step() {
+            // Observer checkpoints share the native continuation allowance.
+            if (!remaining--) return takeRequests();
             while (true) {
                 while (pos<ids.length) {
                     const id=ids[pos++], callback=frames[id];
@@ -2038,6 +2130,10 @@
                     try { invoke(callback,globalThis,[frameTime]); }
                     catch (_) { listenerErrors++; }
                     return step;
+                }
+                if (!measured && ids.length) {
+                    measured=true;
+                    if (deliverResizes()) return step;
                 }
                 const timer=timersLeft && timerCount && dueTimer();
                 if (timer) {
@@ -2048,8 +2144,15 @@
                     catch (_) { listenerErrors++; }
                     return step;
                 }
-                if (!framesLeft || !frameCount) return takeRequests();
+                if (!framesLeft || !frameCount) {
+                    if (!measured) {
+                        measured=true;
+                        if (deliverResizes()) return step;
+                    }
+                    return takeRequests();
+                }
                 framesLeft--;
+                measured=false;
                 const elapsed=clock()-originTime;
                 frameTime=elapsed>frameTime ? elapsed : frameTime+1;
                 ids=frameKeys(frames);
@@ -2255,7 +2358,7 @@
             globalThis.dispatchEvent(new Event("resize"));
             return true;
         case "requests":
-            if (!(framesLeft && frameCount) && !(timersLeft && timerCount)) return takeRequests();
+            if (!activeResizes.size && !(framesLeft && frameCount) && !(timersLeft && timerCount)) return takeRequests();
             return runCallbacks();
         case "searchDelay":
             return searchDelay();
@@ -2279,7 +2382,7 @@
             if (historyURL || replaceLocation) return [];
             // The host intersects these with its own original, admitted links.
             // A changed base needs the normal post-script policy evaluation.
-            if (!listeners.get(document)?.get("DOMContentLoaded")?.length &&
+            if (!activeResizes.size && !listeners.get(document)?.get("DOMContentLoaded")?.length &&
                 !listeners.get(globalThis)?.get("DOMContentLoaded")?.length &&
                 !listeners.get(globalThis)?.get("load")?.length && typeof globalThis.onload!=="function") return [];
             const refs=new Set();

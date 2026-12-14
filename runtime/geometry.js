@@ -362,7 +362,7 @@ globalThis.__qhGeometry = function(dom) {
             const line=!flexItem && (css.display==="inline" || (!css.display && inline.test(tag)));
             const strip=row && Number.isFinite(dx) && (!css["flex-direction"] || css["flex-direction"]==="row") &&
                 (!css["flex-wrap"] || css["flex-wrap"]==="nowrap");
-            fresh.set(node,{x:left,y:top,w,h,css,margin,padding,border,adjust,strip,innerW:content,innerH:h-pt-pb,
+            fresh.set(node,{x:left,y:top,w,h,css,margin,padding,border,adjust,strip,line,innerW:content,innerH:h-pt-pb,
                 clientW:line ? 0 : w-border[1]-border[3],clientH:line ? 0 : h-border[0]-border[2]});
             extent=Math.max(extent,top+h);
             return before+h+margin[2];
