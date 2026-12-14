@@ -593,7 +593,7 @@ final class Probe {
             }
             guard page.title == String(Int(scroll.contentSize.height)) else { fail("Incorrect viewport height") }
             guard page.scrollY == 120, abs(scroll.contentView.bounds.origin.y - 120) < 1 else {
-                fail("Incorrect scroll target or position in the clip view")
+                fail("Scroll requested \\(page.scrollY ?? -1), clip \\(scroll.contentView.bounds.origin.y), document \\(canvas.frame.height), viewport \\(scroll.contentSize.height)")
             }
             print("PASS native viewport height and script-requested scroll position")
             exit(0)

@@ -527,7 +527,12 @@ final class Browser: NSObject, NSApplicationDelegate, NSWindowDelegate, NSTextFi
         }
         canvas.show(tab.page?.runs ?? [], images:tab.page?.images ?? [:], scale:tab.zoom, edits:tab.edits, controls:tab.page?.controls ?? [:], home:tab.address == "hive:home", tint:spaces.active.tint, provisional:tab.page?.provisional == true, completing:completing,
                     submitTargets:tab.page?.submitTargets ?? [:], restoringFilter:restoringFilter)
-        canvas.scroll(NSPoint(x:0,y:tab.y))
+        // The new document can be taller than the previous one. Constrain
+        // against its new size, then update the clip view and scroll bars together.
+        let clip = scroll.contentView
+        let target = NSRect(origin:NSPoint(x:0,y:tab.y),size:clip.bounds.size)
+        clip.scroll(to:clip.constrainBoundsRect(target).origin)
+        scroll.reflectScrolledClipView(clip)
         scheduleLayout()
     }
 
