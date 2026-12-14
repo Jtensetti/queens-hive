@@ -13,8 +13,11 @@ HTML = "<p>Stängt</p>"
 
 
 class PinnedScripts(unittest.TestCase):
-    def run_page(self, markup, *policies, address=SITE, data=CODE, disabled=False, **kwargs):
-        reply = Reply(HTML+markup,address,"text/html","","","",True,policies or (SELF,))
+    def run_page(self, markup, *policies, address=SITE, data=CODE, disabled=False,
+                 headerless=False, **kwargs):
+        response_policies = () if headerless else policies or (SELF,)
+        reply = Reply(HTML+markup,address,"text/html","","","",
+                      bool(response_policies),response_policies)
         with patch("browser.fetch",return_value=reply) as navigation, \
                 patch("assets.context",return_value=object()), \
                 patch("transport._exchange",side_effect=lambda *a: response(data,**kwargs)) as requests, \
@@ -61,7 +64,17 @@ class PinnedScripts(unittest.TestCase):
         upgrade='<meta http-equiv="Content-Security-Policy" content="upgrade-insecure-requests">'
         self.assertEqual(self.run_page(upgrade+plain,"script-src library.test"),
                          ("active",1,["Öppet"]))
-        self.assertEqual(self.run_page(upgrade+plain,"upgrade-insecure-requests"),
+        self.assertEqual(self.run_page(upgrade+plain,headerless=True),
+                         ("active",1,["Öppet"]))
+        cross='<script src="https://cdn.test/app.js"></script>'
+        self.assertEqual(self.run_page(upgrade+cross,headerless=True),
+                         ("blocked-csp",0,["Stängt"]))
+        inline=f'<script>{CODE.decode()}</script>'
+        self.assertEqual(self.run_page(upgrade+inline,headerless=True),
+                         ("active",0,["Öppet"]))
+        unknown=('<meta http-equiv="Content-Security-Policy" '
+                 'content="upgrade-insecure-requests; unknown-directive x">')
+        self.assertEqual(self.run_page(unknown+plain,headerless=True),
                          ("blocked-csp",0,["Stängt"]))
         inert='<template><meta http-equiv="Content-Security-Policy" content="script-src none"></template>'
         self.assertEqual(self.run_page(inert+plain,SELF),("active",1,["Öppet"]))
@@ -74,9 +87,10 @@ class PinnedScripts(unittest.TestCase):
                      "script-src 'self'; sandbox", "script-src 'self'; script-src 'none'",
                      "script-src 'unsafe-inline'", "script-src https:", "script-src *",
                      "script-src http://library.test", "script-src library.test:8443",
-                     "script-src library.test/path/", "script-src other.test", "img-src 'self'"):
+                     "script-src library.test/path/", "script-src other.test"):
             with self.subTest(rule=rule):
                 self.assertEqual(self.run_page(PIN,SELF,rule),("blocked-csp",0,["Stängt"]))
+        self.assertEqual(self.run_page(PIN,SELF,"img-src 'self'"),("active",1,["Öppet"]))
         self.assertEqual(self.run_page(PIN,"script-src library.test",address="https://library.test:8080/"),
                          ("blocked-csp",0,["Stängt"]))
         self.assertEqual(self.run_page(PIN,disabled=True)[1],0)

@@ -14,9 +14,6 @@ _KNOWN = frozenset("""
     frame-src child-src object-src worker-src media-src manifest-src frame-ancestors
     upgrade-insecure-requests block-all-mixed-content report-to report-uri
 """.split())
-_SCRIPT_NEUTRAL = frozenset(("upgrade-insecure-requests","block-all-mixed-content"))
-
-
 def split_policies(headers):
     return [p.strip(" \t") for header in headers for p in header.split(",")]
 
@@ -119,7 +116,6 @@ class NoncePolicy:
         if not headers:
             return None
         policies = []
-        effective = False
         for raw in headers:
             policy = _parse(raw)
             if not policy:
@@ -133,24 +129,24 @@ class NoncePolicy:
                 if sources is not None and ("'unsafe-inline'" not in sources or
                         any(t.lower().startswith(("'nonce-","'sha")) for t in sources)):
                     return None
-            effective |= _sources(policy,"script-src-elem","script-src","default-src") is not None
             policies.append(policy)
-        return cls(policies) if effective else None
+        # A valid CSP can restrict images, forms or connections without
+        # restricting scripts. Keep that policy so the other directives are
+        # still enforced, but don't invent a script-src 'none' fallback.
+        return cls(policies)
 
     def grants(self, nonce):
-        if not nonce or not _NONCE.fullmatch(nonce):
-            return False
-        effective = 0
         for policy in self.policies:
             sources = _sources(policy,"script-src-elem","script-src","default-src")
             if sources is None:
-                if set(policy).issubset(_SCRIPT_NEUTRAL):
-                    continue
+                continue
+            if not nonce or not _NONCE.fullmatch(nonce):
                 return False
-            effective += 1
             if not sources or "'nonce-" + nonce + "'" not in sources:
                 return False
-        return effective > 0
+        # No effective script directive means that CSP places no restriction
+        # on inline script. The realm remains restricted because a CSP exists.
+        return True
 
     def permits_script_url(self, document_url, target_url):
         """Require an exact URL source in every effective script list.
@@ -166,14 +162,16 @@ class NoncePolicy:
         for policy in self.policies:
             sources = _sources(policy,"script-src-elem","script-src","default-src")
             if sources is None:
-                if set(policy).issubset(_SCRIPT_NEUTRAL):
-                    continue
-                return False
+                continue
             effective += 1
             if (not sources or any(t.lower() in ("'none'","'strict-dynamic'") for t in sources)
                     or not any(_matches_source(token,document,target) for token in sources)):
                 return False
-        return effective > 0
+        # A parsed policy without script-src, script-src-elem or default-src
+        # does not expand Crownboard's ordinary script boundary. Same-origin
+        # remains available; cross-origin still requires an explicit source in
+        # every effective script policy.
+        return effective > 0 or document[:2] == target[:2]
 
     def permits_url(self, directive, document_url, target_url):
         """Match one HTTPS connection target against every effective policy.

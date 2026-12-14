@@ -4,6 +4,22 @@ import xml.etree.ElementTree as ET
 
 URL = re.compile(r"""(?:^|;)\s*(background-image|mask-image)\s*:\s*url\(\s*['"]?([^'"()\s]+)['"]?\s*\)""",re.I)
 COLOR = re.compile(r"(--[\w-]+)\s*:\s*(#[\da-fA-F]{6})\b")
+SRCSET_WIDTH = re.compile(r"([^\s,]+)[ \t\r\n\f]+([1-9][0-9]{0,4})w")
+
+
+def width_srcset(value):
+    """Parse the bounded, unambiguous width-descriptor subset of srcset."""
+    if not value or len(value)>16384 or value.lower().startswith("data:"):
+        return None
+    out = []
+    for part in value.split(","):
+        match = SRCSET_WIDTH.fullmatch(part.strip())
+        if not match or len(match[1])>2048 or match[1].lower().startswith("data:"):
+            return None
+        out.append((int(match[2]),match[1]))
+        if len(out)>32:
+            return None
+    return out if len({width for width,_ in out})==len(out) else None
 
 
 def svg_paths(data):
@@ -129,6 +145,41 @@ def decorate(session,runs):
             li = next((j for j in reversed(n["path"]) if nodes[j]["tag"]=="li"),None)
             if li is not None and nodes[li]["parent"] in grids:
                 masks[li] = match[2]
+    # Some responsive hero components keep a tiny background placeholder and
+    # put one responsive image directly inside the same otherwise-empty
+    # element. Painting both the placeholder container and its children makes
+    # the photograph appear twice and separates the following controls from
+    # their cover. Compact only this unambiguous shape: no direct text/content,
+    # image container, an admitted fallback URL and an entirely valid
+    # width-descriptor srcset for deterministic selection. Multiple image
+    # siblings may be a gallery or layered artwork and are left untouched.
+    cover_children = {}
+    covered_images = set()
+    for parent in backgrounds:
+        children = nodes[parent]["children"]
+        content = tree.dom[parent][3]
+        if (len(children)!=1 or nodes[children[0]]["tag"]!="img" or
+                any(isinstance(row,str) and row.strip() for row in content)):
+            continue
+        attrs = [tree.dom[i][2] for i in children]
+        if len({a.get("alt","") for a in attrs})!=1 or any(not tree.images.get(str(i)) for i in children):
+            continue
+        candidates = []
+        valid = True
+        for order,(i,a) in enumerate(zip(children,attrs)):
+            srcset = a.get("srcset","")
+            variants = width_srcset(srcset)
+            if variants is None:
+                valid = False
+                break
+            candidates.extend((width,order,variant,i) for width,variant in variants)
+        if not valid or not candidates or len(candidates)>32:
+            continue
+        large = [row for row in candidates if row[0]>=session.width]
+        chosen = min(large,key=lambda row:(row[0],row[1])) if large else \
+                 max(candidates,key=lambda row:(row[0],-row[1]))
+        cover_children[parent] = chosen[3],chosen[2]
+        covered_images.update(children)
     # Only compact a site banner when it has a linked logo and navigation.
     headers = set()
     for i,n in enumerate(nodes):
@@ -173,11 +224,17 @@ def decorate(session,runs):
         # Scrolling and link hit testing still need the DOM mapping after decoration.
         i = r["node"]
         path = nodes[i]["path"]
+        if r["kind"]=="image" and i in covered_images:
+            # The selected real variant is painted by the parent's cover run;
+            # every direct child must be suppressed to avoid duplicate paint.
+            r.update(kind="skip",image="",target=-1,href="")
         if r["kind"]=="image":
             refs[str(i)] = tree.images.get(str(i),"")
         if i in backgrounds and i not in used and r["kind"]=="block":
-            refs[str(i)] = backgrounds[i]
-            r.update(kind="image",image=str(i),visual="cover")
+            selected = cover_children.get(i)
+            refs[str(i)] = selected[1] if selected is not None else backgrounds[i]
+            alt = tree.dom[selected[0]][2].get("alt","") if selected is not None else r.get("data","")
+            r.update(kind="image",image=str(i),visual="cover",data=alt)
             used.add(i)
         if r["kind"]=="input" and r["target"] in forms:
             r.update(visual="search",accent=primary)

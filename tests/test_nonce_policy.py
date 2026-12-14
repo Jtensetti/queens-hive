@@ -76,10 +76,23 @@ class Nonces(unittest.TestCase):
         self.assertTrue(policy.permits_script_url(SITE,SITE+"app.js"))
         self.assertTrue(policy.grants(TOKEN))
 
+        neutral=NoncePolicy.from_headers([
+            "upgrade-insecure-requests; img-src 'self'; connect-src 'self'"],tree)
+        self.assertIsNotNone(neutral)
+        self.assertTrue(neutral.permits_script_url(SITE,SITE+"app.js"))
+        self.assertFalse(neutral.permits_script_url(SITE,"https://cdn.test/app.js"))
+        self.assertTrue(neutral.grants(None))
+
         inert=Document(SITE)
         inert.feed('<template><meta http-equiv="Content-Security-Policy" content="script-src none"></template>')
         inert.close()
         self.assertFalse(inert.csp)
+
+        for invalid in ("upgrade-insecure-requests; unknown-directive x",
+                        "upgrade-insecure-requests; upgrade-insecure-requests",
+                        "upgrade-insecure-requests\u00a0"):
+            with self.subTest(invalid=invalid):
+                self.assertIsNone(NoncePolicy.from_headers([invalid],tree))
 
     def test_exact_https_host_port_and_path_sources(self):
         def permits(source,target,second=None):

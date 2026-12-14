@@ -26,8 +26,9 @@ HTML = """<header><a href="/"><img src="/logo.png"></a><a href="/help">Help</a><
 
 
 class Progressive(unittest.TestCase):
-    def run_job(self, *, live=False, progressive=False, delay=False, events=(), html=HTML):
-        job = dict(address=BASE, mode="compatible", live=live, progressive=progressive)
+    def run_job(self, *, live=False, progressive=False, delay=False, events=(), html=HTML,
+                width=1280, expected=("logo.png","cover.png","last.png")):
+        job = dict(address=BASE, mode="compatible", live=live, progressive=progressive,width=width)
         stdin = SimpleNamespace(buffer=BytesIO(b"".join((json.dumps(x)+"\n").encode() for x in [job,*events])))
         document = Reply(html,BASE,"text/html","TLS","group","cipher")
         unblock = Event()
@@ -57,7 +58,7 @@ class Progressive(unittest.TestCase):
             browser.main()
         self.assertEqual(drain.call_count,1+len(events))
         self.assertEqual(Counter(call.args[0] for call in fetch.call_args_list),
-                         Counter(BASE+x for x in ("logo.png","cover.png","last.png")))
+                         Counter(BASE+x for x in expected))
         return frames
 
     def test_slow_logo_with_ready_cover_and_later_images(self):
@@ -102,6 +103,43 @@ class Progressive(unittest.TestCase):
                             self.assertEqual(page["pendingSearchTargets"],[])
                         else:
                             self.assertIn(go["target"],page["pendingSearchTargets"])
+
+    def test_responsive_image_replaces_placeholder_without_duplicate_paint(self):
+        html = """<header><a href=\"/\"><img src=\"/logo.png\"></a></header>
+<main><div style=\"background-image:url(/placeholder.png)\">
+  <img src=\"/large.png\" width=\"1920\" alt=\"Harbour\"
+       srcset=\"/small.png 640w, /medium.png 1024w, /large.png 1920w\">
+</div><form action=\"/search\"><input type=\"search\" name=\"q\"><button>Go</button></form></main>"""
+        frame, = self.run_job(html=html,width=1024,expected=("logo.png","medium.png"))
+        page = json.loads(frame)
+        cover, = [r for r in page["runs"] if r.get("visual")=="cover"]
+        self.assertEqual((cover["image"],cover["data"]),("/medium.png","Harbour"))
+        self.assertEqual([r["data"] for r in page["runs"] if r["kind"]=="skip" and r["data"]=="Harbour"],
+                         ["Harbour"])
+        self.assertNotIn("/placeholder.png",page["images"])
+        self.assertNotIn("/small.png",page["images"])
+        self.assertNotIn("/large.png",page["images"])
+        self.assertEqual([r.get("visual") for r in page["runs"] if r["kind"] in ("image","input")],
+                         [None,"cover","search"])
+
+    def test_ambiguous_responsive_cover_is_not_compacted(self):
+        html = """<div style=\"background-image:url(/placeholder.png)\">
+  <img src=\"/fallback.png\" width=\"1280\" alt=\"Harbour\" srcset=\"/one.png 1x, /two.png 2x\">
+</div>"""
+        frame, = self.run_job(html=html,expected=("placeholder.png","fallback.png"))
+        page = json.loads(frame)
+        self.assertEqual([r["image"] for r in page["runs"] if r["kind"]=="image"],
+                         ["/placeholder.png","/fallback.png"])
+
+    def test_multiple_background_image_children_are_not_treated_as_variants(self):
+        html = """<div style="background-image:url(/placeholder.png)">
+  <img src="/one.png" width="640" alt="Layer">
+  <img src="/two.png" width="1280" alt="Layer">
+</div>"""
+        frame, = self.run_job(html=html,expected=("placeholder.png","one.png","two.png"))
+        page = json.loads(frame)
+        self.assertEqual([r["image"] for r in page["runs"] if r["kind"]=="image"],
+                         ["/placeholder.png","/one.png","/two.png"])
 
     def test_preview_never_queues_credentials_or_post(self):
         for html in (HTML.replace("<button>", "<button formmethod=post>"),

@@ -557,6 +557,7 @@ final class Canvas: NSView, NSTextFieldDelegate {
                     y=box.maxY
                     if wide { cover=box }
                     if !destination(r).isEmpty { regions.append((destination(r),box)) }
+                    if !r.data.isEmpty { plain += r.data + "\n" }
                     continue
                 }
                 if let picture = bitmaps[r.image] {
