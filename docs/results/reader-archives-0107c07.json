@@ -1,0 +1,82 @@
+{
+  "commit": "0107c075392973b61fa9fb020fa5a6c03441c550",
+  "workflows": [
+    49189086904,
+    49189086875
+  ],
+  "method": "Offline inspection of CI packages. Validate each nested archive CRC, the desktop Java classes and launcher magic, Android manifest and DEX magic, iOS executable CPU and app ID. No assertion of physical device execution. Image dimensions and hashes refer to CI captures.",
+  "packages": {
+    "windows/QueensHive.tar.gz": {
+      "artifact": 16707431575,
+      "bytes": 23844235,
+      "sha256": "42a1ba38de964310aac09eea98b339cdfcf4d3aacea825fbf21c0ed095fdbd19"
+    },
+    "linux/QueensHive.tar.gz": {
+      "artifact": 16707536151,
+      "bytes": 27977907,
+      "sha256": "5b13bc20230b08033b5375408d05e727a0e22ca8a281b930b8c0c0c296128157"
+    },
+    "android/QueensHive-debug.apk": {
+      "artifact": 16707546188,
+      "bytes": 451600,
+      "sha256": "6e6bfd5f76722e74ead00d9b6866f79c648132a330a880fd37d915bb191d65b1"
+    },
+    "android/QueensHive-release-unsigned.apk": {
+      "artifact": 16707546188,
+      "bytes": 390852,
+      "sha256": "7c890d165188215579eb1d124c71d26b8fae181666f6363d0630233b66f806ee"
+    },
+    "ios/QueensHive-iphoneos.zip": {
+      "artifact": 16707860515,
+      "bytes": 129178,
+      "sha256": "8953022d335b41425daae14416a4d0adb5dca9f879b5a2898616c5a7a592b093"
+    },
+    "ios/QueensHive-iphonesimulator.zip": {
+      "artifact": 16707860515,
+      "bytes": 134371,
+      "sha256": "a0574036cea9519d35077eb1ed4b294f0621a66d6d2d4f0114f601d80533a744"
+    }
+  },
+  "captures": {
+    "windows/small.png": {
+      "artifact": 16707237144,
+      "pixels": [
+        604,
+        391
+      ],
+      "sha256": "0817743719c78e9895f5aa8b62e8d055f9a4ccac881c2179fe2245798b8859fc"
+    },
+    "windows/start.png": {
+      "artifact": 16707237144,
+      "pixels": [
+        984,
+        681
+      ],
+      "sha256": "aeb4e2d08f28f7cf6520a62fe93d05bc1526ee36f78e2373475f3a7280a874c0"
+    },
+    "linux/small.png": {
+      "artifact": 16707650785,
+      "pixels": [
+        620,
+        430
+      ],
+      "sha256": "79ff02815fd3c2efa7093f67e1136fbfc03acc6f5a56dfbc8a7ddf478c0bae84"
+    },
+    "linux/start.png": {
+      "artifact": 16707650785,
+      "pixels": [
+        1000,
+        720
+      ],
+      "sha256": "90f4d09e8ebbb8c5db23db0d72459f8d11abf9eae19baaf6f98116965163353e"
+    },
+    "ios/first.png": {
+      "artifact": 16707787240,
+      "pixels": [
+        1206,
+        2622
+      ],
+      "sha256": "9f874de5bc46f1cda148f7aa03e1f412c5ba32150ef45afcc5e8c2186c361146"
+    }
+  }
+}

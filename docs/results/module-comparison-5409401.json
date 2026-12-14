@@ -1,0 +1,827 @@
+{
+  "method": "Each case has identical local HTML, response files, script-src self, integrity tags and connect-src none. Compare document titles after load. The fixtures are tests/module_cases.py, run with the two Linux Crownboard versions and the four macOS Playwright references in tests/visual/reference_modules.py. No external requests or unmodified WPT cases in this count. Unsupported imports remain as differences. A title match does not establish full module or network compatibility.",
+  "referenceRun": 49188629586,
+  "artifact": 16706663358,
+  "versions": {
+    "chromium": "141.0.7390.37",
+    "chrome": "158.0.8127.108",
+    "webkit": "26.0",
+    "firefox": "142.0.1"
+  },
+  "scores": {
+    "673a2fd": {
+      "matched": 10,
+      "total": 14,
+      "errors": []
+    },
+    "5409401": {
+      "matched": 10,
+      "total": 14,
+      "errors": []
+    },
+    "chromium": {
+      "matched": 14,
+      "total": 14,
+      "errors": []
+    },
+    "chrome": {
+      "matched": 14,
+      "total": 14,
+      "errors": []
+    },
+    "webkit": {
+      "matched": 14,
+      "total": 14,
+      "errors": []
+    },
+    "firefox": {
+      "matched": 14,
+      "total": 14,
+      "errors": []
+    }
+  },
+  "cases": {
+    "673a2fd": {
+      "import-first": {
+        "title": "Öppet 1",
+        "expected": "Öppet 1",
+        "matched": true,
+        "requests": [
+          "/dist/main.js",
+          "/shared/name.js?v=1"
+        ],
+        "scriptErrors": 0
+      },
+      "dependency-first": {
+        "title": "Öppet 1",
+        "expected": "Öppet 1",
+        "matched": true,
+        "requests": [
+          "/dist/main.js",
+          "/shared/name.js?v=1"
+        ],
+        "scriptErrors": 0
+      },
+      "entry-twice": {
+        "title": "Start!",
+        "expected": "Start!",
+        "matched": true,
+        "requests": [
+          "/dist/main.js"
+        ],
+        "scriptErrors": 0
+      },
+      "shared-sibling": {
+        "title": "Öppet 11",
+        "expected": "Öppet 11",
+        "matched": true,
+        "requests": [
+          "/dist/b.js",
+          "/dist/main.js",
+          "/shared/name.js?v=1"
+        ],
+        "scriptErrors": 0
+      },
+      "two-queries": {
+        "title": "V2",
+        "expected": "V2",
+        "matched": true,
+        "requests": [
+          "/dist/main.js",
+          "/shared/name.js?v=1",
+          "/shared/name.js?v=2"
+        ],
+        "scriptErrors": 0
+      },
+      "re-export": {
+        "title": "Öppet nu",
+        "expected": "Öppet nu",
+        "matched": true,
+        "requests": [
+          "/dist/link.js",
+          "/dist/main.js",
+          "/shared/name.js?v=1"
+        ],
+        "scriptErrors": 0
+      },
+      "top-level-await": {
+        "title": "Klar",
+        "expected": "Klar",
+        "matched": true,
+        "requests": [
+          "/dist/main.js"
+        ],
+        "scriptErrors": 0
+      },
+      "export-then": {
+        "title": "Klar",
+        "expected": "Klar",
+        "matched": true,
+        "requests": [
+          "/dist/main.js"
+        ],
+        "scriptErrors": 0
+      },
+      "abort-once": {
+        "title": "stopp 1",
+        "expected": "stopp 1",
+        "matched": true,
+        "requests": [
+          "/dist/main.js"
+        ],
+        "scriptErrors": 0
+      },
+      "abort-before-fetch": {
+        "title": "AbortError",
+        "expected": "AbortError",
+        "matched": true,
+        "requests": [
+          "/dist/main.js"
+        ],
+        "scriptErrors": 0
+      },
+      "unlisted-import": {
+        "title": "Start",
+        "expected": "Öppet 1",
+        "matched": false,
+        "requests": [
+          "/dist/main.js"
+        ],
+        "scriptErrors": 1
+      },
+      "cycle": {
+        "title": "Start",
+        "expected": "StartBA",
+        "matched": false,
+        "requests": [
+          "/dist/b.js",
+          "/dist/main.js"
+        ],
+        "scriptErrors": 2
+      },
+      "absolute-url": {
+        "title": "Start",
+        "expected": "Öppet 1",
+        "matched": false,
+        "requests": [
+          "/dist/main.js",
+          "/shared/name.js?v=1"
+        ],
+        "scriptErrors": 1
+      },
+      "dot-segment": {
+        "title": "Start",
+        "expected": "Öppet 1",
+        "matched": false,
+        "requests": [
+          "/dist/main.js",
+          "/shared/name.js?v=1"
+        ],
+        "scriptErrors": 1
+      }
+    },
+    "5409401": {
+      "import-first": {
+        "title": "Öppet 1",
+        "expected": "Öppet 1",
+        "matched": true,
+        "requests": [
+          "/dist/main.js",
+          "/shared/name.js?v=1"
+        ],
+        "scriptErrors": 0
+      },
+      "dependency-first": {
+        "title": "Öppet 1",
+        "expected": "Öppet 1",
+        "matched": true,
+        "requests": [
+          "/dist/main.js",
+          "/shared/name.js?v=1"
+        ],
+        "scriptErrors": 0
+      },
+      "entry-twice": {
+        "title": "Start!",
+        "expected": "Start!",
+        "matched": true,
+        "requests": [
+          "/dist/main.js"
+        ],
+        "scriptErrors": 0
+      },
+      "shared-sibling": {
+        "title": "Öppet 11",
+        "expected": "Öppet 11",
+        "matched": true,
+        "requests": [
+          "/dist/b.js",
+          "/dist/main.js",
+          "/shared/name.js?v=1"
+        ],
+        "scriptErrors": 0
+      },
+      "two-queries": {
+        "title": "V2",
+        "expected": "V2",
+        "matched": true,
+        "requests": [
+          "/dist/main.js",
+          "/shared/name.js?v=1",
+          "/shared/name.js?v=2"
+        ],
+        "scriptErrors": 0
+      },
+      "re-export": {
+        "title": "Öppet nu",
+        "expected": "Öppet nu",
+        "matched": true,
+        "requests": [
+          "/dist/link.js",
+          "/dist/main.js",
+          "/shared/name.js?v=1"
+        ],
+        "scriptErrors": 0
+      },
+      "top-level-await": {
+        "title": "Klar",
+        "expected": "Klar",
+        "matched": true,
+        "requests": [
+          "/dist/main.js"
+        ],
+        "scriptErrors": 0
+      },
+      "export-then": {
+        "title": "Klar",
+        "expected": "Klar",
+        "matched": true,
+        "requests": [
+          "/dist/main.js"
+        ],
+        "scriptErrors": 0
+      },
+      "abort-once": {
+        "title": "stopp 1",
+        "expected": "stopp 1",
+        "matched": true,
+        "requests": [
+          "/dist/main.js"
+        ],
+        "scriptErrors": 0
+      },
+      "abort-before-fetch": {
+        "title": "AbortError",
+        "expected": "AbortError",
+        "matched": true,
+        "requests": [
+          "/dist/main.js"
+        ],
+        "scriptErrors": 0
+      },
+      "unlisted-import": {
+        "title": "Start",
+        "expected": "Öppet 1",
+        "matched": false,
+        "requests": [
+          "/dist/main.js"
+        ],
+        "scriptErrors": 1
+      },
+      "cycle": {
+        "title": "Start",
+        "expected": "StartBA",
+        "matched": false,
+        "requests": [
+          "/dist/b.js",
+          "/dist/main.js"
+        ],
+        "scriptErrors": 2
+      },
+      "absolute-url": {
+        "title": "Start",
+        "expected": "Öppet 1",
+        "matched": false,
+        "requests": [
+          "/dist/main.js",
+          "/shared/name.js?v=1"
+        ],
+        "scriptErrors": 1
+      },
+      "dot-segment": {
+        "title": "Start",
+        "expected": "Öppet 1",
+        "matched": false,
+        "requests": [
+          "/dist/main.js",
+          "/shared/name.js?v=1"
+        ],
+        "scriptErrors": 1
+      }
+    },
+    "chromium": {
+      "import-first": {
+        "title": "Öppet 1",
+        "expected": "Öppet 1",
+        "matched": true,
+        "requests": [
+          "/dist/main.js",
+          "/shared/name.js?v=1"
+        ]
+      },
+      "dependency-first": {
+        "title": "Öppet 1",
+        "expected": "Öppet 1",
+        "matched": true,
+        "requests": [
+          "/dist/main.js",
+          "/shared/name.js?v=1"
+        ]
+      },
+      "entry-twice": {
+        "title": "Start!",
+        "expected": "Start!",
+        "matched": true,
+        "requests": [
+          "/dist/main.js"
+        ]
+      },
+      "shared-sibling": {
+        "title": "Öppet 11",
+        "expected": "Öppet 11",
+        "matched": true,
+        "requests": [
+          "/dist/b.js",
+          "/dist/main.js",
+          "/shared/name.js?v=1"
+        ]
+      },
+      "two-queries": {
+        "title": "V2",
+        "expected": "V2",
+        "matched": true,
+        "requests": [
+          "/dist/main.js",
+          "/shared/name.js?v=1",
+          "/shared/name.js?v=2"
+        ]
+      },
+      "re-export": {
+        "title": "Öppet nu",
+        "expected": "Öppet nu",
+        "matched": true,
+        "requests": [
+          "/dist/link.js",
+          "/dist/main.js",
+          "/shared/name.js?v=1"
+        ]
+      },
+      "top-level-await": {
+        "title": "Klar",
+        "expected": "Klar",
+        "matched": true,
+        "requests": [
+          "/dist/main.js"
+        ]
+      },
+      "export-then": {
+        "title": "Klar",
+        "expected": "Klar",
+        "matched": true,
+        "requests": [
+          "/dist/main.js"
+        ]
+      },
+      "abort-once": {
+        "title": "stopp 1",
+        "expected": "stopp 1",
+        "matched": true,
+        "requests": [
+          "/dist/main.js"
+        ]
+      },
+      "abort-before-fetch": {
+        "title": "AbortError",
+        "expected": "AbortError",
+        "matched": true,
+        "requests": [
+          "/dist/main.js"
+        ]
+      },
+      "unlisted-import": {
+        "title": "Öppet 1",
+        "expected": "Öppet 1",
+        "matched": true,
+        "requests": [
+          "/dist/main.js",
+          "/shared/name.js?v=1"
+        ]
+      },
+      "cycle": {
+        "title": "StartBA",
+        "expected": "StartBA",
+        "matched": true,
+        "requests": [
+          "/dist/b.js",
+          "/dist/main.js"
+        ]
+      },
+      "absolute-url": {
+        "title": "Öppet 1",
+        "expected": "Öppet 1",
+        "matched": true,
+        "requests": [
+          "/dist/main.js",
+          "/shared/name.js?v=1"
+        ]
+      },
+      "dot-segment": {
+        "title": "Öppet 1",
+        "expected": "Öppet 1",
+        "matched": true,
+        "requests": [
+          "/dist/main.js",
+          "/shared/name.js?v=1"
+        ]
+      }
+    },
+    "chrome": {
+      "import-first": {
+        "title": "Öppet 1",
+        "expected": "Öppet 1",
+        "matched": true,
+        "requests": [
+          "/dist/main.js",
+          "/shared/name.js?v=1"
+        ]
+      },
+      "dependency-first": {
+        "title": "Öppet 1",
+        "expected": "Öppet 1",
+        "matched": true,
+        "requests": [
+          "/dist/main.js",
+          "/shared/name.js?v=1"
+        ]
+      },
+      "entry-twice": {
+        "title": "Start!",
+        "expected": "Start!",
+        "matched": true,
+        "requests": [
+          "/dist/main.js"
+        ]
+      },
+      "shared-sibling": {
+        "title": "Öppet 11",
+        "expected": "Öppet 11",
+        "matched": true,
+        "requests": [
+          "/dist/b.js",
+          "/dist/main.js",
+          "/shared/name.js?v=1"
+        ]
+      },
+      "two-queries": {
+        "title": "V2",
+        "expected": "V2",
+        "matched": true,
+        "requests": [
+          "/dist/main.js",
+          "/shared/name.js?v=1",
+          "/shared/name.js?v=2"
+        ]
+      },
+      "re-export": {
+        "title": "Öppet nu",
+        "expected": "Öppet nu",
+        "matched": true,
+        "requests": [
+          "/dist/link.js",
+          "/dist/main.js",
+          "/shared/name.js?v=1"
+        ]
+      },
+      "top-level-await": {
+        "title": "Klar",
+        "expected": "Klar",
+        "matched": true,
+        "requests": [
+          "/dist/main.js"
+        ]
+      },
+      "export-then": {
+        "title": "Klar",
+        "expected": "Klar",
+        "matched": true,
+        "requests": [
+          "/dist/main.js"
+        ]
+      },
+      "abort-once": {
+        "title": "stopp 1",
+        "expected": "stopp 1",
+        "matched": true,
+        "requests": [
+          "/dist/main.js"
+        ]
+      },
+      "abort-before-fetch": {
+        "title": "AbortError",
+        "expected": "AbortError",
+        "matched": true,
+        "requests": [
+          "/dist/main.js"
+        ]
+      },
+      "unlisted-import": {
+        "title": "Öppet 1",
+        "expected": "Öppet 1",
+        "matched": true,
+        "requests": [
+          "/dist/main.js",
+          "/shared/name.js?v=1"
+        ]
+      },
+      "cycle": {
+        "title": "StartBA",
+        "expected": "StartBA",
+        "matched": true,
+        "requests": [
+          "/dist/b.js",
+          "/dist/main.js"
+        ]
+      },
+      "absolute-url": {
+        "title": "Öppet 1",
+        "expected": "Öppet 1",
+        "matched": true,
+        "requests": [
+          "/dist/main.js",
+          "/shared/name.js?v=1"
+        ]
+      },
+      "dot-segment": {
+        "title": "Öppet 1",
+        "expected": "Öppet 1",
+        "matched": true,
+        "requests": [
+          "/dist/main.js",
+          "/shared/name.js?v=1"
+        ]
+      }
+    },
+    "webkit": {
+      "import-first": {
+        "title": "Öppet 1",
+        "expected": "Öppet 1",
+        "matched": true,
+        "requests": [
+          "/dist/main.js",
+          "/shared/name.js?v=1"
+        ]
+      },
+      "dependency-first": {
+        "title": "Öppet 1",
+        "expected": "Öppet 1",
+        "matched": true,
+        "requests": [
+          "/dist/main.js",
+          "/shared/name.js?v=1"
+        ]
+      },
+      "entry-twice": {
+        "title": "Start!",
+        "expected": "Start!",
+        "matched": true,
+        "requests": [
+          "/dist/main.js"
+        ]
+      },
+      "shared-sibling": {
+        "title": "Öppet 11",
+        "expected": "Öppet 11",
+        "matched": true,
+        "requests": [
+          "/dist/b.js",
+          "/dist/main.js",
+          "/shared/name.js?v=1"
+        ]
+      },
+      "two-queries": {
+        "title": "V2",
+        "expected": "V2",
+        "matched": true,
+        "requests": [
+          "/dist/main.js",
+          "/shared/name.js?v=1",
+          "/shared/name.js?v=2"
+        ]
+      },
+      "re-export": {
+        "title": "Öppet nu",
+        "expected": "Öppet nu",
+        "matched": true,
+        "requests": [
+          "/dist/link.js",
+          "/dist/main.js",
+          "/shared/name.js?v=1"
+        ]
+      },
+      "top-level-await": {
+        "title": "Klar",
+        "expected": "Klar",
+        "matched": true,
+        "requests": [
+          "/dist/main.js"
+        ]
+      },
+      "export-then": {
+        "title": "Klar",
+        "expected": "Klar",
+        "matched": true,
+        "requests": [
+          "/dist/main.js"
+        ]
+      },
+      "abort-once": {
+        "title": "stopp 1",
+        "expected": "stopp 1",
+        "matched": true,
+        "requests": [
+          "/dist/main.js"
+        ]
+      },
+      "abort-before-fetch": {
+        "title": "AbortError",
+        "expected": "AbortError",
+        "matched": true,
+        "requests": [
+          "/dist/main.js"
+        ]
+      },
+      "unlisted-import": {
+        "title": "Öppet 1",
+        "expected": "Öppet 1",
+        "matched": true,
+        "requests": [
+          "/dist/main.js",
+          "/shared/name.js?v=1"
+        ]
+      },
+      "cycle": {
+        "title": "StartBA",
+        "expected": "StartBA",
+        "matched": true,
+        "requests": [
+          "/dist/b.js",
+          "/dist/main.js"
+        ]
+      },
+      "absolute-url": {
+        "title": "Öppet 1",
+        "expected": "Öppet 1",
+        "matched": true,
+        "requests": [
+          "/dist/main.js",
+          "/shared/name.js?v=1"
+        ]
+      },
+      "dot-segment": {
+        "title": "Öppet 1",
+        "expected": "Öppet 1",
+        "matched": true,
+        "requests": [
+          "/dist/main.js",
+          "/shared/name.js?v=1"
+        ]
+      }
+    },
+    "firefox": {
+      "import-first": {
+        "title": "Öppet 1",
+        "expected": "Öppet 1",
+        "matched": true,
+        "requests": [
+          "/dist/main.js",
+          "/shared/name.js?v=1"
+        ]
+      },
+      "dependency-first": {
+        "title": "Öppet 1",
+        "expected": "Öppet 1",
+        "matched": true,
+        "requests": [
+          "/dist/main.js",
+          "/shared/name.js?v=1"
+        ]
+      },
+      "entry-twice": {
+        "title": "Start!",
+        "expected": "Start!",
+        "matched": true,
+        "requests": [
+          "/dist/main.js"
+        ]
+      },
+      "shared-sibling": {
+        "title": "Öppet 11",
+        "expected": "Öppet 11",
+        "matched": true,
+        "requests": [
+          "/dist/b.js",
+          "/dist/main.js",
+          "/shared/name.js?v=1"
+        ]
+      },
+      "two-queries": {
+        "title": "V2",
+        "expected": "V2",
+        "matched": true,
+        "requests": [
+          "/dist/main.js",
+          "/shared/name.js?v=1",
+          "/shared/name.js?v=2"
+        ]
+      },
+      "re-export": {
+        "title": "Öppet nu",
+        "expected": "Öppet nu",
+        "matched": true,
+        "requests": [
+          "/dist/link.js",
+          "/dist/main.js",
+          "/shared/name.js?v=1"
+        ]
+      },
+      "top-level-await": {
+        "title": "Klar",
+        "expected": "Klar",
+        "matched": true,
+        "requests": [
+          "/dist/main.js"
+        ]
+      },
+      "export-then": {
+        "title": "Klar",
+        "expected": "Klar",
+        "matched": true,
+        "requests": [
+          "/dist/main.js"
+        ]
+      },
+      "abort-once": {
+        "title": "stopp 1",
+        "expected": "stopp 1",
+        "matched": true,
+        "requests": [
+          "/dist/main.js"
+        ]
+      },
+      "abort-before-fetch": {
+        "title": "AbortError",
+        "expected": "AbortError",
+        "matched": true,
+        "requests": [
+          "/dist/main.js"
+        ]
+      },
+      "unlisted-import": {
+        "title": "Öppet 1",
+        "expected": "Öppet 1",
+        "matched": true,
+        "requests": [
+          "/dist/main.js",
+          "/shared/name.js?v=1"
+        ]
+      },
+      "cycle": {
+        "title": "StartBA",
+        "expected": "StartBA",
+        "matched": true,
+        "requests": [
+          "/dist/b.js",
+          "/dist/main.js"
+        ]
+      },
+      "absolute-url": {
+        "title": "Öppet 1",
+        "expected": "Öppet 1",
+        "matched": true,
+        "requests": [
+          "/dist/main.js",
+          "/shared/name.js?v=1"
+        ]
+      },
+      "dot-segment": {
+        "title": "Öppet 1",
+        "expected": "Öppet 1",
+        "matched": true,
+        "requests": [
+          "/dist/main.js",
+          "/shared/name.js?v=1"
+        ]
+      }
+    }
+  }
+}

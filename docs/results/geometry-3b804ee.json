@@ -1,0 +1,192 @@
+{
+  "commit": "3b804ee",
+  "reference": "Chromium 158.0.8127.0",
+  "platform": "Linux headless",
+  "method": "Replayed a saved start page with the original CSP, no external styles or images and eight same-origin scripts matched by exact URL from the search capture. No API calls. Uninstrumented restricted engine returned one listener error. A local diagnostic process identified the first failing call by position. Separate synthetic checks compare title strings with fresh DOMs, network blocked and the same script. A missing method counts as a failure even when a hidden element should have a zero rectangle. No real window, screenshot or WPT scores.",
+  "home": {
+    "url": "https://www.trelleborg.se/",
+    "html_sha256": "8b06bf2ec876cf393491d4eb8cc41121bdad7a1ceb091c0f8f8edcbb031ab53f",
+    "script_sha256": "7f53828017afe28c2a76d16f9088ba8ff08fcac9a91f97fce87b03d2772f7923",
+    "line": 2,
+    "column": 9009,
+    "call": "getBoundingClientRect",
+    "listenerErrors": 1,
+    "failedSources": []
+  },
+  "html": "<!doctype html><html><head><title>Geometry</title><style>\nhtml,body{margin:0;padding:0}body{min-height:1800px}\nmain{width:50%;margin:12px 0 0 18px}\n.item{box-sizing:border-box;width:100%;height:44px;padding:8px;border:2px solid}\n</style></head><body><main id=\"box\"><div id=\"a\" class=\"item\">One</div><div id=\"b\" class=\"item\">Two</div></main></body></html>",
+  "script": {
+    "available width": "try{document.title=JSON.stringify((()=>{\n const box=document.getElementById(\"box\"),a=document.getElementById(\"a\"),b=document.getElementById(\"b\");\n function rect(el){const {x,y,width,height}=el.getBoundingClientRect();return [x,y,width,height]}\n return [innerWidth,document.documentElement.clientWidth];})())}catch(e){document.title=\"Exception:\"+e.name}",
+    "block": "try{document.title=JSON.stringify((()=>{\n const box=document.getElementById(\"box\"),a=document.getElementById(\"a\"),b=document.getElementById(\"b\");\n function rect(el){const {x,y,width,height}=el.getBoundingClientRect();return [x,y,width,height]}\n return rect(a)})())}catch(e){document.title=\"Exception:\"+e.name}",
+    "next sibling": "try{document.title=JSON.stringify((()=>{\n const box=document.getElementById(\"box\"),a=document.getElementById(\"a\"),b=document.getElementById(\"b\");\n function rect(el){const {x,y,width,height}=el.getBoundingClientRect();return [x,y,width,height]}\n return rect(b)})())}catch(e){document.title=\"Exception:\"+e.name}",
+    "hidden": "try{document.title=JSON.stringify((()=>{\n const box=document.getElementById(\"box\"),a=document.getElementById(\"a\"),b=document.getElementById(\"b\");\n function rect(el){const {x,y,width,height}=el.getBoundingClientRect();return [x,y,width,height]}\n a.hidden=true;return [rect(a),rect(b)]})())}catch(e){document.title=\"Exception:\"+e.name}",
+    "removed": "try{document.title=JSON.stringify((()=>{\n const box=document.getElementById(\"box\"),a=document.getElementById(\"a\"),b=document.getElementById(\"b\");\n function rect(el){const {x,y,width,height}=el.getBoundingClientRect();return [x,y,width,height]}\n a.remove();return [rect(a),rect(b)]})())}catch(e){document.title=\"Exception:\"+e.name}",
+    "style mutation": "try{document.title=JSON.stringify((()=>{\n const box=document.getElementById(\"box\"),a=document.getElementById(\"a\"),b=document.getElementById(\"b\");\n function rect(el){const {x,y,width,height}=el.getBoundingClientRect();return [x,y,width,height]}\n a.setAttribute(\"style\",\"width:33px;height:7px\");return [rect(a),rect(b)]})())}catch(e){document.title=\"Exception:\"+e.name}",
+    "scroll": "try{document.title=JSON.stringify((()=>{\n const box=document.getElementById(\"box\"),a=document.getElementById(\"a\"),b=document.getElementById(\"b\");\n function rect(el){const {x,y,width,height}=el.getBoundingClientRect();return [x,y,width,height]}\n window.scrollTo(0,12);return rect(b)})())}catch(e){document.title=\"Exception:\"+e.name}",
+    "client and offset": "try{document.title=JSON.stringify((()=>{\n const box=document.getElementById(\"box\"),a=document.getElementById(\"a\"),b=document.getElementById(\"b\");\n function rect(el){const {x,y,width,height}=el.getBoundingClientRect();return [x,y,width,height]}\n return [a.clientWidth,a.clientHeight,a.offsetWidth,a.offsetHeight]})())}catch(e){document.title=\"Exception:\"+e.name}",
+    "reorder": "try{document.title=JSON.stringify((()=>{\n const box=document.getElementById(\"box\"),a=document.getElementById(\"a\"),b=document.getElementById(\"b\");\n function rect(el){const {x,y,width,height}=el.getBoundingClientRect();return [x,y,width,height]}\n box.insertBefore(b,a);return [rect(a),rect(b)]})())}catch(e){document.title=\"Exception:\"+e.name}"
+  },
+  "rows": [
+    {
+      "width": 390,
+      "case": "available width",
+      "chromium": "[390,390]",
+      "crownboard": "[390,390]"
+    },
+    {
+      "width": 390,
+      "case": "block",
+      "chromium": "[18,12,195,44]",
+      "crownboard": "Exception:TypeError"
+    },
+    {
+      "width": 390,
+      "case": "next sibling",
+      "chromium": "[18,56,195,44]",
+      "crownboard": "Exception:TypeError"
+    },
+    {
+      "width": 390,
+      "case": "hidden",
+      "chromium": "[[0,0,0,0],[18,12,195,44]]",
+      "crownboard": "Exception:TypeError"
+    },
+    {
+      "width": 390,
+      "case": "removed",
+      "chromium": "[[0,0,0,0],[18,12,195,44]]",
+      "crownboard": "Exception:TypeError"
+    },
+    {
+      "width": 390,
+      "case": "style mutation",
+      "chromium": "[[18,12,33,20],[18,32,195,44]]",
+      "crownboard": "Exception:TypeError"
+    },
+    {
+      "width": 390,
+      "case": "scroll",
+      "chromium": "[18,44,195,44]",
+      "crownboard": "Exception:TypeError"
+    },
+    {
+      "width": 390,
+      "case": "client and offset",
+      "chromium": "[191,40,195,44]",
+      "crownboard": "[null,null,null,null]"
+    },
+    {
+      "width": 390,
+      "case": "reorder",
+      "chromium": "[[18,56,195,44],[18,12,195,44]]",
+      "crownboard": "Exception:TypeError"
+    },
+    {
+      "width": 1024,
+      "case": "available width",
+      "chromium": "[1024,1024]",
+      "crownboard": "[1024,1024]"
+    },
+    {
+      "width": 1024,
+      "case": "block",
+      "chromium": "[18,12,512,44]",
+      "crownboard": "Exception:TypeError"
+    },
+    {
+      "width": 1024,
+      "case": "next sibling",
+      "chromium": "[18,56,512,44]",
+      "crownboard": "Exception:TypeError"
+    },
+    {
+      "width": 1024,
+      "case": "hidden",
+      "chromium": "[[0,0,0,0],[18,12,512,44]]",
+      "crownboard": "Exception:TypeError"
+    },
+    {
+      "width": 1024,
+      "case": "removed",
+      "chromium": "[[0,0,0,0],[18,12,512,44]]",
+      "crownboard": "Exception:TypeError"
+    },
+    {
+      "width": 1024,
+      "case": "style mutation",
+      "chromium": "[[18,12,33,20],[18,32,512,44]]",
+      "crownboard": "Exception:TypeError"
+    },
+    {
+      "width": 1024,
+      "case": "scroll",
+      "chromium": "[18,44,512,44]",
+      "crownboard": "Exception:TypeError"
+    },
+    {
+      "width": 1024,
+      "case": "client and offset",
+      "chromium": "[508,40,512,44]",
+      "crownboard": "[null,null,null,null]"
+    },
+    {
+      "width": 1024,
+      "case": "reorder",
+      "chromium": "[[18,56,512,44],[18,12,512,44]]",
+      "crownboard": "Exception:TypeError"
+    },
+    {
+      "width": 1440,
+      "case": "available width",
+      "chromium": "[1440,1440]",
+      "crownboard": "[1440,1440]"
+    },
+    {
+      "width": 1440,
+      "case": "block",
+      "chromium": "[18,12,720,44]",
+      "crownboard": "Exception:TypeError"
+    },
+    {
+      "width": 1440,
+      "case": "next sibling",
+      "chromium": "[18,56,720,44]",
+      "crownboard": "Exception:TypeError"
+    },
+    {
+      "width": 1440,
+      "case": "hidden",
+      "chromium": "[[0,0,0,0],[18,12,720,44]]",
+      "crownboard": "Exception:TypeError"
+    },
+    {
+      "width": 1440,
+      "case": "removed",
+      "chromium": "[[0,0,0,0],[18,12,720,44]]",
+      "crownboard": "Exception:TypeError"
+    },
+    {
+      "width": 1440,
+      "case": "style mutation",
+      "chromium": "[[18,12,33,20],[18,32,720,44]]",
+      "crownboard": "Exception:TypeError"
+    },
+    {
+      "width": 1440,
+      "case": "scroll",
+      "chromium": "[18,44,720,44]",
+      "crownboard": "Exception:TypeError"
+    },
+    {
+      "width": 1440,
+      "case": "client and offset",
+      "chromium": "[716,40,720,44]",
+      "crownboard": "[null,null,null,null]"
+    },
+    {
+      "width": 1440,
+      "case": "reorder",
+      "chromium": "[[18,56,720,44],[18,12,720,44]]",
+      "crownboard": "Exception:TypeError"
+    }
+  ]
+}

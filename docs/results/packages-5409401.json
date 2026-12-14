@@ -1,0 +1,57 @@
+{
+  "commit": "54094015e93cc14afde687d748321a2ed769d162",
+  "workflow": 49189608674,
+  "method": "Download the GitHub Actions artifact and read the enclosed QueensHive-mac.zip. Verify every archive CRC, the Mach-O CPU type of each executable, the bundled initial frame, and the contents of all host Python files against the code commit. The installer hash refers to the inner zip.",
+  "packages": {
+    "x86_64": {
+      "artifact": 16707722773,
+      "bytes": 36803725,
+      "sha256": "8d7d2bc0c2c753da4b7a8b65ff1d2649cc18877fe5ffea2f0a42046278d0c514",
+      "native": {
+        "MacOS/QueensHive": {
+          "cpuType": "0x1000007",
+          "sha256": "04f438c9c90d69aeb800c66c45dff4a974161eae3f47606801366b14429dd786"
+        },
+        "Resources/crownboard-js": {
+          "cpuType": "0x1000007",
+          "sha256": "2d10da42c7177d808b9846b2d1d35fb2f736b099672da652d9de6ee9e932c24e"
+        },
+        "Resources/hive-page": {
+          "cpuType": "0x1000007",
+          "sha256": "4253dfd85fedae1255ab0d31f74293440bc6762291af58df16f069b9e7373cc2"
+        },
+        "Resources/hive-commands": {
+          "cpuType": "0x1000007",
+          "sha256": "870ced6b02f8c4d024900fbd4f2579bde97439e0904228687445ecf7cfb47479"
+        }
+      },
+      "hostFiles": 15,
+      "start": "Ny flik"
+    },
+    "arm64": {
+      "artifact": 16708555097,
+      "bytes": 36257741,
+      "sha256": "e763af9e1849025303e923a7b637a18dc4cc9bec4bfb8fa5d73c7fc2b4390b2f",
+      "native": {
+        "MacOS/QueensHive": {
+          "cpuType": "0x100000c",
+          "sha256": "516cf087b5e32d78e65750989b090d96f880d1709e31d5a36010c53639505b1d"
+        },
+        "Resources/crownboard-js": {
+          "cpuType": "0x100000c",
+          "sha256": "02894fcaacd76dd8d9c1278ddb486e20ddd3e5964bbee8f6189a9fcf8c172f7c"
+        },
+        "Resources/hive-page": {
+          "cpuType": "0x100000c",
+          "sha256": "3421409d98749b8880742913fe365df598f95df24d6a6100f47acb6025138bb6"
+        },
+        "Resources/hive-commands": {
+          "cpuType": "0x100000c",
+          "sha256": "99c5f69b6f54ed44153d0ae79efa8f5839304dfa538c61f31ffb186b7e93e442"
+        }
+      },
+      "hostFiles": 15,
+      "start": "Ny flik"
+    }
+  }
+}
