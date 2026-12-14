@@ -1,0 +1,275 @@
+{
+  "method": "Crownboard Session offline replay with saved HTML, CSP headers, search component and seven stylesheets from the result page. Four synthetic hits returned to the component. Measured opening markers in the paint model. Browser reference uses the same saved seven stylesheets on the reduced list structure including template. No browser scripts or network, CSS computed values only. Native sizes measured separately. No end-to-end equivalence claim.",
+  "source": "https://www.trelleborg.se/?s=bibliotek",
+  "sha256": {
+    "HTML": "a855a28caca3be5f3112b355f60a050350f5f62f86b34f6f4cb74dd70ef0ba8d",
+    "component": "f2f60cf8f1c8cc56bb13acae66f77ab11975ff9c72ea18c2c9ef650b13e47524",
+    "css0": "c43b0d21d958b245075a3a07f466c3356d4b007967dd28f696710f1b8669ce5e",
+    "css1": "4cc80426e62edc9938e0522237f1d7f6cc5b5c1247eb132f555155e0ed7016f6",
+    "css2": "9ec7e92c5bc0330633cd6a2a85dce6819229eea50fbaea469f35ea7b5d6c7d1a",
+    "css3": "991d4e925328e69341fed34dd8aa0dc88d57131c181e6409810c5841f033cca2",
+    "css4": "1b67ebf0e85fc15794a6cfa7bf9e096ad40fb9138a340e532917674d102595b6",
+    "css5": "0b08c997520201e42174b2bff24769f8e09430e28c2e67f8e48504ea15cd5c47",
+    "css6": "1b865e3b358ff4f40dd42d2d8c95114da5123caae5ef2ccd6a9d28e389675753"
+  },
+  "f942805": [
+    {
+      "width": 390,
+      "hitCount": 4,
+      "styleCount": 7,
+      "scriptErrors": 0,
+      "indent": 0,
+      "backgrounds": [
+        "#e5edf0",
+        "#e5edf0",
+        "#e5edf0",
+        "#e5edf0"
+      ],
+      "boxMarkers": [
+        "start:1.5rem",
+        "end",
+        "start:1.5rem",
+        "end",
+        "start:1.5rem",
+        "end",
+        "start:1.5rem",
+        "end"
+      ],
+      "liMarginTop": [
+        16.0,
+        16.0,
+        16.0,
+        16.0
+      ],
+      "pMarginTop": [
+        8.0,
+        8.0,
+        8.0,
+        8.0
+      ]
+    },
+    {
+      "width": 1024,
+      "hitCount": 4,
+      "styleCount": 7,
+      "scriptErrors": 0,
+      "indent": 0,
+      "backgrounds": [
+        "#e5edf0",
+        "#e5edf0",
+        "#e5edf0",
+        "#e5edf0"
+      ],
+      "boxMarkers": [
+        "start:1.5rem",
+        "end",
+        "start:1.5rem",
+        "end",
+        "start:1.5rem",
+        "end",
+        "start:1.5rem",
+        "end"
+      ],
+      "liMarginTop": [
+        16.0,
+        16.0,
+        16.0,
+        16.0
+      ],
+      "pMarginTop": [
+        8.0,
+        8.0,
+        8.0,
+        8.0
+      ]
+    },
+    {
+      "width": 1440,
+      "hitCount": 4,
+      "styleCount": 7,
+      "scriptErrors": 0,
+      "indent": 0,
+      "backgrounds": [
+        "#e5edf0",
+        "#e5edf0",
+        "#e5edf0",
+        "#e5edf0"
+      ],
+      "boxMarkers": [
+        "start:1.5rem",
+        "end",
+        "start:1.5rem",
+        "end",
+        "start:1.5rem",
+        "end",
+        "start:1.5rem",
+        "end"
+      ],
+      "liMarginTop": [
+        16.0,
+        16.0,
+        16.0,
+        16.0
+      ],
+      "pMarginTop": [
+        8.0,
+        8.0,
+        8.0,
+        8.0
+      ]
+    }
+  ],
+  "f2edb1d": [
+    {
+      "width": 390,
+      "hitCount": 4,
+      "styleCount": 7,
+      "scriptErrors": 0,
+      "indent": 0,
+      "backgrounds": [
+        "#e5edf0",
+        "#e5edf0",
+        "#e5edf0",
+        "#e5edf0"
+      ],
+      "boxMarkers": [
+        "start:1.5rem",
+        "end",
+        "start:1.5rem",
+        "end",
+        "start:1.5rem",
+        "end",
+        "start:1.5rem",
+        "end"
+      ],
+      "liMarginTop": [
+        16.0,
+        16.0,
+        16.0,
+        16.0
+      ],
+      "pMarginTop": [
+        8.0,
+        8.0,
+        8.0,
+        8.0
+      ]
+    },
+    {
+      "width": 1024,
+      "hitCount": 4,
+      "styleCount": 7,
+      "scriptErrors": 0,
+      "indent": 0,
+      "backgrounds": [
+        "#e5edf0",
+        "#e5edf0",
+        "#e5edf0",
+        "#e5edf0"
+      ],
+      "boxMarkers": [
+        "start:1.5rem",
+        "end",
+        "start:1.5rem",
+        "end",
+        "start:1.5rem",
+        "end",
+        "start:1.5rem",
+        "end"
+      ],
+      "liMarginTop": [
+        16.0,
+        16.0,
+        16.0,
+        16.0
+      ],
+      "pMarginTop": [
+        8.0,
+        8.0,
+        8.0,
+        8.0
+      ]
+    },
+    {
+      "width": 1440,
+      "hitCount": 4,
+      "styleCount": 7,
+      "scriptErrors": 0,
+      "indent": 0,
+      "backgrounds": [
+        "#e5edf0",
+        "#e5edf0",
+        "#e5edf0",
+        "#e5edf0"
+      ],
+      "boxMarkers": [
+        "start:1.5rem",
+        "end",
+        "start:1.5rem",
+        "end",
+        "start:1.5rem",
+        "end",
+        "start:1.5rem",
+        "end"
+      ],
+      "liMarginTop": [
+        16.0,
+        16.0,
+        16.0,
+        16.0
+      ],
+      "pMarginTop": [
+        8.0,
+        8.0,
+        8.0,
+        8.0
+      ]
+    }
+  ],
+  "reference": "Chromium 158.0.8127.0",
+  "css": [
+    {
+      "width": 390,
+      "liMarginTop": [
+        "16px",
+        "16px",
+        "16px",
+        "16px"
+      ],
+      "pMarginTop": "8px",
+      "padding": "24px",
+      "display": "flex",
+      "listIndent": "0px",
+      "fontSize": "16px"
+    },
+    {
+      "width": 1024,
+      "liMarginTop": [
+        "16px",
+        "16px",
+        "16px",
+        "16px"
+      ],
+      "pMarginTop": "8px",
+      "padding": "24px",
+      "display": "flex",
+      "listIndent": "0px",
+      "fontSize": "16px"
+    },
+    {
+      "width": 1440,
+      "liMarginTop": [
+        "16px",
+        "16px",
+        "16px",
+        "16px"
+      ],
+      "pMarginTop": "8px",
+      "padding": "24px",
+      "display": "flex",
+      "listIndent": "0px",
+      "fontSize": "16px"
+    }
+  ],
+  "fixture": "<div class=\"tailwind\"><ol class=\"list-none p-0 space-y-4\"><template></template><li><a href=\"/hit\" class=\"flex text-inherit no-underline bg-layer-lighter p-6\"><div class=\"flex-grow space-y-2\"><h3 class=\"m-0\">Title</h3><div class=\"contentless:hidden\"></div><p class=\"m-0\">Excerpt</p></div></a></li><li><a href=\"/hit\" class=\"flex text-inherit no-underline bg-layer-lighter p-6\"><div class=\"flex-grow space-y-2\"><h3 class=\"m-0\">Title</h3><div class=\"contentless:hidden\"></div><p class=\"m-0\">Excerpt</p></div></a></li><li><a href=\"/hit\" class=\"flex text-inherit no-underline bg-layer-lighter p-6\"><div class=\"flex-grow space-y-2\"><h3 class=\"m-0\">Title</h3><div class=\"contentless:hidden\"></div><p class=\"m-0\">Excerpt</p></div></a></li><li><a href=\"/hit\" class=\"flex text-inherit no-underline bg-layer-lighter p-6\"><div class=\"flex-grow space-y-2\"><h3 class=\"m-0\">Title</h3><div class=\"contentless:hidden\"></div><p class=\"m-0\">Excerpt</p></div></a></li></ol></div>"
+}

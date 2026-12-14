@@ -1,0 +1,91 @@
+{
+  "commit": "f2edb1d10d7c9d997a845193ce77da13f34d85a2",
+  "method": "Offline only. Replayed four saved public HTML responses, HTTP status and CSP for the separate one-word query bibliotek. Mock transport, no cookies, no networking, scripts or subresources. This is not a run of the locked 20-query set. No follow-up request attempted for any recorded response. Five independent synthetic cases with the locked first query use HTML, HTTP 200 and mock exchanges through probe(). wireCalls counts calls to the test double. No addresses, page bodies or tokens included.",
+  "baseline": "f942805 (same source files as c92b6b2)",
+  "savedUnchanged": {
+    "Mojeek": {
+      "sha256": "9e2bb3b594d9de5ee2daee95dcfecc78dca4d5c9c347e6f8d44983892dc233c4",
+      "httpStatus": 403,
+      "search_links": 1,
+      "failed_stage": "search",
+      "outcome": "verification_or_automation_block",
+      "wireCalls": 1
+    },
+    "Qwant": {
+      "sha256": "240849d0eb30c2ebb155732693704792976694dfda1306f9295cfaf7cd2e9441",
+      "httpStatus": 200,
+      "search_links": 16,
+      "outcome": "no_verified_result",
+      "wireCalls": 1
+    },
+    "DuckDuckGo": {
+      "sha256": "24a6821a9ac4bd29aac2dbc3a7ecea432d46f89a2520a74989880eba7ccebbd3",
+      "httpStatus": 202,
+      "search_links": 1,
+      "failed_stage": "search",
+      "outcome": "verification_or_automation_block",
+      "wireCalls": 1
+    },
+    "Google": {
+      "sha256": "6abcd0328d717511a2558d60966f6d79e99e400034d7a01ebb3774018a702dbb",
+      "httpStatus": 200,
+      "search_links": 1,
+      "outcome": "no_verified_result",
+      "wireCalls": 1
+    }
+  },
+  "syntheticBefore": {
+    "menuInsteadOfResult": {
+      "outcome": "opened_and_returned",
+      "wireCalls": 3,
+      "failedStage": null
+    },
+    "menuOnReturn": {
+      "outcome": "opened_and_returned",
+      "wireCalls": 3,
+      "failedStage": null
+    },
+    "wordFromNavigation": {
+      "outcome": "opened_and_returned",
+      "wireCalls": 3,
+      "failedStage": null
+    },
+    "splitChallenge": {
+      "outcome": "opened_and_returned",
+      "wireCalls": 3,
+      "failedStage": null
+    },
+    "valid": {
+      "outcome": "opened_and_returned",
+      "wireCalls": 3,
+      "failedStage": null
+    }
+  },
+  "syntheticAfter": {
+    "menuInsteadOfResult": {
+      "outcome": "no_verified_result",
+      "wireCalls": 1,
+      "failedStage": "search"
+    },
+    "menuOnReturn": {
+      "outcome": "no_verified_result",
+      "wireCalls": 3,
+      "failedStage": "back"
+    },
+    "wordFromNavigation": {
+      "outcome": "wrong_content",
+      "wireCalls": 2,
+      "failedStage": "article"
+    },
+    "splitChallenge": {
+      "outcome": "verification_or_automation_block",
+      "wireCalls": 1,
+      "failedStage": "search"
+    },
+    "valid": {
+      "outcome": "opened_and_returned",
+      "wireCalls": 3,
+      "failedStage": null
+    }
+  }
+}

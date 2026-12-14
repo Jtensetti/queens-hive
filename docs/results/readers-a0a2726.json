@@ -1,0 +1,348 @@
+{
+  "commit": "a0a27263ce8f6e7fee31165a0e77bf5bf600dc69",
+  "scope": "Reader packages and offline navigation only. No live search, APK runtime or complete Crownboard compatibility test.",
+  "offline": {
+    "java": "javac 17.0.21.1",
+    "submittedOutOf20PerEngine": {
+      "Mojeek": 20,
+      "Qwant": 20,
+      "DuckDuckGo": 20,
+      "Google": 20
+    },
+    "fixtureSha256": "e22b78c74c5ff2b02d4117d55819d8529a42378f352ed1ed2b0e8d91392a02f0",
+    "regressionCases": [
+      "HTTP 403/429",
+      "HTTP 200/202 verification",
+      "first-view instructions",
+      "article and link controls",
+      "manual continuation and CSP",
+      "Back and retry"
+    ],
+    "replay": {
+      "method": "Local HttpsURLConnection double with the shared Java Reader and a simulated history restore. Counts are additional requests per action.",
+      "status": [
+        200,
+        202
+      ],
+      "initial": 1,
+      "back": 0,
+      "tabReturn": 0,
+      "explicitRetry": 1
+    },
+    "androidMethods": {
+      "method": "JDK 17 harness with unchanged Android move, submit, open, prepareBody, showFailure and show methods, shared Reader, simulated views, tasks and HTTPS. No Android SDK, emulator or device. Counts are additional requests per action.",
+      "status": [
+        200,
+        202
+      ],
+      "first": 1,
+      "back": 0,
+      "show": 0,
+      "changeEngineMenu": 0,
+      "staleFirstViewButton": 0,
+      "retry": 1,
+      "retryWithNormalArticle": 1,
+      "articleRestored": true
+    },
+    "desktopCI": {
+      "logs": [
+        "151301216071",
+        "151301216156"
+      ],
+      "searchSubmissionsPassedPerPlatform": 80,
+      "verification200And202Passed": true
+    },
+    "iosCI": {
+      "job": 151301215689,
+      "method": "ReaderTest.swift on macOS, separate from the iOS simulator launch",
+      "searchSubmissionsPassed": 80,
+      "verification200And202Passed": true
+    }
+  },
+  "ci": [
+    {
+      "id": 49183356632,
+      "status": "success",
+      "jobs": [
+        {
+          "id": 151302862822,
+          "name": "android",
+          "status": "success"
+        },
+        {
+          "id": 151302864128,
+          "name": "desktop (windows-2022)",
+          "status": "success",
+          "buildAndReaderTest": "success",
+          "gui": "success"
+        },
+        {
+          "id": 151302864778,
+          "name": "desktop (ubuntu-24.04)",
+          "status": "success",
+          "buildAndReaderTest": "success",
+          "gui": "success"
+        }
+      ]
+    },
+    {
+      "id": 49183356680,
+      "status": "success",
+      "jobs": [
+        {
+          "id": 151301215689,
+          "name": "ios",
+          "status": "success",
+          "readerTest": "success",
+          "build": "success",
+          "gui": "success"
+        }
+      ]
+    }
+  ],
+  "packages": [
+    {
+      "name": "QueensHive-windows-2022",
+      "run": 49183356632,
+      "artifact": 16705455454,
+      "bytes": 23772970,
+      "sha256": "6472507af58a9da0a0343135386ac682259681c35c22f914097ce3c54e8b8087",
+      "actionsDigestMatched": true,
+      "zipCrcValid": true,
+      "files": [
+        {
+          "file": "QueensHive.tar.gz",
+          "bytes": 23846841,
+          "sha256": "698f51c7e88df8eac429a9bcf49fb8079507389e70a08cd6126128edd90cb9cf",
+          "format": "PE32+ x86_64",
+          "gzipCrcValid": true,
+          "tarEntries": 159,
+          "jarCrcValid": true,
+          "java": "17.0.21.1",
+          "jsoupPinMatched": true,
+          "matchingLocalClassFiles": 23,
+          "classContentsSha256": "ac38b47efa67255f22cbcdf6b36467c648235fc1cfd5abec16da322b2de1b4c1"
+        }
+      ]
+    },
+    {
+      "name": "QueensHive-ubuntu-24.04",
+      "run": 49183356632,
+      "artifact": 16705295982,
+      "bytes": 27771818,
+      "sha256": "748e20550437b44f727f8785aaccaa337fdf407c6af157bbc051cbf905d1bec1",
+      "actionsDigestMatched": true,
+      "zipCrcValid": true,
+      "files": [
+        {
+          "file": "QueensHive.tar.gz",
+          "bytes": 27977946,
+          "sha256": "a260a2101a79724b545b7122cf5e64922254e149f7963bcc80aeeb6ad200be28",
+          "format": "ELF64 x86_64",
+          "gzipCrcValid": true,
+          "tarEntries": 118,
+          "jarCrcValid": true,
+          "java": "17.0.21.1",
+          "jsoupPinMatched": true,
+          "matchingLocalClassFiles": 23,
+          "classContentsSha256": "ac38b47efa67255f22cbcdf6b36467c648235fc1cfd5abec16da322b2de1b4c1"
+        }
+      ]
+    },
+    {
+      "name": "QueensHive-Android",
+      "run": 49183356632,
+      "artifact": 16705123542,
+      "bytes": 392064,
+      "sha256": "a110bfcb89f100d93f59f66499a09660274d8ec39d5350f0498245d61ccc91ae",
+      "actionsDigestMatched": true,
+      "zipCrcValid": true,
+      "files": [
+        {
+          "file": "debug/QueensHive-debug.apk",
+          "bytes": 451560,
+          "sha256": "0678f1ac57f4e1e54327f4898acab784f1c8b2c53462f73b834e8c355b5a2457",
+          "format": "APK",
+          "manifest": {
+            "versionCode": 1,
+            "versionName": "0.1.0",
+            "package": "io.tensetti.hive.reader",
+            "minSdkVersion": 28,
+            "targetSdkVersion": 35,
+            "debuggable": true
+          },
+          "zipCrcValid": true,
+          "dexFiles": 3,
+          "dexChecksumsValid": true,
+          "verificationTextPresent": true,
+          "nativeABIs": [],
+          "apkSignatureBlockPresent": true,
+          "jarSignaturePresent": false
+        },
+        {
+          "file": "release/QueensHive-release-unsigned.apk",
+          "bytes": 390828,
+          "sha256": "34fd4e93a2b5ce8595a9d6722fd76b7bc52789ef120bad57037d6749adc73c56",
+          "format": "APK",
+          "manifest": {
+            "versionCode": 1,
+            "versionName": "0.1.0",
+            "package": "io.tensetti.hive.reader",
+            "minSdkVersion": 28,
+            "targetSdkVersion": 35
+          },
+          "zipCrcValid": true,
+          "dexFiles": 1,
+          "dexChecksumsValid": true,
+          "verificationTextPresent": true,
+          "nativeABIs": [],
+          "apkSignatureBlockPresent": false,
+          "jarSignaturePresent": false
+        }
+      ]
+    },
+    {
+      "name": "QueensHive-iOS",
+      "run": 49183356680,
+      "artifact": 16704363599,
+      "bytes": 259913,
+      "sha256": "769f79dd40e41c202a553cc942d93ac639883748b33e193f5fb74de7e2bbb61a",
+      "actionsDigestMatched": true,
+      "zipCrcValid": true,
+      "files": [
+        {
+          "file": "QueensHive-iphoneos.zip",
+          "bytes": 127989,
+          "sha256": "f05d80b44df701a37fb1a70181b137718c1d1757bd296dd03a3d571329724f93",
+          "zipCrcValid": true,
+          "bundle": "io.tensetti.hive.reader",
+          "version": "0.1.0",
+          "format": "Mach-O arm64",
+          "platform": "iOS",
+          "minimum": "16.0",
+          "sdk": "18.5",
+          "codeSignaturePresent": false
+        },
+        {
+          "file": "QueensHive-iphonesimulator.zip",
+          "bytes": 133124,
+          "sha256": "d4211b289a95dd7e9904d0bb5e1a0d713c6b27a7f6a737d60356ac3a06bdc56e",
+          "zipCrcValid": true,
+          "bundle": "io.tensetti.hive.reader",
+          "version": "0.1.0",
+          "format": "Mach-O arm64",
+          "platform": "iOS Simulator",
+          "minimum": "16.0",
+          "sdk": "18.5",
+          "codeSignaturePresent": true
+        }
+      ]
+    }
+  ],
+  "gui": {
+    "method": "CI desktop NavigationTest checks first-view guidance and blocked Back/Forward using a synthetic page. Start and small PNGs show only the home screen. iOS launch belongs to the simulator job. PNG checks cover format, CRC and dimensions. Local Xvfb could not open display sockets.",
+    "screens": [
+      {
+        "name": "UI-windows-2022",
+        "run": 49183356632,
+        "artifact": 16704883752,
+        "bytes": 21037,
+        "sha256": "8bf101c8e546ca929a7720287a04f1a3cb0b4b4838aabc04a52f9a1d9233bea4",
+        "actionsDigestMatched": true,
+        "zipCrcValid": true,
+        "files": [
+          {
+            "file": "small.png",
+            "bytes": 11360,
+            "sha256": "0817743719c78e9895f5aa8b62e8d055f9a4ccac881c2179fe2245798b8859fc",
+            "dimensions": [
+              604,
+              391
+            ],
+            "pngCrcValid": true
+          },
+          {
+            "file": "start.png",
+            "bytes": 14089,
+            "sha256": "aeb4e2d08f28f7cf6520a62fe93d05bc1526ee36f78e2373475f3a7280a874c0",
+            "dimensions": [
+              984,
+              681
+            ],
+            "pngCrcValid": true
+          }
+        ]
+      },
+      {
+        "name": "UI-ubuntu-24.04",
+        "run": 49183356632,
+        "artifact": 16704669600,
+        "bytes": 26647,
+        "sha256": "39f5da956eb327daa8ddac82d6c3d5a6de028b27fa6224252cbf37f909a77f98",
+        "actionsDigestMatched": true,
+        "zipCrcValid": true,
+        "files": [
+          {
+            "file": "small.png",
+            "bytes": 14404,
+            "sha256": "79ff02815fd3c2efa7093f67e1136fbfc03acc6f5a56dfbc8a7ddf478c0bae84",
+            "dimensions": [
+              620,
+              430
+            ],
+            "pngCrcValid": true
+          },
+          {
+            "file": "start.png",
+            "bytes": 17386,
+            "sha256": "90f4d09e8ebbb8c5db23db0d72459f8d11abf9eae19baaf6f98116965163353e",
+            "dimensions": [
+              1000,
+              720
+            ],
+            "pngCrcValid": true
+          }
+        ]
+      },
+      {
+        "name": "first-screen",
+        "run": 49183356680,
+        "artifact": 16705361703,
+        "bytes": 288038,
+        "sha256": "61ac7465f215251db07668d256f676fcdff4401a73a88c4b0c5dc55dec13517b",
+        "actionsDigestMatched": true,
+        "zipCrcValid": true,
+        "files": [
+          {
+            "file": "first.png",
+            "bytes": 336813,
+            "sha256": "cbcc6bf49f915a896802ab5f951e972ce9db5414f78621cf43203598d933e271",
+            "dimensions": [
+              1206,
+              2622
+            ],
+            "pngCrcValid": true
+          }
+        ]
+      }
+    ],
+    "originalDesktopJobs": {
+      "windows": 151301216071,
+      "linux": 151301216156
+    }
+  },
+  "integrity": "Compared each downloaded Actions ZIP byte count and SHA-256 with GitHub for this commit and checked each entry's CRC and exact inner file bytes. Static inspection only. No CI executables launched locally and no certificate or signature trust claims. Desktop class hash is SHA-256 of concatenated class bytes in ascending path order.",
+  "android": {
+    "firstJob": 151301215701,
+    "firstFailure": "HTTP 429 from Maven Central while Gradle resolved build dependencies, before compilation. No APK in this attempt.",
+    "secondJob": 151302862822,
+    "secondResult": "success",
+    "buildSeconds": 48,
+    "tasks": [
+      "assembleDebug",
+      "assembleRelease"
+    ],
+    "deviceTested": false,
+    "fdroidBuildTested": false
+  }
+}
