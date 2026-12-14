@@ -518,7 +518,7 @@ int main(int argc, char **argv) {
     while ((n=getline(&line,&capacity,stdin))>0) {
         if (n<2 || n>4*1024*1024) return 4;
         double started = now();
-        int page_script = line[0]=='s' || line[0]=='m' || line[0]=='x';
+        int page_script = line[0]=='s' || line[0]=='m' || line[0]=='x' || line[0]=='j';
         /* Never start page code without its full per-command allowance. This
            preserves the realm after the aggregate budget is spent instead of
            interrupting a partially executed script with a tiny deadline. */

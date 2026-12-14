@@ -31,6 +31,65 @@ class ScriptPlan(list):
         super().__init__()
         self.module_paths = {}
         self.module_sources = []
+        self.data = {}
+
+
+_DATA_VAR = re.compile(r"[ \t\r\n]*var[ \t\r\n]+([a-zA-Z_$][a-zA-Z0-9_$]{0,127})[ \t\r\n]*=[ \t\r\n]*")
+_RESERVED = frozenset("""
+    arguments await break case catch class const continue debugger default delete do else enum
+    eval export extends false finally for function if implements import in instanceof interface
+    let new null package private protected public return static super switch this throw true try
+    typeof var void while with yield __proto__ constructor prototype
+""".split())
+
+
+def _literal_objects(kids):
+    """Accept an entire block of bounded JSON declarations or none of it."""
+    source = "".join(k for k in kids if isinstance(k,str))
+    if len(source)>65536 or len(source.encode("utf-8"))>65536:
+        return None
+    def unique(pairs):
+        obj = dict(pairs)
+        if len(obj)!=len(pairs) or "__proto__" in obj:
+            raise ValueError("Ambiguous configuration")
+        return obj
+
+    decoder = json.JSONDecoder(object_pairs_hook=unique)
+    source = source.rstrip(" \t\r\n")
+    values = {}
+    offset = 0
+    while offset<len(source):
+        match = _DATA_VAR.match(source,offset)
+        if not match or match[1] in _RESERVED or match[1] in values or len(values)>=8:
+            return None
+        try:
+            value,offset = decoder.raw_decode(source,match.end())
+        except (ValueError,RecursionError):
+            return None
+        if not isinstance(value,dict):
+            return None
+        values[match[1]] = value
+        while offset<len(source) and source[offset] in " \t\r\n":
+            offset += 1
+        if offset<len(source):
+            if source[offset]!=";":
+                return None
+            offset += 1
+    if not values:
+        return None
+    stack = [(values,0)]
+    count = 0
+    while stack:
+        item,depth = stack.pop()
+        if depth>32 or (isinstance(item,(int,float)) and not -(2**53)<item<2**53):
+            return None
+        if isinstance(item,(list,dict)):
+            count += len(item)
+            if count>2048:
+                return None
+            children = item.values() if isinstance(item,dict) else item
+            stack.extend((child,depth+1) for child in children)
+    return {"op":"data","bindings":list(values.items())}
 
 
 def _module_path(url):
@@ -176,6 +235,8 @@ def scripts(tree, address, mode, cafile, jar=None, *, policy=None, observations=
     pinned_refs = set()
     anonymous_refs = set()
     source_refs = set()
+    data = {}
+    allow_data = policy is not None and policy.permits_inline_data()
     for i, (ref, tag, attrs, kids) in enumerate(tree.dom):
         if any(tree.nodes[p]["tag"] in ("iframe", "template", "noscript", "svg", "math", "object")
                for p in tree.nodes[i]["path"][:-1]):
@@ -193,7 +254,13 @@ def scripts(tree, address, mode, cafile, jar=None, *, policy=None, observations=
                 except ValueError:
                     pass
             if not source_allowed and not policy.grants(attrs.get("nonce")):
-                continue
+                if (not allow_data or attrs.keys()-{"id","type"} or
+                        attrs.get("type","").strip().lower() not in ("",*JS_MEDIA)):
+                    continue
+                config = _literal_objects(kids)
+                if config is None:
+                    continue
+                data[ref] = config
         else:
             handlers |= "onclick" in attrs or "onload" in attrs
         if tag != "script" or "nomodule" in attrs:
@@ -219,7 +286,7 @@ def scripts(tree, address, mode, cafile, jar=None, *, policy=None, observations=
             integrity[ref] = check
             if source_allowed and "nonce" not in attrs:
                 pinned_refs.add(ref)
-        planned.append((ref, "m" if kind == "module" else "s", attrs, kids))
+        planned.append((ref, "j" if ref in data else "m" if kind == "module" else "s", attrs, kids))
         if len(planned) == MAX_SCRIPT_CANDIDATES:
             break
     refs = [(ref, attrs["src"]) for ref, _, attrs, _ in planned if attrs.get("src")]
@@ -388,6 +455,8 @@ def scripts(tree, address, mode, cafile, jar=None, *, policy=None, observations=
             # classic script. It was fetched within the same bounded batch.
             continue
         plan.append((kind,source))
+        if kind=="j":
+            plan.data[len(plan)] = data[ref]
         if path is not None:
             plan.module_paths[len(plan)] = path
             if bindings.setdefault(path,source) != source:
@@ -466,7 +535,10 @@ class Realm:
             # Numeric positions in execution order only. Exception strings, source
             # text and request URLs may contain private document data.
             for index, (kind, source) in enumerate(sources, start=1):
-                reply = self.command(paths[index],"x") if index in paths else self.command(source,kind)
+                if kind=="j":
+                    reply = self.command(sources.data[index],"j")
+                else:
+                    reply = self.command(paths[index],"x") if index in paths else self.command(source,kind)
                 if isinstance(reply, dict) and "error" in reply:
                     self.errors += 1
                     self.failed_sources.append(index)

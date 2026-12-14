@@ -2185,8 +2185,21 @@
         if (queries.size<512) queries.add(query);
         return query;
     };
+    const dataGlobal=globalThis, defineData=Object.defineProperty;
     return message => {
         switch(message.op) {
+        case "data": {
+            // Host-validated JSON only. Ignore conflicts without reading a
+            // page-defined property or invoking an installed setter.
+            if (!restrictedScripts) return false;
+            const bindings=message.bindings;
+            for (let i=0;i<bindings.length;i++)
+                if (bindings[i][0] in dataGlobal) return false;
+            for (let i=0;i<bindings.length;i++)
+                defineData(dataGlobal,bindings[i][0],{__proto__:null,value:bindings[i][1],
+                    writable:true,enumerable:true,configurable:false});
+            return true;
+        }
         case "init": {
             restrictedScripts=message.restricted===true;
             viewport = message.width || 1280;

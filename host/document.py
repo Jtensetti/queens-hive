@@ -234,7 +234,7 @@ class Document(HTMLParser):
                 self.close_nearest({"optgroup"}, {"select"})
         if tag == "body":
             self.close_nearest({"head"}, {"html"})
-        if tag=="script" and ("nonce" in attrs or "integrity" in attrs):
+        if tag=="script" and ("nonce" in attrs or "integrity" in attrs or "src" not in attrs):
             # Check the raw attribute list, before duplicate names disappear.
             if len(attrs)!=len(pairs) or any(
                     re.search(r"<(?:script|style|link)", part, re.I)

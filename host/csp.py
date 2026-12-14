@@ -167,6 +167,20 @@ class NoncePolicy:
         # on inline script. The realm remains restricted because a CSP exists.
         return True
 
+    def permits_inline_data(self):
+        """Only for static data. Never use this to admit a URL or page code."""
+        effective = False
+        for policy in self.policies:
+            sources = _sources(policy,"script-src-elem","script-src","default-src")
+            if sources is None:
+                continue
+            effective = True
+            values = {s.lower() for s in sources}
+            if ("'unsafe-inline'" not in values or {"'none'","'strict-dynamic'"} & values or
+                    any(s.startswith(("'nonce-","'sha")) for s in values)):
+                return False
+        return effective
+
     def permits_script_url(self, document_url, target_url):
         """Require an exact URL source in every effective script list.
 
