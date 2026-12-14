@@ -18,6 +18,24 @@ final class Probe {
         [view] + view.subviews.flatMap(descendants)
     }
 
+    // Only the app's content view, never the desktop or other windows.
+    private func capture(_ view: NSView?, _ name: String) {
+        guard let view else { fail("No content view for \(name)") }
+        view.layoutSubtreeIfNeeded()
+        guard let bitmap = view.bitmapImageRepForCachingDisplay(in:view.bounds) else {
+            fail("Cannot capture \(name)")
+        }
+        view.cacheDisplay(in:view.bounds,to:bitmap)
+        guard let png = bitmap.representation(using:.png,properties:[:]) else {
+            fail("Cannot encode \(name)")
+        }
+        let dir = URL(fileURLWithPath:".build/screens",isDirectory:true)
+        do {
+            try FileManager.default.createDirectory(at:dir,withIntermediateDirectories:true)
+            try png.write(to:dir.appendingPathComponent(name+".png"),options:.atomic)
+        } catch { fail("Cannot save \(name) screenshot") }
+    }
+
     private func testSearchRecovery(_ browser: Browser, _ views: [NSView], _ palette: NSTextField, _ navigate: (String) -> Void) {
         let query = "bibliotek i Trelleborg"
         guard let address = SearchProvider.mojeek.address(for:query),
@@ -546,6 +564,7 @@ final class Probe {
             }
             root.move(.zero)
             guard shelf.isHidden else { fail("Lower corner activated the tab shelf") }
+            capture(root,"new-tab")
             root.move(CGPoint(x:3,y:root.bounds.midY))
             guard shelf.isHidden == false else { fail("Shelf did not reveal at the edge") }
             root.move(nil)
@@ -558,6 +577,7 @@ final class Probe {
             root.layoutSubtreeIfNeeded()
             guard let box = palette.superview, abs(box.frame.midY-scroll.frame.midY) < 1,
                   abs(box.frame.midX-scroll.frame.midX) < 1 else { fail("Address field is off-center") }
+            capture(root,"address")
             guard navigationChoices("trelleborg.se",tabs:[]).first?.target == "https://trelleborg.se",
                 navigationChoices("http://example.org",tabs:[]).first?.target == "https://example.org",
                 navigationChoices("https://a@example.org",tabs:[]).isEmpty,
@@ -681,10 +701,12 @@ final class Probe {
             hit("Add item")
         case 12:
             guard text.contains("Crownboard Mac"), text.contains("Delete") else { return }
+            capture(canvas.window?.contentView,"mdn-added")
             hit("Delete")
         case 13:
             guard text.contains("My shopping list"), !text.contains("Crownboard Mac"), !text.contains("Delete") else { return }
             print("PASS public MDN: native text entry, Add and Delete")
+            capture(canvas.window?.contentView,"mdn-removed")
             click("Öppna webbsida…")
             palette.stringValue = "https://mdn.github.io/learning-area/javascript/oojs/json/heroes-finished.html"
             guard let submit = palette.action else { fail("Missing navigation action") }
@@ -692,6 +714,7 @@ final class Probe {
         case 14:
             guard ["Super Hero Squad","Molecule Man","Madame Uppercut","Eternal Flame"].allSatisfy(text.contains) else { return }
             print("PASS public MDN: asynchronous JSON, three DOM cards and native paint")
+            capture(canvas.window?.contentView,"mdn-heroes")
             click("Öppna webbsida…")
             palette.stringValue = "trelleborg.se"
             guard let submit = palette.action else { fail("Missing navigation action") }
@@ -746,6 +769,7 @@ final class Probe {
             print("PASS public trelleborg.se from bare hostname in full-width viewport")
             chrome.move(CGPoint(x:3,y:root.bounds.midY))
             guard !shelf.isHidden else { fail("Cannot reopen tabs before keyboard submission") }
+            capture(root,"tabs")
             submitSearch("bibliotek", in:field)
             guard shelf.isHidden else { fail("Keyboard submission left tabs over the page") }
         case 17, 20:
@@ -759,6 +783,7 @@ final class Probe {
                 try? rep.representation(using:.png,properties:[:])?.write(to:URL(fileURLWithPath:".build/search-results.png"))
             }
             let link = resultLink(query,on:page,canvas:canvas,text:text)
+            if step == 20 { capture(root,"second-results") }
             if step == 17 {
                 savedResults = page.address
             } else if link.href == expectedHit {
@@ -775,6 +800,7 @@ final class Probe {
                   text.localizedCaseInsensitiveContains(query) else {
                 fail("Click did not open the expected \(query) article with matching title and content")
             }
+            capture(canvas.window?.contentView,step == 18 ? "first-article" : "second-article")
             if step == 21 {
                 print("PASS public search, first article, Back, second search and distinct article in the Mac window")
                 exit(0)
@@ -787,6 +813,7 @@ final class Probe {
             guard let field = searchField(on:page,in:canvas,value:"bibliotek") else {
                 fail("Back did not restore the submitted search field")
             }
+            capture(canvas.window?.contentView,"back-to-results")
             submitSearch("bygglov",in:field)
         default:
             fail("Unknown test step")

@@ -44,6 +44,13 @@ jobs:
         run: sh scripts/smoke-mac
       - name: Exercise public MDN pages in the Mac window
         run: QH_SMOKE_LIVE=1 sh scripts/smoke-mac
+      - name: Capture public test pages with Crownboard and the native canvas
+        if: success() && contains(github.event.head_commit.message, '[screens]')
+        timeout-minutes: 5
+        run: |
+          bundle=.build/QueensHive.app/Contents/Resources
+          MACOSX_DEPLOYMENT_TARGET=14.0 swiftc -O native/{Model,Workspace,Canvas,Flow}.swift tests/visual/Snapshot.swift -o .build/snapshot
+          "$bundle/python/bin/python3.15" -EBs tests/visual/benchmark_snapshots.py
       - uses: actions/upload-artifact@v4
         if: always()
         with:
@@ -52,6 +59,8 @@ jobs:
             .build/fullscreen.png
             .build/search-results.png
             .build/filters.png
+            .build/screens/*.png
+            .build/screens/status.json
           if-no-files-found: error
       - name: Archive app
         run: |
