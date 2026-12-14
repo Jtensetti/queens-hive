@@ -32,6 +32,7 @@ class ScriptPlan(list):
         self.module_paths = {}
         self.module_sources = []
         self.data = {}
+        self.source_limit = None
 
 
 _DATA_VAR = re.compile(r"[ \t\r\n]*var[ \t\r\n]+([a-zA-Z_$][a-zA-Z0-9_$]{0,127})[ \t\r\n]*=[ \t\r\n]*")
@@ -445,21 +446,47 @@ def scripts(tree, address, mode, cafile, jar=None, *, policy=None, observations=
                      count=MAX_EXTERNAL_SCRIPTS, size=SCRIPT_SHARE_BYTES,
                      jar=jar, raw_keys=integrity.keys(), observations=observations, startup=startup, **options) if refs else {}
     immediate, deferred = [], []
+    plan = ScriptPlan()
     source_bytes = 0
-    for ref, kind, attrs, kids in planned:
+    reserved = 0
+    for position,(ref, kind, attrs, kids) in enumerate(planned,1):
+        remaining = MAX_SCRIPT_BYTES-source_bytes-reserved
+        if plan.source_limit is not None:
+            if remaining<=0 or len(immediate)+len(deferred)>=MAX_SCRIPT_COMMANDS:
+                break
+            # Only recover classic scripts. A late module can invalidate an
+            # admitted path through an alias, even when its bytes fit.
+            if kind!="s":
+                continue
         value = fetched.get(ref, "") if "src" in attrs else "".join(x for x in kids if isinstance(x,str))
+        # Repeated SRI tags can share one large body. UTF-8 decoding may
+        # remove a leading BOM, but cannot save more than its three bytes.
+        if plan.source_limit is not None and isinstance(value,bytes) and len(value)>remaining+3:
+            continue
         source = _decoded_source(ref,value,integrity)
         if source is None:
             continue
-        source_bytes += len(source.encode("utf-8"))
-        if source_bytes > MAX_SCRIPT_BYTES:
-            break
+        # A skipped script uses no execution bytes. Later, smaller scripts
+        # still have to fit in the original remainder, in document order.
+        if plan.source_limit is not None and len(source)>remaining:
+            continue
+        size = len(source.encode("utf-8"))
+        if size > remaining:
+            if plan.source_limit is None:
+                # Only the first miss. Never retain URLs, nonces or code.
+                plan.source_limit = dict(candidate=position,kind=kind,external="src" in attrs,
+                                         used_bytes=source_bytes,needed_bytes=size,max_bytes=MAX_SCRIPT_BYTES)
+                # Import bodies are charged below, after entry points have
+                # been selected. Do not spend their space on a late script.
+                reserved = sum(len(closure_records[path][1].encode("utf-8"))
+                               for _,path in dependency_keys if path in closure_records)
+            continue
+        source_bytes += size
         if source.strip():
             # Classic inline scripts ignore defer. Modules and deferred external classics
             # run after the ordinary scripts and before DOMContentLoaded.
             late = kind == "m" or ("defer" in attrs and "src" in attrs)
             (deferred if late and "async" not in attrs else immediate).append((kind, source, ref))
-    plan = ScriptPlan()
     bindings = {}
     for kind,source,ref in immediate + deferred:
         path = _module_path(addresses[ref]) if kind=="m" and ref in addresses else None

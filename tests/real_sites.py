@@ -92,6 +92,11 @@ def record_fetches(result, session, start=0, *, new_document=True):
         {key: row[key] for key in keys if key in row}
         for row in session.fetch_observations[start:]
     ]
+    if new_document and session.script_source_limit:
+        result["script_source_limit"] = {
+            key: session.script_source_limit[key]
+            for key in ("candidate","kind","external","used_bytes","needed_bytes","max_bytes")
+        }
     if new_document and session.script_loads:
         result["style_socket_handoffs"] = session.style_handoffs
         result["script_loads"] = [

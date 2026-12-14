@@ -61,6 +61,19 @@ class PageModules(unittest.TestCase):
         self.assertEqual(frame["scriptErrors"],0)
         self.assertEqual(frame["title"],"Öppet")
 
+    def test_skipping_a_large_script_preserves_space_for_a_static_dependency(self):
+        root = b'import { title } from "./a.js"; document.title=title;'
+        leaf = b'export const title="Loaded";'
+        big = b'/*too large*/'.ljust(100)
+        small = b'document.title="Wrong";'
+        markup = module(root,ENTRY)+'<script src="/big.js"></script><script src="/tiny.js"></script>'
+        with patch("script.MAX_SCRIPT_BYTES",len(root)+len(leaf)):
+            frame,requests = self.open(markup,{
+                ENTRY:root,"/dist/a.js":leaf,"/big.js":big,"/tiny.js":small})
+        self.assertCountEqual(requests,[ENTRY,"/dist/a.js","/big.js","/tiny.js"])
+        self.assertEqual(frame["scriptErrors"],0)
+        self.assertEqual(frame["title"],"Loaded")
+
     def test_diamond_dependency_is_downloaded_and_evaluated_once(self):
         root=(b'import { a } from "./a.js"; import { b } from "./b.js"; '
               b'document.title=a+b+globalThis.sharedRuns;')
@@ -206,3 +219,22 @@ class PageModules(unittest.TestCase):
         page,requests=self.open(html,{ENTRY:code})
         self.assertEqual(requests,[ENTRY])
         self.assertEqual(page["title"],"Start!")
+
+    def test_late_module_alias_does_not_invalidate_an_admitted_import(self):
+        from script import scripts
+        from document import Document
+        other=b'export const title="Different"'
+        tree=Document(SITE)
+        tree.feed(module(APP,ENTRY)+module(HELPER,PATH)+'<script>'+('x'*100)+'</script>'+
+                  module(other,"https://library.test:443"+PATH)+'<script>ok</script>')
+        tree.close()
+        def serve(key,pool,target,method,*args):
+            if target==ENTRY:
+                return stream(APP,known=True)
+            return stream(other if key[3]==443 else HELPER,known=True)
+        with patch("assets.context",return_value=object()),patch("transport._exchange",side_effect=serve), \
+                patch("script.MAX_SCRIPT_BYTES",len(APP)+len(HELPER)+len(other)+2):
+            sources,_=scripts(tree,SITE,"compatible",None)
+        self.assertEqual(sources.module_paths,{2:ENTRY,3:PATH})
+        self.assertEqual(sources[0],("s","ok"))
+        self.assertEqual(len(sources),3)

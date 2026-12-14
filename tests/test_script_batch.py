@@ -6,7 +6,11 @@ import unittest
 from unittest.mock import patch
 
 sys.path.insert(0,str(Path(__file__).parent))
-from real_sites import search_probe
+from real_sites import record_fetches, search_probe
+from browser import Session
+from test_page import ENGINE
+from test_script_integrity import sri, tag
+from test_module_budget import stream
 from document import Document
 from script import scripts
 from transport import Reply
@@ -14,7 +18,118 @@ from transport import Reply
 SITE = "https://library.test/"
 
 
+def search_assets():
+    html = ('<!doctype html><button id="find">Sök</button><main></main>'
+            '<script src="/init.js"></script><script defer src="/chunk.js"></script>'
+            '<script defer src="/results.js"></script>')
+    scripts = {
+        "/init.js":b'window.label="Bibliotek";'.ljust(96*1024),
+        "/chunk.js":b'void 0;'.ljust(992*1024),
+        "/results.js":b'''document.getElementById("find").addEventListener("click",()=>{
+            const hit=document.createElement("a");
+            hit.href="/article"; hit.textContent=window.label;
+            document.querySelector("main").appendChild(hit);
+        });''',
+    }
+    return html,scripts
+
+
 class ScriptBatch(unittest.TestCase):
+    def test_dynamic_search_after_a_large_response_with_unmodified_limits(self):
+        html,bodies = search_assets()
+        reply = Reply(html,SITE,"text/html","","","",True,("script-src 'self'",))
+        def deliver(key,pool,target,method,*args):
+            return stream(bodies[target],known=True)
+        with patch("browser.fetch",return_value=reply), patch("assets.context",return_value=object()), \
+                patch("transport._exchange",side_effect=deliver):
+            session = Session(SITE,"strict",ENGINE)
+        self.addCleanup(session.close)
+        before = session.render()
+        self.assertEqual([r.get("status") for r in session.script_loads],[200,200,200])
+        self.assertFalse(any(r["href"] for r in before["runs"]))
+        button = next(ref for ref,name,_,_ in session.tree.dom if name=="button")
+        after = session.click(button)
+        self.assertEqual(after["scriptErrors"],0)
+        self.assertEqual([(r["data"],r["href"]) for r in after["runs"] if r["href"]],
+                         [("Bibliotek",SITE+"article")])
+
+    def test_large_script_does_not_starve_a_later_search_and_keeps_csp_and_sri(self):
+        prefix = 'window.hits=["Bibliotek"];'
+        render = 'document.querySelector("p").textContent=hits.join(", ");'
+        update = 'hits.push("Malmö");'
+        limit = len((prefix+update+render).encode())
+        payloads = {"/init":prefix, "/chunk?private":'hits.push("private");'.ljust(limit),
+                    "/view":render, "/update":update, "/extra":'hits.push("extra");',
+                    "/tampered":b'hits.push("tampered");'}
+        html = """<p>Loading</p>
+        <script src="/init"></script>
+        <script defer src="/chunk?private"></script>
+        <script>hits.push("inline");</script>
+        <script src="/tampered" integrity="sha256-AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA="></script>
+        <script defer src="/view"></script>
+        <script src="/update"></script>
+        <script src="/extra"></script>"""
+        reply = Reply(html,SITE,"text/html","","","",True,("script-src 'self'",))
+
+        def loaded(refs,*args,**kwargs):
+            return {key:payloads[href] for key,href in refs}
+
+        with patch("browser.fetch",return_value=reply), patch("script.assets",side_effect=loaded), \
+                patch("script.MAX_SCRIPT_BYTES",limit):
+            page = Session(SITE,"strict",ENGINE)
+        self.addCleanup(page.close)
+        result = page.render()
+        self.assertEqual(result["scriptErrors"],0)
+        self.assertEqual([r["data"] for r in result["runs"] if r["kind"]=="text" and r["data"].strip()],
+                         ["Bibliotek, Malmö"])
+        report = {}
+        page.script_source_limit["url"] = "/private"
+        record_fetches(report,page)
+        self.assertEqual(report["script_source_limit"],{
+            "candidate":2, "kind":"s", "external":True, "used_bytes":len(prefix),
+            "needed_bytes":limit, "max_bytes":limit,
+        })
+        self.assertNotIn("private",repr(report))
+        followup = {}
+        record_fetches(followup,page,new_document=False)
+        self.assertNotIn("script_source_limit",followup)
+
+    def test_source_limit_counts_utf8_and_does_not_grant_an_extra_byte(self):
+        tree = Document(SITE)
+        tree.feed("<script>å</script><script>😀</script><script>å</script><script>z</script>")
+        tree.close()
+        with patch("script.MAX_SCRIPT_BYTES",4):
+            plan,_ = scripts(tree,SITE,"compatible",None)
+        self.assertEqual(plan,[("s","å"),("s","å")])
+        self.assertEqual(plan.source_limit,{"candidate":2,"kind":"s","external":False,
+                                          "used_bytes":2,"needed_bytes":4,"max_bytes":4})
+
+    def test_raw_integrity_recovery_keeps_bom_and_does_not_rehash_oversize_duplicates(self):
+        import hashlib
+        large = b"oversized"
+        small = b"\xef\xbb\xbfok"
+        tree = Document(SITE)
+        tree.feed(tag(sri(large),"/a")*8+tag(sri(small),"/b"))
+        tree.close()
+        def loaded(refs,*args,**kwargs):
+            return {key:large if href=="/a" else small for key,href in refs}
+        with patch("script.MAX_SCRIPT_BYTES",2), patch("script.assets",side_effect=loaded), \
+                patch("script.hashlib.new",wraps=hashlib.new) as digest:
+            plan,_ = scripts(tree,SITE,"compatible",None)
+        self.assertEqual(plan,[("s","ok")])
+        self.assertEqual([call.args[1] for call in digest.call_args_list],[large,small])
+
+    def test_recovery_cannot_displace_an_earlier_deferred_command(self):
+        tree = Document(SITE)
+        tree.feed('<script defer src="/first"></script><script>12345</script><script>b</script>')
+        tree.close()
+        def loaded(refs,*args,**kwargs):
+            return {refs[0][0]:"a"}
+        with patch("script.MAX_SCRIPT_COMMANDS",1), patch("script.MAX_SCRIPT_BYTES",4), \
+                patch("script.assets",side_effect=loaded):
+            plan,_ = scripts(tree,SITE,"compatible",None)
+        self.assertEqual(plan,[("s","a")])
+
     def test_slow_initial_scripts_do_not_starve_other_blocking_scripts(self):
         tree = Document(SITE)
         tree.feed("".join(f'<script>I{i}</script>' for i in range(30))+
