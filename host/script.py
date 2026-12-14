@@ -349,22 +349,35 @@ def scripts(tree, address, mode, cafile, jar=None, *, policy=None, observations=
                         parents.append(child)
             else:
                 if 0 < len(missing) <= slots:
-                    groups.append(missing)
-        # Try the fewest outstanding imports first, stable ties in root order.
-        # Keep BFS unless the candidate covers strictly more known roots.
+                    # Bytes borrowed from the shared pool that are wasted
+                    # when the root cannot run. Never displace more roots
+                    # just to save a single large bundle.
+                    borrowed = max(0,len(closure_records[root][1].encode("utf-8"))-SCRIPT_SHARE_BYTES)
+                    groups.append((missing,borrowed))
+        # Try the fewest outstanding imports first. On equal coverage,
+        # avoid wasting borrowed bytes, then keep the original BFS order.
         prefix = set(paths[:slots])
-        selected = set()
-        while len(selected)<slots:
-            extra = min((group-selected for group in groups if not group <= selected),
-                        key=len,default=None)
-            if not extra or len(selected)+len(extra)>slots:
-                break
-            selected.update(extra)
-        for path in paths:
-            if len(selected)==slots:
-                break
-            selected.add(path)
-        if sum(group <= selected for group in groups) <= sum(group <= prefix for group in groups):
+        def candidate(order):
+            selected = set()
+            while len(selected)<slots:
+                extra = min((group-selected for group,_ in order if not group <= selected),
+                            key=len,default=None)
+                if not extra or len(selected)+len(extra)>slots:
+                    break
+                selected.update(extra)
+            for path in paths:
+                if len(selected)==slots:
+                    break
+                selected.add(path)
+            return selected
+        def coverage(selected):
+            saved = [borrowed for group,borrowed in groups if group <= selected]
+            return len(saved),sum(saved)
+        choices = [prefix,candidate(groups)]
+        if any(borrowed for _,borrowed in groups):
+            choices.append(candidate(sorted(groups,key=lambda pair:-pair[1])))
+        selected = max(choices,key=coverage)
+        if selected == prefix:
             return discovered
         return sorted(discovered,key=lambda item:item[0][1] not in selected)
 

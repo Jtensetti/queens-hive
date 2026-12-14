@@ -253,6 +253,16 @@ class ModuleBudget(unittest.TestCase):
         roots["/other.js"] = b'import "./b";'
         self.assertEqual(self.overflow(roots,2),["/a","/b"])
 
+    def test_overflow_avoids_wasting_borrowed_source_budget_on_equal_coverage(self):
+        roots = {"/wide.js":b'import "./x"; import "./y";',
+                 "/one.js":b'import "./a";', "/shared.js":b'import "./x";',
+                 "/large.js":b'import "./b";'.ljust(200*1024,b" ")}
+        for slow in ("/wide.js","/large.js"):
+            self.assertEqual(self.overflow(roots,2,slow=slow),["/a","/b"])
+        # Three complete roots take precedence over two, even with borrowed bytes.
+        roots["/other.js"]=b'import "./y";'
+        self.assertEqual(self.overflow(roots,2),["/x","/y"])
+
     def test_overflow_counts_shared_groups_and_uses_original_order_for_ties(self):
         roots = {"/one.js":b'import "./x"; import "./y";',
                  "/two.js":b'import "./x"; import "./y";',
