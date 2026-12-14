@@ -1,0 +1,68 @@
+{
+  "revision": "afd729aa10f59eeced44ae649ec7697cc3ccd746",
+  "base_revision": "7d808ed846e284b70a33b28d40b0ff8d13d60ae7",
+  "utc": "2026-12-14T15:28:46Z",
+  "scope": "bounded text/plain request bodies for Fetch and XMLHttpRequest",
+  "local": {
+    "python": "3.15.2",
+    "project_tests": {
+      "passed": 499,
+      "total": 499,
+      "seconds": 42.55
+    },
+    "wpt_url_cases": {
+      "passed": 115,
+      "total": 115,
+      "incomplete_files": 0
+    },
+    "jquery_3_7_1": "pass",
+    "focused_fetch_xhr_tests": {
+      "passed": 28,
+      "total": 28
+    }
+  },
+  "public_bundle_parse_and_execution": {
+    "document": "https://www.trelleborg.se/?s=bibliotek",
+    "network_was_not_sent": true,
+    "script_errors": 0,
+    "failed_sources": [],
+    "queued_requests": 1,
+    "method": "POST",
+    "target_origin": "https://f3pp98r3gf-dsn.algolia.net",
+    "path": "/1/indexes/*/queries",
+    "content_type": "text/plain",
+    "body_bytes": 109
+  },
+  "security": {
+    "allowed_content_types": [
+      "text/plain",
+      "text/plain;charset=UTF-8"
+    ],
+    "content_type_value_bytes_max": 128,
+    "body_bytes_max": 65536,
+    "document_upload_bytes_max": 262144,
+    "long_ows_reproduction_bytes": 174,
+    "long_ows_runtime_rejected": true,
+    "long_ows_host_rejected": true,
+    "long_ows_transport_rejected": true,
+    "long_ows_network_requests": 0,
+    "cross_origin_credentials": false,
+    "cors_acao_required": true,
+    "review_blockers_remaining": 0
+  },
+  "intermittence": {
+    "first_full_run_failures": [
+      "test_inert_controls_remain_successful_in_an_active_form",
+      "test_script_can_click_and_reopen_while_inert_prevents_focus"
+    ],
+    "immediate_focused_rerun": "pass",
+    "focused_suite_repetitions_passed": 20,
+    "second_full_run": "499/499 pass",
+    "final_full_run": "499/499 pass"
+  },
+  "claims_not_made": [
+    "The queued public request was not sent by this diagnostic.",
+    "No public search result, article navigation or Back flow is counted until CI performs the live network flow.",
+    "This is a deliberately narrow UTF-8 subset, not complete Fetch, CORS or XMLHttpRequest compatibility."
+  ]
+}
