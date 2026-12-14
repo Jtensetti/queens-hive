@@ -1,0 +1,756 @@
+{
+  "baseline": "5aa632f38132fe3477ed8b6d7c3293fe02e02a12",
+  "candidate": "10fb4f373c0fbb78fb8c567a47ee0ccd9d469130",
+  "platform": "Linux x86_64, Python 3.15.2",
+  "unit_tests": 650,
+  "url": [
+    115,
+    115
+  ],
+  "jquery": "3.7.1 passed",
+  "mac_ui_test_revision": "e16ca51b6e0005528f0cc35babef82b96e164d1c",
+  "dom": {
+    "revision": "58cc52bbd79d7894a8783f5d7a11aab962d5c208",
+    "passed": 147,
+    "failed": 8,
+    "registered": 155,
+    "incomplete": [
+      "ParentNode-querySelector-namespace-tagname-attribute.html",
+      "ParentNode-querySelectorAll-namespace.html",
+      "ParentNode-querySelectorAll-removed-elements.html",
+      "ParentNode-querySelectors-namespaces.html"
+    ],
+    "excluded": {
+      "ParentNode-querySelector-All.html": "requires helpers and a child frame",
+      "ParentNode-querySelector-All-content.html": "frame fixture without tests"
+    },
+    "failures": [
+      {
+        "file": "ParentNode-querySelector-All-scope.html",
+        "name": "querySelectorAll with :scope in unattached svg document",
+        "message": "XML parsing is not supported"
+      },
+      {
+        "file": "ParentNode-querySelector-All-scope.html",
+        "name": "querySelectorAll with :scope in document where element moved",
+        "message": "XML parsing is not supported"
+      },
+      {
+        "file": "ParentNode-querySelector-external-siblings.html",
+        "name": "Child-only queries return the root's descendant, not a preceding sibling's descendant",
+        "message": "cannot read property 'querySelector' of null"
+      },
+      {
+        "file": "ParentNode-querySelector-external-siblings.html",
+        "name": "Queries match external ancestors and multiple siblings, and reflect sibling removal",
+        "message": "cannot read property 'querySelector' of null"
+      },
+      {
+        "file": "ParentNode-querySelector-host-pseudo-class.html",
+        "name": "Using :host pseudo-class selector in shadow DOM",
+        "message": "not a function"
+      },
+      {
+        "file": "ParentNode-querySelector-shadowroot-nth-child.html",
+        "name": "div:nth-child(2) should select #first when preceded by a style inside shadow root",
+        "message": "not a function"
+      },
+      {
+        "file": "ParentNode-querySelectorAll-scope-change.html",
+        "name": "Change the scope of querySelectorAll",
+        "message": "XML parsing is not supported"
+      },
+      {
+        "file": "ParentNode-querySelectorAll-svg-append.html",
+        "name": "Append child nodes to svg",
+        "message": "not a function"
+      }
+    ]
+  },
+  "history_and_timing": {
+    "command": "python3 tests/history_compare.py --browser <reference>",
+    "cases": "tests/test_history_push.py tests/test_user_timing.py tests/test_iframe_source.py",
+    "before": [
+      0,
+      13
+    ],
+    "after": [
+      13,
+      13
+    ],
+    "actions_per_engine": 28,
+    "scenarios": 5,
+    "initial_requests_per_scenario": 1,
+    "additional_requests_per_scenario": 0,
+    "timing_checks_by_profile": {
+      "normal": [
+        34,
+        34
+      ],
+      "restricted": [
+        34,
+        34
+      ]
+    },
+    "references": {
+      "chromium": {
+        "browser": "chromium",
+        "version": "158.0.8127.0",
+        "tests": {
+          "test_js_traversal_restores_cloned_state_and_event_order": {
+            "actions": [
+              "first",
+              "second",
+              "back",
+              "forward",
+              "minus",
+              "plus"
+            ],
+            "requests": 1
+          },
+          "test_native_traversal_preserves_forward_after_rejection_and_prunes_on_push": {
+            "actions": [
+              "first",
+              "second",
+              -1,
+              "reject",
+              1,
+              "clear",
+              -1,
+              "branch",
+              "forward"
+            ],
+            "identity_preserved": true,
+            "requests": 1
+          },
+          "test_hash_assignment_encodes_once_and_duplicate_is_a_noop": {
+            "actions": [
+              "hash",
+              "hash",
+              "back",
+              "forward"
+            ],
+            "requests": 1
+          },
+          "test_empty_location_fragment_keeps_delimiter_and_deduplicates": {
+            "actions": [
+              "hash",
+              "hash",
+              "back"
+            ],
+            "requests": 1
+          },
+          "test_distinct_state_at_identical_url_and_replace_after_back": {
+            "actions": [
+              "first",
+              "same",
+              "back",
+              "replace",
+              "forward",
+              "back"
+            ],
+            "requests": 1
+          }
+        },
+        "timing": [
+          true,
+          true,
+          true,
+          true,
+          true,
+          true,
+          true,
+          true,
+          true,
+          true,
+          true,
+          true,
+          true,
+          true,
+          true,
+          true,
+          true,
+          true,
+          true,
+          true,
+          true,
+          true,
+          true,
+          true,
+          true,
+          true,
+          true,
+          true,
+          true,
+          true,
+          true,
+          true,
+          true,
+          true
+        ],
+        "sources": {
+          "test_history_push.py": "a3778ce716e8010aa4bb0d61d00ac709d6dd6dc4fb974e5b22e526ce8b60f0c7",
+          "test_user_timing.py": "e054ad490de4172c6a61a14b7f2cc1188ba239d516bef475fdd3c3b60bc455de"
+        }
+      },
+      "firefox": {
+        "browser": "firefox",
+        "version": "153.0",
+        "tests": {
+          "test_js_traversal_restores_cloned_state_and_event_order": {
+            "actions": [
+              "first",
+              "second",
+              "back",
+              "forward",
+              "minus",
+              "plus"
+            ],
+            "requests": 1
+          },
+          "test_native_traversal_preserves_forward_after_rejection_and_prunes_on_push": {
+            "actions": [
+              "first",
+              "second",
+              -1,
+              "reject",
+              1,
+              "clear",
+              -1,
+              "branch",
+              "forward"
+            ],
+            "identity_preserved": true,
+            "requests": 1
+          },
+          "test_hash_assignment_encodes_once_and_duplicate_is_a_noop": {
+            "actions": [
+              "hash",
+              "hash",
+              "back",
+              "forward"
+            ],
+            "requests": 1
+          },
+          "test_empty_location_fragment_keeps_delimiter_and_deduplicates": {
+            "actions": [
+              "hash",
+              "hash",
+              "back"
+            ],
+            "requests": 1
+          },
+          "test_distinct_state_at_identical_url_and_replace_after_back": {
+            "actions": [
+              "first",
+              "same",
+              "back",
+              "replace",
+              "forward",
+              "back"
+            ],
+            "requests": 1
+          }
+        },
+        "timing": [
+          true,
+          true,
+          true,
+          true,
+          true,
+          true,
+          true,
+          true,
+          true,
+          true,
+          true,
+          true,
+          true,
+          true,
+          true,
+          true,
+          true,
+          true,
+          true,
+          true,
+          true,
+          true,
+          true,
+          true,
+          true,
+          true,
+          true,
+          true,
+          true,
+          true,
+          true,
+          true,
+          true,
+          true
+        ],
+        "sources": {
+          "test_history_push.py": "a3778ce716e8010aa4bb0d61d00ac709d6dd6dc4fb974e5b22e526ce8b60f0c7",
+          "test_user_timing.py": "e054ad490de4172c6a61a14b7f2cc1188ba239d516bef475fdd3c3b60bc455de"
+        }
+      },
+      "webkit": {
+        "browser": "webkit",
+        "version": "26.5",
+        "tests": {
+          "test_js_traversal_restores_cloned_state_and_event_order": {
+            "actions": [
+              "first",
+              "second",
+              "back",
+              "forward",
+              "minus",
+              "plus"
+            ],
+            "requests": 1
+          },
+          "test_native_traversal_preserves_forward_after_rejection_and_prunes_on_push": {
+            "actions": [
+              "first",
+              "second",
+              -1,
+              "reject",
+              1,
+              "clear",
+              -1,
+              "branch",
+              "forward"
+            ],
+            "identity_preserved": false,
+            "requests": 1
+          },
+          "test_hash_assignment_encodes_once_and_duplicate_is_a_noop": {
+            "actions": [
+              "hash",
+              "hash",
+              "back",
+              "forward"
+            ],
+            "requests": 1
+          },
+          "test_empty_location_fragment_keeps_delimiter_and_deduplicates": {
+            "actions": [
+              "hash",
+              "hash",
+              "back"
+            ],
+            "requests": 1
+          },
+          "test_distinct_state_at_identical_url_and_replace_after_back": {
+            "actions": [
+              "first",
+              "same",
+              "back",
+              "replace",
+              "forward",
+              "back"
+            ],
+            "requests": 1
+          }
+        },
+        "timing": [
+          true,
+          true,
+          true,
+          true,
+          true,
+          true,
+          true,
+          true,
+          true,
+          true,
+          true,
+          true,
+          true,
+          true,
+          true,
+          true,
+          true,
+          true,
+          true,
+          true,
+          true,
+          true,
+          true,
+          true,
+          true,
+          true,
+          true,
+          true,
+          true,
+          true,
+          true,
+          true,
+          true,
+          true
+        ],
+        "sources": {
+          "test_history_push.py": "a3778ce716e8010aa4bb0d61d00ac709d6dd6dc4fb974e5b22e526ce8b60f0c7",
+          "test_user_timing.py": "e054ad490de4172c6a61a14b7f2cc1188ba239d516bef475fdd3c3b60bc455de"
+        }
+      }
+    },
+    "scope": "One active document. Leaving the realm drops its nested entries. No reload on go(0). The host receives the URL and history position but no JS state. No PerformanceObserver or resource/navigation entries. Limited data clone. WebKit recreated the state object after a rejected call. Out-of-order names use the highest mark time in Crownboard, Chromium and Firefox, the last insertion in WebKit. Explicit negative durations are rejected except in Chromium."
+  },
+  "startup_only": {
+    "script": "tests/benchmark_startup.py",
+    "cases": {
+      "before": {
+        "browser": "crownboard",
+        "url": "https://browserbench.org/Speedometer3.1/",
+        "capture_sha256": "5120909e2c2247bdb05b45ad8c1135a10209af5a5c922c2595f58bb34bd3a7a6",
+        "home_sha256": "f18968054ed41002a1e62c554d35805c34796157a63f5cc4c7eece50ce7b7c14",
+        "wait_ms": 300,
+        "startup_only": true,
+        "runner_created": false,
+        "frame_requested": false,
+        "started": false,
+        "binaries": {
+          "hive-page": "4df910d1b7ae7119c1ae844d8c318102cdaea0cb06fe1825d1c0d3c70c640cbd",
+          "crownboard-js": "f9a56d8ad2289496e18cc524c8e7a0d8874d83c99977c45727d278b4e746029d"
+        },
+        "before": {
+          "section": "home",
+          "frames": 0,
+          "sources": [],
+          "javascript": "active",
+          "script_errors": 1,
+          "listener_errors": 0,
+          "failed_sources": [
+            1
+          ]
+        },
+        "visible": true,
+        "clicked": true,
+        "after": {
+          "section": "home",
+          "frames": 0,
+          "sources": [],
+          "javascript": "active",
+          "script_errors": 2,
+          "listener_errors": 1,
+          "failed_sources": [
+            1
+          ]
+        },
+        "script_200": 9,
+        "requests_before": 12,
+        "blocked_before": 0,
+        "blocked_after": 0,
+        "uncaptured_documents": []
+      },
+      "crownboard": {
+        "browser": "crownboard",
+        "url": "https://browserbench.org/Speedometer3.1/",
+        "capture_sha256": "5120909e2c2247bdb05b45ad8c1135a10209af5a5c922c2595f58bb34bd3a7a6",
+        "home_sha256": "f18968054ed41002a1e62c554d35805c34796157a63f5cc4c7eece50ce7b7c14",
+        "wait_ms": 300,
+        "startup_only": true,
+        "runner_created": true,
+        "frame_requested": false,
+        "started": false,
+        "binaries": {
+          "hive-page": "4df910d1b7ae7119c1ae844d8c318102cdaea0cb06fe1825d1c0d3c70c640cbd",
+          "crownboard-js": "c732f9c512c192d21a7e90600216d8076da4a74c7adc1237a305245be97b2406"
+        },
+        "before": {
+          "section": "home",
+          "frames": 0,
+          "sources": [],
+          "javascript": "active",
+          "script_errors": 0,
+          "listener_errors": 0,
+          "failed_sources": []
+        },
+        "visible": true,
+        "clicked": true,
+        "after": {
+          "section": "running",
+          "frames": 1,
+          "sources": [
+            "resources/todomvc/vanilla-examples/javascript-es5/dist/index.html"
+          ],
+          "javascript": "active",
+          "script_errors": 0,
+          "listener_errors": 0,
+          "failed_sources": []
+        },
+        "script_200": 9,
+        "requests_before": 12,
+        "blocked_before": 0,
+        "blocked_after": 0,
+        "uncaptured_documents": []
+      },
+      "chromium": {
+        "browser": "chromium",
+        "url": "https://browserbench.org/Speedometer3.1/",
+        "capture_sha256": "5120909e2c2247bdb05b45ad8c1135a10209af5a5c922c2595f58bb34bd3a7a6",
+        "home_sha256": "f18968054ed41002a1e62c554d35805c34796157a63f5cc4c7eece50ce7b7c14",
+        "wait_ms": 300,
+        "startup_only": true,
+        "runner_created": true,
+        "frame_requested": true,
+        "started": true,
+        "version": "158.0.8127.0",
+        "before": {
+          "section": "home",
+          "frames": 0,
+          "sources": []
+        },
+        "visible": true,
+        "clicked": true,
+        "after": {
+          "section": "running",
+          "frames": 1,
+          "sources": [
+            "resources/todomvc/vanilla-examples/javascript-es5/dist/index.html"
+          ]
+        },
+        "requests_before": 12,
+        "uncaptured_documents": [
+          "https://browserbench.org/Speedometer3.1/resources/todomvc/vanilla-examples/javascript-es5/dist/index.html"
+        ],
+        "blocked_before": 0,
+        "blocked_after": 1
+      },
+      "firefox": {
+        "browser": "firefox",
+        "url": "https://browserbench.org/Speedometer3.1/",
+        "capture_sha256": "5120909e2c2247bdb05b45ad8c1135a10209af5a5c922c2595f58bb34bd3a7a6",
+        "home_sha256": "f18968054ed41002a1e62c554d35805c34796157a63f5cc4c7eece50ce7b7c14",
+        "wait_ms": 300,
+        "startup_only": true,
+        "runner_created": true,
+        "frame_requested": true,
+        "started": true,
+        "version": "153.0",
+        "before": {
+          "section": "home",
+          "frames": 0,
+          "sources": []
+        },
+        "visible": true,
+        "clicked": true,
+        "after": {
+          "section": "running",
+          "frames": 1,
+          "sources": [
+            "resources/todomvc/vanilla-examples/javascript-es5/dist/index.html"
+          ]
+        },
+        "requests_before": 13,
+        "uncaptured_documents": [
+          "https://browserbench.org/Speedometer3.1/resources/todomvc/vanilla-examples/javascript-es5/dist/index.html"
+        ],
+        "blocked_before": 0,
+        "blocked_after": 1
+      },
+      "webkit": {
+        "browser": "webkit",
+        "url": "https://browserbench.org/Speedometer3.1/",
+        "capture_sha256": "5120909e2c2247bdb05b45ad8c1135a10209af5a5c922c2595f58bb34bd3a7a6",
+        "home_sha256": "f18968054ed41002a1e62c554d35805c34796157a63f5cc4c7eece50ce7b7c14",
+        "wait_ms": 300,
+        "startup_only": true,
+        "runner_created": true,
+        "frame_requested": true,
+        "started": true,
+        "version": "26.5",
+        "before": {
+          "section": "home",
+          "frames": 0,
+          "sources": []
+        },
+        "visible": true,
+        "clicked": true,
+        "after": {
+          "section": "running",
+          "frames": 1,
+          "sources": [
+            "resources/todomvc/vanilla-examples/javascript-es5/dist/index.html"
+          ]
+        },
+        "requests_before": 12,
+        "uncaptured_documents": [
+          "https://browserbench.org/Speedometer3.1/resources/todomvc/vanilla-examples/javascript-es5/dist/index.html"
+        ],
+        "blocked_before": 0,
+        "blocked_after": 1
+      }
+    },
+    "score": null,
+    "criterion": "Start requires a click, running section, frame and a request to its nonempty src. The replay denies uncaptured workloads. It observes document navigations in references and exact matching uncaptured URLs at the Crownboard TLS server. No workload actually ran."
+  },
+  "api": {
+    "browser": "crownboard",
+    "diagnostic": "Offline API checks only. No benchmark score.",
+    "probe_sha256": "24a00039054bca052ed001aeabfa12df4e13fba0ed596115f9513163fcae1c23",
+    "sha256": "c732f9c512c192d21a7e90600216d8076da4a74c7adc1237a305245be97b2406",
+    "results": {
+      "normal": {
+        "frame.document": false,
+        "canvas.fillRect": false,
+        "webassembly.empty": false,
+        "MediaSource": false,
+        "HTMLVideoElement": false,
+        "Worker": false,
+        "requestAnimationFrame": true,
+        "performance.now": true,
+        "DOMParser": true,
+        "CSS.escape": true,
+        "querySelector": true,
+        "fetch": true
+      },
+      "restricted": {
+        "frame.document": false,
+        "canvas.fillRect": false,
+        "webassembly.empty": false,
+        "MediaSource": false,
+        "HTMLVideoElement": false,
+        "Worker": false,
+        "requestAnimationFrame": true,
+        "performance.now": true,
+        "DOMParser": true,
+        "CSS.escape": true,
+        "querySelector": true,
+        "fetch": true
+      }
+    }
+  },
+  "local_search": {
+    "transport": "Loopback TLS with fixture CA",
+    "paths": [
+      "/",
+      "/find?q=books",
+      "/book?id=1&page=2"
+    ],
+    "back_text": "Library",
+    "script_src_none_paths": [
+      "/"
+    ]
+  },
+  "ci126": {
+    "sha": "5aa632f38132fe3477ed8b6d7c3293fe02e02a12",
+    "run": 49376599001,
+    "artifacts": [
+      {
+        "id": 16804061080,
+        "name": "Fullscreen-x86_64",
+        "digest": "sha256:933726879cd4973a9ff162bfc593e98b04cceadb2df517eb7a477bb9c8824a25"
+      },
+      {
+        "id": 16803376960,
+        "name": "QueensHive-mac-x86_64",
+        "digest": "sha256:b1f4fe67be527e0a9ebc05580bcdd96b55a2adc4f268230dace0006e005cf303"
+      },
+      {
+        "id": 16802562487,
+        "name": "Crownboard-live-sites",
+        "digest": "sha256:7572ee4675703e8d136317633115d6d38510bd28fe8fe95b029db129c3b51b35"
+      }
+    ],
+    "utc": "2026-12-14T19:48:05.915879+00:00",
+    "events": "Engine and Intel passed. ARM cancelled before execution. No new visual score for this run.",
+    "tls": {
+      "compatible": [
+        8,
+        8
+      ],
+      "strict": [
+        0,
+        8
+      ],
+      "hybrid": [
+        6,
+        8
+      ]
+    },
+    "tabs": {
+      "https://www.trelleborg.se/": {
+        "opened": true,
+        "errors": 0,
+        "requests": 1,
+        "additional_matches": 20,
+        "restored": true,
+        "stages_ms": {
+          "home": 5729.3,
+          "first_results": 5982.5,
+          "first_article": 6487.1,
+          "back": 5714.6,
+          "second_results": 1114.4,
+          "second_article": 4993.9
+        }
+      },
+      "https://malmo.se/": {
+        "opened": false,
+        "skipped": "previous_flow_incomplete"
+      },
+      "https://lund.se/": {
+        "opened": false,
+        "skipped": "previous_flow_incomplete"
+      },
+      "https://helsingborg.se/": {
+        "opened": true,
+        "errors": 2,
+        "requests": 1,
+        "additional_matches": 20,
+        "restored": true,
+        "stages_ms": {
+          "home": 5031.0,
+          "expand_search": 317.7,
+          "first_results": 5890.4,
+          "first_article": 4838.7,
+          "back": 6031.8,
+          "second_results": 2068.8,
+          "second_article": 4921.5
+        }
+      },
+      "https://ystad.se/": {
+        "opened": true,
+        "errors": 3,
+        "requests": 0,
+        "additional_matches": 0,
+        "restored": true,
+        "stages_ms": {
+          "home": 8555.9,
+          "first_results": 6532.4,
+          "first_article": 7367.4,
+          "back": 6688.6,
+          "second_results": 6809.6,
+          "second_article": 7519.2
+        }
+      }
+    },
+    "failed_forms": {
+      "https://malmo.se/": {
+        "opened": false,
+        "error": "TimeoutError",
+        "failed_stage": "home",
+        "network_phase": "connect"
+      },
+      "https://lund.se/": {
+        "opened": false,
+        "errors": 2,
+        "requests": 0,
+        "address_updated": true,
+        "script_source_limit": {
+          "candidate": 50,
+          "kind": "s",
+          "external": true,
+          "used_bytes": 772819,
+          "needed_bytes": 757896,
+          "max_bytes": 1048576
+        }
+      }
+    },
+    "lookup_median_ns": {
+      "old": 234375.0,
+      "candidate": 204.9,
+      "Google Chrome 158.0.8127.88": 42.3
+    }
+  }
+}

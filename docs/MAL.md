@@ -932,3 +932,23 @@ Stödet omfattar en delmängd av `text/html`. Gränserna är 65 536 UTF-16-enhet
 Medianerna ökade med 0,4 respektive 0,6 procent. CPU-medianen i värdprocessen steg från 302,88 till 309,26 ms utan fördröjning och från 309,40 till 315,43 ms med fördröjning. P95 för minne steg i båda serierna. Ingen styrkt vinst.
 
 [HTML-läsningen mätt separat](results/replay-f1caed5.json) jämför cd378d9 med f1caed5 i ytterligare 120 körningar. Samma resurser, sökanrop och ritinstruktioner som ovan. Utan extra väntan steg medianen från 1 076,25 till 1 131,62 ms (+5,1 %) och p95 från 1 227,61 till 1 316,45 ms. Med 75 ms väntan sjönk medianen från 1 264,12 till 1 242,35 ms (−1,7 %) och p95 från 1 415,36 till 1 393,62 ms. Respektive version var snabbast i 15 av 30 par i båda grupperna. Värdprocessens minnestopp sjönk i median med 1 922 respektive 1 872 KiB. CPU-tidens p95 utan väntan ökade från 381,67 till 406,65 ms. Python-cachen var inte likställd. Referenskopian hade inga färdiga pyc-filer i host, medan arbetskopian hade 30. Upprepa med identiskt cacheläge innan någon effekt tillskrivs koden.
+
+### 14 december 2026 • delmål 2, 4 och 6 • historik och första arbetslasten
+
+[10fb4f3](results/history-10fb4f3.json) klarar 650 Python-tester, 115/115 URL-fall och jQuery 3.7.1 på Linux. 13 nya motortester gick från 0 till 13 godkända. Selektorer ligger kvar på 147/155, med fyra avbrutna filer och två undantagna. Sex av tolv bredare API-prov klaras med båda skriptprofilerna.
+
+- Crownboard, Chromium, Firefox och WebKit klarade 28 steg i fem historikflöden med en enda dokumenthämtning per flöde. Efter nekade ändringar bevarade WebKit värdet men bytte objekt. I Mac-appen ska Bakåt och Framåt gå via den aktiva sidan. Kontrollera detta i nästa Mac-bygge. Upp till 32 poster behålls medan dokumentet lever. Återställning över dokumentbyten saknas.
+- 34 kontroller av markeringar och tidsintervall klarades i alla fyra motorer. Resursmätning, PerformanceObserver och fullständig kloning av data återstår.
+- Samma 14 resurser för Speedometer 3.1 i samtliga motorer. Efter klick gick Crownboard från två skriptfel till noll, från home till running och från noll ramar till en. Ramen anger samma första TodoMVC-adress som de tre referenserna. Bara referenserna försökte hämta den. **Startprovet är underkänt.** Nästa steg är separata ramdokument med kontroller av ursprung, CSP, inbäddningsregler och resursgränser. Inga poäng.
+- [Bygge 126](https://github.com/Jtensetti/queens-hive/actions/runs/49376599001) klarade motor och Intel Mac. Apple Silicon fick ingen körmaskin. Linux klarade 8/8 i kompatibelt läge, 6/8 i hybrid och 0/8 i strikt läge. Ingen automatisk sänkning. Tre av fem kommunflöden lyckades. Trelleborgs första sökning, Bakåt och andra sökning tog 5 982,5, 5 714,6 och 1 114,4 ms mot 5 146,9, 4 967,9 och 1 050,3 ms i 125. Malmö fick timeout. Lund ändrade adress men gjorde noll dataanrop. Två skriptfel och källgränsen kvarstod.
+
+[Omprov av 125 mot 126](results/equal-f1caed5.json) och [126 mot 10fb4f3](results/equal-10fb4f3.json) använde tom separat Python-cache i vardera serien. Båda gav 120 identiska ritresultat vardera med 47 länkar, noll skriptfel och rätt GET i separata klickprov. Tid till användbar sökträff och hela processträdets minne saknas.
+
+| Par och extra väntan per anslutning | Median ms | P95 ms | Snabbare par |
+| --- | ---: | ---: | ---: |
+| 125 → 126, 0 ms | 1 105,74 → 1 077,12 | 1 177,79 → 1 183,61 | 19/30 |
+| 125 → 126, 75 ms | 1 239,86 → 1 236,93 | 1 361,25 → 1 357,59 | 19/30 |
+| 126 → 10fb4f3, 0 ms | 1 090,42 → 1 094,27 | 1 211,89 → 1 238,12 | 12/30 |
+| 126 → 10fb4f3, 75 ms | 1 243,08 → 1 262,53 | 1 434,77 → 1 333,73 | 9/30 |
+
+Senaste ändringen ökade medianen 0,4 respektive 1,6 %. Värdprocessens CPU-median ökade från 325,22 till 326,47 ms respektive 322,95 till 335,00 ms. Minnestoppens median sjönk 216 respektive 132 KiB. Ingen styrkt hastighetsvinst. Alla 19 slutkrav är öppna.
