@@ -1,0 +1,55 @@
+{
+  "commit": "303d2fd",
+  "date": "2026-12-14",
+  "scope": "Bounded discovery, fetching, registration and execution of a same-origin static relative module closure, plus a scheduler-stable JavaScript CPU budget. This is local verification before the public-site and macOS CI rerun and does not claim complete ECMAScript modules, JavaScript or browser compatibility.",
+  "localVerification": {
+    "projectTests": "497/497",
+    "lockedUrlWpt": "115/115, 0 incomplete files",
+    "jquery": "PASS jQuery 3.7.1, restricted scripts, live filters and Content-Type JSON Ajax",
+    "pythonCompilation": "PASS",
+    "diffCheck": "PASS"
+  },
+  "moduleClosure": {
+    "admittedSpecifiers": ["./", "../"],
+    "origin": "exact same HTTPS origin as the document",
+    "ordering": "deterministic breadth-first discovery; all admitted dependencies registered before root execution",
+    "sharedLimits": {
+      "addresses": 24,
+      "acceptedRepresentationBytes": 3145728,
+      "perFileBytes": 1048576,
+      "registeredAndExecutedSourceBytes": 1048576,
+      "batchWallSeconds": 4
+    },
+    "controls": [
+      "parse-only scanner in a separate sandboxed QuickJS process",
+      "every dependency must pass every active CSP policy",
+      "dependency redirects are disabled",
+      "same-origin profile cookies use the existing browser resource semantics",
+      "duplicate, diamond and cyclic module identities are fetched and evaluated once",
+      "scanner syntax, UTF-8, count, size and output failures fail closed"
+    ],
+    "excluded": [
+      "bare and absolute specifiers",
+      "cross-origin modules",
+      "dynamic import",
+      "import maps and import attributes",
+      "percent-encoded, fragmented, backslash or non-canonical paths"
+    ]
+  },
+  "schedulerRegression": {
+    "before": "A 500 ms page script whose process was descheduled for one second could exit with code 5 because CLOCK_MONOTONIC charged scheduler delay to the 0.75 second JavaScript allowance.",
+    "after": "The command and four-second document budgets use CLOCK_PROCESS_CPUTIME_ID. The independent alarm(3) wall-clock backstop is unchanged.",
+    "test": "SIGSTOP for one second followed by SIGCONT completes the sub-budget script and exits normally. CPU-bound loops remain bounded by the existing command and document allowances."
+  },
+  "review": {
+    "securityAndCorrectness": "No blockers after review of engine binding, CSP path scope, surrogate handling, URL canonicalization, cycles, dynamic-import closure and sealed registry.",
+    "focusedTests": "76/76 in the security review; 61/61 after the final control-character validation",
+    "randomizedPaths": "200000 paths reviewed in the earlier focused security pass"
+  },
+  "pendingPublicVerification": [
+    "Trelleborg data request, populated result, opened article and Back",
+    "Helsingborg module and API flow",
+    "macOS arm64 and x86_64 packaged applications",
+    "live TLS matrix, performance and memory measurements"
+  ]
+}
