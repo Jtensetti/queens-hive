@@ -832,3 +832,19 @@ I 30 alternerande mätpar tog 100 upprepningar av det äldre formateringsprovet 
 598 lokala tester, 115 URL-fall och jQuery 3.7.1 gick igenom. Sex bredder och 26 värden för elementnamn stämde med Chromium 158, Firefox 153 och WebKit 26.5. Värdprocessens kontroll av bifogade noder kvarstår. Selektorprovet är fortfarande underkänt med 144 av 155 registrerade fall, fyra ofullständiga filer och två uteslutna. Referenserna klarade 166 av 166.
 
 [Linux i bygge 121](https://github.com/Jtensetti/queens-hive/actions/runs/49353675253/artifacts/16791713365) öppnade två olika artiklar med Bakåt i Trelleborg, Helsingborg och Ystad. Första resultat tog 6 147, 7 437 och 7 045 ms. Lund skickade inga dataanrop. Malmö fick timeout. ID-uppslag tog 279,6 ns mot 55,2 i Chrome. [Mac-bilderna](https://github.com/Jtensetti/queens-hive/actions/runs/49353675253/artifacts/16794650280) visar hela bredden och 140 biblioteksträffar men fortfarande synliga hopplänkar. [Visuellt prov 43](https://github.com/Jtensetti/queens-hive/actions/runs/49347288999) fick ingen körmiljö i något av två försök. [Krav per plattform](results/status-05ee629.md) förblir öppna eller underkända.
+
+### 14 december 2026 • Stycken i sökresultat och formulär (Q4, C1)
+
+Ett block mitt i ett stycke kunde flytta innehållet ut ur en knapp. Ett ensamt `</p>` efter en tabell kunde i stället försvinna och ge fel svar på `querySelectorAll`. HTML-tolkningen respekterar nu knappens gräns och återställer tomma stycken i dokumentflödet. Även skapade element räknas mot gränserna. Isolerade delträd får inte släppa ut skript. Hanteringen av äldre dokumenttyper och främmande namnrymder är fortfarande ofullständig.
+
+[Omprov mot tre motorer](results/paragraphs-2cd0557.json) gav samma elementordning, namn, id och föräldranamn med id i 48 av 48 riktade fall mot tidigare 4 av 48. Ytterligare åtta utan dokumenttyp stämde mot tidigare noll. Kör `python3 tests/reference_paragraphs.py --browser chromium` och upprepa för `firefox` och `webkit`. 603 projekttester, 115 URL-fall och jQuery 3.7.1 passerade. Det låsta selektorprovet gick från 144 till 145 av 155 utan nya förluster. Tio registrerade fall fallerar, fyra filer är ofullständiga och två uteslutna. Referenserna klarade 166 av 166.
+
+På tre sparade startsidor stämde de kontrollerade fälten för 3 187 element med alla tre referenser. Detta avser HTML före sidans skript. Trädet och renderingsunderlaget hade oförändrade kontrollsummor mot bygge 122. Tolktid i ms för 30 alternerande par på Linux visas nedan. Trelleborg blev långsammare i båda måtten.
+
+| Sparad sida | Median före | Median efter | P95 före | P95 efter |
+| --- | ---: | ---: | ---: | ---: |
+| Trelleborg | 15,53 | 15,80 | 24,03 | 36,94 |
+| Helsingborg | 34,10 | 32,38 | 41,22 | 38,70 |
+| Lund | 11,24 | 11,37 | 20,74 | 16,97 |
+
+[Linux i bygge 122](https://github.com/Jtensetti/queens-hive/actions/runs/49358848114/artifacts/16794222123) klarade åter två olika artiklar och Bakåt på tre av fem webbplatser. Första resultat tog 6 629 ms i Trelleborg och 7 574 ms i Ystad, båda högre än i 121. Helsingborg sjönk till 6 928 ms. Det var enstaka nätprov. Malmö fick timeout och Lund gjorde inga dataanrop. ID-uppslaget tog 387,0 ns mot Chromes 89,4 ns. Layouten avvek från jämförelsebygget 1806188 på MDN och Trelleborg. Inget slutkrav är verifierat.

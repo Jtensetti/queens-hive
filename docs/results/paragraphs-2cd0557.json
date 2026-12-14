@@ -1,0 +1,313 @@
+{
+  "baseline": "9dd48ffde1788a4f4cdcb00e738e75ff4a9ab732",
+  "candidate": "2cd05578fb28faf6e8c8cdb030646549b2d3dd7c",
+  "comparison": {
+    "method": "Run tests/reference_paragraphs.py --browser once per engine with network disabled. Compare document-order tuples of element name, id, parent name and parent id. All 48 doctyped inputs sampled before the parser change. Eight further no-doctype inputs sampled against both revisions after the change.",
+    "observed": {
+      "chromium 158.0.8127.0": {
+        "html_before": 4,
+        "html_after": 48,
+        "no_doctype_before": 0,
+        "no_doctype_after": 8
+      },
+      "firefox 153.0": {
+        "html_before": 4,
+        "html_after": 48,
+        "no_doctype_before": 0,
+        "no_doctype_after": 8
+      },
+      "webkit 26.5": {
+        "html_before": 4,
+        "html_after": 48,
+        "no_doctype_before": 0,
+        "no_doctype_after": 8
+      }
+    }
+  },
+  "unit_tests": 603,
+  "url_checks": 115,
+  "jquery": "3.7.1 passed",
+  "selector_diagnostic": {
+    "revision": "58cc52bbd79d7894a8783f5d7a11aab962d5c208",
+    "passed_before": 144,
+    "passed_after": 145,
+    "failed": 10,
+    "registered": 155,
+    "changed_files": [
+      "ParentNode-querySelectorAll-not-descendant.html"
+    ],
+    "incomplete": [
+      "ParentNode-querySelector-namespace-tagname-attribute.html",
+      "ParentNode-querySelectorAll-namespace.html",
+      "ParentNode-querySelectorAll-removed-elements.html",
+      "ParentNode-querySelectors-namespaces.html"
+    ],
+    "excluded": {
+      "ParentNode-querySelector-All.html": "requires helpers and a child frame",
+      "ParentNode-querySelector-All-content.html": "frame fixture without tests"
+    },
+    "references_passed": 166
+  },
+  "static_probe": {
+    "projection": "Same decoded HTML in all three engines above, DOMParser text/html, no network or page script. Compare document-order tuples of localName, id, parent localName or document, parent id, href, action, name and type. Missing strings use empty string. Crownboard omits template contents like querySelectorAll('*').",
+    "groups": "All elements, p, a with nonempty href, form, input/button/textarea/select. Values are count then SHA-256 of compact UTF-8 JSON arrays. Only these fields were compared. No rendering, form submission or scripted state.",
+    "timing": "Linux x86_64 AMD EPYC 9V74, Python 3.15.2. Document constructor + feed + close, decoded HTML in memory. GC before each measurement. Two warm-up pairs then 30 alternating AB/BA pairs starting with AB. perf_counter_ns, milliseconds, no trimming. Median/p95 (nearest rank) in before/after order. Plain trees include the internal document row.",
+    "pages": {
+      "https://helsingborg.se/": {
+        "samples_wall_ms": {
+          "before": [31.335, 35.362, 40.01, 31.683, 35.311, 31.681, 30.664, 31.141, 30.591, 39.926, 41.217, 30.565, 32.492, 32.802, 36.763, 32.378, 34.463, 37.327, 33.727, 32.376, 33.106, 34.734, 42.907, 34.53, 40.259, 39.95, 37.209, 41.145, 33.564, 32.453],
+          "after": [31.221, 32.483, 31.532, 31.067, 31.533, 32.008, 31.432, 31.831, 31.261, 31.75, 34.751, 31.076, 32.867, 33.685, 31.986, 38.702, 30.688, 32.591, 32.271, 32.661, 31.971, 33.481, 32.638, 56.689, 35.219, 30.852, 35.779, 35.538, 34.733, 34.252]
+        },
+        "html_sha256": "60259a405bc14b59d0e976c7887a27d5b25c8e4d19e940964f9a6bb6b9d3ee67",
+        "before": {
+          "elements": 1708,
+          "dom_sha256": "7860ce7392a335f44c901391afa88b0cf649ac77a95db5f54c1cee897fc6dfc5",
+          "atoms_sha256": "2ff217c34040f4148457c5e1c5639e6e58b30502e78fde7e48ba54a42cd877b4",
+          "scripts": 45,
+          "forms": 3
+        },
+        "after": {
+          "elements": 1708,
+          "dom_sha256": "7860ce7392a335f44c901391afa88b0cf649ac77a95db5f54c1cee897fc6dfc5",
+          "atoms_sha256": "2ff217c34040f4148457c5e1c5639e6e58b30502e78fde7e48ba54a42cd877b4",
+          "scripts": 45,
+          "forms": 3
+        },
+        "median_ms": [34.095, 32.377],
+        "p95_ms": [41.217, 38.702],
+        "projection_equal_to_all_references": {
+          "all": [
+            1707,
+            "eb44f3dd291e04d094d57aebac7cbc0714ed15e50322339a4ccd11086f0f2f53"
+          ],
+          "paragraphs": [
+            40,
+            "81fbed9d1e6c8d068af53c4feead13aa21d752542d28e9a8715b566fedd95014"
+          ],
+          "links": [
+            132,
+            "34d79d7619e45194bd0df36d0e510f319be4f654021fb08d3de895b62f8ebc44"
+          ],
+          "forms": [
+            3,
+            "9a66bc960e248bb0703524f2e4dee2197938b99f4d512cacfb3861fd09e52d11"
+          ],
+          "controls": [
+            33,
+            "a4c0d92f044b8a46eca01faeefc5d18d5a574b31dcdd95c3ed7371ca7d868185"
+          ]
+        }
+      },
+      "https://lund.se/": {
+        "samples_wall_ms": {
+          "before": [13.194, 11.095, 11.012, 11.542, 16.7, 11.184, 11.029, 11.836, 11.007, 11.001, 10.883, 11.081, 11.33, 11.376, 10.992, 11.1, 11.044, 10.901, 11.015, 11.506, 11.352, 11.242, 11.005, 11.527, 11.53, 11.239, 13.662, 20.983, 20.738, 17.776],
+          "after": [13.45, 13.272, 11.401, 10.984, 11.288, 11.888, 11.237, 11.437, 11.447, 11.322, 11.243, 11.541, 11.487, 11.009, 11.295, 11.211, 11.502, 11.1, 11.043, 11.343, 11.286, 11.016, 11.481, 11.412, 10.986, 11.117, 15.608, 16.969, 17.16, 14.568]
+        },
+        "html_sha256": "98d6d2c068b684056fe0fd6a74a1b2556c6b94eccca631f9da85795c3ce45af0",
+        "before": {
+          "elements": 776,
+          "dom_sha256": "a3606bdc4c6e58323aad95deb23af44a1f1e8a097085de08f31a4b68d7b8c0b4",
+          "atoms_sha256": "6b535860f0b5eceb6d515184b11bd057dd5257cf527ddddd8b6d65d6bf531914",
+          "scripts": 60,
+          "forms": 2
+        },
+        "after": {
+          "elements": 776,
+          "dom_sha256": "a3606bdc4c6e58323aad95deb23af44a1f1e8a097085de08f31a4b68d7b8c0b4",
+          "atoms_sha256": "6b535860f0b5eceb6d515184b11bd057dd5257cf527ddddd8b6d65d6bf531914",
+          "scripts": 60,
+          "forms": 2
+        },
+        "median_ms": [11.2405, 11.372],
+        "p95_ms": [20.738, 16.969],
+        "projection_equal_to_all_references": {
+          "all": [
+            775,
+            "0f135b43597258d3cd364ec3a0942d3ac3bb3456d59ec9fccb350d4b553a90c2"
+          ],
+          "paragraphs": [
+            34,
+            "eedf7ad28bfdf9b42f0b575062fef7451e8911147db7e44590824538156d320b"
+          ],
+          "links": [
+            76,
+            "e2b55aba0df899125c3d50e76d77548e7863dd364049182fee8352056bbe9b29"
+          ],
+          "forms": [
+            2,
+            "ab1415bb21d29300c7af5ba941364304b753835370bb4b121b12261c840ab874"
+          ],
+          "controls": [
+            21,
+            "8a889034010098c757107f48765533aaf6f6b9f74079fef99a3dc7dfbe03069a"
+          ]
+        }
+      },
+      "https://www.trelleborg.se/": {
+        "samples_wall_ms": {
+          "before": [15.283, 14.717, 14.432, 14.318, 15.679, 15.982, 14.045, 14.83, 14.344, 17.742, 17.432, 15.265, 19.849, 15.498, 16.449, 16.179, 16.039, 16.492, 14.31, 14.701, 15.684, 20.449, 19.768, 24.027, 26.868, 13.196, 15.552, 15.388, 13.98, 14.75],
+          "after": [14.632, 14.144, 15.342, 15.961, 14.906, 14.443, 15.449, 13.899, 16.976, 15.748, 16.809, 18.679, 16.228, 15.259, 16.337, 17.618, 16.278, 43.914, 15.859, 14.17, 21.567, 27.828, 15.432, 19.802, 36.935, 14.569, 16.655, 13.512, 14.8, 14.369]
+        },
+        "html_sha256": "a6bf5772aa1a51e07be67207699df98703a0d23b9163378bb7508365d0c6382c",
+        "before": {
+          "elements": 706,
+          "dom_sha256": "5a9d0ae0b49eccea43a778a1a460041040eb9919aae17548cc35144c12aaa0ee",
+          "atoms_sha256": "58d73192efd98e237e1ff62e70090d229c26f2ec7551db16d4db4da609fc536f",
+          "scripts": 20,
+          "forms": 1
+        },
+        "after": {
+          "elements": 706,
+          "dom_sha256": "5a9d0ae0b49eccea43a778a1a460041040eb9919aae17548cc35144c12aaa0ee",
+          "atoms_sha256": "58d73192efd98e237e1ff62e70090d229c26f2ec7551db16d4db4da609fc536f",
+          "scripts": 20,
+          "forms": 1
+        },
+        "median_ms": [15.525, 15.8035],
+        "p95_ms": [24.027, 36.935],
+        "projection_equal_to_all_references": {
+          "all": [
+            705,
+            "10f61626c0f5606b58cc76055addbce46a5265b3bc960d099339b153163eefd3"
+          ],
+          "paragraphs": [
+            16,
+            "97a73c4741ba758f0c3ad9af32edf47710807f0abae816a0a2b41a0bee0f10f0"
+          ],
+          "links": [
+            76,
+            "abcd37613a05c6da192fca80c9892dee6d37fa84a30b925160bfba1510b527c6"
+          ],
+          "forms": [
+            1,
+            "08e9ecdbc07406489aa10a2cbdd40eeed7f620b9b52ddc629f708505fe247f0b"
+          ],
+          "controls": [
+            14,
+            "ab9c24503e079542f4faf4f52f108f89d3963538c20729ba49ede550a5987ebf"
+          ]
+        }
+      }
+    }
+  },
+  "baseline_ci": {
+    "run_id": 49358848114,
+    "artifact": 16794222123,
+    "utc": "2026-12-14T18:22:35.243145+00:00",
+    "sites": {
+      "https://www.trelleborg.se/": {
+        "flow": "municipal_tabs",
+        "stages_ms": {
+          "home": 6171.3,
+          "first_results": 6628.7,
+          "first_article": 7185.2,
+          "back": 6331.1,
+          "second_results": 1271.5,
+          "second_article": 5605.1
+        },
+        "opened": true,
+        "restored": true,
+        "second_distinct": true,
+        "second_opened": true,
+        "requests": 1,
+        "errors": 0,
+        "error": null
+      },
+      "https://malmo.se/": {
+        "flow": "municipal_forms",
+        "stages_ms": {
+          "home": 10323.7
+        },
+        "opened": false,
+        "restored": null,
+        "second_distinct": null,
+        "second_opened": null,
+        "requests": null,
+        "errors": null,
+        "error": "TimeoutError"
+      },
+      "https://lund.se/": {
+        "flow": "municipal_forms",
+        "stages_ms": {
+          "home": 7498.2,
+          "first_results": 8164.5,
+          "first_article": 0.7
+        },
+        "opened": false,
+        "restored": null,
+        "second_distinct": null,
+        "second_opened": null,
+        "requests": 0,
+        "errors": 2,
+        "error": null
+      },
+      "https://helsingborg.se/": {
+        "flow": "municipal_tabs",
+        "stages_ms": {
+          "home": 5348,
+          "expand_search": 465.2,
+          "first_results": 6927.8,
+          "first_article": 5359.5,
+          "back": 6694.1,
+          "second_results": 2208.2,
+          "second_article": 5721
+        },
+        "opened": true,
+        "restored": true,
+        "second_distinct": true,
+        "second_opened": true,
+        "requests": 1,
+        "errors": 2,
+        "error": null
+      },
+      "https://ystad.se/": {
+        "flow": "municipal_tabs",
+        "stages_ms": {
+          "home": 8800.2,
+          "first_results": 7574.1,
+          "first_article": 9052.2,
+          "back": 7583.6,
+          "second_results": 7684.2,
+          "second_article": 8529.7
+        },
+        "opened": true,
+        "restored": true,
+        "second_distinct": true,
+        "second_opened": true,
+        "requests": 0,
+        "errors": 3,
+        "error": null
+      }
+    },
+    "id_lookup_median_ns": {
+      "Crownboard": 387,
+      "Google Chrome 158.0.8127.88": 89.4
+    },
+    "layout_031_then_current": {
+      "feed": {
+        "render_equal": true,
+        "wire_equal": false,
+        "wall_ms": [71.601, 49.425],
+        "peak_MiB": [12.648, 12.648]
+      },
+      "https://mdn.github.io/css-examples/css-cookbook/columns-grid--download.html": {
+        "render_equal": false,
+        "wire_equal": false,
+        "wall_ms": [8.845, 11.326],
+        "peak_MiB": [6.898, 7.773]
+      },
+      "https://news.ycombinator.com/news": {
+        "render_equal": true,
+        "wire_equal": false,
+        "wall_ms": [126.888, 89.554],
+        "peak_MiB": [17.066, 16.523]
+      },
+      "https://www.trelleborg.se/": {
+        "render_equal": false,
+        "wire_equal": false,
+        "wall_ms": [182.869, 119.876],
+        "peak_MiB": [22.637, 22.648]
+      }
+    }
+  }
+}
