@@ -27,7 +27,8 @@ class PageModules(unittest.TestCase):
                 return response(b"",status=302,location=body[0])
             return stream(body,known=True)
         headers=(policy,) if policy else ()
-        doc=Reply(PAGE+markup,site,"text/html","","","",bool(headers),headers)
+        document=markup if markup.startswith("<!doctype html>") else PAGE+markup
+        doc=Reply(document,site,"text/html","","","",bool(headers),headers)
         with patch("browser.fetch",return_value=doc) as navigation,patch("assets.context",return_value=object()), \
                 patch("transport._exchange",side_effect=deliver),closing(Session(site,"compatible",ENGINE)) as session:
             frame=session.render()

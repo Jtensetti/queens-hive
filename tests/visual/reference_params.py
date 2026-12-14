@@ -7,6 +7,7 @@ from playwright.async_api import async_playwright
 
 sys.path.insert(0,str(Path(__file__).resolve().parents[1]))
 from wpt_params import CALLBACK, LOCK, OUT, source
+import reference_modules
 
 
 async def run(browser, files, harness):
@@ -42,18 +43,23 @@ async def main():
     OUT.mkdir(exist_ok=True,parents=True)
     suite={key:source(key) for key in LOCK["sources"]}
     harness=suite.pop("resources/testharness.js")
-    results=dict(revision=LOCK["revision"],browsers={})
+    # Keep the separate behavior comparisons out of the WPT case counts.
+    results=dict(revision=LOCK["revision"],browsers={},moduleCases={})
     async with async_playwright() as pw:
         for name in ("chromium","chrome","webkit","firefox"):
             browser=await pw.chromium.launch(channel="chrome") if name=="chrome" else await getattr(pw,name).launch()
             try:
                 row=await run(browser,suite,harness)
+                comparisons=await reference_modules.run(browser)
             finally:
                 await browser.close()
             results["browsers"][name]=row
+            results["moduleCases"][name]=comparisons
+            print(name,"module comparisons",sum(r["matched"] for r in comparisons.values()),"/",len(comparisons),flush=True)
             print(name,row["version"],row["passed"],"/",row["total"],"incomplete",row["incomplete"],flush=True)
             (OUT/"references.json").write_text(json.dumps(results,indent=2)+"\n")
-    return any(row["incomplete"] or row["total"]!=98 for row in results["browsers"].values())
+    return (any(row["incomplete"] or row["total"]!=98 for row in results["browsers"].values())
+            or any("error" in r for cases in results["moduleCases"].values() for r in cases.values()))
 
 
 if __name__=="__main__":
