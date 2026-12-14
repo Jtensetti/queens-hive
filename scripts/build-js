@@ -30,7 +30,7 @@ fi
 python3 - "$qjs/quickjs.c" <<'PY_CHECK'
 import hashlib, sys
 from pathlib import Path
-if hashlib.sha256(Path(sys.argv[1]).read_bytes()).hexdigest() != "b81a66a7744fa1550942ea151953c8aba8c6b71b5fd2c601f3eada663ed286e8":
+if hashlib.sha256(Path(sys.argv[1]).read_bytes()).hexdigest() != "2fee0314757088d28aecda26a333c4dab6b3f8a25dda839b63df98e272f81a7e":
     raise SystemExit("Unexpected QuickJS source for the code generation policy")
 PY_CHECK
 make -s -C "$qjs" -j3 libquickjs.a

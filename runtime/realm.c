@@ -82,12 +82,171 @@ static int lock_probe(JSContext *ctx, JSValueConst command) {
     return match;
 }
 
-static int respond(JSContext *ctx, JSRuntime *rt, JSValue driver, char *line, size_t length) {
+/* One page, one immutable table of sources already admitted by the host.
+   No file names, URLs or JavaScript values supplied by the page add entries. */
+enum { MODULE_COUNT = 24, PATH_LIMIT = 2048, SOURCE_LIMIT = 1024 * 1024 };
+typedef struct {
+    const char *path, *source;
+    size_t size;
+    int compiling;
+} Module;
+typedef struct {
+    Module entries[MODULE_COUNT];
+    size_t count, bytes;
+    int sealed;
+    const char *selected;
+} Registry;
+
+static Module *lookup(Registry *table, const char *path) {
+    for (size_t i = 0; i < table->count; i++)
+        if (!strcmp(table->entries[i].path, path)) return &table->entries[i];
+    return NULL;
+}
+
+static int canonical_path(const char *path) {
+    const char *segment = path + 1;
+    if (*path != '/' || strlen(path) > PATH_LIMIT) return 0;
+    for (const char *p = segment;; p++) {
+        if (*p == '/' || *p == '?' || !*p) {
+            if (p == segment || (p-segment == 1 && *segment == '.') ||
+                (p-segment == 2 && !memcmp(segment, "..", 2))) return 0;
+            if (!*p) return 1;
+            if (*p == '?') {
+                p++;
+                return *p && !p[strspn(p, "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789._~=&-")];
+            }
+            segment = p+1;
+        } else if (!strchr("abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789._~-", *p)) {
+            return 0;
+        }
+    }
+}
+
+/* Read data fields of the host's JSON object without invoking a getter
+   on a prototype modified by an earlier page script. */
+static const char *field(JSContext *ctx, JSValueConst obj, const char *key, size_t *n) {
+    JSAtom atom = JS_NewAtom(ctx, key);
+    JSPropertyDescriptor d;
+    if (!atom) return NULL;
+    int found = JS_GetOwnProperty(ctx, &d, obj, atom);
+    JS_FreeAtom(ctx, atom);
+    if (found <= 0) return NULL;
+    const char *result = JS_IsString(d.value) ? JS_ToCStringLen(ctx, n, d.value) : NULL;
+    JS_FreeValue(ctx, d.value);
+    JS_FreeValue(ctx, d.getter);
+    JS_FreeValue(ctx, d.setter);
+    return result;
+}
+
+static JSValue register_module(JSContext *ctx, Registry *table, JSValueConst arg) {
+    if (!JS_IsObject(arg) || table->sealed || table->count >= MODULE_COUNT)
+        return JS_ThrowTypeError(ctx, "Invalid module registration");
+    size_t n = 0, size = 0;
+    const char *path = field(ctx, arg, "path", &n);
+    const char *source = field(ctx, arg, "source", &size);
+    if (!path || !source || strlen(path) != n || !canonical_path(path) ||
+        lookup(table, path) || size > SOURCE_LIMIT - table->bytes) {
+        if (path) JS_FreeCString(ctx, path);
+        if (source) JS_FreeCString(ctx, source);
+        return JS_ThrowTypeError(ctx, "Invalid module entry");
+    }
+    table->entries[table->count++] = (Module){path, source, size, 0};
+    table->bytes += size;
+    return JS_TRUE;
+}
+
+static char *resolve_module(JSContext *ctx, const char *base, const char *name, void *opaque) {
+    Registry *table = opaque;
+    char path[PATH_LIMIT+1];
+    size_t n = 0;
+    /* Resolve only imports made synchronously while compiling registered
+       sources. Dynamic import jobs and anonymous scripts have no loader. */
+    if (!strcmp(base,"<entry>") && table->selected && !strcmp(name,"<root>"))
+        return js_strdup(ctx,table->selected);
+    Module *importer = lookup(table, base);
+    if (!importer || !importer->compiling || strlen(name) > PATH_LIMIT) goto fail;
+    if (name[0] == '/') {
+        if (!canonical_path(name)) goto fail;
+        strcpy(path,name);
+    } else {
+        /* Only dot-relative imports. A canonical query contains no slash. */
+        if (strncmp(name,"./",2) && strncmp(name,"../",3)) goto fail;
+        const char *slash = strrchr(base,'/');
+        if (!slash) goto fail;
+        n = (size_t)(slash-base)+1;
+        memcpy(path, base, n);
+        while (!strncmp(name,"./",2) || !strncmp(name,"../",3)) {
+            if (name[1] == '.') {
+                if (n <= 1) goto fail;
+                n--;
+                while (n && path[n-1] != '/') n--;
+                name++;
+            }
+            name += 2;
+        }
+        if (strlen(name) > PATH_LIMIT - n) goto fail;
+        strcpy(path+n,name);
+        if (!canonical_path(path)) goto fail;
+    }
+    Module *entry = lookup(table, path);
+    if (entry && !entry->compiling) return js_strdup(ctx,path);
+fail:
+    JS_ThrowReferenceError(ctx, "Unsupported or unavailable module");
+    return NULL;
+}
+
+static int module_attributes(JSContext *ctx, void *opaque, JSValueConst attributes) {
+    (void)opaque;
+    (void)attributes;
+    JS_ThrowTypeError(ctx, "Import attributes are unsupported");
+    return -1;
+}
+
+static JSModuleDef *load_module(JSContext *ctx, const char *path, void *opaque, JSValueConst attrs) {
+    Module *entry = lookup(opaque,path);
+    if (!entry || entry->compiling || !JS_IsUndefined(attrs)) {
+        JS_ThrowReferenceError(ctx, "Module unavailable");
+        return NULL;
+    }
+    entry->compiling = 1;
+    JSValue compiled = JS_Eval(ctx, entry->source, entry->size, path,
+                               JS_EVAL_TYPE_MODULE | JS_EVAL_FLAG_COMPILE_ONLY);
+    entry->compiling = 0;
+    if (JS_IsException(compiled)) return NULL;
+    JSModuleDef *mod = JS_VALUE_GET_PTR(compiled);
+    JS_FreeValue(ctx, compiled); /* The context retains its own reference. */
+    return mod;
+}
+
+static JSValue run_module(JSContext *ctx, Registry *table, JSValueConst arg) {
+    size_t n = 0;
+    const char *path = JS_IsString(arg) ? JS_ToCStringLen(ctx,&n,arg) : NULL;
+    if (!path || n != strlen(path) || !lookup(table,path)) {
+        if (path) JS_FreeCString(ctx,path);
+        return JS_ThrowTypeError(ctx,"Unknown module");
+    }
+    table->sealed = 1;
+    /* Static import avoids treating an export named "then" as a thenable
+       namespace. No user text is interpolated into this wrapper. */
+    static const char entry[] = "import '<root>';";
+    table->selected = path;
+    JSValue result = JS_Eval(ctx,entry,sizeof(entry)-1,"<entry>",JS_EVAL_TYPE_MODULE);
+    table->selected = NULL;
+    JS_FreeCString(ctx,path);
+    return result;
+}
+
+static int respond(JSContext *ctx, JSRuntime *rt, Registry *table, JSValue driver, char *line, size_t length) {
     JSValue arg = JS_ParseJSON(ctx, line+1, length-1, "<host>");
     JSValue answer = JS_UNDEFINED;
     JSValue module = JS_UNDEFINED;
     if (JS_IsException(arg)) return -1;
-    if (line[0] == 's' || line[0] == 'm') {
+    if (line[0] == 'r') {
+        answer = register_module(ctx, table, arg);
+    } else if (line[0] == 'x') {
+        module = run_module(ctx, table, arg);
+        answer = JS_IsException(module) ? JS_EXCEPTION : JS_TRUE;
+    } else if (line[0] == 's' || line[0] == 'm') {
         size_t n;
         const char *src = JS_ToCStringLen(ctx,&n,arg);
         if (!src) return -1;
@@ -111,7 +270,7 @@ static int respond(JSContext *ctx, JSRuntime *rt, JSValue driver, char *line, si
         }
     }
     if (now() > deadline) return -1;
-    if (!JS_IsUndefined(module) && JS_PromiseState(ctx,module) != JS_PROMISE_FULFILLED) {
+    if (!JS_IsUndefined(module) && !JS_IsException(module) && JS_PromiseState(ctx,module) != JS_PROMISE_FULFILLED) {
         JS_FreeValue(ctx,answer);
         answer = JS_ThrowTypeError(ctx,"Module did not complete");
     }
@@ -142,6 +301,8 @@ int main(int argc, char **argv) {
     JSContext *ctx = JS_NewContext(rt);
     if (!ctx || isolate() != 0) return 2;
     if (restricted) QH_LockCodegen(ctx);
+    Registry table = {0};
+    JS_SetModuleLoaderFunc2(rt,resolve_module,load_module,module_attributes,&table);
     JS_SetInterruptHandler(rt,interrupted,NULL);
     deadline = now()+1;
     JSValue driver = JS_Eval(ctx,dom,sizeof(dom)-1,"<Crownboard DOM>",JS_EVAL_TYPE_GLOBAL);
@@ -153,8 +314,12 @@ int main(int argc, char **argv) {
         if (n<2 || n>4*1024*1024) return 4;
         deadline=now()+0.75;
         alarm(3);
-        if (respond(ctx,rt,driver,line,(size_t)n)<0) return 5;
+        if (respond(ctx,rt,&table,driver,line,(size_t)n)<0) return 5;
         alarm(0);
+    }
+    for (size_t i=0; i<table.count; i++) {
+        JS_FreeCString(ctx,table.entries[i].path);
+        JS_FreeCString(ctx,table.entries[i].source);
     }
     free(line); JS_FreeValue(ctx,driver); JS_FreeContext(ctx); JS_FreeRuntime(rt);
     return 0;

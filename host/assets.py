@@ -63,7 +63,7 @@ class _ScriptBudget:
 
 
 def assets(refs, base, page, mode, cafile, *, media, count, size, jar=None, preview=None, raw_keys=(),
-           observations=None, module_keys=(), module_ceiling=0):
+           observations=None, module_keys=(), module_ceiling=0, module_addresses=None):
     site = origin(page)
     urls = {}
     for key, href in refs:
@@ -107,6 +107,11 @@ def assets(refs, base, page, mode, cafile, *, media, count, size, jar=None, prev
                           **({"jar":jar} if jar and target==site else {}))
             if row is not None:
                 row["status"] = reply.status
+            if module_addresses is not None and reply.status == 200 and reply.address == url:
+                # Only a direct response can bind its original import path.
+                # The caller still has to admit the bytes for each individual tag.
+                with connections.lock:
+                    module_addresses.update(dict.fromkeys(urls[url],url))
             if raw:
                 if not isinstance(reply.body,bytes):
                     return {}

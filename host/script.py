@@ -3,6 +3,7 @@ import base64
 import hashlib
 import json
 from pathlib import Path
+import re
 import subprocess
 from urllib.parse import urljoin, urlsplit
 
@@ -11,6 +12,25 @@ from transport import origin
 from assets import JS_MEDIA, assets
 
 MAX_WIRE = 4 * 1024 * 1024
+
+
+class ScriptPlan(list):
+    """Keep (kind, source) execution order and the matching external module IDs."""
+    def __init__(self):
+        super().__init__()
+        self.module_paths = {}
+
+
+def _module_path(url):
+    # Same origin was checked by assets. Do not invent a mapping for
+    # fragments, percent escapes, ambiguous paths or empty queries.
+    parts = urlsplit(url)
+    path = parts.path + ("?" + parts.query if parts.query else "")
+    if ("#" not in url and not url.endswith("?") and len(path)<=2048
+            and re.fullmatch(r"/(?:[A-Za-z0-9._~-]+/)*[A-Za-z0-9._~-]+(?:\?[A-Za-z0-9._~=&-]+)?",path)
+            and not {".",".."}.intersection(parts.path.split("/"))):
+        return path
+    return None
 
 
 def _integrity(value):
@@ -85,9 +105,14 @@ def scripts(tree, address, mode, cafile, jar=None, *, policy=None, observations=
     # Give every pinned URL a base share. Only modules may borrow unused bytes.
     count, size = (24,128*1024) if pinned else (8,384*1024)
     module_keys = {ref for ref,kind,_,_ in planned if kind=="m"} if pinned else set()
+    addresses = {}
+    options = {"module_keys":module_keys,"module_ceiling":384*1024} if module_keys else {}
+    if (any(kind=="m" and attrs.get("src") for _,kind,attrs,_ in planned)
+            and not any(tag=="script" and attrs.get("type","").strip().lower()=="importmap"
+                        for _,tag,attrs,_ in tree.dom)):
+        options["module_addresses"] = addresses
     fetched = assets(refs, tree.base, address, mode, cafile, media=JS_MEDIA, count=count, size=size,
-                     jar=jar, raw_keys=integrity.keys(), observations=observations,
-                     **({"module_keys":module_keys,"module_ceiling":384*1024} if module_keys else {})) if refs else {}
+                     jar=jar, raw_keys=integrity.keys(), observations=observations, **options) if refs else {}
     immediate, deferred = [], []
     size = 0
     for ref, kind, attrs, kids in planned:
@@ -107,8 +132,18 @@ def scripts(tree, address, mode, cafile, jar=None, *, policy=None, observations=
             # Classic inline scripts ignore defer. Modules and deferred external classics
             # run after the ordinary scripts and before DOMContentLoaded.
             late = kind == "m" or ("defer" in attrs and "src" in attrs)
-            (deferred if late and "async" not in attrs else immediate).append((kind, source))
-    return immediate + deferred, handlers
+            (deferred if late and "async" not in attrs else immediate).append((kind, source, ref))
+    plan = ScriptPlan()
+    bindings = {}
+    for kind,source,ref in immediate + deferred:
+        plan.append((kind,source))
+        if kind=="m" and ref in addresses and (path := _module_path(addresses[ref])):
+            plan.module_paths[len(plan)] = path
+            if bindings.setdefault(path,source) != source:
+                # Two URL spellings returned different bodies for one identity.
+                bindings[path] = None
+    plan.module_paths = {i:path for i,path in plan.module_paths.items() if bindings[path] is not None}
+    return plan, handlers
 
 
 class Realm:
@@ -135,10 +170,19 @@ class Realm:
                                       "hash":"#"+parts.fragment if parts.fragment else "",
                                       "port":str(parts.port) if parts.port and parts.port != 443 else "",
                                       "origin":parts.scheme + "://" + parts.netloc if parts.netloc else "null"}})
+            # Register only modules that passed all tag, policy, integrity and
+            # size checks. Register before executing so either tag order works.
+            paths = getattr(sources,"module_paths",{})
+            registered = set()
+            for index,path in paths.items():
+                if path not in registered:
+                    if self.command({"path":path,"source":sources[index-1][1]},"r") is not True:
+                        raise ValueError("Script process rejected a document module.")
+                    registered.add(path)
             # Numeric positions in execution order only. Exception strings, source
             # text and request URLs may contain private document data.
             for index, (kind, source) in enumerate(sources, start=1):
-                reply = self.command(source, kind)
+                reply = self.command(paths[index],"x") if index in paths else self.command(source,kind)
                 if isinstance(reply, dict) and "error" in reply:
                     self.errors += 1
                     self.failed_sources.append(index)
