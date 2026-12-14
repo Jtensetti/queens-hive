@@ -643,6 +643,9 @@ final class Browser: NSObject, NSApplicationDelegate, NSWindowDelegate, NSTextFi
             detail = "Det gick inte att hitta webbplatsen. Kontrollera stavningen i adressen."
         } else if message.contains("HTTP 404") {
             detail = "Sidan finns inte på den här adressen. Kontrollera länken eller välj Bakåt."
+        } else if message == "Webbplatsen skickade dig vidare för många gånger." ||
+                  message == "Webbplatsen skickade ingen adress att gå vidare till." {
+            detail = message + " Välj Bakåt eller öppna en annan adress med ⌘L."
         } else if message.contains("Document exceeds") || message.contains("exceeds the size limit") || message.contains("Compressed response exceeds") {
             detail = "Sidan är för stor eller för komplex för den här versionen av Queen’s Hive."
         } else if message.contains("HTTP 429") {

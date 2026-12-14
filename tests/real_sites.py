@@ -18,7 +18,8 @@ from browser import Session
 from result_colors import hit_colors
 from forms import action as form_action, request as form_request
 from network_phase import network_phase
-from transport import origin
+from session_cookies import Cookies
+from transport import RedirectError, origin
 
 SITES = [
     ("MDN superheroes", "https://mdn.github.io/learning-area/javascript/oojs/json/heroes-finished.html", "heroes"),
@@ -201,7 +202,7 @@ def open_hit(session, page, result, engine):
             continue
         if row["target"]>=0 and checked(session.click(row["target"])).get("follow")!=href:
             continue
-        dest = Session(href,"compatible",engine,block_js=session.block_js)
+        dest = Session(href,"compatible",engine,block_js=session.block_js,jar=session.jar)
         try:
             opened = checked(dest.render())
             result["opened"] = (origin(dest.address)==origin(session.address) and
@@ -296,6 +297,8 @@ def submit_query(session, page, result, *, name=None):
 def record_error(result, exc):
     if isinstance(exc, HTTPFailure):
         result["httpStatus"] = exc.status
+    if isinstance(exc, RedirectError):
+        result.update(redirect_reason=exc.reason,redirect_count=exc.count)
     phase = network_phase(exc)
     if phase != "unknown":
         result["network_phase"] = phase
@@ -316,15 +319,18 @@ def stage(result, name):
         result["stages_ms"][name] = round((time.monotonic() - start) * 1000, 1)
 
 
-def search_probe(home=None, *, block_js=False):
+def search_probe(home=None, *, block_js=False, tab=False):
     """Reload the saved search URL as Back does, then submit a different search."""
     url = home or "https://www.trelleborg.se/?s=bibliotek"
     result = dict(query="bibliotek",opened=False,stages_ms={})
+    # One fresh in-memory jar per flow, never a browser profile or a shared
+    # pool. The original, stateless compatibility case stays independently runnable.
+    jar = Cookies() if tab else None
     s = None
     try:
         engine = Path(os.environ.get("HIVE_ENGINE",ROOT / ".build/hive-page"))
         with stage(result, "home" if home else "first_results"):
-            s = Session(url,"compatible",engine,block_js=block_js)
+            s = Session(url,"compatible",engine,block_js=block_js,jar=jar)
             page = checked(s.render())
         if home:
             record_fetches(result.setdefault("initial",{}), s)
@@ -350,7 +356,7 @@ def search_probe(home=None, *, block_js=False):
         saved = page["address"]
         with stage(result, "back"):
             s.close()
-            s = Session(saved,"compatible",engine,block_js=block_js)
+            s = Session(saved,"compatible",engine,block_js=block_js,jar=jar)
             back = checked(s.render())
             record_fetches(result.setdefault("back",{}), s)
         result["restored_errors"] = back["scriptErrors"]
@@ -377,6 +383,21 @@ def search_probe(home=None, *, block_js=False):
     return result
 
 
+def complete_search(flow):
+    return bool(flow.get("opened") and flow.get("restored") and
+                all(flow.get("second",{}).get(k) for k in ("address_updated","opened","distinct")))
+
+
+def tab_probe(job):
+    home, prior = job
+    # Never follow an HTTP refusal or re-submit a failed or unanswered query.
+    # Include startup redirect failures, before a search could have been sent.
+    if not (complete_search(prior) or
+            (prior.get("failed_stage")=="home" and prior.get("redirect_reason")=="limit")):
+        return dict(opened=False,skipped="previous_flow_incomplete")
+    return search_probe(home,tab=True)
+
+
 def probe_sites(sites):
     """Preserve the case list and report order without racing one HTTPS origin."""
     by_origin = {}
@@ -395,6 +416,8 @@ def probe_sites(sites):
 if __name__=="__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--report",type=Path)
+    parser.add_argument("--tab-flows",action="store_true",
+                        help="Also test from the homepage with a fresh cookie jar per town")
     args = parser.parse_args()
     results = probe_sites(SITES)
     report = dict(utc=datetime.now(timezone.utc).isoformat(),results=results,municipal_search=search_probe())
@@ -405,15 +428,20 @@ if __name__=="__main__":
         report["municipal_forms"] = dict(zip(towns,pool.map(search_probe,towns)))
     for home, flow in report["municipal_forms"].items():
         print("Municipal form",home,flow,flush=True)
+    search = report["municipal_search"]
+    if args.tab_flows:
+        inputs = {"https://www.trelleborg.se/":search, **report["municipal_forms"]}
+        with ThreadPoolExecutor(max_workers=2) as pool:
+            report["municipal_tabs"] = tabs = dict(zip(inputs,pool.map(tab_probe,inputs.items())))
+        print("Homepage, search, article, Back, second search and distinct article:",
+              sum(map(complete_search,tabs.values())), "of", len(tabs))
     if args.report:
         args.report.write_text(json.dumps(report,indent=2,ensure_ascii=False)+"\n")
     for row in results:
         print("PASS" if row["passed"] else "FAIL",row["mode"],row["name"],row.get("check",row.get("error")),
               row.get("security",""),f"({row['seconds']}s)",row.get("fetch_observations") or "")
-    search = report["municipal_search"]
-    if not (search["opened"] and search.get("restored") and
-            all(search.get("second",{}).get(k) for k in ("address_updated","opened","distinct"))):
+    if not complete_search(search):
         print("::warning::Municipal search flow incomplete. Inspect the separate search result.")
     internal_error = any(flow.get("error") in ("AttributeError","KeyError","IndexError","TypeError","UnboundLocalError","NameError")
-                         for flow in [search, *report["municipal_forms"].values()])
+                         for flow in [search, *report["municipal_forms"].values(), *report.get("municipal_tabs",{}).values()])
     sys.exit(0 if not internal_error and all(r["passed"] for r in results if r["mode"]=="compatible") else 1)

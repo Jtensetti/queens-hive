@@ -17,6 +17,14 @@ GROUPS = {
 }
 
 
+class RedirectError(ValueError):
+    """Keep only the reason and hop count, never a Location or cookie."""
+    def __init__(self, reason, count):
+        self.reason, self.count = reason, count
+        super().__init__("Webbplatsen skickade ingen adress att gå vidare till." if reason=="missing"
+                         else "Webbplatsen skickade dig vidare för många gånger.")
+
+
 @dataclass
 class Reply:
     body: str | bytes
@@ -204,8 +212,10 @@ def fetch(address, mode, cafile=None, *, media_types=("text/html", "text/plain")
                 jar.accept(address, response.headers)
             if response.status in (301, 302, 303, 307, 308):
                 location = response.getheader("Location")
-                if not location or hop == 5:
-                    raise ValueError("Invalid redirect or redirect limit reached.")
+                if not location or not location.strip():
+                    raise RedirectError("missing",hop+1)
+                if hop == 5:
+                    raise RedirectError("limit",hop+1)
                 redirected = urljoin(address, location)
                 if response.status in (301,302,303):
                     body = None
