@@ -53,6 +53,18 @@ class Nonces(unittest.TestCase):
                 self.assertFalse(permits(POLICY+", "+denied))
         self.assertFalse(permits(POLICY+"; style-src-attr 'none'"))
 
+    def test_origin_and_nonce_are_independent_policy_alternatives(self):
+        mixed="script-src 'nonce-Y29kZQ==' 'self'"
+        policy=NoncePolicy.from_headers([mixed],Document(SITE))
+        self.assertTrue(policy.grants(TOKEN))
+        self.assertTrue(policy.permits_script_origin(("library.test",443)))
+        nonce_only=NoncePolicy.from_headers([mixed,"script-src 'nonce-Y29kZQ=='"],Document(SITE))
+        self.assertTrue(nonce_only.grants(TOKEN))
+        self.assertFalse(nonce_only.permits_script_origin(("library.test",443)))
+        strict=NoncePolicy.from_headers([mixed+" 'strict-dynamic'"],Document(SITE))
+        self.assertTrue(strict.grants(TOKEN))
+        self.assertFalse(strict.permits_script_origin(("library.test",443)))
+
     def test_no_matching_script_or_disabled_profile(self):
         markup='<script nonce="Y29kZQ==" src="/bundle.js"></script>'
         for doc,disabled in ((reply(markup),True),

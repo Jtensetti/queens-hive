@@ -29,16 +29,36 @@ class PinnedScripts(unittest.TestCase):
     def test_explicit_self_and_exact_https_host_intersection(self):
         for directive in ("script-src library.test","script-src-elem https://LIBRARY.test",
                           "script-src 'none'; script-src-elem library.test:443",
-                          "default-src 'self'; style-src 'unsafe-inline'"):
+                          "default-src 'self'; style-src 'unsafe-inline'",
+                          "script-src 'self' 'nonce-YQ=='", "script-src 'sha256-YQ==' 'self'"):
             with self.subTest(directive=directive):
                 self.assertEqual(self.run_page(PIN,SELF,directive),("active",1,["Öppet"]))
         self.assertEqual(self.run_page(PIN,"script-src https://library.test:8080",
                                       address="https://library.test:8080/"),("active",1,["Öppet"]))
 
+    def test_origin_and_nonce_are_applied_per_element(self):
+        source = b'document.querySelector("p").textContent+=" Source";'
+        markup = ('<script nonce="Y29kZQ==">document.querySelector("p").textContent+=" Nonce"</script>'
+                  '<script>document.querySelector("p").textContent="Wrong"</script>'
+                  '<script src="/plain.js"></script>')
+        mixed = "script-src 'nonce-Y29kZQ==' 'self'; connect-src 'none'"
+        self.assertEqual(self.run_page(markup,mixed,data=source),
+                         ("active",1,["Stängt Nonce Source"]))
+        wrong_nonce='<script src="/plain.js" nonce="wrong"></script>'
+        self.assertEqual(self.run_page(wrong_nonce,mixed,data=source),
+                         ("active",1,["Stängt Source"]))
+        self.assertEqual(self.run_page(wrong_nonce,
+                                      "script-src 'nonce-Y29kZQ==' 'self' 'strict-dynamic'",data=source),
+                         ("blocked-csp",0,["Stängt"]))
+        for policies in ((mixed,"script-src 'nonce-Y29kZQ=='"),
+                         ("script-src 'nonce-Y29kZQ==' 'self' 'strict-dynamic'",)):
+            with self.subTest(policies=policies):
+                self.assertEqual(self.run_page(markup,*policies,data=source),
+                                 ("active",0,["Stängt Nonce"]))
+
     def test_block_before_loading_any_bytes(self):
         for rule in ("script-src 'none'", "script-src 'self'; script-src-elem 'none'",
                      "script-src 'self' 'strict-dynamic'", "script-src 'STRICT-DYNAMIC' library.test",
-                     "script-src 'self' 'nonce-YQ=='", "script-src 'sha256-YQ==' 'self'",
                      "script-src 'self'; sandbox", "script-src 'self'; script-src 'none'",
                      "script-src 'unsafe-inline'", "script-src https:", "script-src *",
                      "script-src http://library.test", "script-src library.test:8443",
@@ -50,8 +70,7 @@ class PinnedScripts(unittest.TestCase):
         self.assertEqual(self.run_page(PIN,disabled=True)[1],0)
 
     def test_reject_ambiguous_or_unpinned_tags_and_opaque_contexts(self):
-        for markup in ('<script src="/app.js"></script>',tag(sri(CODE),extra='nonce="wrong"'),
-                       tag(sri(CODE),extra='src="/duplicate"'),tag(sri(CODE),extra='integrity="bad"'),
+        for markup in (tag(sri(CODE),extra='src="/duplicate"'),tag(sri(CODE),extra='integrity="bad"'),
                        tag('bogus'),tag(sri(CODE),'https://other.test/x.js'),
                        tag(sri(CODE),'https://u@library.test/x.js'),tag(sri(CODE),'http://library.test/x.js'),
                        '<template>'+PIN+'</template>','<meta http-equiv="Content-Security-Policy" content="script-src *">'+PIN,
@@ -65,6 +84,21 @@ class PinnedScripts(unittest.TestCase):
                         {"status":302,"location":"https://other.test/app.js"}):
             self.assertEqual(self.run_page(markup,**options),("blocked-csp",1,["Stängt"]))
         self.assertEqual(self.run_page(markup,"script-src 'self' 'unsafe-inline'"),("active",1,["Öppet"]))
+
+    def test_source_only_element_keeps_url_and_response_guards(self):
+        plain='<script src="/app.js"></script>'
+        self.assertEqual(self.run_page(plain),("active",1,["Öppet"]))
+        for markup in ('<script src="https://other.test/app.js"></script>',
+                       '<script src="http://library.test/app.js"></script>',
+                       '<script src="https://library.test:8443/app.js"></script>',
+                       '<script src="https://u@library.test/app.js"></script>',
+                       '<base href="https://other.test/">'+plain):
+            with self.subTest(markup=markup):
+                self.assertEqual(self.run_page(markup),("blocked-csp",0,["Stängt"]))
+        for options in ({"status":206},{"media":"text/plain"},
+                        {"status":302,"location":"https://other.test/app.js"}):
+            with self.subTest(options=options):
+                self.assertEqual(self.run_page(plain,**options),("blocked-csp",1,["Stängt"]))
 
     def test_second_origin_module_opens_the_real_form_in_a_restricted_realm(self):
         source = b"""const b=document.querySelector('button'), f=document.querySelector('form');
@@ -94,3 +128,10 @@ class PinnedScripts(unittest.TestCase):
         self.assertEqual(self.run_page(bundle),("active",24,["Öppet"]))
         large = CODE+b" "*(128*1024)
         self.assertEqual(self.run_page(tag(sri(large)),data=large),("blocked-csp",1,["Stängt"]))
+
+    def test_source_only_batch_keeps_the_ordinary_resource_budgets(self):
+        bundle="".join(f'<script src="/{n}.js"></script>' for n in range(9))
+        self.assertEqual(self.run_page(bundle),("active",8,["Öppet"]))
+        large=CODE+b" "*(384*1024)
+        self.assertEqual(self.run_page('<script src="/large.js"></script>',data=large),
+                         ("blocked-csp",1,["Stängt"]))

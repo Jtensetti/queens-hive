@@ -63,27 +63,24 @@ def scripts(tree, address, mode, cafile, jar=None, *, policy=None, observations=
     planned = []
     integrity = {}
     handlers = False
-    # The origin path applies only to restricted documents without a
-    # nonce/hash-based script policy. Existing nonce and ordinary batches
-    # keep their original count, sizes and order.
-    pinned = policy is not None and policy.permits_pinned_origin(origin(address))
+    # CSP alternatives apply per element. A nonce can admit inline code while
+    # an explicit origin admits a different external element in the same page.
+    origin_allowed = policy is not None and policy.permits_script_origin(origin(address))
+    pinned_refs = set()
     for i, (ref, tag, attrs, kids) in enumerate(tree.dom):
         if any(tree.nodes[p]["tag"] in ("iframe", "template", "noscript", "svg", "math", "object")
                for p in tree.nodes[i]["path"][:-1]):
             continue
+        source_allowed = False
         if policy is not None:
             if tag!="script" or ref in tree.ineligible_nonces:
                 continue
-            if pinned:
-                if ("integrity" not in attrs or "nonce" in attrs or not attrs.get("src")
-                        or attrs["src"].strip()!=attrs["src"]):
-                    continue
+            if origin_allowed and attrs.get("src") and attrs["src"].strip()==attrs["src"]:
                 try:
-                    if origin(urljoin(tree.base,attrs["src"])) != origin(address):
-                        continue
+                    source_allowed = origin(urljoin(tree.base,attrs["src"])) == origin(address)
                 except ValueError:
-                    continue
-            elif not policy.grants(attrs.get("nonce")):
+                    pass
+            if not source_allowed and not policy.grants(attrs.get("nonce")):
                 continue
         else:
             handlers |= "onclick" in attrs or "onload" in attrs
@@ -97,14 +94,19 @@ def scripts(tree, address, mode, cafile, jar=None, *, policy=None, observations=
             if not check or not attrs.get("src","").strip():
                 continue
             integrity[ref] = check
+            if source_allowed and "nonce" not in attrs:
+                pinned_refs.add(ref)
         planned.append((ref, "m" if kind == "module" else "s", attrs, kids))
         if len(planned) == 24:
             break
     refs = [(ref, attrs["src"]) for ref, _, attrs, _ in planned if attrs.get("src")]
     # Same 3 MiB aggregate resource budget and one four-second batch.
-    # Give every pinned URL a base share. Only modules may borrow unused bytes.
-    count, size = (24,128*1024) if pinned else (8,384*1024)
-    module_keys = {ref for ref,kind,_,_ in planned if kind=="m"} if pinned else set()
+    # Preserve the larger ordinary per-file allowance whenever any fetched
+    # element relies on a nonce or an origin source without integrity.
+    external_refs = {ref for ref,_,attrs,_ in planned if attrs.get("src")}
+    pinned_batch = bool(external_refs) and external_refs <= pinned_refs
+    count, size = (24,128*1024) if pinned_batch else (8,384*1024)
+    module_keys = {ref for ref,kind,_,_ in planned if kind=="m"} if pinned_batch else set()
     addresses = {}
     options = {"module_keys":module_keys,"module_ceiling":384*1024} if module_keys else {}
     if (any(kind=="m" and attrs.get("src") for _,kind,attrs,_ in planned)

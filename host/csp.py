@@ -1,4 +1,4 @@
-"""Conservative admission for nonce scripts and same-origin integrity-checked files.
+"""Conservative admission for nonce scripts and same-origin external files.
 
 A grant is per element, never a document-wide permission to run arbitrary JS.
 Only the host sees the original token. Apart from HTTPS images the network
@@ -80,11 +80,13 @@ class NoncePolicy:
                 return False
         return True
 
-    def permits_pinned_origin(self, site):
-        """Require an explicit source in every effective list, even with SRI.
+    def permits_script_origin(self, site):
+        """Require an explicit source in every effective script list.
 
-        The caller checks HTTPS, same origin at every hop, tag metadata and
-        the response body. Host sources here have no wildcard or path.
+        Nonces and hashes are independent alternatives, not origin grants.
+        The caller checks an external HTTPS URL, same origin at every hop and
+        any supplied integrity metadata. Host sources here have no wildcard
+        or path.
         """
         host, port = site
         accepted = {"'self'"}
@@ -99,10 +101,10 @@ class NoncePolicy:
             if not sources:
                 return False
             tokens = {t.lower() for t in sources}
-            # Never reinterpret a nonce, a hash or strict-dynamic as an
-            # origin grant. Unsupported combinations stay on the nonce path.
-            if (not accepted.intersection(tokens) or {"'none'","'strict-dynamic'"}.intersection(tokens)
-                    or any(t.startswith(("'nonce-","'sha")) for t in tokens)):
+            # A nonce or hash does not cancel an explicit origin source.
+            # strict-dynamic deliberately keeps source-only elements blocked.
+            if (not accepted.intersection(tokens)
+                    or {"'none'","'strict-dynamic'"}.intersection(tokens)):
                 return False
         return bool(self.policies)
 

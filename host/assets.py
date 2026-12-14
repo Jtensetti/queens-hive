@@ -128,6 +128,10 @@ def assets(refs, base, page, mode, cafile, *, media, count, size, jar=None, prev
                           **({"jar":jar} if jar and target==site else {}))
             if row is not None:
                 row["status"] = reply.status
+            # Script bodies execute only after a complete successful response.
+            # Do not let a partial body bypass the per-element CSP decision.
+            if media==JS_MEDIA and reply.status != 200:
+                return {}
             if module_addresses is not None and reply.status == 200 and reply.address == url:
                 # Only a direct response can bind its original import path.
                 # The caller still has to admit the bytes for each individual tag.

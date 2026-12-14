@@ -566,7 +566,9 @@ class TLS(unittest.TestCase):
                     self.assertIn("External click",[r["data"] for r in session.click(node)["runs"]])
                 finally:
                     session.close()
-                self.assertEqual(navigate(base+"/policy","strict",engine,cafile=self.cert)["javascript"],"blocked-csp")
+                # An explicit 'self' source admits this same-origin external
+                # script without weakening the nonce requirement for inline JS.
+                self.assertEqual(navigate(base+"/policy","strict",engine,cafile=self.cert)["javascript"],"active")
                 with self.assertRaises(ValueError):
                     fetch(base + "/downgrade", "strict", self.cert)
             finally:

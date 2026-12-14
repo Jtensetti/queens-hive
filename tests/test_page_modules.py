@@ -52,8 +52,7 @@ class PageModules(unittest.TestCase):
     def test_bad_hash_missing_module_and_changed_query_never_trigger_fetch(self):
         for extra,files in [("",{}),(module(HELPER+b"!",PATH),{PATH:HELPER}),
                             (module(HELPER,"/shared/label.js?v=4"),{"/shared/label.js?v=4":HELPER}),
-                            (module(HELPER,"https://other.test/x.js"),{}),
-                            ('<script type="module" src="'+PATH+'"></script>',{})]:
+                            (module(HELPER,"https://other.test/x.js"),{})]:
             frame,requests=self.open(module(APP,ENTRY)+extra,{ENTRY:APP,**files})
             self.assertEqual(requests,sorted([ENTRY,*files]))
             self.assertEqual(frame["scriptErrors"],1)
@@ -82,6 +81,14 @@ class PageModules(unittest.TestCase):
             self.assertEqual(requests,sorted([ENTRY,PATH]) if linked else [ENTRY])
             self.assertEqual(page["scriptErrors"],int(not linked))
             self.assertEqual(any(r["href"] for r in page["runs"]),linked)
+
+    def test_explicit_self_module_without_integrity_can_supply_dependency(self):
+        plain='<script type="module" src="'+PATH+'"></script>'
+        page,requests=self.open(module(APP,ENTRY)+plain,{ENTRY:APP,PATH:HELPER})
+        self.assertEqual(requests,sorted([ENTRY,PATH]))
+        self.assertEqual(page["scriptErrors"],0)
+        self.assertEqual([(r["data"],r["href"]) for r in page["runs"] if r["href"]],
+                         [("Library 1",SITE+"library")])
 
     def test_path_collision_with_different_bodies_cannot_supply_an_import(self):
         from script import scripts
