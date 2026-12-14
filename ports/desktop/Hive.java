@@ -46,6 +46,11 @@ public final class Hive {
     long serial;
 
     JButton button(String name,Runnable action) {
+        JButton b=button(name);
+        b.addActionListener(e->action.run());
+        return b;
+    }
+    JButton button(String name) {
         JButton b=new JButton(name){
             @Override protected void paintComponent(Graphics g){
                 Graphics2D ctx=(Graphics2D)g.create();
@@ -69,7 +74,6 @@ public final class Hive {
         b.setBorder(new EmptyBorder(8,9,8,9));
         b.setFont(new Font("SansSerif",Font.PLAIN,13));
 
-        b.addActionListener(e->action.run());
         return b;
     }
     void bind(String key,Runnable action) {
@@ -350,11 +354,48 @@ public final class Hive {
         submit.setBorder(new EmptyBorder(8,18,8,18));box.add(submit,BorderLayout.EAST);
         return row;
     }
+    void insertRows(StyledDocument doc, int at, java.util.List<Reader.Row> rows) throws BadLocationException {
+        for(Reader.Row row:rows){
+            SimpleAttributeSet attrs=new SimpleAttributeSet();
+            StyleConstants.setFontFamily(attrs,row.heading?"Serif":"SansSerif");
+            StyleConstants.setFontSize(attrs,row.heading?26:17);StyleConstants.setBold(attrs,row.heading);
+            StyleConstants.setForeground(attrs,row.link.isEmpty()?ink:green);
+            if(!row.link.isEmpty()){StyleConstants.setUnderline(attrs,true);attrs.addAttribute("url",row.link);}
+            doc.insertString(at,row.text,attrs);at+=row.text.length();
+            doc.insertString(at,"\n\n",SimpleAttributeSet.EMPTY);at+=2;
+        }
+    }
+    JPanel panelControls(JTextPane text,java.util.List<Reader.Row> panels) {
+        long ticket=serial;
+        JPanel row=new JPanel(new FlowLayout(FlowLayout.LEADING,0,0));row.setBackground(paper);
+        JButton reveal=button("Visa sidans paneler");
+        reveal.addActionListener(new ActionListener(){
+            int inserted;
+            public void actionPerformed(ActionEvent event){
+                if(ticket!=serial || bar.isVisible() || !row.isShowing())return;
+                StyledDocument doc=text.getStyledDocument();
+                try {
+                    if(inserted==0){
+                        int before=doc.getLength();
+                        insertRows(doc,0,panels);
+                        inserted=doc.getLength()-before;
+                    } else {
+                        doc.remove(0,inserted);
+                        inserted=0;
+                    }
+                    text.setCaretPosition(0);
+                    reveal.setText(inserted==0?"Visa sidans paneler":"Dölj sidans paneler");
+                } catch(BadLocationException ex){throw new IllegalStateException(ex);}
+            }
+        });
+        row.add(reveal);
+        return row;
+    }
     void render(Reader.Page p) throws BadLocationException {
         documentURL=tab.loaded(p);
         if(!bar.isVisible())input.setText(documentURL);
         window.setTitle(URI.create(documentURL).getHost()+" · Queen’s Hive");
-        if(p.rows.isEmpty() && !p.verification && p.siteSearch==null){message("Ingen läsbar text","Sidan kan kräva JavaScript.");return;}
+        if(p.rows.isEmpty() && p.panels.isEmpty() && !p.verification && p.siteSearch==null){message("Ingen läsbar text","Sidan kan kräva JavaScript.");return;}
         if(p.rows.size()==1 && p.rows.get(0).continuation){
             Reader.Row choice=p.rows.get(0);
             long ticket=serial;
@@ -388,21 +429,20 @@ public final class Hive {
             StyleConstants.setFontSize(notice,17);StyleConstants.setBold(notice,true);
             doc.insertString(0,tab.refusal()+"\n\n",notice);
         }
-        for(Reader.Row row:p.rows){
-            SimpleAttributeSet attrs=new SimpleAttributeSet();
-            StyleConstants.setFontFamily(attrs,row.heading?"Serif":"SansSerif");
-            StyleConstants.setFontSize(attrs,row.heading?26:17);StyleConstants.setBold(attrs,row.heading);
-            StyleConstants.setForeground(attrs,row.link.isEmpty()?ink:green);
-            if(!row.link.isEmpty()){StyleConstants.setUnderline(attrs,true);attrs.addAttribute("url",row.link);}
-            doc.insertString(doc.getLength(),row.text,attrs);doc.insertString(doc.getLength(),"\n\n",SimpleAttributeSet.EMPTY);
-        }
+        insertRows(doc,doc.getLength(),p.rows);
         MouseAdapter links=new MouseAdapter(){
             String url(MouseEvent e){int i=text.viewToModel2D(e.getPoint());return (String)doc.getCharacterElement(i).getAttributes().getAttribute("url");}
             public void mouseMoved(MouseEvent e){String target=url(e);text.setToolTipText(target);text.setCursor(Cursor.getPredefinedCursor(target==null?Cursor.TEXT_CURSOR:Cursor.HAND_CURSOR));}
             public void mouseClicked(MouseEvent e){String target=url(e);if(target!=null&&SwingUtilities.isLeftMouseButton(e))open(target,false);}
         };
         text.addMouseListener(links);text.addMouseMotionListener(links);text.setCaretPosition(0);
-        JComponent article=p.siteSearch!=null && !p.verification ? new Article(siteSearch(p.siteSearch),text) : text;
+        JPanel controls=p.siteSearch!=null && !p.verification ? siteSearch(p.siteSearch) : null;
+        if(!p.verification && !p.panels.isEmpty()){
+            JPanel reveal=panelControls(text,p.panels);
+            if(controls==null)controls=reveal;
+            else controls.add(reveal,BorderLayout.SOUTH);
+        }
+        JComponent article=controls==null ? text : new Article(controls,text);
         JScrollPane scroll=new JScrollPane(article);scroll.setBorder(null);
         scroll.getViewport().setBackground(paper);
         display(scroll);

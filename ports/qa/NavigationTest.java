@@ -50,6 +50,38 @@ public class NavigationTest {
         JPanel row=(JPanel)((BorderLayout)article.getLayout()).getLayoutComponent(BorderLayout.NORTH);
         return (JPanel)((BorderLayout)row.getLayout()).getLayoutComponent(BorderLayout.CENTER);
     }
+    static void panels(Hive app) throws Exception {
+        String root="https://kommun.invalid/";
+        app.tab.visit(root);
+        Reader.Page page=Reader.parse("<form action='/sok'><input type=search name=q></form>"+
+            "<div popover><a href='/en'>English</a></div><h1>Bibliotek</h1>",root);
+        var oldJob=app.job;
+        app.render(page);app.window.validate();
+        JScrollPane scroll=(JScrollPane)((BorderLayout)app.body.getLayout()).getLayoutComponent(BorderLayout.CENTER);
+        JPanel row=searchBox(scroll);
+        JTextField field=(JTextField)((BorderLayout)row.getLayout()).getLayoutComponent(BorderLayout.CENTER);
+        field.setText("bygglov");
+        JPanel article=(JPanel)scroll.getViewport().getView();
+        JTextPane text=(JTextPane)((BorderLayout)article.getLayout()).getLayoutComponent(BorderLayout.CENTER);
+        if(!text.getText().contains("Bibliotek") || text.getText().contains("English"))
+            throw new AssertionError("Closed panel covers article");
+        JButton reveal=find(app.root,"Visa sidans paneler");
+        if(reveal==null || !reveal.isShowing())throw new AssertionError("Missing disclosure");
+        snapshot(app,"panels-closed");
+        click(app,"Visa sidans paneler");app.window.validate();
+        int at=text.getText().indexOf("English");
+        if(at<0 || !"https://kommun.invalid/en".equals(text.getStyledDocument().getCharacterElement(at)
+                .getAttributes().getAttribute("url")))throw new AssertionError("Missing panel link");
+        snapshot(app,"panels-open");
+        click(app,"Dölj sidans paneler");app.window.validate();
+        if(text.getText().contains("English") || !text.getText().contains("Bibliotek") ||
+           !"bygglov".equals(field.getText()) || app.job!=oldJob || !app.tab.current().equals(root))
+            throw new AssertionError("Panel toggle changed the search or navigated");
+        app.render(Reader.parse("<p>Ny sida</p>",root));app.window.validate();
+        reveal.doClick(0);
+        if(find(app.root,"Visa sidans paneler")!=null || app.job!=oldJob)
+            throw new AssertionError("Stale panel appeared on another page");
+    }
     static void searchSite(Hive app) throws Exception {
         String root="https://kommun.invalid/";
         app.tab.visit(root);
@@ -183,6 +215,7 @@ public class NavigationTest {
                 click(app,"Bakåt");
                 if(app.job!=lastRequest || app.tab.refusal()==null || !app.tab.current().equals(results))
                     throw new AssertionError("Back repeated a verification request");
+                panels(app);
                 searchSite(app);
             }catch(Exception e){throw new RuntimeException(e);}
             finally{

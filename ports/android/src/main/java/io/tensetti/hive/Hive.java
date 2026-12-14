@@ -32,6 +32,11 @@ public final class Hive extends Activity {
         l.setGravity(Gravity.CENTER_VERTICAL);return l;
     }
     Button button(String name,boolean primary,Runnable action){
+        Button b=button(name,primary);
+        b.setOnClickListener(v->action.run());
+        return b;
+    }
+    Button button(String name,boolean primary){
         Button b=new Button(this);
         b.setText(name);b.setAllCaps(false);b.setTextSize(15);
         b.setMinWidth(0);b.setMinimumWidth(0);b.setMinHeight(dp(48));b.setMinimumHeight(dp(48));
@@ -39,13 +44,39 @@ public final class Hive extends Activity {
         b.setTextColor(primary?Color.WHITE:GREEN);
         GradientDrawable bg=new GradientDrawable();bg.setCornerRadius(dp(24));bg.setColor(primary?GREEN:0xffe1eeea);
         b.setBackground(new android.graphics.drawable.RippleDrawable(android.content.res.ColorStateList.valueOf(0x33777777),bg,null));
-        b.setOnClickListener(v->action.run());return b;
+        return b;
     }
-    void text(String label,int size){
+    void text(String label,int size){text(body,label,size);}
+    void text(LinearLayout parent,String label,int size){
         TextView t=new TextView(this);t.setText(label);t.setTextColor(INK);t.setTextSize(size);
         t.setTextIsSelectable(true);t.setPadding(0,dp(9),0,dp(9));
         if(size>20){t.setTypeface(Typeface.SERIF,Typeface.BOLD);t.setAccessibilityHeading(true);}
-        body.addView(t);
+        parent.addView(t);
+    }
+    void addRows(LinearLayout parent,java.util.List<Reader.Row> rows,long ticket){
+        for(Reader.Row row:rows){
+            if(row.link.isEmpty())text(parent,row.text,row.heading?25:17);
+            else{
+                Button b=button(row.text,row.continuation,()->{if(ticket==serial)open(row);});
+                b.setGravity(Gravity.START|Gravity.CENTER_VERTICAL);b.setTooltipText(row.link);
+                LinearLayout.LayoutParams lp=new LinearLayout.LayoutParams(-1,-2);lp.bottomMargin=dp(6);
+                parent.addView(b,lp);
+            }
+        }
+    }
+    void panelControls(Reader.Page page,long ticket){
+        LinearLayout content=stack(false);
+        content.setVisibility(View.GONE);
+        Button reveal=button("Visa sidans paneler",false);
+        reveal.setOnClickListener(v->{
+            if(ticket!=serial || !v.isShown())return;
+            boolean show=content.getVisibility()!=View.VISIBLE;
+            if(show && content.getChildCount()==0)addRows(content,page.panels,ticket);
+            content.setVisibility(show?View.VISIBLE:View.GONE);
+            reveal.setText(show?"Dölj sidans paneler":"Visa sidans paneler");
+        });
+        body.addView(reveal);
+        body.addView(content);
     }
     @Override public void onCreate(Bundle state){
         super.onCreate(state);
@@ -189,16 +220,9 @@ public final class Hive extends Activity {
                     prepareBody();
                     if(p.verification)text(tab.refusal(),18);
                     else if(p.siteSearch!=null)siteSearch(p.siteSearch,ticket);
-                    else if(p.rows.isEmpty())text("Ingen läsbar text. Sidan kan kräva JavaScript.",18);
-                    for(Reader.Row row:p.rows){
-                        if(row.link.isEmpty())text(row.text,row.heading?25:17);
-                        else{
-                            Button b=button(row.text,row.continuation,()->{if(ticket==serial)open(row);});
-                            b.setGravity(Gravity.START|Gravity.CENTER_VERTICAL);b.setTooltipText(row.link);
-                            LinearLayout.LayoutParams lp=new LinearLayout.LayoutParams(-1,-2);lp.bottomMargin=dp(6);
-                            body.addView(b,lp);
-                        }
-                    }
+                    else if(p.rows.isEmpty() && p.panels.isEmpty())text("Ingen läsbar text. Sidan kan kräva JavaScript.",18);
+                    if(!p.verification && !p.panels.isEmpty())panelControls(p,ticket);
+                    addRows(body,p.rows,ticket);
                     body.addView(button(p.verification?"Försök igen":"Ladda om sidan",false,()->{
                         if(ticket==serial){tab.retry();show();}
                     }));

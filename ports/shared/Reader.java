@@ -20,6 +20,7 @@ import java.util.regex.Pattern;
 /** Inert HTML, explicit HTTPS links and single-field, same-origin GET searches. */
 public final class Reader {
     static final int LIMIT = 2_000_000;
+    private static final int ROW_LIMIT = 500;
     public static final class Row {
         public final String text, link;
         public final boolean heading;
@@ -30,6 +31,9 @@ public final class Reader {
     public static final class Page {
         public final String url, title;
         public final List<Row> rows = new ArrayList<>();
+        public final List<Row> panels = new ArrayList<>();
+        private boolean panelPrompt;
+        private int panelRowsSeen;
         SiteSearch siteSearch;
         boolean verification;
         Page(String u,String t){ url=u; title=t; }
@@ -49,6 +53,12 @@ public final class Reader {
     private static String normalized(String text){
         return WHITESPACE.matcher(text).replaceAll(" ").trim().toLowerCase(Locale.ROOT);
     }
+    private static boolean verificationText(String value){
+        String text=normalized(value);
+        return text.contains("verify you are human") || text.contains("made by a human") ||
+               text.contains("verify that you are") || text.contains("verifiera att du är") ||
+               text.contains("bekräfta att du är");
+    }
     private static boolean verificationPrompt(Page page,int status){
         String title=normalized(page.title);
         if(Arrays.asList("captcha","recaptcha","hcaptcha","captcha verification","captcha required",
@@ -57,20 +67,19 @@ public final class Reader {
             "bekräfta att du är människa","bekräfta att du är en människa").contains(title)) return true;
         if(status==202 && title.contains("captcha")) return true;
         if(status!=202 && !title.contains("captcha")) return false;
+        if(page.panelPrompt) return true;
         for(int i=0;i<Math.min(80,page.rows.size());i++) {
             Row row=page.rows.get(i);
-            if(!row.link.isEmpty()) continue;
-            String text=normalized(row.text);
-            if(text.contains("verify you are human") || text.contains("made by a human") ||
-               text.contains("verify that you are") || text.contains("verifiera att du är") ||
-               text.contains("bekräfta att du är")) return true;
+            if(row.link.isEmpty() && verificationText(row.text)) return true;
         }
         return false;
     }
     static Page checkedPage(Page page,int status,boolean search) throws IOException {
-        if(search && (status==200 || status==202) && verificationPrompt(page,status)) {
-            page.verification=true;
+        if((search || !page.panels.isEmpty()) && (status==200 || status==202) && verificationPrompt(page,status)) {
+            if(!search) checkStatus(status);
+            page.verification=search;
             page.siteSearch=null;
+            page.panels.clear();
         } else checkStatus(status);
         return page;
     }
@@ -329,6 +338,7 @@ public final class Reader {
 
     private static boolean plainControl(Element e){
         if(e.closest("[hidden],[inert],[disabled],[style],[aria-hidden=true],[aria-disabled=true],"+
+                "[popover],[popovertarget],[popovertargetaction],"+
                 "noscript,datalist,details,dialog,a,svg,math,output")!=null) return false;
         for(Attribute attribute:e.attributes()){
             String key=attribute.getKey();
@@ -407,7 +417,7 @@ public final class Reader {
         for(Iterator<Element> it=doc.stream().iterator();it.hasNext();){
             Element element=it.next();
             if(element==doc) continue;
-            if(element.hasAttr("hidden")) return null;
+            if(element.hasAttr("hidden") || element.hasAttr("popover")) return null;
             switch(element.normalName()){
                 case "html": case "head": case "body": case "noscript":
                     if(!element.ownText().isEmpty()) return null;
@@ -461,10 +471,45 @@ public final class Reader {
         return tag.length()==2 && tag.charAt(0)=='h' && tag.charAt(1)>='1' && tag.charAt(1)<='6';
     }
 
+    private static final Pattern POPOVER=Pattern.compile("(?i)\\spopover[\\s=/>]");
+    private static final Pattern HIDDEN_STYLE=Pattern.compile(
+        "(?i)(?:^|;)\\s*(?:display\\s*:\\s*none|visibility\\s*:\\s*(?:hidden|collapse))\\s*(?:!\\s*important)?\\s*(?:;|$)");
+
+    // Each panel has its own inline text, link and heading context. Returning
+    // to the enclosing element resumes its text without borrowing its URL.
+    private static final class Flow {
+        final Flow outer;
+        final Element panel;
+        final StringBuilder buffer=new StringBuilder();
+        String link="";
+        boolean heading;
+        Flow(Flow outer,Element panel){this.outer=outer;this.panel=panel;}
+        void flush(Page page) {
+            String text=buffer.toString().trim();
+            buffer.setLength(0);
+            if(text.isEmpty()) return;
+            if(outer!=null){
+                // Check the first 80 rows independently, before the article
+                // can displace them. Use the same status/title gates as iOS.
+                if(page.panelRowsSeen++<80 && link.isEmpty() && verificationText(text)) page.panelPrompt=true;
+                if(page.rows.size()+page.panels.size()<ROW_LIMIT)
+                    page.panels.add(new Row(text,link,heading));
+            } else if(page.rows.size()<ROW_LIMIT){
+                // Later article rows displace the last menu rows first.
+                if(page.rows.size()+page.panels.size()==ROW_LIMIT)
+                    page.panels.remove(page.panels.size()-1);
+                page.rows.add(new Row(text,link,heading));
+            }
+        }
+    }
+
     static Page parse(String html,String url,List<String> headers) {
         // jsoup drops duplicate attributes. Reject ambiguous offers.
         boolean hasForm=FORM.matcher(html).find();
-        Parser parser=Parser.htmlParser().setTrackErrors(hasForm?ERROR_LIMIT:1).setTrackPosition(hasForm);
+        // Forms already need source ranges. Avoid rescanning the entire HTML
+        // (including scripts and styles) on those pages.
+        boolean track=hasForm || POPOVER.matcher(html).find();
+        Parser parser=Parser.htmlParser().setTrackErrors(hasForm?ERROR_LIMIT:1).setTrackPosition(track);
         Document doc=parser.parseInput(html,url);
         Element refresh=parser.getErrors().isEmpty()?refreshMeta(doc):null;
         SiteSearch search=hasForm?findSearch(doc,url,headers,parser):null;
@@ -478,7 +523,14 @@ public final class Reader {
             if("content-security-policy".equalsIgnoreCase(meta.attr("http-equiv").trim())) policies.add(meta.attr("content"));
         }
         doc.select("[hidden],input,textarea,select,button,datalist,output").remove();
+        boolean hasPanel=track && doc.selectFirst("[popover]")!=null;
         Element base=doc.selectFirst("base[href]");
+        if(hasPanel && base!=null && base.closest("[popover]")!=null){
+            base=null;
+            for(Element candidate:doc.select("base[href]")){
+                if(candidate.closest("[popover]")==null){base=candidate;break;}
+            }
+        }
         if(base!=null) {
             String resolved=base.absUrl("href");
             if(resolved.startsWith("https://")) try {
@@ -489,36 +541,47 @@ public final class Reader {
         String title=doc.title();
         Page page=new Page(url,title.isEmpty()?URI.create(url).getHost():title.substring(0,Math.min(title.length(),96)));
         doc.body().traverse(new NodeVisitor(){
-            final StringBuilder buffer=new StringBuilder();
-            String link="";
-            boolean heading;
-            void flush() {
-                String text=buffer.toString().trim();
-                buffer.setLength(0);
-                if (!text.isEmpty() && page.rows.size()<500) page.rows.add(new Row(text,link,heading));
-            }
+            Flow flow=new Flow(null,null);
+            int inactive=-1;
             public void head(Node n,int depth) {
-                if(n instanceof TextNode) buffer.append(((TextNode)n).text());
+                if(n instanceof TextNode && (flow.outer==null || inactive<0))
+                    flow.buffer.append(((TextNode)n).text());
                 if(!(n instanceof Element)) return;
                 Element e=(Element)n;
                 String tag=e.normalName();
-                if(e.isBlock()||tag.equals("br")||tag.equals("a")) flush();
-                if(headingTag(tag)) heading=true;
+                if(hasPanel){
+                    if(inactive<0 && (e.hasAttr("inert") || "true".equalsIgnoreCase(e.attr("aria-hidden")) ||
+                            tag.equals("math") || e.hasAttr("style") && HIDDEN_STYLE.matcher(e.attr("style")).find()))
+                        inactive=depth;
+                    // Do not move an entire article into a malformed, unclosed panel.
+                    if(e.hasAttr("popover") && !tag.equals("body") && e.endSourceRange().isTracked()
+                            && !e.endSourceRange().isImplicit()){
+                        if(flow.outer!=null) flow.flush(page);
+                        flow=new Flow(flow,e);
+                    }
+                }
+                if(e.isBlock()||tag.equals("br")||tag.equals("a")) flow.flush(page);
+                if(headingTag(tag)) flow.heading=true;
                 if(tag.equals("a") && e.hasAttr("href")) {
                     String target=e.absUrl("href");
-                    if(target.startsWith("https://")) try { link=address(target); } catch(IllegalArgumentException ignored){}
+                    if(target.startsWith("https://")) try { flow.link=address(target); } catch(IllegalArgumentException ignored){}
                 }
             }
             public void tail(Node n,int depth) {
                 if(!(n instanceof Element)) return;
                 Element e=(Element)n;
                 String tag=e.normalName();
-                if(e.isBlock()||tag.equals("a")) flush();
-                if(tag.equals("a")) link="";
-                if(headingTag(tag)) heading=false;
+                if(e.isBlock()||tag.equals("a")) flow.flush(page);
+                if(tag.equals("a")) flow.link="";
+                if(headingTag(tag)) flow.heading=false;
+                if(e==flow.panel){
+                    flow.flush(page);
+                    flow=flow.outer;
+                }
+                if(inactive==depth) inactive=-1;
             }
         });
-        if(page.rows.isEmpty() && refresh!=null) offerContinuation(page,refresh,policies);
+        if(page.rows.isEmpty() && page.panels.isEmpty() && refresh!=null) offerContinuation(page,refresh,policies);
         if(search!=null && !verificationPrompt(page,202)) page.siteSearch=search;
         return page;
     }

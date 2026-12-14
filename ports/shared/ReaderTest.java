@@ -166,6 +166,73 @@ public class ReaderTest {
         System.out.println("PASS explicit site search, same-origin redirects, CSP, hidden controls and history");
     }
 
+    private static void popovers() throws Exception {
+        String url="https://library.test/books/";
+        String form="<form><input type=search name=q></form>";
+        String menu="<button popovertarget=languages>Språk</button><div id=languages popover=auto>"
+            +"<h2>Välj språk</h2><a href='../en'>English</a>"+form+"</div>";
+        Reader.Page page=Reader.parse(menu+"<main>Nyheter</main>",url);
+        assert page.rows.size()==1 && page.rows.get(0).text.equals("Nyheter") && page.siteSearch==null;
+        assert page.panels.size()==2 && page.panels.get(0).heading && page.panels.get(0).text.equals("Välj språk");
+        assert page.panels.get(1).link.equals("https://library.test/en") && !page.panels.get(1).continuation;
+        assert Reader.parse(menu+form,url).siteSearch!=null;
+        for(String blocked:new String[]{"<form popover><input type=search name=q></form>",
+                "<form><input popover type=search name=q></form>",
+                "<form><span popover><input type=search name=q></span></form>",
+                "<form><input type=search name=q><button popovertarget=other>Visa</button></form>"})
+            assert Reader.parse(blocked,url).siteSearch==null:blocked;
+
+        Reader.Page inline=Reader.parse("<h1><a href='/article'>Läs<span POPOVER=manual>Hjälp</span> mer</a></h1>"
+            +"<span popover>A<span popover>Inuti</span>B</span>",url);
+        assert inline.rows.size()==1 && inline.rows.get(0).heading && inline.rows.get(0).text.equals("Läs mer");
+        assert inline.rows.get(0).link.equals("https://library.test/article");
+        assert inline.panels.stream().map(r->r.text).toList().equals(List.of("Hjälp","A","Inuti","B"));
+        assert inline.panels.stream().allMatch(r->!r.heading && r.link.isEmpty());
+
+        String restricted="<div popover><a href='javascript:alert(1)'>Text</a><script>hidden</script>"
+            +"<a href='http://other.test/'>Osäker</a><input value=secret><button>hidden</button>"
+            +"<span hidden>hidden</span><aside style='display: none'>hidden</aside></div>";
+        Reader.Page inert=Reader.parse(restricted,url);
+        assert inert.rows.isEmpty() && inert.panels.size()==2;
+        assert inert.panels.stream().allMatch(r->r.link.isEmpty() && !r.text.contains("hidden"));
+        for(String attr:new String[]{"hidden","inert","aria-hidden=true","style='visibility:hidden'"}) {
+            Reader.Page suppressed=Reader.parse("<div "+attr+">"+menu+"</div>",url);
+            assert suppressed.rows.isEmpty() && suppressed.panels.isEmpty() && suppressed.siteSearch==null:attr;
+        }
+        assert Reader.parse("<template>"+menu+"</template>",url).panels.isEmpty();
+        assert Reader.parse("<div popover><main>Artikel</main>",url).rows.get(0).text.equals("Artikel");
+        Reader.Page base=Reader.parse("<base href='https://other.test/'><div popover><a href='help'>Help</a></div>",
+            url,List.of("base-uri 'none'"));
+        assert base.panels.get(0).link.equals(url+"help");
+        String refresh="<meta http-equiv=refresh content='0;URL=https://example.test/'>";
+        assert Reader.parse(refresh+"<span popover>Välj</span>",url).rows.isEmpty();
+        assert Reader.parse("<div popover>"+refresh+"</div>",url).rows.isEmpty();
+
+        String many="<div popover>"+"<p>Val</p>".repeat(501)+"</div>";
+        Reader.Page longPage=Reader.parse(many+"<p>Artikel</p>".repeat(499),url);
+        assert longPage.rows.size()==499 && longPage.panels.size()==1;
+        assert longPage.rows.stream().allMatch(r->r.text.equals("Artikel"));
+        for(int status:new int[]{200,202}) {
+            String title=status==200?"<title>Search CAPTCHA</title>":"<title>Search</title>";
+            Reader.Page challenge=Reader.checkedPage(Reader.parse(title+form+
+                "<div popover>Verify you are human</div>"+many+"<p>Artikel</p>".repeat(500),url),status,true);
+            assert challenge.verification && challenge.panels.isEmpty() && challenge.siteSearch==null;
+            assert challenge.rows.size()==500;
+        }
+        Reader.Page article=Reader.checkedPage(Reader.parse("<title>Search results</title><p>Article</p>"+
+            "<div popover>How to verify you are human</div>"+form,url),200,true);
+        assert !article.verification && article.panels.size()==1 && article.rows.size()==1;
+        assert article.siteSearch==null;
+        Reader.Page gate=Reader.checkedPage(Reader.parse("<title>CAPTCHA</title>"+menu,url),200,true);
+        assert gate.verification && gate.panels.isEmpty();
+        Reader.Page direct=Reader.checkedPage(Reader.parse("<title>CAPTCHA</title>"+menu,url),200,false);
+        assert !direct.verification && direct.panels.isEmpty();
+        Reader.Page scoped=Reader.parse("<div popover><base href='https://other.test/'></div>"+
+            "<a href='help'>Hjälp</a>",url);
+        assert scoped.rows.get(0).link.equals(url+"help");
+        System.out.println("PASS closed popovers, independent links, row budget and verification");
+    }
+
     private static void refusals() throws Exception {
         Reader.checkStatus(200);
         Reader.Tab tab=new Reader.Tab();
@@ -248,6 +315,7 @@ public class ReaderTest {
         verification();
         continuation();
         siteSearch();
+        popovers();
         for(int level=1;level<=6;level++) {
             String tag="H"+level;
             Reader.Page headings=Reader.parse("<"+tag+"><a href='/x'>Titel</a></"+tag+">"
