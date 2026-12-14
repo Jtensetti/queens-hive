@@ -14,7 +14,9 @@ LIST_TYPES = {"none","decimal","disc","circle","square","inherit","unset","initi
 CUSTOM_NAME = re.compile(r"--[\w-]+")
 VAR_TOKENS = re.compile(r"""\\.|['"()]|(?<![\w-])var\(""",re.S | re.I)
 AUTO = re.compile(r"repeat\(auto-(fit|fill),minmax\((?:min\(100%,)?([\d.]+(?:px|rem|em))\)?,1fr\)\)")
-TOKEN = re.compile(r"""(?:/\*.*?\*/|"(?:[^"\\]|\\.)*"|'(?:[^'\\]|\\.)*'|\\.|[{};])""", re.S)
+# Keep a literal first character in every branch so Python's regex engine
+# can skip directly to punctuation in long, minified stylesheets.
+TOKEN = re.compile(r"""(?:/\*.*?\*/|"(?:[^"\\]|\\.)*"|'(?:[^'\\]|\\.)*'|\\.|\{|\}|;)""", re.S)
 
 
 NAMED_COLORS = {
@@ -165,6 +167,9 @@ def screen(query, width):
 def blocks(css, width):
     """Skip unsupported at-rules with their entire body, including keyframes."""
     stack = []
+    # Utility sheets repeat the same media headers for many classes.
+    # Cache only within this traversal, where the viewport is constant.
+    media = {}
     start = 0
     for token in TOKEN.finditer(css):
         mark = token[0]
@@ -173,8 +178,13 @@ def blocks(css, width):
         if mark == "{":
             header = css[start:token.start()].strip()
             parent = not stack or stack[-1][1]
-            group = parent and (header.startswith("@layer") or
-                    (header.startswith("@media") and screen(header[6:],width)))
+            group = parent and header.startswith("@layer")
+            if parent and header.startswith("@media"):
+                group = media.get(header)
+                if group is None:
+                    group = screen(header[6:],width)
+                    if len(media)<128 and len(header)<=256:
+                        media[header] = group
             stack.append((header if parent and not header.startswith("@") else "",group,token.end()))
             start = token.end()
         elif mark == "}" and stack:
@@ -400,6 +410,8 @@ def selector_list(header):
     yield header[start:]
 
 
+_SELECTOR = re.compile(r"[\w #.*>\-]+")
+_SELECTOR_TOKEN = re.compile(r"[.#]?[\w-]+")
 ROOT_SELECTORS = {"html":1, ":root":10, "html:root":11}
 
 
@@ -408,6 +420,9 @@ def _root_variables(rules):
     values, priorities = {}, {}
     for header,body in rules:
         if "--" not in body:
+            continue
+        name = header.lower()
+        if "html" not in name and ":root" not in name:
             continue
         specificity = max((ROOT_SELECTORS.get(sel.strip().lower(),0)
                            for sel in selector_list(header)),default=0)
@@ -439,7 +454,9 @@ def _local_colors(rules, nodes, root, palette, selectors):
     # consume the scope limit for a visible card. Follow aliases transitively.
     wanted = set()
     for header,body in rules:
-        if "var(" not in body.lower() or not any(selectors(header)):
+        value = body.lower()
+        if ("var(" not in value or ("color" not in value and "background" not in value)
+                or not any(selectors(header))):
             continue
         for match in _COLOR_USE.finditer(body):
             wanted.update(_COLOR_VARIABLE.findall(match[1]))
@@ -592,15 +609,19 @@ def prepare(css, nodes, width, palette=None, margins=None):
             if len(sel)>256 or not sel:
                 continue
             if sel.startswith(".") and sel[1:] in classes:
-                pass
-            elif any(x in sel for x in "[]:~+&()\\") or not re.fullmatch(r"[\w #.*>\-]+",sel):
-                continue
-            else:
-                tokens = re.findall(r"[.#]?[\w-]+",sel)
-                if any(t[1:] not in classes if t.startswith(".") else
-                       t[1:] not in ids if t.startswith("#") else t.lower() not in tags for t in tokens):
-                    continue
-            yield sel
+                yield sel
+            elif _SELECTOR.fullmatch(sel):
+                for token in _SELECTOR_TOKEN.findall(sel):
+                    if token[0]==".":
+                        if token[1:] not in classes:
+                            break
+                    elif token[0]=="#":
+                        if token[1:] not in ids:
+                            break
+                    elif token.lower() not in tags:
+                        break
+                else:
+                    yield sel
 
     paint = None
     rules = islice(blocks(css,width),24001)
