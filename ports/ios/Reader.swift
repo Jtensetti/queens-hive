@@ -44,10 +44,12 @@ struct Tab: Identifiable {
         history[index]=(url,nil,nil)
     }
 
-    mutating func loaded(_ page: ReaderPage) {
+    mutating func loaded(_ page: ReaderPage) -> URL {
         // Keep the original search, not a redirected verification token.
         refusal = page.refusal
         if refusal == nil { history[index].url = page.url }
+        // Display the actual document origin while its rows are on screen.
+        return page.url
     }
 }
 

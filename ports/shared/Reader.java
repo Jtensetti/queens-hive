@@ -89,11 +89,14 @@ public final class Reader {
             entries.get(position).refusal=error.advice+(query().isEmpty() ? "" :
                 " Du kan välja Byt sökmotor och sedan trycka på Sök.");
         }
-        void loaded(Page page){
+        String loaded(Page page){
             // Only the first view may display the response. A challenge URL
             // can contain a token, so keep the original search for Reload.
             if(page.verification) refuse(new AccessRefused("Sökmotorn kräver verifiering. Läsläget kan inte skicka formulär."));
             else history.set(position,page.url);
+            // The address field belongs to the displayed document, even
+            // when history and explicit retries must use the original URL.
+            return page.url;
         }
         void retry(){if(position>=0)entries.get(position).refusal=null;}
         public void visit(String url){visit(url,"");}

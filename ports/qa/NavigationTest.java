@@ -103,7 +103,6 @@ public class NavigationTest {
                     throw new AssertionError("Back should restore the original search");
                 Reader.Page challenge=Reader.checkedPage(Reader.parse(
                     "<title>CAPTCHA</title><p>Verify you are human</p>","https://verify.test/?token=private"),200,true);
-                app.tab.loaded(challenge);
                 app.render(challenge);
                 app.window.validate();
                 JScrollPane scroll=(JScrollPane)((BorderLayout)app.body.getLayout()).getLayoutComponent(BorderLayout.CENTER);
@@ -111,11 +110,22 @@ public class NavigationTest {
                 if(!visible.contains("verifiering") || !visible.contains("Verify you are human"))
                     throw new AssertionError("Missing verification guidance");
                 lastRequest=app.job;
+                click(app,"Webbadress");
+                if(!app.input.getText().equals(challenge.url) || !app.tab.current().equals(results)
+                    || app.tab.history.contains(challenge.url) || app.job!=lastRequest)
+                    throw new AssertionError("Wrong displayed address or saved verification URL");
+                click(app,"Byt sökmotor");
+                app.engines.hidePopup();
+                if(!app.input.getText().equals("25% av 360 kronor") || app.job!=lastRequest)
+                    throw new AssertionError("Verification address replaced the query");
                 click(app,"Bakåt");
                 if(!app.input.isShowing())throw new AssertionError("Home after search");
                 click(app,"Framåt");
                 if(app.job!=lastRequest || app.tab.refusal()==null || !app.tab.current().equals(results))
                     throw new AssertionError("Forward repeated a verification request");
+                click(app,"Webbadress");
+                if(!app.input.getText().equals(results) || app.job!=lastRequest)
+                    throw new AssertionError("Verification address outlived the rendered document");
                 app.tab.visit("https://help.test/");
                 app.tab.refuse(new Reader.AccessRefused("Offline"));
                 app.show();

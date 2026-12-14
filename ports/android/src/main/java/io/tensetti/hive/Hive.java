@@ -16,6 +16,7 @@ public final class Hive extends Activity {
     final ArrayList<Reader.Tab> tabs=new ArrayList<>();
     final ExecutorService pool=Executors.newFixedThreadPool(3);
     Reader.Tab tab;
+    String documentURL;
     Future<?> job;
     long serial;
     LinearLayout body,bar;
@@ -85,7 +86,7 @@ public final class Hive extends Activity {
         back=button("Bakåt",false,()->move(-1));forward=button("Framåt",false,()->move(1));
         list=button("Flikar",false,this::list);
         for(Button b:new Button[]{back,forward,button("Adress",false,()->{
-            input.setText(tab.current());bar.setVisibility(View.VISIBLE);input.requestFocus();input.selectAll();
+            input.setText(documentURL);bar.setVisibility(View.VISIBLE);input.requestFocus();input.selectAll();
             getSystemService(InputMethodManager.class).showSoftInput(input,InputMethodManager.SHOW_IMPLICIT);
         }),list}){
             LinearLayout.LayoutParams lp=new LinearLayout.LayoutParams(0,-2,1);
@@ -138,7 +139,9 @@ public final class Hive extends Activity {
     void show(){
         long ticket=++serial;
         if(job!=null)job.cancel(true);
-        String url=tab.current();input.setText(url);input.clearFocus();
+        String url=tab.current();
+        documentURL=url;
+        input.setText(url);input.clearFocus();
         getSystemService(InputMethodManager.class).hideSoftInputFromWindow(input.getWindowToken(),0);
         back.setEnabled(tab.position>=0);forward.setEnabled(tab.position+1<tab.history.size());
         for(Button b:new Button[]{back,forward})b.setAlpha(b.isEnabled()?1f:0.45f);
@@ -157,7 +160,9 @@ public final class Hive extends Activity {
                 Reader.Page p=Reader.load(url,search);
                 runOnUiThread(()->{
                     if(ticket!=serial)return;
-                    tab.loaded(p);if(!bar.isShown())input.setText(tab.current());prepareBody();
+                    documentURL=tab.loaded(p);
+                    if(!bar.isShown())input.setText(documentURL);
+                    prepareBody();
                     if(p.verification)text(tab.refusal(),18);
                     else if(p.rows.isEmpty())text("Ingen läsbar text. Sidan kan kräva JavaScript.",18);
                     for(Reader.Row row:p.rows){

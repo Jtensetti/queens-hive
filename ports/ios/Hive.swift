@@ -10,6 +10,7 @@ struct Browser: View {
     @State private var tabs = [Tab()]
     @State private var selected = 0
     @State private var field = ""
+    @State private var documentURL: URL?
     @State private var rows = [Row]()
     @State private var message = ""
     @State private var loading = false
@@ -22,6 +23,7 @@ struct Browser: View {
 
     func show() {
         editing = false; typing = false
+        documentURL = current.url
         field = current.url?.absoluteString ?? ""
         rows = []
         message = current.refusal?.advice(search:current.query != nil) ?? ""
@@ -50,8 +52,8 @@ struct Browser: View {
     var body: some View {
         let page = ticket
         VStack(spacing:8) {
-            if let host = current.url?.host {
-                Button { field = current.url?.absoluteString ?? ""; editing = true; typing = true } label: {
+            if let url = documentURL, let host = url.host {
+                Button { field = url.absoluteString; editing = true; typing = true } label: {
                     Label(host,systemImage:"magnifyingglass").font(.subheadline)
                         .lineLimit(1).truncationMode(.middle).frame(minHeight:44)
                 }.accessibilityLabel("Sök eller ändra webbadress, "+host)
@@ -146,8 +148,9 @@ struct Browser: View {
             do {
                 let result = try await readPage(url,search:current.query != nil)
                 guard ticket==id, !Task.isCancelled else { return }
-                tabs[selected].loaded(result)
-                if !editing { field=current.url?.absoluteString ?? "" }
+                let displayed = tabs[selected].loaded(result)
+                documentURL = displayed
+                if !editing { field = displayed.absoluteString }
                 rows=result.rows
                 if let refusal=result.refusal { message=refusal.advice(search:current.query != nil) }
                 else if rows.isEmpty { message="Ingen läsbar text. Sidan kan kräva JavaScript." }

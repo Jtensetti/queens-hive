@@ -144,7 +144,9 @@ public class ReaderTest {
             String html=(status==200?"<title>Search CAPTCHA</title>":"<title>Search</title>")+
                 "<p>Verify <strong>you are</strong> human</p><form><input value=private></form>";
             Reader.Page page=Reader.checkedPage(Reader.parse(html,challenge),status,true);
-            tab.loaded(page);
+            String displayed=tab.loaded(page);
+            assert displayed.equals(challenge) && tab.current().equals(original);
+            assert !tab.history.contains(challenge);
             assert page.rows.size()==1 && page.rows.get(0).text.equals("Verify you are human");
             String message=tab.refusal();
             assert message!=null && message.contains("verifiering") && message.contains("Byt sökmotor");

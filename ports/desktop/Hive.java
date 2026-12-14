@@ -41,6 +41,7 @@ public final class Hive {
     final JButton back=button("Bakåt",()->move(-1)), forward=button("Framåt",()->move(1));
     final JButton list=button("Flikar",this::list);
     Reader.Tab tab;
+    String documentURL;
     SwingWorker<Reader.Page,Void> job;
     long serial;
 
@@ -190,7 +191,7 @@ public final class Hive {
         window.setVisible(true); newTab();
     }
     void editAddress(){
-        input.setText(tab.current());bar.setVisible(true);
+        input.setText(documentURL);bar.setVisible(true);
         input.requestFocusInWindow();input.selectAll();
     }
     void newTab(){tab=new Reader.Tab(); tabs.add(tab); show();}
@@ -253,6 +254,7 @@ public final class Hive {
         long ticket=++serial;
         if(job!=null) job.cancel(true);
         String url=tab.current();
+        documentURL=url;
         bar.setVisible(url.isEmpty());
         input.setText(url); back.setEnabled(tab.position>=0);forward.setEnabled(tab.position+1<tab.history.size());
         list.setText("Flikar ("+tabs.size()+")");
@@ -290,10 +292,7 @@ public final class Hive {
             protected void done(){
                 if(ticket!=serial)return;
                 try{
-                    Reader.Page page=get();
-                    tab.loaded(page);if(!bar.isVisible())input.setText(tab.current());
-                    window.setTitle(URI.create(page.url).getHost()+" · Queen’s Hive");
-                    render(page);
+                    render(get());
                 }catch(Exception e){
                     if(e.getCause() instanceof Reader.AccessRefused refusal)tab.refuse(refusal);
                     message("Sidan kunde inte öppnas",tab.refusal()!=null ? tab.refusal() :
@@ -304,6 +303,9 @@ public final class Hive {
         job.execute();
     }
     void render(Reader.Page p) throws BadLocationException {
+        documentURL=tab.loaded(p);
+        if(!bar.isVisible())input.setText(documentURL);
+        window.setTitle(URI.create(documentURL).getHost()+" · Queen’s Hive");
         if(p.rows.isEmpty() && !p.verification){message("Ingen läsbar text","Sidan kan kräva JavaScript.");return;}
         if(p.rows.size()==1 && p.rows.get(0).continuation){
             Reader.Row choice=p.rows.get(0);

@@ -109,7 +109,9 @@ import Foundation
             let html=(status==200 ? "<title>Search CAPTCHA</title>" : "<title>Search</title>") +
                 "<p>Verify <strong>you are</strong> human</p><form><input value=private></form>"
             let page=try checkedPage(Data(html.utf8),base:challenge,status:status,search:true)
-            tab.loaded(page)
+            let displayed = tab.loaded(page)
+            precondition(displayed == challenge && tab.url == original)
+            precondition(!tab.history.contains(where: { $0.url == challenge }))
             precondition(page.rows.count==1 && page.rows[0].text=="Verify you are human")
             precondition(tab.refusal == .verification)
             let message=tab.refusal!.advice(search:true)
