@@ -831,13 +831,14 @@
     }
     // HTML folds ASCII capitals only. Other letters in data-* names are significant.
     const attributeName = key => String(key).replace(/[A-Z]/g,c=>c.toLowerCase());
+    const invalidAttributeChars = /[\x00\t\n\f\r />=]/;
     function dataMap(node) {
         const attrs = state(node).attrs;
         const name = key => "data-" + key.replace(/[A-Z]/g,c=>"-"+c.toLowerCase());
         const read = key => /-[a-z]/.test(key) ? undefined : attrs[name(key)];
         function write(key,value) {
             if (/-[a-z]/.test(key)) throw new DOMException("Use camelCase for dataset keys","SyntaxError");
-            if (/[\x00\t\n\f\r />=]/.test(key)) throw new DOMException("Invalid attribute name","InvalidCharacterError");
+            if (invalidAttributeChars.test(key)) throw new DOMException("Invalid attribute name","InvalidCharacterError");
             node.setAttribute(name(key),value);
             return true;
         }
@@ -997,6 +998,18 @@
         get dataset() { return state(this).dataset ??= dataMap(this); }
         getAttribute(k) { return state(this).attrs[attributeName(k)] ?? null; }
         hasAttribute(k) { return this.getAttribute(k)!==null; }
+        toggleAttribute(k,force=undefined) {
+            const attrs=state(this)?.attrs;
+            if (!attrs || !arguments.length || typeof k==="symbol") throw new TypeError("Expected an element and attribute name");
+            k=attributeName(k);
+            if (!k || invalidAttributeChars.test(k)) throw new DOMException("Invalid attribute name","InvalidCharacterError");
+            const present=attrs[k]!==undefined, wanted=force===undefined ? !present : !!force;
+            if (wanted!==present) {
+                if (wanted) invoke(setAttribute,this,[k,""]);
+                else invoke(removeAttribute,this,[k]);
+            }
+            return wanted;
+        }
         setAttribute(k,v) {
             k=attributeName(k); v=String(v);
             const s=state(this);
@@ -1049,6 +1062,10 @@
         closest(s) { const match=tester(compileSelector(s),this); for (let n=this;n;n=n.parentElement) if(match(n)) return n; return null; }
         click() { activate(this); }
     }
+
+    // Attribute toggling uses the original DOM operations even on custom elements
+    // that override the public methods.
+    const {setAttribute,removeAttribute}=Element.prototype;
 
     // Content attributes carry the defaults. Script and user edits live in the
     // input's private state, including when a filter is cloned or moved.
