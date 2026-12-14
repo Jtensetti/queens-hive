@@ -1,0 +1,565 @@
+{
+  "baseline": "cfe7162dc109546d20d46e78071cdfe1630f3dc0",
+  "candidate": "047bcb43334fc56db6911d9018344a19479db297",
+  "selector_diagnostic": {
+    "revision": "58cc52bbd79d7894a8783f5d7a11aab962d5c208",
+    "lock_sha256": "991bdbe6106f91c27c46100a7887f4d29d50baa11c3b11cc155101567c641b9f",
+    "method": "tests/wpt_selectors.py, parsed DOM only. Nonzero diagnostic on Crownboard. No parsing-time, frame, performance or platform parity claim.",
+    "excluded": {
+      "ParentNode-querySelector-All.html": "requires helpers and a child frame",
+      "ParentNode-querySelector-All-content.html": "frame fixture without tests"
+    },
+    "totals": {
+      "base120": {
+        "registered": 155,
+        "passed": 140,
+        "failed": 15,
+        "incomplete": [
+          "ParentNode-querySelector-namespace-tagname-attribute.html",
+          "ParentNode-querySelectorAll-namespace.html",
+          "ParentNode-querySelectorAll-removed-elements.html",
+          "ParentNode-querySelectors-namespaces.html"
+        ],
+        "sha256": "835d36e4a5733f09ca4d21a3c4f8694e96404beb34f1f799c827a7285af85adc"
+      },
+      "crownboard": {
+        "registered": 155,
+        "passed": 144,
+        "failed": 11,
+        "incomplete": [
+          "ParentNode-querySelector-namespace-tagname-attribute.html",
+          "ParentNode-querySelectorAll-namespace.html",
+          "ParentNode-querySelectorAll-removed-elements.html",
+          "ParentNode-querySelectors-namespaces.html"
+        ],
+        "sha256": "da9c1b8f1186ce35c3dcd90492b29b7031f1b283d82c62b77395eb938c4b6bd1"
+      },
+      "chromium": {
+        "registered": 166,
+        "passed": 166,
+        "failed": 0,
+        "incomplete": [],
+        "version": "158.0.8127.0"
+      },
+      "firefox": {
+        "registered": 166,
+        "passed": 166,
+        "failed": 0,
+        "incomplete": [],
+        "version": "153.0"
+      },
+      "webkit": {
+        "registered": 166,
+        "passed": 166,
+        "failed": 0,
+        "incomplete": [],
+        "version": "26.5"
+      }
+    },
+    "lost_passing_cases": [],
+    "columns": [
+      "registered_both_CB",
+      "passed_base120",
+      "passed_crownboard",
+      "passed_chromium",
+      "passed_firefox",
+      "passed_webkit"
+    ],
+    "files": {
+      "ParentNode-querySelector-All-comma-selector.html": [2, 2, 2, 2, 2, 2],
+      "ParentNode-querySelector-All-multiple-not.html": [1, 1, 1, 1, 1, 1],
+      "ParentNode-querySelector-All-scope.html": [8, 6, 6, 8, 8, 8],
+      "ParentNode-querySelector-argument-stringification.html": [3, 3, 3, 3, 3, 3],
+      "ParentNode-querySelector-attribute-change.html": [7, 7, 7, 7, 7, 7],
+      "ParentNode-querySelector-basic-has.html": [1, 1, 1, 1, 1, 1],
+      "ParentNode-querySelector-case-insensitive.html": [2, 2, 2, 2, 2, 2],
+      "ParentNode-querySelector-class-change.html": [6, 6, 6, 6, 6, 6],
+      "ParentNode-querySelector-dupe-id.html": [2, 0, 0, 2, 2, 2],
+      "ParentNode-querySelector-empty-attribute-value.html": [2, 2, 2, 2, 2, 2],
+      "ParentNode-querySelector-escapes.html": [68, 68, 68, 68, 68, 68],
+      "ParentNode-querySelector-external-siblings.html": [4, 0, 2, 4, 4, 4],
+      "ParentNode-querySelector-host-pseudo-class.html": [1, 0, 0, 1, 1, 1],
+      "ParentNode-querySelector-hyphen-prefix.html": [4, 4, 4, 4, 4, 4],
+      "ParentNode-querySelector-innerHTML.html": [1, 0, 1, 1, 1, 1],
+      "ParentNode-querySelector-invalid-comment-like.html": [3, 3, 3, 3, 3, 3],
+      "ParentNode-querySelector-is-nested-pseudo-class.html": [2, 2, 2, 2, 2, 2],
+      "ParentNode-querySelector-is-not.html": [1, 1, 1, 1, 1, 1],
+      "ParentNode-querySelector-last-child-combinator.html": [1, 1, 1, 1, 1, 1],
+      "ParentNode-querySelector-matches.html": [4, 4, 4, 4, 4, 4],
+      "ParentNode-querySelector-namespace-tagname-attribute.html": [0, 0, 0, 8, 8, 8],
+      "ParentNode-querySelector-nested-nth-child.html": [1, 1, 1, 1, 1, 1],
+      "ParentNode-querySelector-nested.html": [1, 1, 1, 1, 1, 1],
+      "ParentNode-querySelector-nth-of-type-complex.html": [1, 1, 1, 1, 1, 1],
+      "ParentNode-querySelector-orphan-scope.html": [2, 2, 2, 2, 2, 2],
+      "ParentNode-querySelector-parent-context.html": [1, 0, 1, 1, 1, 1],
+      "ParentNode-querySelector-scope-in-not.html": [1, 1, 1, 1, 1, 1],
+      "ParentNode-querySelector-scope.html": [4, 4, 4, 4, 4, 4],
+      "ParentNode-querySelector-shadowroot-nth-child.html": [1, 0, 0, 1, 1, 1],
+      "ParentNode-querySelector-svg-not-root.html": [1, 1, 1, 1, 1, 1],
+      "ParentNode-querySelector-tag-case.html": [6, 6, 6, 6, 6, 6],
+      "ParentNode-querySelectorAll-case-insensitive-attribute-flag.html": [2, 2, 2, 2, 2, 2],
+      "ParentNode-querySelectorAll-namespace.html": [0, 0, 0, 1, 1, 1],
+      "ParentNode-querySelectorAll-nested-not-has.html": [1, 1, 1, 1, 1, 1],
+      "ParentNode-querySelectorAll-not-descendant.html": [1, 0, 0, 1, 1, 1],
+      "ParentNode-querySelectorAll-removed-elements.html": [0, 0, 0, 1, 1, 1],
+      "ParentNode-querySelectorAll-scope-change.html": [1, 0, 0, 1, 1, 1],
+      "ParentNode-querySelectorAll-scope-colon-id-class.html": [2, 2, 2, 2, 2, 2],
+      "ParentNode-querySelectorAll-svg-append.html": [2, 1, 1, 2, 2, 2],
+      "ParentNode-querySelectorAll-svg-class.html": [1, 1, 1, 1, 1, 1],
+      "ParentNode-querySelectors-exclusive.html": [1, 1, 1, 1, 1, 1],
+      "ParentNode-querySelectors-namespaces.html": [0, 0, 0, 1, 1, 1],
+      "ParentNode-querySelectors-space-and-dash-attribute-value.html": [2, 2, 2, 2, 2, 2]
+    },
+    "output_sha256": {
+      "base120": "7fdf4ad54bd94cf9478d375b23cdbf3487f0b48641e849427b1d85966f54060c",
+      "crownboard": "107a72cae5360757acb57f9cae765c22aee039d42f06eb15655f74334deac927",
+      "chromium": "b43c9277798a5b82711097ebcab5afc17a84205bf044343b8df3e31d07fda782",
+      "firefox": "acf8a25d2a6a937340e808eda3a6555381a98deb3f603d060ffff461feb4ec15",
+      "webkit": "ec2d4f913072d244645791bf9e0b800770e885cfeb8cf2d3974d947fe23a0a7e"
+    }
+  },
+  "reference_checks": {
+    "chromium": {
+      "version": "158.0.8127.0",
+      "checks": {
+        "test_quoted_values_are_decoded_once_and_serialized_as_data": 5,
+        "test_search_rows_support_selection_replacement_and_live_indexes": 7,
+        "test_text_contexts_do_not_parse_structural_children": 16
+      }
+    },
+    "firefox": {
+      "version": "153.0",
+      "checks": {
+        "test_quoted_values_are_decoded_once_and_serialized_as_data": 5,
+        "test_search_rows_support_selection_replacement_and_live_indexes": 7,
+        "test_text_contexts_do_not_parse_structural_children": 16
+      }
+    },
+    "webkit": {
+      "version": "26.5",
+      "checks": {
+        "test_quoted_values_are_decoded_once_and_serialized_as_data": 5,
+        "test_search_rows_support_selection_replacement_and_live_indexes": 7,
+        "test_text_contexts_do_not_parse_structural_children": 16
+      }
+    }
+  },
+  "paired_probe": {
+    "environment": "Linux x86_64, EPYC 9V74, Python 3.15.2",
+    "method": "TextFragments.test_format_and_entities repeated 100 times, JS process only after init, wall and schedstat CPU in ms, VmHWM in KiB. 2 warm-ups then 30 alternating pairs. Same assertions. Not page speed or app memory.",
+    "columns": [
+      "wall_ms",
+      "cpu_ms",
+      "peak_kib"
+    ],
+    "rows": {
+      "before": [
+        [25.12, 25.015, 4672],
+        [27.63, 27.494, 4664],
+        [29.313, 29.12, 4672],
+        [22.116, 22.014, 4668],
+        [22.823, 22.337, 4664],
+        [28.45, 28.332, 4668],
+        [24.834, 24.723, 4672],
+        [36.872, 36.74, 4664],
+        [28.244, 28.037, 4660],
+        [23.202, 23.084, 4672],
+        [23.022, 22.897, 4668],
+        [25.013, 24.896, 4668],
+        [22.395, 22.205, 4668],
+        [39.949, 39.805, 4664],
+        [23.577, 23.416, 4664],
+        [25.798, 25.692, 4668],
+        [27.374, 27.235, 4668],
+        [22.928, 22.764, 4664],
+        [21.876, 21.76, 4672],
+        [22.964, 22.784, 4672],
+        [23.281, 23.13, 4668],
+        [35.775, 35.63, 4644],
+        [24.282, 24.151, 4664],
+        [28.104, 28.001, 4672],
+        [28.052, 27.605, 4672],
+        [23.872, 23.756, 4668],
+        [24.987, 24.698, 4728],
+        [23.389, 23.269, 4664],
+        [35.703, 35.509, 4668],
+        [23.212, 23.069, 4668]
+      ],
+      "after": [
+        [27.021, 26.926, 4760],
+        [23.838, 23.734, 4764],
+        [27.467, 27.319, 4756],
+        [29.737, 29.588, 4756],
+        [29.262, 29.126, 4692],
+        [29.822, 29.694, 4760],
+        [24.038, 23.918, 4684],
+        [23.491, 23.299, 4708],
+        [28.623, 28.507, 4760],
+        [23.001, 22.876, 4764],
+        [24.451, 24.334, 4752],
+        [24.725, 24.596, 4760],
+        [26.146, 25.827, 4756],
+        [25.589, 25.469, 4760],
+        [29.663, 29.515, 4692],
+        [23.424, 23.222, 4696],
+        [31.164, 31.045, 4756],
+        [22.927, 22.787, 4764],
+        [25.451, 25.196, 4696],
+        [25.961, 25.819, 4760],
+        [28.543, 28.422, 4760],
+        [35.019, 34.894, 4760],
+        [31.414, 31.295, 4756],
+        [26.293, 26.174, 4764],
+        [25.175, 25.025, 4764],
+        [25.251, 25.105, 4760],
+        [25.53, 25.262, 4764],
+        [23.689, 23.574, 4676],
+        [26.558, 26.342, 4764],
+        [24.428, 24.298, 4692]
+      ]
+    },
+    "digest": "013adc29c89a8f1df5f3f12207b5da8a1d91f08e959dc57ead2990a43a5986a7",
+    "before": {
+      "median": [24.9105, 24.7105, 4668],
+      "p95": [36.872, 36.74, 4672]
+    },
+    "after": {
+      "median": [25.775, 25.644, 4760],
+      "p95": [31.414, 31.295, 4764]
+    }
+  },
+  "draft_probe": {
+    "before": [
+      [29.814, 29.671, 4672],
+      [30.136, 29.917, 4668],
+      [24.123, 23.987, 4672],
+      [38.418, 38.264, 4668],
+      [34.611, 34.459, 4664],
+      [31.314, 31.152, 4668],
+      [26.011, 25.911, 4672],
+      [29.265, 29.147, 4668],
+      [34.819, 34.695, 4668],
+      [26.999, 26.892, 4668],
+      [23.116, 23.003, 4668],
+      [24.605, 24.485, 4664],
+      [21.841, 21.711, 4672],
+      [23.874, 23.779, 4664],
+      [21.457, 21.36, 4668],
+      [26.883, 26.762, 4732],
+      [22.762, 22.654, 4732],
+      [23.511, 23.422, 4664],
+      [26.736, 26.58, 4668],
+      [30.078, 29.941, 4664],
+      [29.801, 29.681, 4664],
+      [27.023, 26.904, 4668],
+      [27.725, 27.628, 4668],
+      [22.938, 22.847, 4672],
+      [25.466, 25.332, 4672],
+      [22.489, 22.372, 4668],
+      [23.876, 23.759, 4664],
+      [24.872, 24.698, 4664],
+      [25.109, 24.994, 4668],
+      [24.369, 24.242, 4672]
+    ],
+    "after": [
+      [25.892, 25.744, 4764],
+      [23.707, 23.583, 4756],
+      [25.373, 25.246, 4756],
+      [27.297, 27.171, 4696],
+      [38.846, 38.697, 4756],
+      [30.249, 30.027, 4760],
+      [23.512, 23.408, 4756],
+      [30.218, 28.763, 4760],
+      [28.001, 27.84, 4764],
+      [26.034, 25.931, 4760],
+      [24.158, 24.011, 4764],
+      [25.822, 25.73, 4696],
+      [30.646, 30.542, 4760],
+      [25.261, 25.115, 4756],
+      [24.211, 24.092, 4764],
+      [25.832, 25.739, 4684],
+      [56.713, 51.705, 4760],
+      [27.651, 27.478, 4684],
+      [27.088, 26.993, 4764],
+      [28.697, 28.58, 4696],
+      [29.278, 29.124, 4676],
+      [25.941, 25.813, 4760],
+      [29.749, 29.583, 4760],
+      [28.679, 26.486, 4764],
+      [24.382, 24.261, 4684],
+      [24.818, 24.701, 4756],
+      [30.1, 29.949, 4756],
+      [34.758, 34.623, 4696],
+      [26.908, 26.755, 4764],
+      [30.264, 30.161, 4756]
+    ]
+  },
+  "live_baseline": {
+    "run": "https://github.com/Jtensetti/queens-hive/actions/runs/49350845846/artifacts/16791791187",
+    "sha256": "80ac69e3cea2255dd0db545ffc6bd23ed09350b398bd87324b51c4ab3ba7c53f",
+    "utc": "2026-12-14T17:43:41.057269+00:00",
+    "municipal_tabs": {
+      "https://www.trelleborg.se/": {
+        "query": "bibliotek",
+        "opened": true,
+        "stages_ms": {
+          "home": 6121.3,
+          "first_results": 6452.2,
+          "first_article": 7094.2,
+          "back": 6431.5,
+          "second_results": 1468.9,
+          "second_article": 5333.4
+        },
+        "address_updated": true,
+        "requests": 1,
+        "errors": 0,
+        "listener_errors": 0,
+        "restored": true,
+        "second": {
+          "query": "bygglov",
+          "opened": true,
+          "navigated": false,
+          "address_updated": true,
+          "errors": 0,
+          "listener_errors": 0
+        }
+      },
+      "https://malmo.se/": {
+        "opened": false,
+        "skipped": "previous_flow_incomplete"
+      },
+      "https://lund.se/": {
+        "opened": false,
+        "skipped": "previous_flow_incomplete"
+      },
+      "https://helsingborg.se/": {
+        "query": "bibliotek",
+        "opened": true,
+        "stages_ms": {
+          "home": 5165.1,
+          "expand_search": 426.3,
+          "first_results": 7448.3,
+          "first_article": 5080.8,
+          "back": 6486,
+          "second_results": 2476.7,
+          "second_article": 6611.3
+        },
+        "address_updated": true,
+        "requests": 1,
+        "errors": 2,
+        "listener_errors": 0,
+        "restored": true,
+        "second": {
+          "query": "bygglov",
+          "opened": true,
+          "navigated": false,
+          "address_updated": true,
+          "errors": 2,
+          "listener_errors": 0
+        }
+      },
+      "https://ystad.se/": {
+        "query": "bibliotek",
+        "opened": true,
+        "stages_ms": {
+          "home": 8359,
+          "first_results": 7218.2,
+          "first_article": 8004.3,
+          "back": 7716.5,
+          "second_results": 7451.3,
+          "second_article": 8554.3
+        },
+        "address_updated": true,
+        "requests": 0,
+        "errors": 3,
+        "listener_errors": 0,
+        "restored": true,
+        "second": {
+          "query": "bygglov",
+          "opened": true,
+          "navigated": true,
+          "address_updated": true,
+          "errors": 3,
+          "listener_errors": 0
+        }
+      }
+    },
+    "prior_failure": {
+      "https://malmo.se/": {
+        "query": "bibliotek",
+        "opened": false,
+        "stages_ms": {
+          "home": 10381.2
+        },
+        "failed_stage": "home",
+        "network_phase": "connect",
+        "error": "TimeoutError"
+      },
+      "https://lund.se/": {
+        "query": "bibliotek",
+        "opened": false,
+        "stages_ms": {
+          "home": 7848.7,
+          "first_results": 7957.1,
+          "first_article": 0.7
+        },
+        "address_updated": true,
+        "requests": 0,
+        "errors": 2,
+        "listener_errors": 0
+      }
+    }
+  },
+  "dom_baseline": {
+    "/home/runner/work/queens-hive/queens-hive/.build/reference-031/.build/hive-page": {
+      "median_ns_per_lookup": 343750,
+      "samples": [
+        {
+          "ops": 128,
+          "ms": 45,
+          "checksum": 921
+        },
+        {
+          "ops": 128,
+          "ms": 44,
+          "checksum": 921
+        },
+        {
+          "ops": 128,
+          "ms": 44,
+          "checksum": 921
+        },
+        {
+          "ops": 128,
+          "ms": 45,
+          "checksum": 921
+        },
+        {
+          "ops": 128,
+          "ms": 45,
+          "checksum": 921
+        },
+        {
+          "ops": 128,
+          "ms": 45,
+          "checksum": 921
+        },
+        {
+          "ops": 128,
+          "ms": 44,
+          "checksum": 921
+        },
+        {
+          "ops": 128,
+          "ms": 44,
+          "checksum": 921
+        },
+        {
+          "ops": 128,
+          "ms": 44,
+          "checksum": 921
+        }
+      ]
+    },
+    "/home/runner/work/queens-hive/queens-hive/.build/hive-page": {
+      "median_ns_per_lookup": 299.8,
+      "samples": [
+        {
+          "ops": 109696,
+          "ms": 32,
+          "checksum": 789297
+        },
+        {
+          "ops": 103168,
+          "ms": 32,
+          "checksum": 742326
+        },
+        {
+          "ops": 105856,
+          "ms": 32,
+          "checksum": 761667
+        },
+        {
+          "ops": 108800,
+          "ms": 32,
+          "checksum": 782850
+        },
+        {
+          "ops": 106752,
+          "ms": 32,
+          "checksum": 768114
+        },
+        {
+          "ops": 104960,
+          "ms": 32,
+          "checksum": 755220
+        },
+        {
+          "ops": 107264,
+          "ms": 32,
+          "checksum": 771798
+        },
+        {
+          "ops": 105600,
+          "ms": 32,
+          "checksum": 759825
+        },
+        {
+          "ops": 107136,
+          "ms": 32,
+          "checksum": 770877
+        }
+      ]
+    },
+    "Google Chrome 158.0.8127.88": {
+      "median_ns_per_lookup": 66.3,
+      "samples": [
+        {
+          "ops": 551936,
+          "ms": 32,
+          "checksum": 3971352
+        },
+        {
+          "ops": 482432,
+          "ms": 32,
+          "checksum": 3471249
+        },
+        {
+          "ops": 477952,
+          "ms": 32,
+          "checksum": 3439014
+        },
+        {
+          "ops": 476160,
+          "ms": 32,
+          "checksum": 3426120
+        },
+        {
+          "ops": 497664,
+          "ms": 32,
+          "checksum": 3580848
+        },
+        {
+          "ops": 489728,
+          "ms": 32,
+          "checksum": 3523746
+        },
+        {
+          "ops": 446976,
+          "ms": 32,
+          "checksum": 3216132
+        },
+        {
+          "ops": 465792,
+          "ms": 32,
+          "checksum": 3351519
+        },
+        {
+          "ops": 483584,
+          "ms": 32,
+          "checksum": 3479538
+        }
+      ]
+    }
+  }
+}
