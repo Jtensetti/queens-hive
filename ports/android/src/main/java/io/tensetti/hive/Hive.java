@@ -136,6 +136,30 @@ public final class Hive extends Activity {
             "Kontrollera adressen. Läsläget stöder HTTPS och textsidor upp till 2 MB.",17);
         body.addView(button("Försök igen",true,()->{tab.retry();show();}));
     }
+    void siteSearch(Reader.SiteSearch form,long ticket){
+        LinearLayout row=stack(true);
+        TextView label=new TextView(this);
+        label.setText(form.label);label.setTextColor(INK);label.setTextSize(15);
+        body.addView(label);
+        EditText field=new EditText(this);
+        field.setId(View.generateViewId());label.setLabelFor(field.getId());
+        field.setMinHeight(dp(48));field.setSingleLine(true);field.setHint("Skriv sökord");
+        field.setSaveEnabled(false);field.setImportantForAutofill(View.IMPORTANT_FOR_AUTOFILL_NO);
+        field.setInputType(InputType.TYPE_CLASS_TEXT|InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS);
+        field.setImeOptions(EditorInfo.IME_ACTION_SEARCH|EditorInfo.IME_FLAG_NO_PERSONALIZED_LEARNING);
+        Runnable submitSearch=()->{
+            if(ticket!=serial || !field.isShown())return;
+            try {tab.searchSite(form,field.getText().toString());show();}
+            catch(IllegalArgumentException invalid){field.setError("Skriv ett sökord eller en kortare sökfras.");}
+        };
+        field.setOnEditorActionListener((v,i,e)->{
+            if(e==null && i==EditorInfo.IME_ACTION_SEARCH || e!=null && e.getKeyCode()==KeyEvent.KEYCODE_ENTER &&
+                e.getAction()==KeyEvent.ACTION_DOWN && e.getRepeatCount()==0) submitSearch.run();
+            return true;
+        });
+        row.addView(field,new LinearLayout.LayoutParams(0,-2,1));
+        row.addView(button("Sök",true,submitSearch));body.addView(row);
+    }
     void show(){
         long ticket=++serial;
         if(job!=null)job.cancel(true);
@@ -154,16 +178,17 @@ public final class Hive extends Activity {
         }
         if(tab.refusal()!=null){showFailure();return;}
         text("Öppnar sidan…",20);
-        boolean search=!tab.query().isEmpty();
+        Reader.Request request=tab.request();
         job=pool.submit(()->{
             try{
-                Reader.Page p=Reader.load(url,search);
+                Reader.Page p=Reader.load(url,request);
                 runOnUiThread(()->{
                     if(ticket!=serial)return;
                     documentURL=tab.loaded(p);
                     if(!bar.isShown())input.setText(documentURL);
                     prepareBody();
                     if(p.verification)text(tab.refusal(),18);
+                    else if(p.siteSearch!=null)siteSearch(p.siteSearch,ticket);
                     else if(p.rows.isEmpty())text("Ingen läsbar text. Sidan kan kräva JavaScript.",18);
                     for(Reader.Row row:p.rows){
                         if(row.link.isEmpty())text(row.text,row.heading?25:17);

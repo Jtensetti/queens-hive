@@ -99,6 +99,73 @@ public class ReaderTest {
         System.out.println("PASS explicit continuation, policy and back/forward");
     }
 
+    private static void siteSearch() throws Exception {
+        String root="https://town.test/library/index?q=old#links";
+        String field="<input type=search name=term value=private>";
+        String form="<form method=GET action='search'>"+field+"<button>Sök</button></form>";
+        String article="<a href='/article'>Artikel</a>";
+        Reader.Page page=Reader.parse(form+article,root,List.of("default-src 'none'", "FORM-ACTION 'SELF' https://other.test/"));
+        assert page.rows.size()==1 && page.rows.get(0).link.equals("https://town.test/article");
+        assert page.siteSearch!=null && page.siteSearch.label.equals("Sök på town.test");
+        String phrase="röda hus & C++ #1?= ~*";
+        String destination="https://town.test/library/search?term=r%C3%B6da+hus+%26+C%2B%2B+%231%3F%3D+%7E*";
+        assert page.siteSearch.destination(phrase).equals(destination);
+        assert Reader.parse("<form role=search><input name=q></form>",root).siteSearch.destination("å")
+            .equals("https://town.test/library/index?q=%C3%A5");
+        String absolute="<form action='https://books.test:443'>"+field+"<input type=submit></form>";
+        assert Reader.parse(absolute,"https://books.test/").siteSearch.destination("Ö").equals("https://books.test:443/?term=%C3%96");
+        assert Reader.parse("<a href=a href=b>Artikel</a>"+form+form,root).siteSearch!=null;
+
+        for(String policy:new String[]{"form-action 'none'","form-action *","sandbox allow-forms","navigate-to *",
+            "form-action 'self', form-action 'none'","form-action 'self'; form-action 'self'","form-action 'self' 'none'"})
+            assert Reader.parse(form,root,List.of("form-action 'self'",policy)).siteSearch==null:policy;
+        for(String action:new String[]{"http://town.test/","//town.test/","https://town.test:444/","https://other.test/",
+            "https://user@town.test/","https://town.test@other.test/","javascript:bad","/search?token=x","/x#fragment","/bad\\path"})
+            assert Reader.parse("<form action='"+action+"'>"+field+"</form>",root).siteSearch==null:action;
+        for(String invalid:new String[]{"<form method=post>"+field+"</form>","<form>"+field+field+"</form>",
+            "<form action='/safe' action='/bad'>"+field+"</form>","<form><input type=search name=q name=token></form>",
+            "<form role=search><input type=password name=q></form>","<form><input type=text name=q></form>",
+            "<form><input type=search name='q&amp;other'></form>","<form>"+field+"<input type=hidden name=token></form>",
+            "<form>"+field+"<button formaction='/other'>Sök</button></form>","<form>"+field+"<button name=add>Sök</button></form>",
+            "<form>"+field+"<textarea></textarea></form>","<form onsubmit='check()'>"+field+"</form>",
+            "<form>"+field.replace("name=","readonly name=")+"</form>","<form>"+field.replace("name=","pattern='\\d+' name=")+"</form>",
+            "<form>"+field.replace("name=","form='elsewhere' name=")+"</form>","<form id=x>"+field+"</form><input form=x>",
+            "<form>"+field,"<form target=_blank>"+field+"</form>",form+form.replace("term","another"),
+            "<fieldset disabled>"+form+"</fieldset>","<section inert>"+form+"</section>","<div hidden>"+form+"</div>",
+            "<div aria-hidden=true>"+form+"</div>","<div style='display:none'>"+form+"</div>","<template>"+form+"</template>",
+            "<base href='/other/'>"+form,"<base target=_blank>"+form,"<title>CAPTCHA</title>"+form,
+            "<meta http-equiv=content-security-policy content=\"form-action 'none'\">"+form})
+            assert Reader.parse(invalid,root).siteSearch==null:invalid;
+        Reader.Page post=Reader.parse("<form method=post>"+field+article+"</form>",root);
+        assert post.siteSearch==null && post.rows.size()==1 && post.rows.get(0).link.equals("https://town.test/article");
+
+        Reader.Tab tab=new Reader.Tab();
+        tab.visit(root);
+        tab.loaded(page);
+        for(String invalid:new String[]{"","  ","a\nb","å".repeat(900)}){
+            try{tab.searchSite(page.siteSearch,invalid);throw new AssertionError();}
+            catch(IllegalArgumentException expected){}
+        }
+        assert tab.history.size()==1 && tab.current().equals(root);
+        tab.searchSite(page.siteSearch,phrase);
+        assert tab.current().equals(destination) && tab.query().isEmpty() && tab.request()==Reader.Request.SITE;
+        assert Reader.redirect(destination,"/hits",tab.request()).equals("https://town.test/hits");
+        for(String blocked:new String[]{"https://town.test:8443/","//other.test/hits"}){
+            try{Reader.redirect(destination,blocked,tab.request());throw new AssertionError(blocked);}
+            catch(Reader.AccessRefused expected){}
+        }
+        assert Reader.redirect(destination,"//other.test/hits",Reader.Request.PAGE).equals("https://other.test/hits");
+        try{tab.searchSite(page.siteSearch,"stale");throw new AssertionError();}catch(IllegalArgumentException expected){}
+        Reader.Page verification=Reader.checkedPage(Reader.parse("<title>CAPTCHA</title>"+form,"https://town.test/?token=private"),202,true);
+        tab.loaded(verification);
+        assert verification.siteSearch==null && tab.current().equals(destination) && !tab.refusal().contains("Byt sökmotor");
+        tab.position--;
+        assert tab.current().equals(root) && tab.request()==Reader.Request.PAGE;
+        tab.position++;
+        assert tab.refusal()!=null && tab.request()==Reader.Request.SITE;
+        System.out.println("PASS explicit site search, same-origin redirects, CSP, hidden controls and history");
+    }
+
     private static void refusals() throws Exception {
         Reader.checkStatus(200);
         Reader.Tab tab=new Reader.Tab();
@@ -180,6 +247,7 @@ public class ReaderTest {
         refusals();
         verification();
         continuation();
+        siteSearch();
         assert Reader.address(" example.org ").equals("https://example.org");
         for(String bad:new String[]{"","file:///tmp/x","http://example.org","https://user@example.org","javascript:bad","//example.org","https://a:70000"}) {
             try { Reader.address(bad); throw new AssertionError(bad); } catch(IllegalArgumentException expected){}

@@ -17,7 +17,7 @@ import java.util.Objects;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
-/** Read-only navigation. HTML is converted to inert text and explicit HTTPS links. */
+/** Inert HTML, explicit HTTPS links and single-field, same-origin GET searches. */
 public final class Reader {
     static final int LIMIT = 2_000_000;
     public static final class Row {
@@ -30,6 +30,7 @@ public final class Reader {
     public static final class Page {
         public final String url, title;
         public final List<Row> rows = new ArrayList<>();
+        SiteSearch siteSearch;
         boolean verification;
         Page(String u,String t){ url=u; title=t; }
     }
@@ -68,22 +69,26 @@ public final class Reader {
     static Page checkedPage(Page page,int status,boolean search) throws IOException {
         if(search && (status==200 || status==202) && verificationPrompt(page,status)) {
             page.verification=true;
+            page.siteSearch=null;
         } else checkStatus(status);
         return page;
     }
+    enum Request { PAGE, PROVIDER, SITE }
     public static final class Tab {
         // Remember refusals per entry. Switching tabs or going Back must not
         // resubmit a blocked search. Only Reload or a new submission retries.
         private static final class Entry {
             final String query;
+            final Request request;
             String refusal;
-            Entry(String query){this.query=query;}
+            Entry(String query,Request request){this.query=query;this.request=request;}
         }
         public final ArrayList<String> history=new ArrayList<>();
         private final ArrayList<Entry> entries=new ArrayList<>();
         public int position=-1;
         public String current(){return position<0 ? "" : history.get(position);}
         public String query(){return position<0 ? "" : entries.get(position).query;}
+        Request request(){return position<0 ? Request.PAGE : entries.get(position).request;}
         String refusal(){return position<0 ? null : entries.get(position).refusal;}
         void refuse(AccessRefused error){
             entries.get(position).refusal=error.advice+(query().isEmpty() ? "" :
@@ -92,34 +97,39 @@ public final class Reader {
         String loaded(Page page){
             // Only the first view may display the response. A challenge URL
             // can contain a token, so keep the original search for Reload.
-            if(page.verification) refuse(new AccessRefused("Sökmotorn kräver verifiering. Läsläget kan inte skicka formulär."));
+            if(page.verification) refuse(new AccessRefused("Webbplatsen kräver verifiering. Läsläget kan inte genomföra den."));
             else history.set(position,page.url);
             // The address field belongs to the displayed document, even
             // when history and explicit retries must use the original URL.
             return page.url;
         }
         void retry(){if(position>=0)entries.get(position).refusal=null;}
-        public void visit(String url){visit(url,"");}
+        public void visit(String url){visit(url,"",Request.PAGE);}
         public void submit(String input,SearchEngine engine){
-            visit(engine.destination(input),isQuery(input)?input.trim():"");
+            if(isQuery(input)) visit(engine.destination(input),input.trim(),Request.PROVIDER);
+            else visit(engine.destination(input));
+        }
+        void searchSite(SiteSearch form,String input){
+            if(!form.source.equals(current()) || refusal()!=null) throw new IllegalArgumentException();
+            visit(form.destination(input),"",Request.SITE);
         }
         public void follow(String url,boolean continuation){
             if(!continuation || position<0) {visit(url);return;}
             clearForward();
             history.set(position,url);
-            entries.set(position,new Entry(""));
+            entries.set(position,new Entry("",Request.PAGE));
         }
         private void clearForward(){
             history.subList(position+1,history.size()).clear();
             entries.subList(position+1,entries.size()).clear();
         }
-        private void visit(String url,String query){
+        private void visit(String url,String query,Request request){
             if (url.equals(current())) {
-                if(position>=0)entries.set(position,new Entry(query));
+                if(position>=0)entries.set(position,new Entry(query,request));
                 return;
             }
             clearForward();
-            history.add(url);entries.add(new Entry(query));
+            history.add(url);entries.add(new Entry(query,request));
             if(history.size()>100) {history.remove(0);entries.remove(0);}
             position=history.size()-1;
         }
@@ -142,15 +152,20 @@ public final class Reader {
             String value=input.trim();
             if(value.isEmpty() || value.length()>4096 || input.matches("(?s).*\\p{Cntrl}.*")) throw new IllegalArgumentException();
             if(!isQuery(value)) return address(value);
-            StringBuilder result=new StringBuilder(prefix);
-            final String hex="0123456789ABCDEF";
-            for(byte b:value.getBytes(StandardCharsets.UTF_8)){
-                int c=b&255;
-                if((c>='a'&&c<='z')||(c>='A'&&c<='Z')||(c>='0'&&c<='9')||"-._~".indexOf(c)>=0) result.append((char)c);
-                else result.append('%').append(hex.charAt(c>>4)).append(hex.charAt(c&15));
-            }
-            return address(result.toString());
+            return address(prefix+encode(value,false));
         }
+    }
+
+    private static String encode(String value,boolean form){
+        final String hex="0123456789ABCDEF", punctuation=form?"-._*":"-._~";
+        StringBuilder result=new StringBuilder();
+        for(byte b:value.getBytes(StandardCharsets.UTF_8)){
+            int c=b&255;
+            if((c>='a'&&c<='z')||(c>='A'&&c<='Z')||(c>='0'&&c<='9')||punctuation.indexOf(c)>=0) result.append((char)c);
+            else if(form && c==' ') result.append('+');
+            else result.append('%').append(hex.charAt(c>>4)).append(hex.charAt(c&15));
+        }
+        return result.toString();
     }
 
     private static final Pattern QUANTITY_OR_INFLECTION = Pattern.compile(
@@ -190,11 +205,20 @@ public final class Reader {
     }
 
     public static Page load(String raw) throws IOException {
-        return load(raw,false);
+        return load(raw,Request.PAGE);
     }
 
-    static Page load(String raw,boolean search) throws IOException {
+    static String redirect(String url,String target,Request request) throws IOException {
+        URI from=URI.create(url);
+        String next=address(from.resolve(target).toString());
+        if(request==Request.SITE && !sameOrigin(from,URI.create(next)))
+            throw new AccessRefused("Sökningen stoppades eftersom webbplatsen vill skicka den till en annan adress.");
+        return next;
+    }
+
+    static Page load(String raw,Request request) throws IOException {
         String url=address(raw);
+        boolean search=request!=Request.PAGE;
         for(int i=0;i<6;i++) {
             HttpsURLConnection c=(HttpsURLConnection)new URL(url).openConnection();
             c.setInstanceFollowRedirects(false);
@@ -208,7 +232,7 @@ public final class Reader {
                 if(status==301||status==302||status==303||status==307||status==308) {
                     String target=c.getHeaderField("Location");
                     if(target==null) throw new IOException();
-                    url=address(URI.create(url).resolve(target).toString());
+                    url=redirect(url,target,request);
                     continue;
                 }
                 if(status!=202 || !search) checkStatus(status);
@@ -264,7 +288,7 @@ public final class Reader {
         "frame-src child-src object-src worker-src media-src manifest-src frame-ancestors "+
         "upgrade-insecure-requests block-all-mixed-content report-to report-uri").split(" "));
 
-    private static boolean permitsContinuation(List<String> policies) {
+    private static boolean permitsOffer(List<String> policies,boolean form) {
         for(String header:policies) for(String policy:header.split(",",-1)){
             if(!policy.matches("[\\t -~]+")) return false;
             HashSet<String> seen=new HashSet<>();
@@ -273,10 +297,99 @@ public final class Reader {
                 if(directive.isEmpty()) continue;
                 String name=directive.split("[ \\t]+",2)[0].toLowerCase(Locale.ROOT);
                 if(!LINK_DIRECTIVES.contains(name) || !seen.add(name)) return false;
+                if(form && name.equals("form-action")){
+                    List<String> sources=Arrays.asList(directive.toLowerCase(Locale.ROOT).split("[ \\t]+"));
+                    if(!sources.contains("'self'") || sources.contains("'none'")) return false;
+                }
             }
             if(seen.isEmpty()) return false;
         }
         return true;
+    }
+
+    // Expose an empty native field. Never import a default value, a hidden
+    // parameter or an arbitrary submitter from the document.
+    static final class SiteSearch {
+        private final String source, prefix;
+        final String label;
+        private SiteSearch(String source,String action,String name){
+            this.source=source;
+            prefix=action+"?"+name+"=";
+            label="Sök på "+URI.create(source).getRawAuthority();
+        }
+        String destination(String input){
+            if(input.length()>4096 || input.getBytes(StandardCharsets.UTF_8).length>4096 ||
+                input.matches("(?s).*[\\p{Cc}\\p{Cf}].*")) throw new IllegalArgumentException();
+            String value=input.replaceAll("\\A\\p{Z}+|\\p{Z}+\\z","");
+            if(value.isEmpty()) throw new IllegalArgumentException();
+            return address(prefix+encode(value,true));
+        }
+    }
+
+    private static boolean plainControl(Element e){
+        if(e.closest("[hidden],[inert],[disabled],[style],[aria-hidden=true],[aria-disabled=true],"+
+                "noscript,datalist,details,dialog,a,svg,math,output")!=null) return false;
+        for(Attribute attribute:e.attributes()){
+            String key=attribute.getKey();
+            if(key.startsWith("on") || key.startsWith("form")) return false;
+        }
+        return true;
+    }
+
+    private static SiteSearch searchForm(Element form,String url){
+        if(!plainControl(form) || form.hasAttr("target") || form.hasAttr("novalidate") || form.closest("button,select,template,object,iframe")!=null ||
+           form.hasAttr("method") && !form.attr("method").equalsIgnoreCase("get") ||
+           form.hasAttr("accept-charset") && !form.attr("accept-charset").equalsIgnoreCase("utf-8") ||
+           form.hasAttr("enctype") && !form.attr("enctype").equalsIgnoreCase("application/x-www-form-urlencoded")) return null;
+        String name=null;
+        boolean submitter=false;
+        for(Element e:form.select("input,button,select,textarea,output,datalist")){
+            if(!plainControl(e)) return null;
+            String type=e.attr("type").toLowerCase(Locale.ROOT);
+            boolean input=e.normalName().equals("input");
+            if(input && (type.equals("search") || ((type.isEmpty() || type.equals("text")) && form.attr("role").equalsIgnoreCase("search")))){
+                if(name!=null || e.closest("button")!=null || e.is("[readonly],[dirname],[list],[pattern],[minlength],[maxlength],[multiple]")) return null;
+                name=e.attr("name");
+                if(!name.matches("[A-Za-z_][A-Za-z_0-9.-]{0,63}")) return null;
+            } else if((input && type.equals("submit")) || (e.normalName().equals("button") && (type.isEmpty() || type.equals("submit")))){
+                if(submitter || e.hasAttr("name")) return null;
+                submitter=true;
+            } else return null;
+        }
+        if(name==null) return null;
+        String action=form.attr("action");
+        if(!action.matches("[!-~]{0,4096}") || action.startsWith("//") || action.contains("?") || action.contains("#")) return null;
+        try {
+            URI source=URI.create(address(url));
+            URI target=action.isEmpty()?URI.create(url.split("[?#]",2)[0]):source.resolve(action);
+            if(!"https".equalsIgnoreCase(target.getScheme()) || target.getHost()==null || !sameOrigin(source,target)) return null;
+            String path=target.toASCIIString()+(target.getRawPath().isEmpty()?"/":"");
+            return new SiteSearch(url,address(path),name);
+        } catch(IllegalArgumentException invalid){return null;}
+    }
+
+    private static final Pattern FORM=Pattern.compile("(?i)<form[\\s>/]");
+    private static final int ERROR_LIMIT=64;
+    private static SiteSearch findSearch(Document doc,String url,List<String> headers,Parser parser){
+        if(parser.getErrors().size()>=ERROR_LIMIT || doc.selectFirst("base,[form],form object,form template,form script,form iframe")!=null ||
+            !permitsOffer(headers,true)) return null;
+        for(Element meta:doc.select("meta[http-equiv]"))
+            if(!"content-type".equalsIgnoreCase(meta.attr("http-equiv").trim())) return null;
+        SiteSearch found=null;
+        for(Element form:doc.body().select("form")){
+            SiteSearch candidate=searchForm(form,url);
+            if(candidate==null) continue;
+            // Unrelated broken markup in an article must not disable a valid
+            // search. Reject repairs (including duplicate attributes) inside it.
+            Range start=form.sourceRange(),end=form.endSourceRange();
+            if(!start.isTracked() || !end.isTracked() || end.isImplicit() || start.endPos()>end.startPos()) return null;
+            for(var error:parser.getErrors())
+                if(error.getPosition()>=start.startPos() && error.getPosition()<=end.endPos()) return null;
+            // A responsive page can repeat the very same form for two widths.
+            if(found!=null && !found.prefix.equals(candidate.prefix)) return null;
+            found=candidate;
+        }
+        return found;
     }
 
     private static final Pattern CHALLENGE=Pattern.compile(
@@ -326,7 +439,7 @@ public final class Reader {
 
     private static void offerContinuation(Page page,Element refresh,List<String> policies) {
         String content=refresh.attr("content").trim();
-        if(content.length()>8192 || !permitsContinuation(policies)) return;
+        if(content.length()>8192 || !permitsOffer(policies,false)) return;
         Matcher match=REFRESH.matcher(content);
         if(!match.matches()) return;
         String ref=match.group(1);
@@ -343,12 +456,14 @@ public final class Reader {
     }
 
     static Page parse(String html,String url,List<String> headers) {
-        // jsoup drops duplicate attributes. Reject ambiguous refresh markup.
-        Parser parser=Parser.htmlParser().setTrackErrors(1);
+        // jsoup drops duplicate attributes. Reject ambiguous offers.
+        boolean hasForm=FORM.matcher(html).find();
+        Parser parser=Parser.htmlParser().setTrackErrors(hasForm?ERROR_LIMIT:1).setTrackPosition(hasForm);
         Document doc=parser.parseInput(html,url);
         Element refresh=parser.getErrors().isEmpty()?refreshMeta(doc):null;
-        // A form can wrap the entire results page. Keep ordinary links and headings,
-        // never render fields or submit controls, and never submit the form.
+        SiteSearch search=hasForm?findSearch(doc,url,headers,parser):null;
+        // A form can wrap the entire results page. Preserve links and headings
+        // even when we cannot safely offer a native search.
         doc.select("script,style,template,iframe,object,svg").remove();
         // jsoup can select a base URL from a template before its removal.
         doc.setBaseUri(url);
@@ -397,6 +512,7 @@ public final class Reader {
             }
         });
         if(page.rows.isEmpty() && refresh!=null) offerContinuation(page,refresh,policies);
+        if(search!=null && !verificationPrompt(page,202)) page.siteSearch=search;
         return page;
     }
 }

@@ -36,10 +36,46 @@ public class NavigationTest {
             || !app.engines.isShowing() || app.engines.getVisibleRect().width<app.engines.getPreferredSize().width
             || !go.isShowing() || app.input.getParent()!=go.getParent() || app.input.getBounds().intersects(go.getBounds()))
             throw new AssertionError("Search controls inaccessible at "+app.root.getSize());
+        snapshot(app,fileName);
+    }
+    static void snapshot(Hive app,String fileName) throws Exception {
         BufferedImage image=new BufferedImage(app.root.getWidth(),app.root.getHeight(),BufferedImage.TYPE_INT_RGB);
         Graphics2D g=image.createGraphics();
         app.root.printAll(g);g.dispose();
         ImageIO.write(image,"png",new File(fileName+".png"));
+    }
+    static void searchSite(Hive app) throws Exception {
+        String root="https://kommun.invalid/";
+        app.tab.visit(root);
+        Reader.Page page=Reader.parse("<form action='/sok'><input type=search name=q value=secret><button>Sök</button></form>"+
+            "<h1>Bibliotek</h1><p>Här hittar du information om kommunens bibliotek.</p><a href='/tider'>Öppettider</a>",root);
+        var oldJob=app.job;
+        app.render(page);app.window.validate();
+        JScrollPane scroll=(JScrollPane)((BorderLayout)app.body.getLayout()).getLayoutComponent(BorderLayout.CENTER);
+        JPanel row=(JPanel)scroll.getColumnHeader().getView();
+        JTextField field=(JTextField)((BorderLayout)row.getLayout()).getLayoutComponent(BorderLayout.CENTER);
+        JButton submit=find(row,"Sök");
+        if(!"Sök på kommun.invalid".equals(field.getAccessibleContext().getAccessibleName()) ||
+            !field.getText().isEmpty() || field.getVisibleRect().width<175 || field.getVisibleRect().height<24 ||
+            !submit.isShowing() || submit.getVisibleRect().width<submit.getPreferredSize().width ||
+            app.input.isShowing()) throw new AssertionError("Inaccessible site search");
+        field.setText("öppna bibliotek");
+        if(app.job!=oldJob || !app.tab.current().equals(root))throw new AssertionError("Premature site search");
+        snapshot(app,"site-search");
+        click(app,"Sök");
+        if(!app.tab.current().equals("https://kommun.invalid/sok?q=%C3%B6ppna+bibliotek") ||
+            find(app.body,"Byt sökmotor")!=null || app.input.isShowing())throw new AssertionError("Wrong site destination");
+        click(app,"Bakåt");
+        if(!app.tab.current().equals(root))throw new AssertionError("Back from site search");
+        oldJob=app.job;
+        field.postActionEvent();
+        if(app.job!=oldJob || !app.tab.current().equals(root))throw new AssertionError("Stale field");
+        app.render(page);app.window.validate();
+        scroll=(JScrollPane)((BorderLayout)app.body.getLayout()).getLayoutComponent(BorderLayout.CENTER);
+        row=(JPanel)scroll.getColumnHeader().getView();
+        field=(JTextField)((BorderLayout)row.getLayout()).getLayoutComponent(BorderLayout.CENTER);
+        field.setText("bygglov");field.postActionEvent();
+        if(!app.tab.current().equals("https://kommun.invalid/sok?q=bygglov"))throw new AssertionError("Return in site search");
     }
     public static void main(String[] args)throws Exception{
         SwingUtilities.invokeAndWait(()->{
@@ -132,6 +168,7 @@ public class NavigationTest {
                 click(app,"Bakåt");
                 if(app.job!=lastRequest || app.tab.refusal()==null || !app.tab.current().equals(results))
                     throw new AssertionError("Back repeated a verification request");
+                searchSite(app);
             }catch(Exception e){throw new RuntimeException(e);}
             finally{
                 app.window.dispose();

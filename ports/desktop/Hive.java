@@ -286,9 +286,9 @@ public final class Hive {
         }
         if(tab.refusal()!=null){message("Sidan kunde inte öppnas",tab.refusal());return;}
         message("Öppnar sidan…",URI.create(url).getHost());
-        boolean search=!tab.query().isEmpty();
+        Reader.Request request=tab.request();
         job=new SwingWorker<>(){
-            protected Reader.Page doInBackground() throws Exception {return Reader.load(url,search);}
+            protected Reader.Page doInBackground() throws Exception {return Reader.load(url,request);}
             protected void done(){
                 if(ticket!=serial)return;
                 try{
@@ -302,11 +302,37 @@ public final class Hive {
         };
         job.execute();
     }
+    JPanel siteSearch(Reader.SiteSearch form){
+        long ticket=serial;
+        JPanel row=new JPanel(new BorderLayout(8,0));row.setBackground(paper);
+        row.setBorder(new EmptyBorder(6,8,6,8));
+        JLabel label=new JLabel(form.label);
+        label.setToolTipText(form.label);
+        label.setPreferredSize(new Dimension(Math.min(label.getPreferredSize().width,240),label.getPreferredSize().height));
+        label.setForeground(ink);row.add(label,BorderLayout.WEST);
+        JTextField field=new JTextField();label.setLabelFor(field);
+        field.getAccessibleContext().setAccessibleName(form.label);
+        field.setFont(new Font("SansSerif",Font.PLAIN,16));
+        field.setForeground(ink);field.setCaretColor(green);row.add(field);
+        Runnable submitSearch=()->{
+            if(ticket!=serial || !field.isShowing())return;
+            try {tab.searchSite(form,field.getText());show();}
+            catch(IllegalArgumentException invalid){
+                JOptionPane.showMessageDialog(window,"Skriv ett sökord eller en kortare sökfras.");
+                field.requestFocusInWindow();field.selectAll();
+            }
+        };
+        field.addActionListener(e->submitSearch.run());
+        JButton submit=button("Sök",submitSearch);
+        submit.setBackground(green);submit.setForeground(Color.WHITE);
+        submit.setBorder(new EmptyBorder(9,18,9,18));row.add(submit,BorderLayout.EAST);
+        return row;
+    }
     void render(Reader.Page p) throws BadLocationException {
         documentURL=tab.loaded(p);
         if(!bar.isVisible())input.setText(documentURL);
         window.setTitle(URI.create(documentURL).getHost()+" · Queen’s Hive");
-        if(p.rows.isEmpty() && !p.verification){message("Ingen läsbar text","Sidan kan kräva JavaScript.");return;}
+        if(p.rows.isEmpty() && !p.verification && p.siteSearch==null){message("Ingen läsbar text","Sidan kan kräva JavaScript.");return;}
         if(p.rows.size()==1 && p.rows.get(0).continuation){
             Reader.Row choice=p.rows.get(0);
             long ticket=serial;
@@ -354,7 +380,9 @@ public final class Hive {
             public void mouseClicked(MouseEvent e){String target=url(e);if(target!=null&&SwingUtilities.isLeftMouseButton(e))open(target,false);}
         };
         text.addMouseListener(links);text.addMouseMotionListener(links);text.setCaretPosition(0);
-        JScrollPane scroll=new JScrollPane(text);scroll.setBorder(null);display(scroll);
+        JScrollPane scroll=new JScrollPane(text);scroll.setBorder(null);
+        if(p.siteSearch!=null && !p.verification) scroll.setColumnHeaderView(siteSearch(p.siteSearch));
+        display(scroll);
     }
     public static void main(String[] args){ SwingUtilities.invokeLater(Hive::new); }
 }
