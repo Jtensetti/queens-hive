@@ -2,9 +2,11 @@
 
 python3.15 tests/bench_saved_search.py --capture .cache/town
 python3.15 tests/bench_saved_search.py .cache/town ../baseline .build/town.json
+python3.15 tests/bench_saved_search.py --paired-engines .cache/town ../baseline .build/town.json
 
-Only capture touches the internet. Keep the fixture private. Both host versions
-use the current Bee and QuickJS executables; the search is intercepted before I/O.
+Only capture touches the internet. Keep the fixture private. By default both hosts
+use current binaries. --paired-engines requires each tree's own built executables.
+The search is intercepted before I/O.
 This is a diagnostic, excluding images, app launch, native paint and live results.
 """
 from concurrent.futures import ThreadPoolExecutor
@@ -99,7 +101,7 @@ def local_connection(local_port):
     return connection
 
 
-def visit(tree, port, cert, activate):
+def visit(tree, port, cert, activate, build):
     sys.path.insert(0,str(Path(tree)/"host"))
     import browser, forms, transport
     from session_cookies import Cookies
@@ -115,7 +117,7 @@ def visit(tree, port, cert, activate):
     browser.Session.resources = no_images
     cpu = time.process_time_ns()
     wall = time.perf_counter_ns()
-    with closing(browser.Session(SITE,"compatible",ROOT/".build/hive-page",cafile=cert,
+    with closing(browser.Session(SITE,"compatible",Path(build)/"hive-page",cafile=cert,
                                  jar=Cookies(),width=1280,height=800)) as session:
         ready = time.perf_counter_ns()
         page = session.render()
@@ -213,21 +215,30 @@ def replay_server(policies):
         TLS.doClassCleanups()
 
 
-def measure(directory, baseline, output):
+def builds(baseline, paired):
+    for name, tree in (("baseline",baseline),("candidate",ROOT)):
+        build = (tree if paired else ROOT)/".build"
+        hashes = {binary:sha256((build/binary).read_bytes()).hexdigest()
+                  for binary in ("hive-page","crownboard-js")}
+        yield name,tree,build,hashes
+
+
+def measure(directory, baseline, output, *, paired=False):
     fixture = json.loads((directory/"fixture.json").read_bytes())
     raw = [(directory/str(i)).read_bytes() for i in range(len(fixture["files"]))]
     report = dict(home_sha256=sha256(raw[0]).hexdigest(),resource_sha256=sha256(
         "".join(sha256(data).hexdigest() for data in raw[1:]).encode()).hexdigest(),rows=[],activation={})
+    variants = list(builds(baseline,paired))
+    report["paired_engines"] = paired
+    report["binaries"] = {name:hashes for name,_,_,hashes in variants}
     with replay_server(fixture["csp"]) as (server,cert):
         server.assets = {path:(media,gzip.compress(data,mtime=0))
                          for (path,media),data in zip(fixture["files"].items(),raw)}
-        variants = [("baseline",baseline),("candidate",ROOT)]
-
-        def run(tree,delay,test):
+        def run(tree,build,delay,test):
             server.delay = delay/1000
             server.visits = []
             row = json.loads(subprocess.check_output([sys.executable,"-B",__file__,"visit",str(tree),
-                                                      str(server.server_port),cert,test]))
+                                                      str(server.server_port),cert,test,str(build)]))
             if sorted(path for _,path in server.visits)!=sorted(server.assets):
                 raise ValueError("Unexpected, missing or repeated request in replay")
             row["tls"] = len({peer for peer,_ in server.visits})
@@ -235,20 +246,24 @@ def measure(directory, baseline, output):
 
         for pair in range(31):
             for delay in ([0,75] if pair%2 else [75,0]):
-                for name,tree in (variants if pair%2 else reversed(variants)):
-                    row = run(tree,delay,"measure")
+                for name,tree,build,_ in (variants if pair%2 else reversed(variants)):
+                    row = run(tree,build,delay,"measure")
                     if pair:
                         report["rows"].append(dict(row,variant=name,pair=pair,delay=delay))
-        for name,tree in variants:
-            report["activation"][name] = run(tree,0,"click")
+        for name,tree,build,_ in variants:
+            report["activation"][name] = run(tree,build,0,"click")
+    if list(builds(baseline,paired)) != variants:
+        raise ValueError("An engine executable changed during the replay")
     output.write_text(json.dumps(report,indent=2)+"\n")
 
 
 if __name__=="__main__":
-    if len(sys.argv)==6 and sys.argv[1]=="visit":
+    if len(sys.argv)==7 and sys.argv[1]=="visit":
         visit(*sys.argv[2:])
     elif len(sys.argv)==3 and sys.argv[1]=="--capture":
         capture(Path(sys.argv[2]))
+    elif len(sys.argv)==5 and sys.argv[1]=="--paired-engines":
+        measure(*map(Path,sys.argv[2:]),paired=True)
     elif len(sys.argv)==4:
         measure(*map(Path,sys.argv[1:]))
     else:

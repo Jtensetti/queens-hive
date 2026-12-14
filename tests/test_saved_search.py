@@ -6,10 +6,29 @@ import unittest
 from unittest.mock import patch
 
 from test_page import ENGINE
-from bench_saved_search import SITE, capture
+from bench_saved_search import SITE, builds, capture
 
 
 class SavedSearch(unittest.TestCase):
+    def test_paired_replay_requires_both_engines_and_records_exact_builds(self):
+        with tempfile.TemporaryDirectory() as temp:
+            base, current = Path(temp)/"old", Path(temp)/"new"
+            for tree in (base,current):
+                (tree/".build").mkdir(parents=True)
+                (tree/".build/hive-page").write_bytes(b"common")
+            with patch("bench_saved_search.ROOT",current):
+                (current/".build/crownboard-js").write_bytes(b"new")
+                old,new = builds(base,False)
+                self.assertEqual(old[2:],new[2:])
+                with self.assertRaises(FileNotFoundError):
+                    list(builds(base,True))
+                (base/".build/crownboard-js").write_bytes(b"old")
+                old,new = builds(base,True)
+                self.assertEqual(old[2],base/".build")
+                self.assertEqual(new[2],current/".build")
+                self.assertEqual(old[3]["hive-page"],new[3]["hive-page"])
+                self.assertNotEqual(old[3]["crownboard-js"],new[3]["crownboard-js"])
+
     def collect(self, html, headers="", scripts=None):
         requests = []
 
