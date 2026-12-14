@@ -4,6 +4,8 @@ En förstagångsanvändare ska kunna välja Queen’s Hive som enda webbläsare,
 
 **Status vid start 14 december 2026** · 0 av 11 produktkrav och 0 av 8 motorkrav verifierade på slutnivån. Alla rader är öppna. De tidigare sifferbetygen var uppskattningar. Här måste varje rad styrkas separat med resultat.
 
+[Aktuella resultat och återstående prov för varje plattform](STATUS.md)
+
 ## Vad 11/10 betyder
 
 1. **Fungerar.** Klara de [tio delmålen](MAL.md#delmål-i-arbetsordning), även misslyckade äldre prov. Följ [mätprotokollet](PROVNING.md). En snabb felsida, en tom resultatlista och en textläsare kan aldrig vinna.
