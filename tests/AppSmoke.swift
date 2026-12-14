@@ -102,6 +102,40 @@ final class Probe {
         print("PASS 200 verification history and transient manual search change with limited scripts")
     }
 
+    private func testStandaloneSearch(_ browser: Browser, canvas: Canvas) {
+        let control: [String:Any] = ["kind":"search","name":"","form":-1,"autocomplete":"",
+            "placeholder":"Sök","login":false]
+        let input: [String:Any] = ["kind":"input","data":"","target":7,"tracks":[],"href":"",
+            "color":"inherit","size":"normal","anchor":"","align":"start","family":"","image":"",
+            "indent":0,"bold":false,"italic":false,"mono":false,"pre":false]
+        let frame: [String:Any] = ["address":"https://library.test/","httpStatus":200,"title":"Search",
+            "interactive":true,"javascript":"active","scriptErrors":0,"security":"TLS",
+            "controls":["7":control],"cookies":[],"images":[String:String](),"runs":[input]]
+        guard let data = try? JSONSerialization.data(withJSONObject:frame),
+              let page = try? JSONDecoder().decode(Page.self,from:data) else { fail("Search frame") }
+        browser.withTestPage(page) { sample in
+            guard let field = canvas.subviews.compactMap({$0 as? NSTextField}).first(where:{$0.tag == 7}),
+                  let action = field.action else { fail("Missing standalone field") }
+            let pipe = Pipe()
+            sample.input = pipe.fileHandleForWriting
+            sample.edits[8] = "unrelated"
+            canvas.fill(7,"blå")
+            guard !sample.waiting, NSApp.sendAction(action,to:field.target,from:field),
+                  sample.waiting, sample.edits[7] == nil, sample.edits[8] == "unrelated" else {
+                fail("Standalone confirmation changed other edits")
+            }
+            try? pipe.fileHandleForWriting.close()
+            sample.input = nil
+            let bytes = pipe.fileHandleForReading.readDataToEndOfFile()
+            guard let payload = try? JSONSerialization.jsonObject(with:bytes) as? [String:Any],
+                  payload["op"] as? String == "commitSearch", payload["node"] as? Int == 7,
+                  payload["value"] as? String == "blå", payload["edits"] == nil else {
+                fail("Incorrect standalone search message")
+            }
+        }
+        print("PASS Return commits a standalone search without clicking or sending other edits")
+    }
+
     private func testFilters(in window: NSWindow) {
         let path = URL(fileURLWithPath:".build/filter-frames.json")
         guard let data = try? Data(contentsOf:path),
@@ -411,6 +445,7 @@ final class Probe {
             testProgressiveInput(in:window)
             testFilters(in:window)
             testSearchRecovery(browser,views,palette,click)
+            testStandaloneSearch(browser,canvas:canvas)
             let example = Tab()
             example.recordFailure("CERTIFICATE_VERIFY_FAILED",description:"certificate")
             guard !example.canChooseConnection else { fail("Unexpected certificate retry") }

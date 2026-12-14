@@ -1241,6 +1241,12 @@
         }
         return false;
     }
+    function editInput(input,value) {
+        if (!input || input.localName!=="input" || input.value===value) return;
+        input.value=value;
+        input.dispatchEvent(new Event("input",{bubbles:true}));
+        input.dispatchEvent(new Event("change",{bubbles:true}));
+    }
     function activate(n,fromCanvas=false) {
         // A label can be outside an inactive panel. Check again when
         // forwarding native clicks, while preserving scripted .click().
@@ -1840,16 +1846,19 @@
         case "ready":
             document.readyState="interactive"; document.dispatchEvent(new Event("DOMContentLoaded",{bubbles:true}));
             document.readyState="complete"; globalThis.dispatchEvent(new Event("load")); return true;
+        case "commitSearch": {
+            const input=byId.get(message.node);
+            if (!(input instanceof HTMLInputElement) || input.type!=="search" || !input.isConnected ||
+                disabledState(input) || inactiveForUser(input) || input.hasAttribute("readonly") ||
+                input.hasAttribute("form") || input.form || typeof message.value!=="string") return false;
+            editInput(input,message.value);
+            return true;
+        }
         case "click": {
             const n=byId.get(message.node);
             if (!n) return false;
-            for (const [id, value] of Object.entries(message.edits || {})) {
-                const input = byId.get(Number(id));
-                if (!input || input.localName !== "input" || input.value === value) continue;
-                input.value = value;
-                input.dispatchEvent(new Event("input",{bubbles:true}));
-                input.dispatchEvent(new Event("change",{bubbles:true}));
-            }
+            for (const [id, value] of Object.entries(message.edits || {}))
+                editInput(byId.get(Number(id)),value);
             return activate(n,true);
         }
         case "submit": {

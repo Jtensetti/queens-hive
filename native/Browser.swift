@@ -265,9 +265,18 @@ final class Browser: NSObject, NSApplicationDelegate, NSWindowDelegate, NSTextFi
         }
         canvas.clickNode = { [weak self] node in self?.click(node) }
         canvas.submitField = { [weak self] field in
-            guard let self, let group = self.tab.page?.controls[String(field)]?.form,
-                  let id = self.tab.page?.submitTargets?[String(group)] else { return }
-            self.click(id)
+            guard let self, let page = self.tab.page, let control = page.controls[String(field)] else { return }
+            if control.form >= 0 {
+                if let id = page.submitTargets?[String(control.form)] { self.click(id) }
+                return
+            }
+            // Scripted search outside a form. Return confirms this edit only.
+            let tab = self.tab
+            guard control.kind == "search", page.javascript == "active", page.provisional != true,
+                  !tab.waiting, tab.input != nil, let value = tab.edits[field] else { return }
+            tab.edits.removeValue(forKey:field)
+            self.send(["op":"commitSearch","node":field,"value":String(value.unicodeScalars.prefix(4096)),
+                       "cookies":self.cookieSeed(Workspaces.site(tab.address) ?? "")], to:tab)
         }
         toolbar.addSubview(header); header.translatesAutoresizingMaskIntoConstraints = false
         for v in [scroll,handle,errorLabel,connectionChoice,pageNotice,changeSearch,strip,toolbar,addressBox,suggestions] as [NSView] {

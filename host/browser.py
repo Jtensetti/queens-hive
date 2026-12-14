@@ -152,6 +152,7 @@ class Session:
         self.blocked = (self.has_csp and self.nonce_policy is None) or (block_js and not self.local)
         self.links = {}
         self.fields = set()
+        self.standalone_searches = set()
         self.toggle_targets = {}
         self.text_edits = {}
         self.listener_errors = 0
@@ -462,6 +463,7 @@ class Session:
         self.fields = set()
         self.password_fields = set()
         self.form_buttons = {}
+        self.standalone_searches.clear()
         submit_nodes = {}
         self.toggle_targets = {}
         filters = []
@@ -531,6 +533,9 @@ class Session:
                     r["data"] = ""
                 elif self.realm is None:
                     r["data"] = self.text_edits.get(str(r["target"]),r["data"])
+                if (kind=="search" and form is None and "form" not in attrs and enabled(tree,i)
+                        and self.realm and not self.local and self.status=="active"):
+                    self.standalone_searches.add(r["target"])
                 self.fields.add(str(r["target"]))
                 continue
             button = next((j for j in reversed(tree.nodes[i]["path"]) if submitter(tree.dom[j][1],tree.dom[j][2])),None) if i is not None else None
@@ -635,6 +640,19 @@ class Session:
             self.scroll_y = None
         return page
 
+    def commit_search(self, node, value):
+        # A standalone search has no submitter. Only deliver this field's
+        # edit to the current document. Its script decides how to respond.
+        if (self.realm and node in self.standalone_searches and isinstance(value,str)
+                and len(value)<=4096):
+            try:
+                if self.realm.command({"op":"commitSearch","node":node,"value":value}) is True:
+                    self.update()
+            except (OSError, ValueError, RecursionError):
+                self.close()
+                self.status = "stopped"
+        return self.render()
+
     def click(self, node, edits=None):
         anchor = None
         if self.links.get(node):
@@ -738,11 +756,14 @@ def main():
                         session.update()
                         page = session.render()
                         page["notice"] = "Skriptet kördes." if ok else "JavaScript returnerade ett fel."
-                    elif event.get("op")=="click" and type(event.get("node")) is int:
+                    elif event.get("op") in ("click","commitSearch") and type(event.get("node")) is int:
                         session.sync_scroll(event.get("scrollY"))
                         if "cookies" in event:
                             session.jar.replace_site(session.address,event["cookies"])
-                        page = session.click(event["node"],event.get("edits"))
+                        if event["op"]=="commitSearch":
+                            page = session.commit_search(event["node"],event.get("value"))
+                        else:
+                            page = session.click(event["node"],event.get("edits"))
                     else:
                         break
                 except ValueError as exc:
