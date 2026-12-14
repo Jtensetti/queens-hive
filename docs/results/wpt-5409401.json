@@ -1,0 +1,80 @@
+{
+  "revision": "58cc52bbd79d7894a8783f5d7a11aab962d5c208",
+  "commit": "54094015e93cc14afde687d748321a2ed769d162",
+  "engines": {
+    "crownboard": {
+      "version": "5409401",
+      "passed": 98,
+      "total": 98,
+      "incomplete": 0,
+      "failed": []
+    },
+    "chromium": {
+      "version": "141.0.7390.37",
+      "passed": 96,
+      "total": 98,
+      "incomplete": 0,
+      "failed": [
+        {
+          "file": "url/urlsearchparams-delete.any.js",
+          "name": "Changing the query of a URL with an opaque path with trailing spaces",
+          "status": 1,
+          "message": "assert_equals: expected \"space   %20\" but got \"space    \""
+        },
+        {
+          "file": "url/urlsearchparams-delete.any.js",
+          "name": "Changing the query of a URL with an opaque path with trailing spaces and a fragment",
+          "status": 1,
+          "message": "assert_equals: expected \"space   %20\" but got \"space    \""
+        }
+      ]
+    },
+    "chrome": {
+      "version": "158.0.8127.108",
+      "passed": 96,
+      "total": 98,
+      "incomplete": 0,
+      "failed": [
+        {
+          "file": "url/urlsearchparams-delete.any.js",
+          "name": "Changing the query of a URL with an opaque path with trailing spaces",
+          "status": 1,
+          "message": "assert_equals: expected \"space   %20\" but got \"space    \""
+        },
+        {
+          "file": "url/urlsearchparams-delete.any.js",
+          "name": "Changing the query of a URL with an opaque path with trailing spaces and a fragment",
+          "status": 1,
+          "message": "assert_equals: expected \"space   %20\" but got \"space    \""
+        }
+      ]
+    },
+    "webkit": {
+      "version": "26.0",
+      "passed": 98,
+      "total": 98,
+      "incomplete": 0,
+      "failed": []
+    },
+    "firefox": {
+      "version": "142.0.1",
+      "passed": 96,
+      "total": 98,
+      "incomplete": 0,
+      "failed": [
+        {
+          "file": "url/urlsearchparams-delete.any.js",
+          "name": "Changing the query of a URL with an opaque path with trailing spaces",
+          "status": 1,
+          "message": "assert_equals: expected \"space   %20\" but got \"space\""
+        },
+        {
+          "file": "url/urlsearchparams-delete.any.js",
+          "name": "Changing the query of a URL with an opaque path with trailing spaces and a fragment",
+          "status": 1,
+          "message": "assert_equals: expected \"space   %20\" but got \"space    \""
+        }
+      ]
+    }
+  }
+}

@@ -1,0 +1,263 @@
+{
+  "commit": "5409401",
+  "job": 151321390506,
+  "artifact": 16708125369,
+  "layout": [
+    {
+      "name": "feed",
+      "nodes": 453,
+      "samples": 11,
+      "input_sha256": "29742835b4d0e8b4fccc95f288969c20ab640046c60a7ac063f33d36e432f744",
+      "same_render": true,
+      "same_wire": false,
+      "results": [
+        {
+          "binary": ".build/reference-031/.build/hive-page",
+          "wall_ms": 44.532,
+          "cpu_ms": 56.438,
+          "peak_MiB": 12.898,
+          "render_sha256": "ea4cfafae0d83f1cad59e581c5929b809896f6122f1bb667d63f17a82f58d07d",
+          "wire_sha256": "a6ed92d911e7ff10038fd15d7bddee58c1de8a085d072e1580d8f26c51bf56f8"
+        },
+        {
+          "binary": ".build/hive-page",
+          "wall_ms": 30.873,
+          "cpu_ms": 39.282,
+          "peak_MiB": 12.648,
+          "render_sha256": "ea4cfafae0d83f1cad59e581c5929b809896f6122f1bb667d63f17a82f58d07d",
+          "wire_sha256": "7201fd1a37f2aabd3ba52d5f6d6f62965d6549a3c1df89bd1d05921b46dc947a"
+        }
+      ]
+    },
+    {
+      "name": "https://mdn.github.io/css-examples/css-cookbook/columns-grid--download.html",
+      "nodes": 12,
+      "samples": 11,
+      "input_sha256": "ab388bb2c3db684ba3754a3cba257dbeeddbc063af75e68b0bc7a13b130afbbf",
+      "same_render": false,
+      "same_wire": false,
+      "results": [
+        {
+          "binary": ".build/reference-031/.build/hive-page",
+          "wall_ms": 6.349,
+          "cpu_ms": 6.769,
+          "peak_MiB": 6.898,
+          "render_sha256": "9a9fde0ff9e2d90d4669c8869e4571b91a09fe536c49aeb8938c7e3e8d6a0e0d",
+          "wire_sha256": "170fa66ace58f04b80d4c610fdf95391f188e4d6d69da76f429dd7209bb9df80"
+        },
+        {
+          "binary": ".build/hive-page",
+          "wall_ms": 7.753,
+          "cpu_ms": 8.147,
+          "peak_MiB": 7.648,
+          "render_sha256": "7e7831f60ecf6fd1099288016ce69ef508845736f52a7723c15699edd1767425",
+          "wire_sha256": "2ca57b15203acf45d13a744279815516284095e7e9b2f71ff7e23cc92a90eb7d"
+        }
+      ]
+    },
+    {
+      "name": "https://news.ycombinator.com/news",
+      "nodes": 769,
+      "samples": 11,
+      "input_sha256": "b2ad29c5619d75dbca85594f090012804b863689f878c3638e70a91dd31ac805",
+      "same_render": true,
+      "same_wire": false,
+      "results": [
+        {
+          "binary": ".build/reference-031/.build/hive-page",
+          "wall_ms": 78.422,
+          "cpu_ms": 102.341,
+          "peak_MiB": 16.898,
+          "render_sha256": "7b89e0d15f311a2e188a97a0330d051b658d91ef583e5a22065bbb46d3c060e0",
+          "wire_sha256": "30315ec581b1f0e2fab69b61612dc058b0d795438d70ee5b3391d322f2b3bd56"
+        },
+        {
+          "binary": ".build/hive-page",
+          "wall_ms": 56.082,
+          "cpu_ms": 71.587,
+          "peak_MiB": 16.398,
+          "render_sha256": "7b89e0d15f311a2e188a97a0330d051b658d91ef583e5a22065bbb46d3c060e0",
+          "wire_sha256": "7fada4c102131459d93a05ef5318824224f9f5012c75d14d431bbc79a38ae701"
+        }
+      ]
+    },
+    {
+      "name": "https://www.trelleborg.se/",
+      "nodes": 706,
+      "samples": 11,
+      "input_sha256": "4369b8fa4ac9f5cb175a34d0701979ef2b5336ecb645b4b7e6d4ea6d6816fdd3",
+      "same_render": false,
+      "same_wire": false,
+      "results": [
+        {
+          "binary": ".build/reference-031/.build/hive-page",
+          "wall_ms": 87.301,
+          "cpu_ms": 114.542,
+          "peak_MiB": 19.898,
+          "render_sha256": "520d5dc84c78c84e7a3884cae6afd416e5d31b36da155f1e941673ffc507ca3e",
+          "wire_sha256": "1f7637cdca44f38d92a38698be397c965da1b371cafb1080051028c54ec3bd9e"
+        },
+        {
+          "binary": ".build/hive-page",
+          "wall_ms": 60.835,
+          "cpu_ms": 81.037,
+          "peak_MiB": 21.148,
+          "render_sha256": "6cd996f57f2d5b7c80ccf6e7c66ef00138c66236e6b07c552ee8b85ad2d9083e",
+          "wire_sha256": "6830fcf12e00bc58ce1f6e66e28842f4162530bba6e2b25976a1784306471ae0"
+        }
+      ]
+    }
+  ],
+  "dom": {
+    ".build/reference-031/.build/hive-page": {
+      "median_ns_per_lookup": 273437.5,
+      "samples": [
+        {
+          "ops": 128,
+          "ms": 35,
+          "checksum": 921
+        },
+        {
+          "ops": 128,
+          "ms": 35,
+          "checksum": 921
+        },
+        {
+          "ops": 128,
+          "ms": 35,
+          "checksum": 921
+        },
+        {
+          "ops": 128,
+          "ms": 35,
+          "checksum": 921
+        },
+        {
+          "ops": 128,
+          "ms": 34,
+          "checksum": 921
+        },
+        {
+          "ops": 128,
+          "ms": 34,
+          "checksum": 921
+        },
+        {
+          "ops": 128,
+          "ms": 34,
+          "checksum": 921
+        },
+        {
+          "ops": 128,
+          "ms": 34,
+          "checksum": 921
+        },
+        {
+          "ops": 128,
+          "ms": 35,
+          "checksum": 921
+        }
+      ]
+    },
+    ".build/hive-page": {
+      "median_ns_per_lookup": 253.5,
+      "samples": [
+        {
+          "ops": 126592,
+          "ms": 32,
+          "checksum": 910869
+        },
+        {
+          "ops": 125952,
+          "ms": 32,
+          "checksum": 906264
+        },
+        {
+          "ops": 125952,
+          "ms": 32,
+          "checksum": 906264
+        },
+        {
+          "ops": 126208,
+          "ms": 32,
+          "checksum": 908106
+        },
+        {
+          "ops": 126080,
+          "ms": 32,
+          "checksum": 907185
+        },
+        {
+          "ops": 126976,
+          "ms": 32,
+          "checksum": 913632
+        },
+        {
+          "ops": 126976,
+          "ms": 32,
+          "checksum": 913632
+        },
+        {
+          "ops": 126720,
+          "ms": 32,
+          "checksum": 911790
+        },
+        {
+          "ops": 125184,
+          "ms": 32,
+          "checksum": 900738
+        }
+      ]
+    },
+    "Google Chrome 158.0.8127.88": {
+      "median_ns_per_lookup": 39.4,
+      "samples": [
+        {
+          "ops": 706816,
+          "ms": 32,
+          "checksum": 5085762
+        },
+        {
+          "ops": 744832,
+          "ms": 32,
+          "checksum": 5359299
+        },
+        {
+          "ops": 797824,
+          "ms": 32,
+          "checksum": 5740593
+        },
+        {
+          "ops": 704768,
+          "ms": 32,
+          "checksum": 5071026
+        },
+        {
+          "ops": 811264,
+          "ms": 32,
+          "checksum": 5837298
+        },
+        {
+          "ops": 813824,
+          "ms": 32,
+          "checksum": 5855718
+        },
+        {
+          "ops": 862720,
+          "ms": 32,
+          "checksum": 6207540
+        },
+        {
+          "ops": 880512,
+          "ms": 32,
+          "checksum": 6335559
+        },
+        {
+          "ops": 871296,
+          "ms": 32,
+          "checksum": 6269247
+        }
+      ]
+    }
+  }
+}

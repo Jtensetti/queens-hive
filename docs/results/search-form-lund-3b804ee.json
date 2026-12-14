@@ -1,0 +1,59 @@
+{
+  "commit": "3b804ee",
+  "address": "https://lund.se/",
+  "htmlSHA256": "7d326d964f78eb997c6d92bf89600c4dea1758d9860d674db9ee76af718afb60",
+  "method": "Saved public start page with its CSP. No network, external CSS or images. Run unmodified host and JS planner. Submit the first visible search control through real_sites.submit_query, substituting the original markup for the GET response only to inspect navigation. This cannot measure live hits, widget execution or retrievability. No policy nonces, keys, query values or page content retained.",
+  "searchForms": 2,
+  "formsWithoutAction": 2,
+  "scriptTags": 60,
+  "externalSources": 31,
+  "approvedNonces": 30,
+  "pinnedPathEnabled": false,
+  "explicitSelfInAll": true,
+  "hasNonceDirective": true,
+  "searchFiles": [
+    {
+      "name": "search-script.min.js",
+      "origin": "customer.cludo.com",
+      "approvedNonce": false,
+      "sameOrigin": false,
+      "integrity": false,
+      "defer": true
+    },
+    {
+      "name": "cludo-search-results.js",
+      "origin": "customer.cludo.com",
+      "approvedNonce": false,
+      "sameOrigin": false,
+      "integrity": false,
+      "defer": true
+    },
+    {
+      "name": "cludo-search.min.js",
+      "origin": "lund.se",
+      "approvedNonce": false,
+      "sameOrigin": true,
+      "integrity": false,
+      "defer": false
+    },
+    {
+      "name": "cludo-experience-builder.js",
+      "origin": "lund.se",
+      "approvedNonce": false,
+      "sameOrigin": true,
+      "integrity": false,
+      "defer": false
+    }
+  ],
+  "planned": 24,
+  "visibleSearchControls": 2,
+  "scriptStatus": "active",
+  "scriptErrors": 0,
+  "observedRequests": 2,
+  "targetPath": "/",
+  "queryKeys": [
+    "searchrequest"
+  ],
+  "fragmentPresent": false,
+  "queryValuePreserved": true
+}

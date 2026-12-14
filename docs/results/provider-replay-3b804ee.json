@@ -1,0 +1,70 @@
+{
+  "saved": {
+    "Mojeek": {
+      "sha256": "9e2bb3b594d9de5ee2daee95dcfecc78dca4d5c9c347e6f8d44983892dc233c4",
+      "httpStatus": 403,
+      "search_links": 1,
+      "failed_stage": "search",
+      "outcome": "verification_or_automation_block",
+      "wireCalls": 1
+    },
+    "Qwant": {
+      "sha256": "240849d0eb30c2ebb155732693704792976694dfda1306f9295cfaf7cd2e9441",
+      "httpStatus": 200,
+      "search_links": 16,
+      "outcome": "no_verified_result",
+      "wireCalls": 1
+    },
+    "DuckDuckGo": {
+      "sha256": "24a6821a9ac4bd29aac2dbc3a7ecea432d46f89a2520a74989880eba7ccebbd3",
+      "httpStatus": 202,
+      "search_links": 1,
+      "failed_stage": "search",
+      "outcome": "verification_or_automation_block",
+      "wireCalls": 1
+    },
+    "Google": {
+      "sha256": "6abcd0328d717511a2558d60966f6d79e99e400034d7a01ebb3774018a702dbb",
+      "httpStatus": 200,
+      "search_links": 1,
+      "outcome": "no_verified_result",
+      "wireCalls": 1
+    }
+  },
+  "fixtures": {
+    "menuInsteadOfResult": {
+      "outcome": "no_verified_result",
+      "wireCalls": 1,
+      "failedStage": "search"
+    },
+    "menuOnReturn": {
+      "outcome": "no_verified_result",
+      "wireCalls": 3,
+      "failedStage": "back"
+    },
+    "wordFromNavigation": {
+      "outcome": "wrong_content",
+      "wireCalls": 2,
+      "failedStage": "article"
+    },
+    "splitChallenge": {
+      "outcome": "verification_or_automation_block",
+      "wireCalls": 1,
+      "failedStage": "search"
+    },
+    "valid": {
+      "outcome": "opened_and_returned",
+      "wireCalls": 3,
+      "failedStage": null
+    }
+  },
+  "commit": "3b804ee",
+  "method": "Offline. Replay the same four saved public HTML responses, original CSP and five local controls as provider-replay-f2edb1d.json. No scripts, no new requests. wireCalls count mocked HTTP responses consumed, including article and Back. Separately test a synthetic 302 and a saved Mojeek denial in a real host session.",
+  "redirect": {
+    "simulatedRedirect": 302,
+    "finalStatus": 403,
+    "addressIsFinal": true,
+    "wireCalls": 2,
+    "runCount": 15
+  }
+}

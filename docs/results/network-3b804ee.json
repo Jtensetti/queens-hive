@@ -1,0 +1,954 @@
+{
+  "utc": "2026-12-14T01:17:42.833680+00:00",
+  "results": [
+    {
+      "name": "MDN superheroes",
+      "mode": "compatible",
+      "scriptErrors": 0,
+      "passed": true,
+      "fetch_observations": [
+        {
+          "id": 1,
+          "ms": 93.4,
+          "status": 200
+        }
+      ],
+      "seconds": 0.38
+    },
+    {
+      "name": "MDN shopping list",
+      "mode": "compatible",
+      "scriptErrors": 0,
+      "passed": true,
+      "fetch_observations": [],
+      "seconds": 0.35
+    },
+    {
+      "name": "MDN CSS Grid",
+      "mode": "compatible",
+      "scriptErrors": 0,
+      "passed": true,
+      "fetch_observations": [],
+      "seconds": 0.35
+    },
+    {
+      "name": "Hacker News",
+      "mode": "compatible",
+      "scriptErrors": 0,
+      "passed": true,
+      "fetch_observations": [],
+      "seconds": 0.29
+    },
+    {
+      "name": "Trelleborg utan www",
+      "mode": "compatible",
+      "scriptErrors": 0,
+      "passed": true,
+      "fetch_observations": [],
+      "seconds": 5.74
+    },
+    {
+      "name": "Trelleborgs kommun",
+      "mode": "compatible",
+      "scriptErrors": 1,
+      "passed": true,
+      "fetch_observations": [],
+      "script_loads": [
+        {
+          "id": 1,
+          "ms": 1098.9,
+          "status": 200,
+          "queued_ms": 0.3
+        },
+        {
+          "id": 2,
+          "ms": 822.8,
+          "status": 200,
+          "queued_ms": 0.8
+        },
+        {
+          "id": 3,
+          "ms": 607.6,
+          "status": 200,
+          "queued_ms": 1.3
+        },
+        {
+          "id": 4,
+          "ms": 806.5,
+          "status": 200,
+          "queued_ms": 1.5
+        },
+        {
+          "id": 5,
+          "ms": 598.8,
+          "status": 200,
+          "queued_ms": 25.4
+        },
+        {
+          "id": 6,
+          "ms": 564.6,
+          "status": 200,
+          "queued_ms": 25.7
+        },
+        {
+          "id": 7,
+          "ms": 785.7,
+          "status": 200,
+          "queued_ms": 590.4
+        },
+        {
+          "id": 8,
+          "ms": 676.9,
+          "status": 200,
+          "queued_ms": 608.9
+        }
+      ],
+      "seconds": 6.2
+    },
+    {
+      "name": "Svenska Wikipedia",
+      "mode": "compatible",
+      "scriptErrors": 0,
+      "passed": true,
+      "fetch_observations": [],
+      "seconds": 1.02
+    },
+    {
+      "name": "IANA",
+      "mode": "compatible",
+      "scriptErrors": 0,
+      "passed": true,
+      "fetch_observations": [],
+      "seconds": 0.28
+    },
+    {
+      "name": "MDN superheroes",
+      "mode": "hybrid",
+      "scriptErrors": 0,
+      "passed": true,
+      "fetch_observations": [
+        {
+          "id": 1,
+          "ms": 9.7,
+          "status": 200
+        }
+      ],
+      "seconds": 0.12
+    },
+    {
+      "name": "MDN shopping list",
+      "mode": "hybrid",
+      "scriptErrors": 0,
+      "passed": true,
+      "fetch_observations": [],
+      "seconds": 0.08
+    },
+    {
+      "name": "MDN CSS Grid",
+      "mode": "hybrid",
+      "scriptErrors": 0,
+      "passed": true,
+      "fetch_observations": [],
+      "seconds": 0.04
+    },
+    {
+      "name": "Hacker News",
+      "mode": "hybrid",
+      "scriptErrors": 0,
+      "passed": true,
+      "fetch_observations": [],
+      "seconds": 0.26
+    },
+    {
+      "name": "Trelleborg utan www",
+      "mode": "hybrid",
+      "passed": false,
+      "error": "SSLError: [SSL: SSLV3_ALERT_HANDSHAKE_FAILURE] ssl/tls alert handshake failure (_ssl.c:1148)",
+      "seconds": 0.3
+    },
+    {
+      "name": "Trelleborgs kommun",
+      "mode": "hybrid",
+      "passed": false,
+      "error": "SSLError: [SSL: SSLV3_ALERT_HANDSHAKE_FAILURE] ssl/tls alert handshake failure (_ssl.c:1148)",
+      "seconds": 0.47
+    },
+    {
+      "name": "Svenska Wikipedia",
+      "mode": "hybrid",
+      "scriptErrors": 0,
+      "passed": true,
+      "fetch_observations": [],
+      "seconds": 1.01
+    },
+    {
+      "name": "IANA",
+      "mode": "hybrid",
+      "scriptErrors": 0,
+      "passed": true,
+      "fetch_observations": [],
+      "seconds": 0.22
+    },
+    {
+      "name": "MDN superheroes",
+      "mode": "strict",
+      "passed": false,
+      "error": "SSLError: [SSL: SSLV3_ALERT_HANDSHAKE_FAILURE] ssl/tls alert handshake failure (_ssl.c:1148)",
+      "seconds": 0.02
+    },
+    {
+      "name": "MDN shopping list",
+      "mode": "strict",
+      "passed": false,
+      "error": "SSLError: [SSL: SSLV3_ALERT_HANDSHAKE_FAILURE] ssl/tls alert handshake failure (_ssl.c:1148)",
+      "seconds": 0.01
+    },
+    {
+      "name": "MDN CSS Grid",
+      "mode": "strict",
+      "passed": false,
+      "error": "SSLError: [SSL: SSLV3_ALERT_HANDSHAKE_FAILURE] ssl/tls alert handshake failure (_ssl.c:1148)",
+      "seconds": 0.01
+    },
+    {
+      "name": "Hacker News",
+      "mode": "strict",
+      "passed": false,
+      "error": "SSLError: [SSL: SSLV3_ALERT_HANDSHAKE_FAILURE] ssl/tls alert handshake failure (_ssl.c:1148)",
+      "seconds": 0.02
+    },
+    {
+      "name": "Trelleborg utan www",
+      "mode": "strict",
+      "passed": false,
+      "error": "SSLError: [SSL: SSLV3_ALERT_HANDSHAKE_FAILURE] ssl/tls alert handshake failure (_ssl.c:1148)",
+      "seconds": 0.34
+    },
+    {
+      "name": "Trelleborgs kommun",
+      "mode": "strict",
+      "passed": false,
+      "error": "SSLError: [SSL: SSLV3_ALERT_HANDSHAKE_FAILURE] ssl/tls alert handshake failure (_ssl.c:1148)",
+      "seconds": 0.35
+    },
+    {
+      "name": "Svenska Wikipedia",
+      "mode": "strict",
+      "passed": false,
+      "error": "SSLError: [SSL: SSLV3_ALERT_HANDSHAKE_FAILURE] ssl/tls alert handshake failure (_ssl.c:1148)",
+      "seconds": 0.04
+    },
+    {
+      "name": "IANA",
+      "mode": "strict",
+      "passed": false,
+      "error": "SSLError: [SSL: SSLV3_ALERT_HANDSHAKE_FAILURE] ssl/tls alert handshake failure (_ssl.c:1148)",
+      "seconds": 0.02
+    }
+  ],
+  "municipal_search": {
+    "query": "bibliotek",
+    "opened": true,
+    "stages_ms": {
+      "first_results": 6806.8,
+      "first_article": 5522.2,
+      "back": 6356.3,
+      "second_results": 1385.0,
+      "second_article": 5108.6
+    },
+    "fetch_observations": [
+      {
+        "id": 1,
+        "ms": 999.7,
+        "status": 200,
+        "pair": 1
+      },
+      {
+        "id": 2,
+        "ms": 978.1,
+        "status": 200,
+        "pair": 1
+      }
+    ],
+    "script_loads": [
+      {
+        "id": 1,
+        "ms": 1084.1,
+        "status": 200,
+        "queued_ms": 0.2
+      },
+      {
+        "id": 2,
+        "ms": 755.8,
+        "status": 200,
+        "queued_ms": 1.0
+      },
+      {
+        "id": 3,
+        "ms": 589.1,
+        "status": 200,
+        "queued_ms": 1.2
+      },
+      {
+        "id": 4,
+        "ms": 727.8,
+        "status": 200,
+        "queued_ms": 1.5
+      },
+      {
+        "id": 5,
+        "ms": 647.6,
+        "status": 200,
+        "queued_ms": 25.4
+      },
+      {
+        "id": 6,
+        "ms": 646.7,
+        "status": 200,
+        "queued_ms": 25.7
+      },
+      {
+        "id": 7,
+        "ms": 710.6,
+        "status": 200,
+        "queued_ms": 590.4
+      },
+      {
+        "id": 8,
+        "ms": 588.2,
+        "status": 200,
+        "queued_ms": 672.4
+      }
+    ],
+    "script": "active",
+    "errors": 0,
+    "listener_errors": 0,
+    "failed_sources": [],
+    "requests": 2,
+    "sent": 224,
+    "received": 34944,
+    "components": 2,
+    "matches": 24,
+    "additional_matches": 0,
+    "first_hit_colors": {
+      "fills": [
+        "#e5edf0"
+      ],
+      "foreground": "",
+      "palette_candidates": [
+        [
+          53,
+          "background-color",
+          [
+            "--color-background",
+            "--color-default"
+          ]
+        ],
+        [
+          73,
+          "color",
+          [
+            "--color-link",
+            "--color-primary-dark"
+          ]
+        ],
+        [
+          3983,
+          "--color-primary-dark",
+          [
+            "#002038"
+          ]
+        ],
+        [
+          3983,
+          "--color-background",
+          [
+            "#ffffff"
+          ]
+        ],
+        [
+          3983,
+          "--color-link",
+          [
+            "#005eb8"
+          ]
+        ],
+        [
+          3983,
+          "--color-default",
+          [
+            "#f5f5f5"
+          ]
+        ]
+      ]
+    },
+    "back": {
+      "fetch_observations": [
+        {
+          "id": 1,
+          "ms": 1097.4,
+          "status": 200,
+          "pair": 1
+        },
+        {
+          "id": 2,
+          "ms": 1047.8,
+          "status": 200,
+          "pair": 1
+        }
+      ],
+      "script_loads": [
+        {
+          "id": 1,
+          "ms": 967.3,
+          "status": 200,
+          "queued_ms": 0.4
+        },
+        {
+          "id": 2,
+          "ms": 697.5,
+          "status": 200,
+          "queued_ms": 1.0
+        },
+        {
+          "id": 3,
+          "ms": 558.9,
+          "status": 200,
+          "queued_ms": 1.2
+        },
+        {
+          "id": 4,
+          "ms": 696.1,
+          "status": 200,
+          "queued_ms": 1.5
+        },
+        {
+          "id": 5,
+          "ms": 764.4,
+          "status": 200,
+          "queued_ms": 25.4
+        },
+        {
+          "id": 6,
+          "ms": 752.6,
+          "status": 200,
+          "queued_ms": 25.7
+        },
+        {
+          "id": 7,
+          "ms": 744.1,
+          "status": 200,
+          "queued_ms": 560.1
+        },
+        {
+          "id": 8,
+          "ms": 553.6,
+          "status": 200,
+          "queued_ms": 697.6
+        }
+      ],
+      "additional_matches": 0
+    },
+    "restored_errors": 0,
+    "restored": true,
+    "second": {
+      "query": "bygglov",
+      "fetch_observations": [
+        {
+          "id": 3,
+          "ms": 990.2,
+          "status": 200,
+          "pair": 3
+        },
+        {
+          "id": 4,
+          "ms": 1060.2,
+          "status": 200,
+          "pair": 3
+        }
+      ],
+      "address_updated": true,
+      "errors": 0,
+      "listener_errors": 0,
+      "failed_sources": [],
+      "navigated": false,
+      "matches": 24,
+      "additional_matches": 0,
+      "first_hit_colors": {
+        "fills": [
+          "#e5edf0"
+        ],
+        "foreground": "",
+        "palette_candidates": [
+          [
+            53,
+            "background-color",
+            [
+              "--color-background",
+              "--color-default"
+            ]
+          ],
+          [
+            73,
+            "color",
+            [
+              "--color-link",
+              "--color-primary-dark"
+            ]
+          ],
+          [
+            3983,
+            "--color-primary-dark",
+            [
+              "#002038"
+            ]
+          ],
+          [
+            3983,
+            "--color-background",
+            [
+              "#ffffff"
+            ]
+          ],
+          [
+            3983,
+            "--color-link",
+            [
+              "#005eb8"
+            ]
+          ],
+          [
+            3983,
+            "--color-default",
+            [
+              "#f5f5f5"
+            ]
+          ]
+        ]
+      },
+      "opened": true,
+      "distinct": true
+    }
+  },
+  "municipal_forms": {
+    "https://malmo.se/": {
+      "query": "bibliotek",
+      "opened": false,
+      "stages_ms": {
+        "home": 10161.6
+      },
+      "failed_stage": "home",
+      "network_phase": "connect",
+      "error": "TimeoutError",
+      "source": "socket.py",
+      "line": 872
+    },
+    "https://lund.se/": {
+      "query": "bibliotek",
+      "opened": false,
+      "stages_ms": {
+        "home": 3235.3,
+        "first_results": 2946.3,
+        "first_article": 1.1
+      },
+      "initial": {
+        "fetch_observations": [],
+        "script": "active",
+        "errors": 0,
+        "search_fields": 2
+      },
+      "fetch_observations": [],
+      "address_updated": true,
+      "script": "active",
+      "errors": 0,
+      "listener_errors": 0,
+      "failed_sources": [],
+      "requests": 0,
+      "sent": 0,
+      "received": 0,
+      "components": 0,
+      "matches": 0,
+      "additional_matches": 0
+    },
+    "https://helsingborg.se/": {
+      "query": "bibliotek",
+      "opened": false,
+      "stages_ms": {
+        "home": 3139.1,
+        "expand_search": 282.5,
+        "first_results": 3715.7,
+        "first_article": 0.4
+      },
+      "initial": {
+        "fetch_observations": [],
+        "script_loads": [
+          {
+            "id": 1,
+            "ms": 952.9,
+            "status": 200,
+            "queued_ms": 0.2
+          },
+          {
+            "id": 2,
+            "ms": 926.3,
+            "status": 200,
+            "queued_ms": 0.5
+          },
+          {
+            "id": 3,
+            "ms": 951.5,
+            "status": 200,
+            "queued_ms": 0.8
+          },
+          {
+            "id": 4,
+            "ms": 952.3,
+            "status": 200,
+            "queued_ms": 1.1
+          },
+          {
+            "id": 5,
+            "ms": 903.1,
+            "status": 200,
+            "queued_ms": 25.4
+          },
+          {
+            "id": 6,
+            "ms": 903.0,
+            "status": 200,
+            "queued_ms": 25.7
+          },
+          {
+            "id": 7,
+            "ms": 147.3,
+            "status": 200,
+            "queued_ms": 926.8
+          },
+          {
+            "id": 8,
+            "ms": 146.6,
+            "status": 200,
+            "queued_ms": 928.5
+          },
+          {
+            "id": 9,
+            "ms": 146.9,
+            "status": 200,
+            "queued_ms": 928.7
+          },
+          {
+            "id": 10,
+            "ms": 153.6,
+            "status": 200,
+            "queued_ms": 952.3
+          },
+          {
+            "id": 11,
+            "ms": 154.0,
+            "status": 200,
+            "queued_ms": 953.2
+          },
+          {
+            "id": 12,
+            "ms": 153.4,
+            "status": 200,
+            "queued_ms": 953.4
+          },
+          {
+            "id": 13,
+            "ms": 147.5,
+            "status": 200,
+            "queued_ms": 1074.0
+          },
+          {
+            "id": 14,
+            "ms": 147.1,
+            "status": 200,
+            "queued_ms": 1075.1
+          },
+          {
+            "id": 15,
+            "ms": 147.1,
+            "status": 200,
+            "queued_ms": 1075.6
+          },
+          {
+            "id": 16,
+            "ms": 153.5,
+            "status": 200,
+            "queued_ms": 1106.0
+          },
+          {
+            "id": 17,
+            "ms": 153.6,
+            "status": 200,
+            "queued_ms": 1106.9
+          },
+          {
+            "id": 18,
+            "ms": 153.6,
+            "status": 200,
+            "queued_ms": 1107.2
+          },
+          {
+            "id": 19,
+            "ms": 148.3,
+            "status": 200,
+            "queued_ms": 1221.6
+          },
+          {
+            "id": 20,
+            "ms": 147.3,
+            "status": 200,
+            "queued_ms": 1222.2
+          },
+          {
+            "id": 21,
+            "ms": 147.3,
+            "status": 200,
+            "queued_ms": 1222.7
+          },
+          {
+            "id": 22,
+            "ms": 153.5,
+            "status": 200,
+            "queued_ms": 1259.5
+          },
+          {
+            "id": 23,
+            "ms": 153.7,
+            "status": 200,
+            "queued_ms": 1260.5
+          },
+          {
+            "id": 24,
+            "ms": 153.8,
+            "status": 200,
+            "queued_ms": 1260.8
+          }
+        ],
+        "script": "active",
+        "errors": 12,
+        "search_fields": 0,
+        "panel_clicked": true,
+        "panel_opened": true,
+        "panel_errors": 12
+      },
+      "fetch_observations": [],
+      "script_loads": [
+        {
+          "id": 1,
+          "ms": 1500.6,
+          "status": 200,
+          "queued_ms": 0.2
+        },
+        {
+          "id": 2,
+          "ms": 1500.3,
+          "status": 200,
+          "queued_ms": 0.7
+        },
+        {
+          "id": 3,
+          "ms": 1524.1,
+          "status": 200,
+          "queued_ms": 1.0
+        },
+        {
+          "id": 4,
+          "ms": 1525.0,
+          "status": 200,
+          "queued_ms": 1.3
+        },
+        {
+          "id": 5,
+          "ms": 1493.1,
+          "status": 200,
+          "queued_ms": 32.2
+        },
+        {
+          "id": 6,
+          "ms": 1493.5,
+          "status": 200,
+          "queued_ms": 32.5
+        },
+        {
+          "id": 7,
+          "ms": 148.0,
+          "status": 200,
+          "queued_ms": 1500.8
+        },
+        {
+          "id": 8,
+          "ms": 147.5,
+          "status": 200,
+          "queued_ms": 1501.0
+        },
+        {
+          "id": 9,
+          "ms": 154.5,
+          "status": 200,
+          "queued_ms": 1525.1
+        },
+        {
+          "id": 10,
+          "ms": 154.5,
+          "status": 200,
+          "queued_ms": 1525.4
+        },
+        {
+          "id": 11,
+          "ms": 154.1,
+          "status": 200,
+          "queued_ms": 1526.0
+        },
+        {
+          "id": 12,
+          "ms": 458.3,
+          "status": 200,
+          "queued_ms": 1526.3
+        },
+        {
+          "id": 13,
+          "ms": 147.5,
+          "status": 200,
+          "queued_ms": 1648.5
+        },
+        {
+          "id": 14,
+          "ms": 147.8,
+          "status": 200,
+          "queued_ms": 1648.8
+        },
+        {
+          "id": 15,
+          "ms": 154.0,
+          "status": 200,
+          "queued_ms": 1679.6
+        },
+        {
+          "id": 16,
+          "ms": 154.2,
+          "status": 200,
+          "queued_ms": 1679.8
+        },
+        {
+          "id": 17,
+          "ms": 154.5,
+          "status": 200,
+          "queued_ms": 1680.1
+        },
+        {
+          "id": 18,
+          "ms": 148.1,
+          "status": 200,
+          "queued_ms": 1796.1
+        },
+        {
+          "id": 19,
+          "ms": 147.1,
+          "status": 200,
+          "queued_ms": 1796.6
+        },
+        {
+          "id": 20,
+          "ms": 153.8,
+          "status": 200,
+          "queued_ms": 1833.6
+        },
+        {
+          "id": 21,
+          "ms": 153.7,
+          "status": 200,
+          "queued_ms": 1834.1
+        },
+        {
+          "id": 22,
+          "ms": 153.5,
+          "status": 200,
+          "queued_ms": 1834.6
+        }
+      ],
+      "address_updated": true,
+      "script": "active",
+      "errors": 9,
+      "listener_errors": 4,
+      "failed_sources": [
+        7,
+        8,
+        10,
+        11,
+        12
+      ],
+      "requests": 0,
+      "sent": 0,
+      "received": 0,
+      "components": 0,
+      "matches": 0,
+      "additional_matches": 0
+    },
+    "https://ystad.se/": {
+      "query": "bibliotek",
+      "opened": true,
+      "stages_ms": {
+        "home": 4454.2,
+        "first_results": 3409.8,
+        "first_article": 3385.8,
+        "back": 3464.5,
+        "second_results": 3409.3,
+        "second_article": 3416.4
+      },
+      "initial": {
+        "fetch_observations": [],
+        "script": "blocked-csp",
+        "errors": 0,
+        "search_fields": 2
+      },
+      "fetch_observations": [],
+      "address_updated": true,
+      "script": "blocked-csp",
+      "errors": 0,
+      "listener_errors": 0,
+      "failed_sources": [],
+      "requests": 0,
+      "sent": 0,
+      "received": 0,
+      "components": 0,
+      "matches": 5,
+      "additional_matches": 0,
+      "first_hit_colors": {
+        "fills": [
+          "#ebf6fb"
+        ],
+        "foreground": "#041d3e",
+        "palette_candidates": []
+      },
+      "back": {
+        "fetch_observations": [],
+        "additional_matches": 0
+      },
+      "restored_errors": 0,
+      "restored": true,
+      "second": {
+        "query": "bygglov",
+        "fetch_observations": [],
+        "address_updated": true,
+        "errors": 0,
+        "listener_errors": 0,
+        "failed_sources": [],
+        "navigated": true,
+        "matches": 10,
+        "additional_matches": 0,
+        "first_hit_colors": {
+          "fills": [
+            "#ebf6fb"
+          ],
+          "foreground": "#041d3e",
+          "palette_candidates": []
+        },
+        "opened": true,
+        "distinct": true
+      }
+    }
+  }
+}
