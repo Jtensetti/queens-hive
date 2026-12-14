@@ -1,0 +1,127 @@
+{
+  "commit": "0cd89fb2a9ca5672cf705a1e93d13b6c97feaea7",
+  "run": 49243974103,
+  "scope": "CRC, sizes and SHA-256 of the enclosed app zips, Mach-O CPU types, exact host Python sources from the specified commit. Screenshots from the same Actions runner. No notarization, install or physical-device conclusions.",
+  "packages": {
+    "arm64": {
+      "artifact": 16730038518,
+      "file": "QueensHive-mac.zip",
+      "bytes": 36274999,
+      "sha256": "a36ff28efd13efa8c1be1e385613367ef9f228fe017eb7d9f74c973840e5d41c",
+      "executables": {
+        "MacOS/QueensHive": {
+          "cpu": "arm64",
+          "sha256": "2c45198d879cc25c2465475055426355c3e6fdc0b3c21d8aab4eeac174a52f38"
+        },
+        "Resources/crownboard-js": {
+          "cpu": "arm64",
+          "sha256": "d355908e12dc541b12101161a5a8c27b0beaf0bf6102169d56c5e189ee9222b8"
+        },
+        "Resources/hive-page": {
+          "cpu": "arm64",
+          "sha256": "3421409d98749b8880742913fe365df598f95df24d6a6100f47acb6025138bb6"
+        },
+        "Resources/hive-commands": {
+          "cpu": "arm64",
+          "sha256": "99c5f69b6f54ed44153d0ae79efa8f5839304dfa538c61f31ffb186b7e93e442"
+        }
+      },
+      "matching_sources": 15,
+      "screens": [
+        {
+          "artifact": 16731160915,
+          "file": "fullscreen.png",
+          "bytes": 605341,
+          "sha256": "09fc29142861d358277865ffe5669dc4e2749bb2a3e9d394b638d178ef2ecbfb",
+          "size": [
+            1024,
+            768
+          ],
+          "pixel_sha256": "c22bb6a9ac159934233a130e058e9638440a4460437dc769b80144c3fab0d3f9"
+        },
+        {
+          "artifact": 16731160915,
+          "file": "search-results.png",
+          "bytes": 117771,
+          "sha256": "b7ea45da9133ae63742aeee3dd1a9c87aac07d89193c32a2d63459716aab979f",
+          "size": [
+            1024,
+            768
+          ],
+          "pixel_sha256": "63fc3e1ccfc8efb4144fcc46986cca64b98e1cec6080544846a736f2d6a8dfe1"
+        },
+        {
+          "artifact": 16731160915,
+          "file": "filters.png",
+          "bytes": 14250,
+          "sha256": "992a906c61321db8955f989902c241b898303f8b7125932dc818f961012e5537",
+          "size": [
+            390,
+            206
+          ],
+          "pixel_sha256": "65adc1a9f2e4c7371785c4a2461560e1aab15e61b9bb3de596209b2e1306a5c7"
+        }
+      ]
+    },
+    "x86_64": {
+      "artifact": 16731776015,
+      "file": "QueensHive-mac.zip",
+      "bytes": 36822413,
+      "sha256": "d792794ab0055d15523f3d3c7459060664410ba63ba0b4dd2bf7936ff7ec8773",
+      "executables": {
+        "MacOS/QueensHive": {
+          "cpu": "x86_64",
+          "sha256": "1ff19bd8eccc487f7117511c73b1110bf19edf2a999676164b532b9569d73486"
+        },
+        "Resources/crownboard-js": {
+          "cpu": "x86_64",
+          "sha256": "5cdd26ae55ba2c00a3864d08031d0da5804ec5d95b411aac5be18710b94306d2"
+        },
+        "Resources/hive-page": {
+          "cpu": "x86_64",
+          "sha256": "4253dfd85fedae1255ab0d31f74293440bc6762291af58df16f069b9e7373cc2"
+        },
+        "Resources/hive-commands": {
+          "cpu": "x86_64",
+          "sha256": "870ced6b02f8c4d024900fbd4f2579bde97439e0904228687445ecf7cfb47479"
+        }
+      },
+      "matching_sources": 15,
+      "screens": [
+        {
+          "artifact": 16731586711,
+          "file": "fullscreen.png",
+          "bytes": 1839556,
+          "sha256": "fa17612b4fee58c2964da387597a46804a50c0ee9c554f6c15a1f96ef2aab40f",
+          "size": [
+            1920,
+            1080
+          ],
+          "pixel_sha256": "8796c54020b7c588566896ecd4de63de799093f62acc88a160bc81b21aaf67c2"
+        },
+        {
+          "artifact": 16731586711,
+          "file": "search-results.png",
+          "bytes": 202483,
+          "sha256": "3b7074cf3915787ea2a85605e5e6dbb1ed84ce3e3073d61509bb64104b7c3cb0",
+          "size": [
+            1920,
+            1080
+          ],
+          "pixel_sha256": "5d3835740a82a0e2130c6e6090a29958750537da82cc1620005556c7c863a51e"
+        },
+        {
+          "artifact": 16731586711,
+          "file": "filters.png",
+          "bytes": 12038,
+          "sha256": "00596f3465fd5e60c5a4539269e82fc50e09b38adf560bb7aad5da6f0d757df9",
+          "size": [
+            390,
+            206
+          ],
+          "pixel_sha256": "d85a91822f76fc83a3ac7fdb7e97de3684762e311d6d71963b5220c59ac909a3"
+        }
+      ]
+    }
+  }
+}

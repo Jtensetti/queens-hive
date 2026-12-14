@@ -1,0 +1,146 @@
+{
+  "commit": "0cd89fb2a9ca5672cf705a1e93d13b6c97feaea7",
+  "wptRevision": "58cc52bbd79d7894a8783f5d7a11aab962d5c208",
+  "scope": "A locked selection of 115 official URL and URLSearchParams WPT cases. This is not the full URL Standard or full WPT suite.",
+  "before": {
+    "commit": "d419906",
+    "crownboard": "98/98",
+    "sourcesExcludingHarness": 11
+  },
+  "after": {
+    "sourcesExcludingHarness": 14,
+    "crownboard": {
+      "version": "0cd89fb",
+      "passed": 115,
+      "total": 115,
+      "incomplete": 0,
+      "failed": []
+    },
+    "chromium": {
+      "version": "141.0.7390.37",
+      "passed": 113,
+      "total": 115,
+      "incomplete": 0
+    },
+    "chrome": {
+      "version": "158.0.8127.108",
+      "passed": 113,
+      "total": 115,
+      "incomplete": 0
+    },
+    "webkit": {
+      "version": "26.0",
+      "passed": 115,
+      "total": 115,
+      "incomplete": 0
+    },
+    "firefox": {
+      "version": "142.0.1",
+      "passed": 113,
+      "total": 115,
+      "incomplete": 0
+    }
+  },
+  "newOfficialSources": {
+    "url/url-statics-canparse.any.js": "65aac5c10f153bc2ac851a0b88257a69dd5f4c92cb5e70a225b6fb06f1300de1",
+    "url/url-statics-parse.any.js": "a0d32f83ad40a43682e3ffd6bf6f766932d84109785b428641f42b5ca3ccbf49",
+    "url/url-tojson.any.js": "dc5707460963a2cc4dd2e77d48b369ac174515b8fd2f76083f0ade9328b5551a"
+  },
+  "referenceFailures": {
+    "file": "url/urlsearchparams-delete.any.js",
+    "cases": [
+      "Changing the query of a URL with an opaque path with trailing spaces",
+      "Changing the query of a URL with an opaque path with trailing spaces and a fragment"
+    ],
+    "note": "Chromium, Chrome and Firefox failed these two pre-existing cases. WebKit and Crownboard passed them."
+  },
+  "directChecks": {
+    "hierarchicalNonSpecialUrls": [
+      "aaa:/b",
+      "relative resolution",
+      "authority forms",
+      "origin null",
+      "host and pathname setters",
+      "backslashes preserved for non-special schemes",
+      "port 80 preserved for non-special schemes",
+      "hostname setter can create an authority",
+      "empty path preserved after a non-special authority",
+      "authority-less double-slash paths use the /. serialization guard"
+    ],
+    "networkBoundary": "data:, mailto: and aaa: URL value objects were rejected by fetch; the mocked transport observed only the initial HTTPS document request",
+    "projectTests": "416/416"
+  },
+  "publicRegressionCheck": {
+    "trelleborg": {
+      "firstMatches": 24,
+      "secondMatches": 24,
+      "firstArticleOpened": true,
+      "backRestored": true,
+      "secondArticleOpened": true,
+      "secondArticleDistinct": true,
+      "scriptErrors": 0,
+      "milliseconds": {
+        "firstResults": 5998.3,
+        "back": 5558.5,
+        "secondResults": 1421.7
+      }
+    },
+    "municipalFlowsCompleted": "2/5",
+    "completed": ["Trelleborg", "Ystad"],
+    "notCompleted": {
+      "Malmö": "TimeoutError",
+      "Lund": "0 verified matches",
+      "Helsingborg": "0 verified matches and 8 script errors"
+    },
+    "transportModes": {
+      "compatible": "8/8",
+      "hybrid": "6/8",
+      "strict": "0/8"
+    }
+  },
+  "ci": {
+    "engineRun": 49243974103,
+    "engineJob": 151497114169,
+    "crownboardArtifact": 16729834104,
+    "referenceRun": 49242514023,
+    "referenceJob": 151492229081,
+    "referenceArtifact": 16730357006
+  },
+  "performanceCheck": {
+    "domLookupMedianNs": {
+      "crownboard": 199.5,
+      "chrome": 35.7
+    },
+    "layoutReference": {
+      "trelleborgSameRender": false,
+      "trelleborgPeakMiB": 20.648,
+      "reference031PeakMiB": 19.398
+    },
+    "note": "The layout reference produced different render data for Trelleborg and MDN, so its timings are not speed wins."
+  },
+  "visualCorpus": {
+    "commit": "306c1bea19e533d9a3a30768219f3f1f4b980faa",
+    "run": 49242514023,
+    "artifact": 16730432217,
+    "addresses": 100,
+    "captured": {
+      "crownboard": 87,
+      "chrome": 92,
+      "chromium": 86,
+      "webkit": 93,
+      "firefox": 89
+    },
+    "crownboardVsChrome": {
+      "pairs": 86,
+      "medianPercent": 3.84,
+      "atLeast98Percent": 0
+    },
+    "note": "The visual run predates the final four setter-only fixes; it includes the hierarchical non-special URL implementation and the identical locked WPT set."
+  },
+  "limits": [
+    "Non-special schemes are inert URL value objects and are not enabled as navigable transports",
+    "IDNA, IPv6, credentials and the rest of the full URL parser remain outside this locked group",
+    "The public timings are single network runs and cannot establish a speed change",
+    "Reference versions are the isolated browsers installed by Playwright 1.56.0 plus the runner's installed Chrome"
+  ]
+}

@@ -1,0 +1,40 @@
+{
+  "commit": "cc8fec8da7b57ec398b1536dd5fe8e64cf6eb1a4",
+  "run": 49241462062,
+  "job": 151488755208,
+  "scope": "Swift reader tests, compilation for iPhone device and simulator, simulator launch, archive CRC and SHA-256, and visual inspection of the first screen. No signing, physical-device or VoiceOver-device conclusion.",
+  "accessibility": {
+    "field": "Sökord på town.test",
+    "button": "Sök på town.test",
+    "assertedBy": "ports/ios/ReaderTest.swift"
+  },
+  "packages": [
+    {
+      "artifact": 16729636771,
+      "file": "QueensHive-iphoneos.zip",
+      "bytes": 147713,
+      "sha256": "5dffd91ee39d837c6c759a530e86cbbd639dc6b602b0597831395faa990e727b",
+      "crc": "ok"
+    },
+    {
+      "artifact": 16729636771,
+      "file": "QueensHive-iphonesimulator.zip",
+      "bytes": 152824,
+      "sha256": "d8ffea3678a2782581ec5799580ea886a77e30382dc381c5887b71136b115521",
+      "crc": "ok"
+    }
+  ],
+  "firstScreen": {
+    "artifact": 16729223354,
+    "file": "first.png",
+    "bytes": 337798,
+    "sha256": "7015fa23d9891e0ca0ac8b4d4df7b9bdfb989e25350b67e103567a2915a14235",
+    "size": [1206, 2622],
+    "visuallyInspected": true
+  },
+  "remaining": [
+    "Run VoiceOver on a physical device",
+    "Sign and provision the device build",
+    "Connect the full Crownboard engine"
+  ]
+}
