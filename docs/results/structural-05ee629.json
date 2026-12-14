@@ -1,0 +1,415 @@
+{
+  "baseline": "dc48d4e096b4e54563bf4f740c5680f2b93324dd",
+  "structural": "31202be98cd9b7812afd2b8279eb82c2cc91ffb8",
+  "candidate": "05ee62954777e226f322b8abef690abd1707c8b1",
+  "selector_diagnostic": {
+    "revision": "58cc52bbd79d7894a8783f5d7a11aab962d5c208",
+    "lock_sha256": "991bdbe6106f91c27c46100a7887f4d29d50baa11c3b11cc155101567c641b9f",
+    "method": "tests/wpt_selectors.py, parsed DOM only. Nonzero diagnostic on Crownboard. No parsing-time, frame, performance or platform parity claim.",
+    "excluded": {
+      "ParentNode-querySelector-All.html": "requires helpers and a child frame",
+      "ParentNode-querySelector-All-content.html": "frame fixture without tests"
+    },
+    "totals": {
+      "base118": {
+        "registered": 155,
+        "passed": 129,
+        "failed": 26,
+        "incomplete": [
+          "ParentNode-querySelector-class-change.html",
+          "ParentNode-querySelector-namespace-tagname-attribute.html",
+          "ParentNode-querySelectorAll-namespace.html",
+          "ParentNode-querySelectorAll-removed-elements.html",
+          "ParentNode-querySelectors-namespaces.html"
+        ],
+        "sha256": "6207fdd01b7538a1e842230301090b9e69cd63efda91aebfae552a103d42c876"
+      },
+      "structural": {
+        "registered": 155,
+        "passed": 134,
+        "failed": 21,
+        "incomplete": [
+          "ParentNode-querySelector-class-change.html",
+          "ParentNode-querySelector-namespace-tagname-attribute.html",
+          "ParentNode-querySelectorAll-namespace.html",
+          "ParentNode-querySelectorAll-removed-elements.html",
+          "ParentNode-querySelectors-namespaces.html"
+        ],
+        "sha256": "1428d6c59d40a30994539c174a15e9d27103e0b33eb349994c35f696afbee4f2"
+      },
+      "crownboard": {
+        "registered": 155,
+        "passed": 140,
+        "failed": 15,
+        "incomplete": [
+          "ParentNode-querySelector-namespace-tagname-attribute.html",
+          "ParentNode-querySelectorAll-namespace.html",
+          "ParentNode-querySelectorAll-removed-elements.html",
+          "ParentNode-querySelectors-namespaces.html"
+        ],
+        "sha256": "8a71467d9fb65900c1e598d517d6f6e63f219014b8a35b5e149806341a41460f"
+      },
+      "chromium": {
+        "registered": 166,
+        "passed": 166,
+        "failed": 0,
+        "incomplete": [],
+        "version": "158.0.8127.0"
+      },
+      "firefox": {
+        "registered": 166,
+        "passed": 166,
+        "failed": 0,
+        "incomplete": [],
+        "version": "153.0"
+      },
+      "webkit": {
+        "registered": 166,
+        "passed": 166,
+        "failed": 0,
+        "incomplete": [],
+        "version": "26.5"
+      }
+    },
+    "lost_passing_cases": [],
+    "columns": [
+      "registered_all_three_CB",
+      "passed_base118",
+      "passed_structural",
+      "passed_crownboard",
+      "passed_chromium",
+      "passed_firefox",
+      "passed_webkit"
+    ],
+    "files": {
+      "ParentNode-querySelector-All-comma-selector.html": [2, 2, 2, 2, 2, 2, 2],
+      "ParentNode-querySelector-All-multiple-not.html": [1, 1, 1, 1, 1, 1, 1],
+      "ParentNode-querySelector-All-scope.html": [8, 6, 6, 6, 8, 8, 8],
+      "ParentNode-querySelector-argument-stringification.html": [3, 3, 3, 3, 3, 3, 3],
+      "ParentNode-querySelector-attribute-change.html": [7, 7, 7, 7, 7, 7, 7],
+      "ParentNode-querySelector-basic-has.html": [1, 1, 1, 1, 1, 1, 1],
+      "ParentNode-querySelector-case-insensitive.html": [2, 2, 2, 2, 2, 2, 2],
+      "ParentNode-querySelector-class-change.html": [6, 0, 0, 6, 6, 6, 6],
+      "ParentNode-querySelector-dupe-id.html": [2, 0, 0, 0, 2, 2, 2],
+      "ParentNode-querySelector-empty-attribute-value.html": [2, 2, 2, 2, 2, 2, 2],
+      "ParentNode-querySelector-escapes.html": [68, 68, 68, 68, 68, 68, 68],
+      "ParentNode-querySelector-external-siblings.html": [4, 0, 0, 0, 4, 4, 4],
+      "ParentNode-querySelector-host-pseudo-class.html": [1, 0, 0, 0, 1, 1, 1],
+      "ParentNode-querySelector-hyphen-prefix.html": [4, 4, 4, 4, 4, 4, 4],
+      "ParentNode-querySelector-innerHTML.html": [1, 0, 0, 0, 1, 1, 1],
+      "ParentNode-querySelector-invalid-comment-like.html": [3, 3, 3, 3, 3, 3, 3],
+      "ParentNode-querySelector-is-nested-pseudo-class.html": [2, 2, 2, 2, 2, 2, 2],
+      "ParentNode-querySelector-is-not.html": [1, 1, 1, 1, 1, 1, 1],
+      "ParentNode-querySelector-last-child-combinator.html": [1, 1, 1, 1, 1, 1, 1],
+      "ParentNode-querySelector-matches.html": [4, 4, 4, 4, 4, 4, 4],
+      "ParentNode-querySelector-namespace-tagname-attribute.html": [0, 0, 0, 0, 8, 8, 8],
+      "ParentNode-querySelector-nested-nth-child.html": [1, 0, 1, 1, 1, 1, 1],
+      "ParentNode-querySelector-nested.html": [1, 1, 1, 1, 1, 1, 1],
+      "ParentNode-querySelector-nth-of-type-complex.html": [1, 0, 1, 1, 1, 1, 1],
+      "ParentNode-querySelector-orphan-scope.html": [2, 2, 2, 2, 2, 2, 2],
+      "ParentNode-querySelector-parent-context.html": [1, 0, 0, 0, 1, 1, 1],
+      "ParentNode-querySelector-scope-in-not.html": [1, 1, 1, 1, 1, 1, 1],
+      "ParentNode-querySelector-scope.html": [4, 2, 4, 4, 4, 4, 4],
+      "ParentNode-querySelector-shadowroot-nth-child.html": [1, 0, 0, 0, 1, 1, 1],
+      "ParentNode-querySelector-svg-not-root.html": [1, 0, 1, 1, 1, 1, 1],
+      "ParentNode-querySelector-tag-case.html": [6, 6, 6, 6, 6, 6, 6],
+      "ParentNode-querySelectorAll-case-insensitive-attribute-flag.html": [2, 2, 2, 2, 2, 2, 2],
+      "ParentNode-querySelectorAll-namespace.html": [0, 0, 0, 0, 1, 1, 1],
+      "ParentNode-querySelectorAll-nested-not-has.html": [1, 1, 1, 1, 1, 1, 1],
+      "ParentNode-querySelectorAll-not-descendant.html": [1, 0, 0, 0, 1, 1, 1],
+      "ParentNode-querySelectorAll-removed-elements.html": [0, 0, 0, 0, 1, 1, 1],
+      "ParentNode-querySelectorAll-scope-change.html": [1, 0, 0, 0, 1, 1, 1],
+      "ParentNode-querySelectorAll-scope-colon-id-class.html": [2, 2, 2, 2, 2, 2, 2],
+      "ParentNode-querySelectorAll-svg-append.html": [2, 1, 1, 1, 2, 2, 2],
+      "ParentNode-querySelectorAll-svg-class.html": [1, 1, 1, 1, 1, 1, 1],
+      "ParentNode-querySelectors-exclusive.html": [1, 1, 1, 1, 1, 1, 1],
+      "ParentNode-querySelectors-namespaces.html": [0, 0, 0, 0, 1, 1, 1],
+      "ParentNode-querySelectors-space-and-dash-attribute-value.html": [2, 2, 2, 2, 2, 2, 2]
+    },
+    "output_sha256": {
+      "base118": "762336a6a0564e4c940827b9232a2a327b8662974858a5b25a5458e41e5a28be",
+      "structural": "ff26de22515ed7292a308004e81e7475b1a7bb5ba7f246472c57bb3e22ccdb3f",
+      "crownboard": "f2f47e5f1696e11d90f8a9f03f418817616f8238ae7c080388ffff9408fad6a9",
+      "chromium": "b43c9277798a5b82711097ebcab5afc17a84205bf044343b8df3e31d07fda782",
+      "firefox": "acf8a25d2a6a937340e808eda3a6555381a98deb3f603d060ffff461feb4ec15",
+      "webkit": "ec2d4f913072d244645791bf9e0b800770e885cfeb8cf2d3974d947fe23a0a7e"
+    }
+  },
+  "matrix": {
+    "chromium": {
+      "browser": "chromium",
+      "version": "158.0.8127.0",
+      "count": 1272,
+      "input": "1bd27dba56a75d4e063e80466a8b3e53e6a03ded1644b85aed1969592de0b8bb",
+      "reference": "ecd8ccd6e4d24099be452d82eb7498d05e2c2f027dcbf28dea5395fb8961c35d",
+      "crownboard": "ecd8ccd6e4d24099be452d82eb7498d05e2c2f027dcbf28dea5395fb8961c35d",
+      "differences": []
+    },
+    "firefox": {
+      "browser": "firefox",
+      "version": "153.0",
+      "count": 1272,
+      "input": "1bd27dba56a75d4e063e80466a8b3e53e6a03ded1644b85aed1969592de0b8bb",
+      "reference": "ecd8ccd6e4d24099be452d82eb7498d05e2c2f027dcbf28dea5395fb8961c35d",
+      "crownboard": "ecd8ccd6e4d24099be452d82eb7498d05e2c2f027dcbf28dea5395fb8961c35d",
+      "differences": []
+    },
+    "webkit": {
+      "browser": "webkit",
+      "version": "26.5",
+      "count": 1272,
+      "input": "1bd27dba56a75d4e063e80466a8b3e53e6a03ded1644b85aed1969592de0b8bb",
+      "reference": "ecd8ccd6e4d24099be452d82eb7498d05e2c2f027dcbf28dea5395fb8961c35d",
+      "crownboard": "ecd8ccd6e4d24099be452d82eb7498d05e2c2f027dcbf28dea5395fb8961c35d",
+      "differences": []
+    }
+  },
+  "structural_checks": {
+    "chromium": {
+      "version": "158.0.8127.0",
+      "checks": {
+        "test_cached_queries_follow_inserts_removals_and_moves": 4,
+        "test_child_indices_count_only_elements": 7,
+        "test_indices_by_type_restart_for_each_parent": 6,
+        "test_invalid_formulas_and_combinators_raise_syntax_error": 11,
+        "test_many_siblings_do_not_exhaust_the_scan_budget": 4,
+        "test_relative_siblings_follow_the_anchor_and_match_their_own_children": 7,
+        "test_root_is_bound_to_the_document": 5,
+        "test_siblings_can_match_outside_the_query_root": 7
+      }
+    },
+    "firefox": {
+      "version": "153.0",
+      "checks": {
+        "test_cached_queries_follow_inserts_removals_and_moves": 4,
+        "test_child_indices_count_only_elements": 7,
+        "test_indices_by_type_restart_for_each_parent": 6,
+        "test_invalid_formulas_and_combinators_raise_syntax_error": 11,
+        "test_many_siblings_do_not_exhaust_the_scan_budget": 4,
+        "test_relative_siblings_follow_the_anchor_and_match_their_own_children": 7,
+        "test_root_is_bound_to_the_document": 5,
+        "test_siblings_can_match_outside_the_query_root": 7
+      }
+    },
+    "webkit": {
+      "version": "26.5",
+      "checks": {
+        "test_cached_queries_follow_inserts_removals_and_moves": 4,
+        "test_child_indices_count_only_elements": 7,
+        "test_indices_by_type_restart_for_each_parent": 6,
+        "test_invalid_formulas_and_combinators_raise_syntax_error": 11,
+        "test_many_siblings_do_not_exhaust_the_scan_budget": 4,
+        "test_relative_siblings_follow_the_anchor_and_match_their_own_children": 7,
+        "test_root_is_bound_to_the_document": 5,
+        "test_siblings_can_match_outside_the_query_root": 7
+      }
+    }
+  },
+  "null_namespace_checks": {
+    "method": "Three portable fixtures from tests/test_attribute_ns.py, excluding the explicit restriction on foreign attributes. 26 checks. The fourth local case checks rejection and CSP.",
+    "chromium": 26,
+    "webkit": 26,
+    "firefox": 25,
+    "disagreement": "Object.keys(dataset) with data-fooBar and data-foo-bar lists fooBar twice in Firefox, once in Crownboard, WebKit and Chromium."
+  },
+  "paired_probe": {
+    "environment": "Linux x86_64, EPYC 9V74, Python 3.15.2",
+    "method": "FunctionalSelectors.test_has_reuses_subtree_results_and_limits_work_per_query, JS process only after init, wall and schedstat CPU in ms, VmHWM in KiB. 2 warm-ups then 30 alternating pairs. Same assertions. Not page speed or app memory.",
+    "columns": [
+      "wall_ms",
+      "cpu_ms",
+      "peak_kib"
+    ],
+    "rows": {
+      "before": [
+        [87.706, 87.548, 4604],
+        [98.131, 97.975, 4540],
+        [116.183, 116.045, 4544],
+        [109.702, 109.559, 4608],
+        [87.674, 87.546, 4536],
+        [85.033, 84.68, 4540],
+        [121.985, 120.728, 4540],
+        [87.076, 86.943, 4536],
+        [84.025, 83.769, 4608],
+        [90.202, 90.084, 4540],
+        [86.055, 85.875, 4540],
+        [86.228, 86.098, 4540],
+        [105.657, 99.53, 4536],
+        [105.206, 105.076, 4540],
+        [83.297, 83.041, 4604],
+        [100.386, 100.224, 4544],
+        [98.479, 98.31, 4608],
+        [90.403, 90.223, 4536],
+        [117.038, 116.848, 4544],
+        [88.238, 88.101, 4540],
+        [89.573, 89.41, 4536],
+        [83.358, 83.174, 4544],
+        [104.459, 103.717, 4540],
+        [88.256, 88.117, 4540],
+        [85.873, 85.678, 4536],
+        [90.357, 90.222, 4540],
+        [91.479, 91.301, 4608],
+        [83.461, 83.317, 4608],
+        [83.383, 83.214, 4524],
+        [93.483, 93.33, 4536]
+      ],
+      "after": [
+        [87.417, 87.265, 4628],
+        [99.877, 99.744, 4624],
+        [86.429, 86.107, 4628],
+        [106.205, 102.16, 4648],
+        [90.013, 89.632, 4628],
+        [109.61, 109.458, 4628],
+        [97.044, 96.863, 4644],
+        [90.087, 89.96, 4616],
+        [98.876, 98.731, 4640],
+        [86.625, 86.469, 4580],
+        [114.082, 113.89, 4600],
+        [85.363, 85.206, 4588],
+        [84.819, 84.655, 4596],
+        [85.48, 85.313, 4628],
+        [89.037, 88.905, 4632],
+        [88.715, 88.571, 4632],
+        [92.708, 92.578, 4584],
+        [94.135, 93.934, 4584],
+        [93.957, 93.551, 4628],
+        [101.626, 101.47, 4624],
+        [88.818, 87.844, 4628],
+        [90.349, 90.217, 4580],
+        [89.641, 89.469, 4584],
+        [81.93, 81.756, 4624],
+        [103.246, 103.117, 4580],
+        [88.803, 88.655, 4644],
+        [95.968, 95.75, 4624],
+        [92.625, 92.391, 4624],
+        [82.816, 82.613, 4632],
+        [88.069, 87.872, 4632]
+      ]
+    },
+    "digest": "45d953e784644f28028f2a644702ab967c9c195aed4802d115e79614145f0fd5",
+    "before": {
+      "median": [89.8875, 89.747, 4540],
+      "p95": [117.038, 116.848, 4608]
+    },
+    "after": {
+      "median": [90.05, 89.796, 4626],
+      "p95": [109.61, 109.458, 4644]
+    }
+  },
+  "live_baseline": {
+    "run": "https://github.com/Jtensetti/queens-hive/actions/runs/49347288998/artifacts/16787729798",
+    "sha256": "7a76a1d8664977ce883f1e5dd4f3e11ffc62c553e4a6182d5937d28bf2f5aa95",
+    "utc": "2026-12-14T17:27:19.292412+00:00",
+    "municipal_tabs": {
+      "https://www.trelleborg.se/": {
+        "query": "bibliotek",
+        "opened": true,
+        "stages_ms": {
+          "home": 7064.3,
+          "first_results": 6545.7,
+          "first_article": 7396.7,
+          "back": 6385.9,
+          "second_results": 1529.7,
+          "second_article": 5589.8
+        },
+        "address_updated": true,
+        "requests": 1,
+        "errors": 0,
+        "listener_errors": 0,
+        "restored": true,
+        "second": {
+          "query": "bygglov",
+          "opened": true,
+          "navigated": false,
+          "address_updated": true,
+          "errors": 0,
+          "listener_errors": 0
+        }
+      },
+      "https://malmo.se/": {
+        "opened": false,
+        "skipped": "previous_flow_incomplete"
+      },
+      "https://lund.se/": {
+        "opened": false,
+        "skipped": "previous_flow_incomplete"
+      },
+      "https://helsingborg.se/": {
+        "query": "bibliotek",
+        "opened": true,
+        "stages_ms": {
+          "home": 5834.5,
+          "expand_search": 490.1,
+          "first_results": 7084.9,
+          "first_article": 6200.7,
+          "back": 6479.9,
+          "second_results": 2266.7,
+          "second_article": 5677.3
+        },
+        "address_updated": true,
+        "requests": 1,
+        "errors": 2,
+        "listener_errors": 0,
+        "restored": true,
+        "second": {
+          "query": "bygglov",
+          "opened": true,
+          "navigated": false,
+          "address_updated": true,
+          "errors": 2,
+          "listener_errors": 0
+        }
+      },
+      "https://ystad.se/": {
+        "query": "bibliotek",
+        "opened": true,
+        "stages_ms": {
+          "home": 8841.9,
+          "first_results": 7443.1,
+          "first_article": 8444.3,
+          "back": 7460.7,
+          "second_results": 7515.7,
+          "second_article": 8639.6
+        },
+        "address_updated": true,
+        "requests": 0,
+        "errors": 4,
+        "listener_errors": 1,
+        "restored": true,
+        "second": {
+          "query": "bygglov",
+          "opened": true,
+          "navigated": true,
+          "address_updated": true,
+          "errors": 4,
+          "listener_errors": 1
+        }
+      }
+    },
+    "prior_failure": {
+      "https://malmo.se/": {
+        "query": "bibliotek",
+        "opened": false,
+        "stages_ms": {
+          "home": 10360.7
+        },
+        "failed_stage": "home",
+        "network_phase": "connect",
+        "error": "TimeoutError"
+      },
+      "https://lund.se/": {
+        "query": "bibliotek",
+        "opened": false,
+        "stages_ms": {
+          "home": 7704,
+          "first_results": 7962.9,
+          "first_article": 1
+        },
+        "address_updated": true,
+        "requests": 0,
+        "errors": 2,
+        "listener_errors": 0
+      }
+    }
+  }
+}

@@ -788,3 +788,17 @@ Crownboard kan nu slå upp klassnamn som `sm:flex` och `w-1/2` via CSS-escapes o
 [Bygge 117](https://github.com/Jtensetti/queens-hive/actions/runs/49342281835) klarade Intel-provet som föll i 116. Linux klarade åter två sökningar och Bakåt på tre av fem kommunwebbar. Första resultatet i Trelleborg tog 6 340 ms mot 5 503 i 116. Även Helsingborg och Ystad tog längre tid i dessa enskilda mätningar. Malmö fick anslutningstimeout. Lund bytte adress utan att hämta träffar.
 
 [Bildprov 42 på 8638050](https://github.com/Jtensetti/queens-hive/actions/runs/49338502586) gav 84 jämförbara sidor av 100 mot Chrome. Ingen nådde 98 procent. Medianen var 3,405 procent. Trelleborg steg från 0,34 till 4,55 procent i två separata nätprov. Bilden fyller fönstret men sidhuvud, hopplänkar, meny och kort avviker tydligt. Det återstår att verifiera hela arbetsflöden och alla 19 krav per plattform och kandidat.
+
+### 14 december 2026 • Syskon, radnummer och dynamiska sökträffar
+
+[Bedömning av alla 19 krav per plattform](results/status-05ee629.md) · [Testfall, kontrollsummor och mätpar](results/structural-05ee629.json)
+
+Crownboard kan nu hitta ett syskon med `+` och `~`, även i `:has()`, samt matcha `:root`, `:nth-child()` och `:nth-of-type()` från båda håll. Elementens positioner räknas en gång per förälder och fråga. Ett prov med 600 rader överskred först arbetsgränsen. Efter rättningen klarar det både träff och utebliven träff med samma gräns. Filtrering med `of <selector-list>` återstår.
+
+Ändringar med `setAttributeNS(null, …)` uppdaterar klass, id, layout och lyssnare. Attribut med en annan namnrymd stöds ännu inte och får inte skrivas som vanliga attribut. Av 26 kontroller med tom namnrymd gav Firefox ett annat utfall än Chromium, WebKit och Crownboard. Firefox räknade upp samma nyckel två gånger i `dataset`.
+
+Den låsta DOM-diagnostiken gick från 129 till 134 till 140 godkända av 155 registrerade. Inga tidigare godkända fall tappades. Det återstår 15 fel, 11 uteblivna registreringar och två undantagna ramfiler. Chromium, Firefox och WebKit klarade 166 av 166 var. I ett separat [prov av 1 272 selektorer](../tests/test_selector_matrix.py) gav alla fyra motorer samma element i samma ordning. Facit låstes efter jämförelsen för att upptäcka framtida försämringar. Det räknas inte som ett oberoende slutprov.
+
+589 lokala tester, 115 URL-fall och jQuery 3.7.1 gick igenom. Det tidigare provet med 520 nästlade element tog 89,89 respektive 90,05 ms i median och 117,04 respektive 109,61 ms vid p95 i 30 mätpar. Skriptprocessens minnestopp ökade från 4 540 till 4 626 KiB i median. Inget belägg för en generell hastighetsvinst.
+
+[Linux i bygge 118](https://github.com/Jtensetti/queens-hive/actions/runs/49347288998/artifacts/16787729798) klarade åter tre av fem kommunflöden. Första resultatet tog längre tid än i 117 på alla tre. Trelleborg gick från 6 340 till 6 546 ms, Helsingborg från 6 600 till 7 085 ms och Ystad från 7 148 till 7 443 ms. Ett nätprov per sida och bygge räcker inte för att förklara skillnaderna. Lund bytte adress men gjorde fortfarande noll dataanrop. Malmö fick anslutningstimeout. Apple Silicon-jobbet i 117 avbröts i kön när nästa bygge tog över.
