@@ -101,6 +101,126 @@
       "comparison": "Not comparable to build 126, which enabled the opt-in tab-flow and scripted-heading observer."
     }
   },
+  "ci_129": {
+    "run_id": 49402932948,
+    "head": "3b7ce7a9c55b805029d062c6e78c8fc5c43468f4",
+    "engine": {
+      "conclusion": "success",
+      "python_unittest": "663/663",
+      "swift_navigation_history": "passed",
+      "locked_url_wpt": "115/115",
+      "jquery_3_7_1": "passed"
+    },
+    "municipal_tabs": {
+      "observer": "original+scripted-headings",
+      "completed": "3/5",
+      "comparison_run": 49376599001,
+      "comparison": "Same three successful sites as CI 126; single live-network samples do not establish a speed change.",
+      "sites": {
+        "trelleborg": {
+          "opened_two_distinct_articles_and_back": true,
+          "script_errors": 0,
+          "first_results_ms": 5417.7,
+          "back_ms": 5354.5,
+          "second_results_ms": 1206.8,
+          "comparison_first_results_ms": 5982.5,
+          "comparison_back_ms": 5714.6,
+          "comparison_second_results_ms": 1114.4
+        },
+        "malmo": {
+          "opened": false,
+          "failure": "connect timeout in the preceding form flow"
+        },
+        "lund": {
+          "opened": false,
+          "failure": "preceding form flow incomplete; no verified article"
+        },
+        "helsingborg": {
+          "opened_two_distinct_articles_and_back": true,
+          "script_errors": 2,
+          "first_results_ms": 5612.1,
+          "back_ms": 6331.1,
+          "second_results_ms": 1971.1,
+          "comparison_first_results_ms": 5890.4,
+          "comparison_back_ms": 6031.8,
+          "comparison_second_results_ms": 2068.8
+        },
+        "ystad": {
+          "opened_two_distinct_articles_and_back": true,
+          "script_errors": 3,
+          "first_results_ms": 5843.3,
+          "back_ms": 5835.0,
+          "second_results_ms": 5796.3,
+          "comparison_first_results_ms": 6532.4,
+          "comparison_back_ms": 6688.6,
+          "comparison_second_results_ms": 6809.6
+        }
+      }
+    },
+    "provider_search": {
+      "Mojeek": "HTTP 403 verification_or_automation_block",
+      "Qwant": "HTTP 200 and 18 links; no verified result",
+      "DuckDuckGo": "opened result article and returned",
+      "Google": "HTTP 200; no verified result",
+      "interpretation": "Only DuckDuckGo completed the locked flow, as in CI 125. This does not change the configured default."
+    },
+    "mac_arm64": {
+      "conclusion": "success",
+      "packaged_engine": "passed",
+      "profile_and_keychain": "passed",
+      "fullscreen_video": "passed",
+      "native_ui": "passed",
+      "public_mdn": "passed",
+      "visual_capture_failures": 0,
+      "app_artifact": {
+        "id": 16814058976,
+        "name": "QueensHive-mac-arm64",
+        "sha256": "580d82fea9e59d9890a24a11a088ab95e3828f76ef0bfcaa639119112bff8525"
+      },
+      "screens_artifact": {
+        "id": 16815481937,
+        "name": "Fullscreen-arm64",
+        "sha256": "ec1c64c9652ff58224fd9dcea40d3e718a6abcc107ac84a21d19a97210c8bcad"
+      }
+    },
+    "mac_intel": {
+      "conclusion": "success",
+      "packaged_engine": "passed",
+      "profile_and_keychain": "passed",
+      "fullscreen_video": "passed",
+      "native_ui": "passed",
+      "public_mdn": "passed",
+      "visual_capture_failures": 0,
+      "app_artifact": {
+        "id": 16814747533,
+        "name": "QueensHive-mac-x86_64",
+        "sha256": "78d6093e0b6a5948ba4c35dede161bebc50625e0971c1a0802a18b6397947168"
+      },
+      "screens_artifact": {
+        "id": 16814098868,
+        "name": "Fullscreen-x86_64",
+        "sha256": "3f54ff144fff337c3d4009f1a5c3f244445032015abd31ebf75be3bcf1821878"
+      }
+    },
+    "visual_probe": {
+      "viewport": "1280x800",
+      "architectures": ["arm64", "x86_64"],
+      "capture_failures": 0,
+      "speedometer_before": "HTTP 200, active JavaScript, home, zero script or listener errors",
+      "speedometer_after": "HTTP 200, running, one iframe, zero script or listener errors",
+      "known_script_errors": {
+        "JetStream_3_0": 1,
+        "Wikipedia": 1
+      },
+      "unchanged_arm_app_images": "fullscreen.png, search-results.png and filters.png are byte-identical to CI 125"
+    },
+    "dom_lookup_diagnostic": {
+      "crownboard_median_ns": 214.0,
+      "chrome_158_median_ns": 47.4,
+      "ratio": 4.51,
+      "interpretation": "Crownboard remains slower in this narrow lookup test; one CI sample is not a whole-browser result."
+    }
+  },
   "frame_policy": {
     "request_cap_per_document": 16,
     "response_bytes": 262144,
@@ -148,8 +268,8 @@
     "Only the immediate parent is checked; nesting remains disabled until full ancestor-chain policy exists.",
     "Frame requests are credentialless, including same-origin frames.",
     "No Speedometer workload or score was produced.",
-    "No live-site, physical-device or current reference-engine run was performed.",
-    "The macOS Swift history test remains for CI because swiftc was unavailable locally."
+    "No physical-device or current reference-engine run was performed.",
+    "CI 129 covered both Mac architectures, but Windows, Linux desktop, iOS, Android and F-Droid packages remain unverified for this candidate."
   ],
   "status": {
     "C3": "open",
