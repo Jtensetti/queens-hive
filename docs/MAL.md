@@ -848,3 +848,18 @@ På tre sparade startsidor stämde de kontrollerade fälten för 3 187 element m
 | Lund | 11,24 | 11,37 | 20,74 | 16,97 |
 
 [Linux i bygge 122](https://github.com/Jtensetti/queens-hive/actions/runs/49358848114/artifacts/16794222123) klarade åter två olika artiklar och Bakåt på tre av fem webbplatser. Första resultat tog 6 629 ms i Trelleborg och 7 574 ms i Ystad, båda högre än i 121. Helsingborg sjönk till 6 928 ms. Det var enstaka nätprov. Malmö fick timeout och Lund gjorde inga dataanrop. ID-uppslaget tog 387,0 ns mot Chromes 89,4 ns. Layouten avvek från jämförelsebygget 1806188 på MDN och Trelleborg. Inget slutkrav är verifierat.
+
+### 14 december 2026 • Ny uppspelning av sökformuläret (Q4, C4, C6, C7)
+
+[Bygge 122 på Intel](https://github.com/Jtensetti/queens-hive/actions/runs/49358848114/job/151904681364) klarade det tidigare stoppet med samma test och resursgränser. Både helskärm och sökresultat hade identiska PNG-kontrollsummor i [120](https://github.com/Jtensetti/queens-hive/actions/runs/49350845846/artifacts/16790973102) och [122](https://github.com/Jtensetti/queens-hive/actions/runs/49358848114/artifacts/16795222571).
+
+Den äldre inspelningen på 17 filer saknade ett skript vars URL nu gav 404. Uppspelningen avvisades. En ny inspelning avbröts först eftersom mätverktyget missade sidans CSP i HTML. Verktyget och webbläsaren läser nu HTTP och aktiva metapolicyer tillsammans. Skriptplaneraren väljer statiska beroenden innan uppspelning. Varje sparad resurs måste fortfarande begäras exakt en gång. 606 projekttester, 115 URL-fall och jQuery 3.7.1 klarades. Selektorprovet står kvar på 145 av 155.
+
+[120 mätningar med 71 resurser](results/replay-5d3e0b7.json) gav samma 1 251 renderingsposter, 47 länkar och noll skriptfel. Båda värdversionerna skickade rätt sökfråga i ett separat klickprov som fångade GET före nätet. Före är 9dd48ff och efter är 5d3e0b7. Samma motorprogram användes. Provet täcker vägen från öppning till färdigt renderingsunderlag utan bilder, nativefönster eller levande söksvar.
+
+| Fördröjning per TLS-anslutning | Median ms före → efter | P95 ms före → efter | Värdprocessens minnestopp i KiB, median före → efter | Snabbare par |
+| --- | ---: | ---: | ---: | ---: |
+| 0 ms | 1 025,76 → 1 047,76 | 1 154,78 → 1 124,73 | 50 948 → 48 900 | 10/30 |
+| 75 ms | 1 203,55 → 1 209,40 | 1 378,28 → 1 403,17 | 51 132 → 49 068 | 10/30 |
+
+Medianen försämrades vid båda fördröjningarna. Upprepa på samma maskin med hela processträdet och tid till synlig träff innan någon slutsats om användarens laddtid dras. [Status för varje plattform](STATUS.md).
