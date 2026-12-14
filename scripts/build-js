@@ -16,7 +16,8 @@ checkout=$qjs
 # Make does not track deployment targets in object timestamps. Never reuse
 # objects built for a newer host OS in a bundle targeting older systems.
 build_key=$(printf '%s\n' "$(uname -s)" "$(uname -m)" "${MACOSX_DEPLOYMENT_TARGET:-host}" \
-    "${CC:-cc}" "${CFLAGS:-}" "$(git hash-object runtime/codegen.patch)" | git hash-object --stdin)
+    "${CC:-cc}" "${CFLAGS:-}" "$(git hash-object runtime/codegen.patch)" \
+    "$(git hash-object runtime/weak-lookup.patch)" | git hash-object --stdin)
 qjs=".build/quickjs-$revision-$build_key"
 if [ ! -d "$qjs" ]; then
     work=$(mktemp -d .build/quickjs.XXXXXX)
@@ -24,14 +25,15 @@ if [ ! -d "$qjs" ]; then
     git -C "$checkout" archive "$revision" > "$work/src.tar"
     mkdir "$work/src"
     tar -xf "$work/src.tar" -C "$work/src"
+    git apply --no-index --directory="$work/src" runtime/weak-lookup.patch
     git apply --no-index --directory="$work/src" runtime/codegen.patch
     mv "$work/src" "$qjs"
 fi
 python3 - "$qjs/quickjs.c" <<'PY_CHECK'
 import hashlib, sys
 from pathlib import Path
-if hashlib.sha256(Path(sys.argv[1]).read_bytes()).hexdigest() != "2fee0314757088d28aecda26a333c4dab6b3f8a25dda839b63df98e272f81a7e":
-    raise SystemExit("Unexpected QuickJS source for the code generation policy")
+if hashlib.sha256(Path(sys.argv[1]).read_bytes()).hexdigest() != "18574f8b7da6157428e9e6b1e8b291e04ee1cef7c265aa5d01eaf0c8fd9106ee":
+    raise SystemExit("Unexpected QuickJS source after applying Crownboard patches")
 PY_CHECK
 make -s -C "$qjs" -j3 libquickjs.a
 python3 - <<'PY'
