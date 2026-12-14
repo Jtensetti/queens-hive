@@ -27,6 +27,7 @@ class Api(BaseHTTPRequestHandler):
     def record(self,body=b""):
         self.server.calls.append(dict(method=self.command,path=self.path,body=body,
             origin=self.headers.get("Origin"),cookie=self.headers.get("Cookie"),
+            search_key=self.headers.get("X-Search-API-Key"),
             authorization=self.headers.get("Authorization"),content_type=self.headers.get("Content-Type"),
             request_method=self.headers.get("Access-Control-Request-Method"),
             request_headers=self.headers.get("Access-Control-Request-Headers")))
@@ -87,7 +88,17 @@ class Document(BaseHTTPRequestHandler):
 
     def do_GET(self):
         api=self.server.api+"/api/search"
-        if self.path=="/xhr":
+        if self.path=="/key":
+            script=f'''(()=>{{
+                const request=new XMLHttpRequest();
+                request.open("GET",{json.dumps(api)});
+                request.setRequestHeader("Accept","application/json");
+                request.setRequestHeader("X-Search-API-Key","sample");
+                request.onload=()=>document.querySelector("p").textContent=JSON.parse(request.responseText).title;
+                request.onerror=()=>document.querySelector("p").textContent="blocked";
+                request.send();
+            }})()'''
+        elif self.path=="/xhr":
             script=f'''(()=>{{
               const states=[], request=new XMLHttpRequest();
               const key=btoa("3180:14493:SearchKey");
@@ -221,6 +232,46 @@ class CorsFetch(unittest.TestCase):
         self.assertEqual([call["method"] for call in api.calls],["OPTIONS","POST"])
         self.assertEqual(api.calls[1]["authorization"],
                          "SiteKey MzE4MDoxNDQ5MzpTZWFyY2hLZXk=")
+
+    def test_api_key_stays_out_of_preflight_and_requires_cors(self):
+        api,_,_,doc_url=self.servers()
+        for allowed,expected in [("X-Search-API-Key","Bibliotek"),("Content-Type","blocked")]:
+            with self.subTest(allowed=allowed):
+                api.calls.clear()
+                api.allow_headers=allowed
+                session=Session(doc_url+"/key","strict",ENGINE,cafile=self.cert,jar=Cookies())
+                self.addCleanup(session.close)
+                self.assertIn(expected,[r["data"] for r in session.render()["runs"]])
+                self.assertEqual([r["method"] for r in api.calls],
+                                 ["OPTIONS","GET"] if expected=="Bibliotek" else ["OPTIONS"])
+                self.assertEqual(api.calls[0]["request_headers"],"x-search-api-key")
+                self.assertIsNone(api.calls[0]["search_key"])
+                self.assertTrue(all(c["cookie"] is None for c in api.calls))
+                if expected=="Bibliotek":
+                    self.assertEqual(api.calls[1]["search_key"],"sample")
+                self.assertNotIn("sample",json.dumps(session.fetch_observations))
+
+    def test_api_key_header_grammar_and_redirect_boundaries(self):
+        api,url,_,doc_url=self.servers()
+        opts=dict(cafile=self.cert,media_types=("*/*",),fetch_api=True,
+                  within=origin(url),document_origin=doc_url)
+        for invalid in ("x-anything","x-api-key\n","x--api-key","x-"+"a"*33+"-api-key",
+                        "x-forwarded-for","cookie","proxy-authorization"):
+            with self.subTest(name=invalid), self.assertRaises(ValueError):
+                fetch(url+"/api/search","strict",request_headers={invalid:"sample"},**opts)
+        self.assertEqual(api.calls,[])
+        api.allow_headers="X-API-Key"
+        with self.assertRaisesRegex(ValueError,"(?i)redirect"):
+            fetch(url+"/api/same-redirect","strict",request_headers={"x-api-key":"sample"},
+                  request_method="POST",body=b"",**opts)
+        self.assertEqual([c["method"] for c in api.calls],["OPTIONS","POST"])
+        self.assertEqual(api.calls[0]["request_headers"],"x-api-key")
+        api.calls.clear()
+        opts["document_origin"]=url
+        with self.assertRaisesRegex(ValueError,"(?i)redirect"):
+            fetch(url+"/api/same-redirect","strict",request_headers={"x-api-key":"sample"},
+                  request_method="POST",body=b"",**opts)
+        self.assertEqual([c["method"] for c in api.calls],["POST"])
 
     def test_safelisted_text_plain_xhr_posts_without_preflight(self):
         api,_,_,doc_url=self.servers()

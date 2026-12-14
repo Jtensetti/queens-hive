@@ -1693,7 +1693,7 @@
             if (!Array.isArray(pair) || pair.length!==2) throw new TypeError("Invalid request header");
             const name=String(pair[0]).toLowerCase();
             let field=String(pair[1]).trim();
-            if (!/^(accept|authorization|content-type)$/.test(name) || seen.has(name) ||
+            if (!/^(accept|authorization|content-type|x-(?:[a-z0-9]{1,32}-)?api-key)$/.test(name) || seen.has(name) ||
                 /[\0-\x1f\x7f]/.test(field) || field.length>2048)
                 throw new TypeError("Unsupported request header");
             if (name==="content-type" && (field.length>128 ||

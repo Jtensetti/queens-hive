@@ -25,7 +25,7 @@ from document import Document
 from styles import measurement_sheets, selector_names
 from csp import NoncePolicy, split_policies, allows_link_offer
 from script import Realm, scripts
-from transport import fetch, origin, validate, InitialConnection
+from transport import fetch, origin, validate, validated_author_headers, InitialConnection
 from network_phase import network_phase
 
 RESOURCES = Path(__file__).resolve().parents[1] / "resources"
@@ -284,23 +284,16 @@ class Session:
         rows = request["headers"]
         if not isinstance(rows,list) or len(rows)>3:
             raise ValueError("Invalid document request headers.")
-        headers, total = {}, 0
+        headers = {}
         for row in rows:
             if (not isinstance(row,list) or len(row)!=2 or
                     not all(isinstance(value,str) for value in row)):
                 raise ValueError("Invalid document request header.")
             name,value = row
-            if (name not in ("accept","authorization","content-type") or name in headers or
-                    not value.isascii() or re.search(r"[\x00-\x1f\x7f]",value) or len(value)>2048):
-                raise ValueError("Unsupported document request header.")
-            if (name=="content-type" and (len(value)>128 or not re.fullmatch(
-                    r"(?:application/(?:json|x-www-form-urlencoded)|text/plain)(?:[ \t]*;[ \t]*charset=utf-8)?",
-                    value,re.I))):
-                raise ValueError("Unsupported document content type.")
-            total += len(name)+len(value)
-            if total>4096:
-                raise ValueError("Document request headers are too large.")
+            if name in headers:
+                raise ValueError("Duplicate document request header.")
             headers[name] = value
+        headers = validated_author_headers(headers)
         body = request["body"]
         if request["method"] == "GET" and body is None:
             return None,headers

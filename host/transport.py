@@ -94,7 +94,10 @@ def serialized_origin(address):
     return "https://"+host+(f":{p.port}" if p.port and p.port!=443 else "")
 
 
-def _author_headers(values):
+_API_KEY_HEADER = re.compile(r"x-(?:[a-z0-9]{1,32}-)?api-key")
+
+
+def validated_author_headers(values):
     """Validate the host-side copy; never forward a realm dictionary."""
     if values is None:
         return {}
@@ -102,7 +105,8 @@ def _author_headers(values):
         raise ValueError("Invalid request headers.")
     result, total = {}, 0
     for name,value in values.items():
-        if (name not in ("accept","authorization","content-type") or not isinstance(value,str)
+        if (not isinstance(name,str) or not isinstance(value,str) or
+                (name not in ("accept","authorization","content-type") and not _API_KEY_HEADER.fullmatch(name))
                 or not value.isascii() or re.search(r"[\x00-\x1f\x7f]",value)
                 or len(value)>2048):
             raise ValueError("Unsupported request header.")
@@ -120,7 +124,7 @@ def _author_headers(values):
 def _cors_unsafe_headers(headers):
     unsafe = []
     for name,value in headers.items():
-        if name=="authorization":
+        if name=="authorization" or _API_KEY_HEADER.fullmatch(name):
             unsafe.append(name)
         elif name=="content-type" and (len(value)>128 or value.split(";",1)[0].strip().lower() not in (
                 "application/x-www-form-urlencoded","multipart/form-data","text/plain")):
@@ -266,7 +270,12 @@ def fetch(address, mode, cafile=None, *, media_types=("text/html", "text/plain")
             raise ValueError("Invalid CORS preflight.")
         author_headers = dict(request_headers)
     else:
-        author_headers = _author_headers(request_headers)
+        author_headers = validated_author_headers(request_headers)
+        if any(_API_KEY_HEADER.fullmatch(name) for name in author_headers):
+            # Never forward a key to another endpoint, even on the same origin.
+            if not fetch_api or document_origin is None:
+                raise ValueError("API keys require a document request.")
+            allow_redirects = False
     document = serialized_origin(document_origin) if document_origin is not None else None
     document_site = origin(document_origin) if document_origin is not None else None
     cors_cross = document_site is not None and origin(address)!=document_site
@@ -320,7 +329,7 @@ def fetch(address, mode, cafile=None, *, media_types=("text/html", "text/plain")
         else:
             names = {"accept":"Accept","authorization":"Authorization","content-type":"Content-Type"}
             for name,value in author_headers.items():
-                headers[names[name]] = value
+                headers[names.get(name,name)] = value
             if body is not None and "Content-Type" not in headers:
                 headers["Content-Type"] = "application/x-www-form-urlencoded" + (";charset=UTF-8" if fetch_api else "")
             if document is not None and (cors_cross or method=="POST"):
