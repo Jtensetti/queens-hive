@@ -110,6 +110,25 @@ def _matches_source(token, document, target):
 class NoncePolicy:
     def __init__(self, policies):
         self.policies = policies
+        self.upgrade_images = any(p.get("upgrade-insecure-requests")==[] for p in policies)
+
+    def image_reference(self, ref):
+        """Upgrade before checking img-src. Never retry a failed request over HTTP."""
+        if not self.upgrade_images or ref[:7].lower()!="http://":
+            return ref
+        if len(ref)>8192 or "\\" in ref or any(ord(c)<32 or ord(c)==127 for c in ref):
+            return ""
+        try:
+            parts=urlsplit(ref)
+            authority=parts.netloc
+            # HTTP's default port becomes the HTTPS default. Explicit
+            # non-standard ports must still pass the ordinary origin check.
+            if parts.port==80:
+                authority=authority.rpartition(":")[0]
+            upgraded=parts._replace(scheme="https",netloc=authority).geturl()
+        except ValueError:
+            return ""
+        return upgraded if _url_parts(upgraded) else ""
 
     @classmethod
     def from_headers(cls, headers, tree):

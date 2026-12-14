@@ -481,9 +481,14 @@ class Session:
             return ""
 
     def resources(self, refs, cache, media, count, size, preview=None, *, startup=None, **asset_options):
-        if self.local or self.http_status >= 400:
+        if self.local or self.http_status >= 400 or (self.has_csp and self.nonce_policy is None):
             return {}
-        by_key = {key:urljoin(self.tree.base, ref) for key,ref in refs}
+        by_key = {}
+        for key,ref in refs:
+            try:
+                by_key[key]=urljoin(self.tree.base,ref)
+            except ValueError:
+                continue
         if self.nonce_policy:
             directive = "img-src" if media == IMAGES else "style-src-elem"
             def admitted(url):
@@ -496,6 +501,9 @@ class Session:
             return {key:available[url] for key,url in by_key.items() if url in available}
         needed = [(url,url) for url in dict.fromkeys(by_key.values()) if url not in cache]
         if needed and len(cache) < count:
+            if self.nonce_policy:
+                # The initial source check also applies to every redirect.
+                asset_options.update(source_keys=by_key.values(),url_policy=admitted)
             found = assets(needed, self.tree.base, self.address, self.mode, self.cafile,
                            media=media, count=count-len(cache), size=size, jar=self.jar, startup=startup,
                            preview=(lambda ready: preview(keyed(cache | ready))) if preview else None,
@@ -763,6 +771,10 @@ class Session:
                     r["controlLabel"] = names[i]
         visible = {r["image"] for r in runs if r["kind"]=="image"}
         refs.update({k:v for k,v in tree.images.items() if k in visible})
+        if self.nonce_policy and self.nonce_policy.upgrade_images:
+            # Keep the DOM spelling intact. Cache, paint and fetch agree
+            # on the upgraded URL even when both spellings occur together.
+            refs = {k:self.nonce_policy.image_reference(v) for k,v in refs.items()}
         title = " ".join("".join(tree.titles).split())[:256]
         submit_targets = {}
         for node, button in self.form_buttons.items():

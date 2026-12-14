@@ -24,6 +24,57 @@ def reply(html,*policies):
 
 
 class Nonces(unittest.TestCase):
+    def test_upgrade_image_before_source_check_and_reuse_https_copy(self):
+        logo=SITE+"assets/logo.svg?q=blue"
+        html="""<img alt="first" src="http://library.test:80/assets/logo.svg?q=blue">
+                <img alt="second" src="https://library.test/assets/logo.svg?q=blue">"""
+        page=reply(html,"upgrade-insecure-requests; block-all-mixed-content",
+                   "img-src https://library.test/assets/")
+        svg=b'<svg viewBox="0 0 42 21"><path d="M1 2L2 2Z"/></svg>'
+        with patch("browser.fetch",return_value=page), \
+                patch("assets.fetch",return_value=Reply(svg,logo,"image/svg+xml","","","")) as send:
+            session=Session(SITE,"strict",ENGINE)
+            self.addCleanup(session.close)
+            for _ in range(2):
+                result=session.render()
+                self.assertEqual(list(result["images"]),[logo])
+                self.assertEqual([r["image"] for r in result["runs"] if r["kind"]=="image"],[logo,logo])
+            send.assert_called_once()
+            self.assertEqual(send.call_args.args[:2],(logo,"strict"))
+            self.assertEqual(send.call_args.kwargs["within"],("library.test",443))
+            policy=send.call_args.kwargs["url_policy"]
+            self.assertTrue(policy(logo))
+            self.assertFalse(policy(SITE+"other/logo.svg"))
+            self.assertFalse(policy("http://library.test/assets/logo.svg"))
+
+    def test_image_upgrade_never_relaxes_other_policies_or_crosses_origins(self):
+        directive="upgrade-insecure-requests"
+        for src,policies in (
+                ("http://library.test/a",("img-src 'self'",)),
+                ("http://library.test/a",(directive,"img-src 'none'")),
+                ("http://library.test/a",(directive+" bad-value",)),
+                ("http://library.test/a",(directive,"img-src library.test/assets/")),
+                ("http://other.test/a",(directive+"; img-src *",)),
+                ("http://user@library.test/a",(directive,)),
+                ("http://library.test:8080/a",(directive,)),
+                ("https://library.test/a",("unknown-directive x; img-src 'none'",))):
+            with self.subTest(src=src,policies=policies), \
+                    patch("browser.fetch",return_value=reply(f'<img src="{src}" alt="logo">',*policies)), \
+                    patch("assets.fetch",side_effect=AssertionError("unexpected image request")) as send:
+                session=Session(SITE,"strict",ENGINE)
+                self.addCleanup(session.close)
+                self.assertEqual(session.render()["images"],{})
+                send.assert_not_called()
+
+    def test_failed_upgrade_has_no_http_retry(self):
+        page=reply('<img alt="logo" src="http://library.test/logo.png">',"upgrade-insecure-requests")
+        with patch("browser.fetch",return_value=page), patch("assets.fetch",side_effect=OSError) as send:
+            session=Session(SITE,"hybrid",ENGINE)
+            self.addCleanup(session.close)
+            self.assertEqual(session.render()["images"],{})
+            send.assert_called_once()
+            self.assertEqual(send.call_args.args[:2],(SITE+"logo.png","hybrid"))
+
     def test_select_before_fetch(self):
         tree=Document(SITE)
         tree.feed("""<script src="/other.js"></script>
