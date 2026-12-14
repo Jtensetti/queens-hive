@@ -3,6 +3,10 @@
     const nodes = new WeakMap(), byId = new Map(), listeners = new WeakMap();
     let nextId = 1, document, loadURL, historyURL, listenerErrors = 0;
     let restrictedScripts = false;
+    let viewport=1280, viewportHeight=800;
+    const geometry=globalThis.__qhGeometry({state:n=>state(n),root:()=>document,
+        compileSelector,tester,matchesWidth,width:()=>viewport,height:()=>viewportHeight});
+    delete globalThis.__qhGeometry;
     const element = node => node instanceof Element;
     const state = node => nodes.get(node);
     const children = node => state(node).kids;
@@ -49,6 +53,7 @@
     }
     let controlsRevision=0, collectionRevision=0;
     function changed(node, name, oldValue, value) {
+        if (oldValue!==value) geometry.invalidate();
         if (name==="class" && oldValue!==value) collectionRevision++;
         if (name==="id" || name==="form" || name==="type" || name==="name") controlsRevision++;
         if (node instanceof HTMLInputElement) {
@@ -749,7 +754,7 @@
             if (ref == null) kids.push(node); else kids.splice(index,0,node);
             state(node).parent = this;
             if (observing) childChange(this,node,"added",index);
-            controlsRevision++; collectionRevision++;
+            controlsRevision++; collectionRevision++; geometry.invalidate();
             const parent=state(this);
             if (parent.connected || parent.owner!==state(node).owner) connect(node,parent.connected,parent.owner);
             if (!initializing && hasRadios && element(node)) {
@@ -775,7 +780,7 @@
             if (i < 0) throw new Error("NotFoundError");
             children(this).splice(i,1); state(node).parent = null;
             if (observing) childChange(this,node,"removed",i);
-            controlsRevision++; collectionRevision++;
+            controlsRevision++; collectionRevision++; geometry.invalidate();
             if (state(node).connected) connect(node,false,state(node).owner);
             return node;
         }
@@ -802,7 +807,7 @@
         get data() { return state(this).data; }
         set data(value) {
             const next=String(value), s=state(this), old=s.data;
-            s.data=next;
+            s.data=next; geometry.invalidate();
             mutation(this,"characterData",null,old);
         }
         get textContent() { return this.data; }
@@ -967,9 +972,20 @@
             const target=state(this).content ?? this;
             target.replaceChildren(textFragment(value===null ? "" : String(value),true,state(this).owner!==document));
         }
+        getBoundingClientRect() { return geometry.rect(geometry.box(this)); }
+        getClientRects() {
+            const box=geometry.box(this);
+            const list=box ? [geometry.rect(box)] : [];
+            Object.defineProperty(list,"item",{value:i=>list[i>>>0] ?? null});
+            return list;
+        }
+        get clientWidth() { return Math.round(geometry.box(this)?.clientW ?? 0); }
+        get clientHeight() { return Math.round(geometry.box(this)?.clientH ?? 0); }
+        get offsetWidth() { return Math.round(geometry.box(this)?.w ?? 0); }
+        get offsetHeight() { return Math.round(geometry.box(this)?.h ?? 0); }
         scrollIntoView() {
             const s=state(this);
-            if (s.connected && s.owner===document && byId.get(s.id)===this) pendingScroll=s.id;
+            if (s.connected && s.owner===document && byId.get(s.id)===this) { geometry.cancel(); pendingScroll=s.id; }
         }
         attachInternals() {
             const s=state(this);
@@ -1713,7 +1729,7 @@
         globalThis[k]=EventTarget.prototype[k].bind(globalThis);
     Object.assign(globalThis,{window:globalThis,self:globalThis,parent:globalThis,customElements,Node,Element,HTMLElement:Element,HTMLInputElement,HTMLFormElement,Document,DocumentType,DOMImplementation,DocumentFragment,Event,EventTarget,Request,Response,fetch,
         console:{log(){},warn(){},error(){},info(){},debug(){}},devicePixelRatio:1,navigator:{platform:"",userAgent:"QueensHive/0.4",language:"sv-SE"}});
-    let viewport = 1280;
+
     const queries = new Set();
     function matchesWidth(media) {
         return media.toLowerCase().split(",").some(q => q.trim().split(/\s+and\s+/).every(term => {
@@ -1731,7 +1747,18 @@
         addListener(fn) { this.addEventListener("change",fn); }
         removeListener(fn) { this.removeEventListener("change",fn); }
     }
-    Object.defineProperty(globalThis,"innerWidth",{get:()=>viewport});
+    function scroll(top,relative) {
+        geometry.scroll(top,relative);
+        pendingScroll=undefined;
+    }
+    const scrollTo=(x,y)=>scroll(typeof x==="object" ? x?.top ?? geometry.y : y,false);
+    const scrollBy=(x,y)=>scroll(typeof x==="object" ? x?.top ?? 0 : y,true);
+    Object.assign(globalThis,{DOMRect:geometry.DOMRect,getComputedStyle:geometry.computed,scrollTo,scroll:scrollTo,scrollBy});
+    Object.defineProperties(globalThis,{
+        innerWidth:{get:()=>viewport}, innerHeight:{get:()=>viewportHeight},
+        scrollX:{get:()=>0}, pageXOffset:{get:()=>0},
+        scrollY:{get:()=>geometry.y}, pageYOffset:{get:()=>geometry.y}
+    });
     globalThis.matchMedia = media => {
         const query = new MediaQueryList(media);
         if (queries.size<512) queries.add(query);
@@ -1742,6 +1769,7 @@
         case "init": {
             restrictedScripts=message.restricted===true;
             viewport = message.width || 1280;
+            viewportHeight=message.height || 800;
             document = new Document(); globalThis.document=document;
             for (const k of message.tree) document.appendChild(unpack(k));
             initHistory(message.location,message.base);
@@ -1756,7 +1784,7 @@
             }
             let html=document.documentElement;
             if (!html) { html=new Element("html"); const old=document.childNodes; document.appendChild(html); html.append(...old); }
-            Object.defineProperty(html,"clientWidth",{get:()=>viewport});
+            Object.defineProperties(html,{clientWidth:{get:()=>viewport},clientHeight:{get:()=>viewportHeight}});
             if (!document.head) { const head=new Element("head"); const old=html.childNodes; html.replaceChildren(head,...old); }
             if (!document.body) { const body=new Element("body"); const old=html.childNodes.filter(n=>n!==document.head); html.appendChild(body); body.append(...old); }
             initializing=false;
@@ -1767,9 +1795,21 @@
             if (!storageChanged) return null;
             storageChanged = false;
             return {local:[...areas.get(localArea).items],session:[...areas.get(sessionArea).items]};
+        case "layoutStyles":
+            geometry.styles(message.sheets);
+            return true;
+        case "viewport":
+            geometry.sync(message.scrollY);
+            if (message.height && viewportHeight!==message.height) {
+                viewportHeight=message.height;
+                geometry.invalidate();
+            }
+            return true;
         case "resize":
-            if (viewport === message.width) return true;
+            if (viewport===message.width && (!message.height || viewportHeight===message.height)) return true;
             viewport=message.width;
+            viewportHeight=message.height || viewportHeight;
+            geometry.invalidate();
             for (const q of Array.from(queries)) {
                 if (q.previous===q.matches) continue;
                 q.previous=q.matches;
@@ -1829,7 +1869,7 @@
                 if (s.definition && s.internals) states[id]=[...s.internals.states].slice(0,128);
                 if (s.indeterminate && node.type==="checkbox") mixedInputs.push(id);
             }
-            return {states,...(mixedInputs.length ? {mixedInputs} : {}),historyURL,replaceLocation,tree:children(document).map(pack), scrollToNode, listenerErrors, rootClick:!!listeners.get(document)?.get("click")?.length ||
+            return {states,...(mixedInputs.length ? {mixedInputs} : {}),historyURL,replaceLocation,tree:children(document).map(pack), scrollToNode, scrollY:geometry.takeScroll(), listenerErrors, rootClick:!!listeners.get(document)?.get("click")?.length ||
                 !!listeners.get(globalThis)?.get("click")?.length || typeof document.onclick==="function" || typeof globalThis.onclick==="function"};
         }
         default: throw new Error("Unknown document command");

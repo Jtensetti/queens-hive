@@ -127,6 +127,7 @@ struct Page: Decodable {
     }
 
     let scrollIndex: Int?
+    let scrollY: Double?
     let provisional: Bool?
     let pendingSearchTargets: [Int]?
     let responsive: Bool?
@@ -167,7 +168,7 @@ final class Tab {
         if redirectedSearchIndex == index, let page { return page.address }
         return requestAddress
     }
-    var layoutWidth = 0
+    var layoutWidth = 0, layoutHeight = 0
     // Keep only a fixed message per refused history entry. Do not retain
     // document frames, cookies, verification tokens or form edits here.
     private var refusals: [Int:String] = [:]

@@ -74,8 +74,19 @@ _FETCH_LIMIT = 256 * 1024
 _DOCUMENT_LIMIT = 1024 * 1024
 
 
+def _viewport_height(value):
+    return max(1,min(8192,value)) if type(value) is int else 800
+
+
+def _scroll_position(value):
+    # Keep zero distinct from "no request". Reject booleans and non-finite
+    # numbers before sending any coordinates across the process boundary.
+    return type(value) in (int,float) and 0 <= value <= 16_777_216
+
+
 class Session:
-    def __init__(self, address, mode, engine, resources=RESOURCES, *, cafile=None, jar=None, body=None, custom=None, block_js=False, width=1280, storage=None):
+    def __init__(self, address, mode, engine, resources=RESOURCES, *, cafile=None, jar=None, body=None, custom=None, block_js=False, width=1280, height=800, storage=None):
+        self.height = _viewport_height(height)
         self.storage = storage
         self.submitted_storage = None
         with closing(InitialConnection()) as initial:
@@ -145,6 +156,7 @@ class Session:
         self.text_edits = {}
         self.listener_errors = 0
         self.scroll_ref = None
+        self.scroll_y = None
         self.replacement = None
         if self.http_status >= 400:
             # Show only the site's explanation and explicit HTTPS links. No
@@ -165,7 +177,7 @@ class Session:
         if sources or handlers or self.custom.get("js"):
             try:
                 self.realm = Realm(engine, address, self.tree, sources,self.width,restricted=self.has_csp,
-                                   storage=self.storage_seed())
+                                   height=self.height,storage=self.storage_seed())
                 if not self.has_csp and self.custom.get("js"):
                     self.evaluate(self.custom["js"])
                 self.update(initial)
@@ -206,7 +218,11 @@ class Session:
                 return False
         return True
 
-    def evaluate(self, source):
+    def sync_scroll(self, y):
+        if self.realm and _scroll_position(y):
+            self.realm.command({"op":"viewport","scrollY":y})
+
+    def evaluate(self, source, scroll_y=None):
         if self.status=="blocked-http":
             raise ValueError("Skript är avstängda på felsidor.")
         if self.blocked or self.has_csp:
@@ -214,8 +230,9 @@ class Session:
         if len(source.encode())>64*1024:
             raise ValueError("Skriptet är för stort.")
         if self.realm is None:
-            self.realm = Realm(self.engine,self.address,self.tree,[],self.width,storage=self.storage_seed())
+            self.realm = Realm(self.engine,self.address,self.tree,[],self.width,height=self.height,storage=self.storage_seed())
         try:
+            self.sync_scroll(scroll_y)
             result = self.realm.command(source,"s")
         except (ValueError,OSError) as exc:
             self.close()
@@ -343,7 +360,9 @@ class Session:
         self.tree = tree
         target = snapshot.get("scrollToNode")
         if type(target) is int and target > 0:
-            self.scroll_ref = target
+            self.scroll_ref, self.scroll_y = target, None
+        elif _scroll_position(snapshot.get("scrollY")):
+            self.scroll_ref, self.scroll_y = None, snapshot["scrollY"]
         n = snapshot.get("listenerErrors", 0)
         self.listener_errors = n if type(n) is int and n >= 0 else 0
 
@@ -386,11 +405,13 @@ class Session:
             cache.update(found)
         return keyed(cache)
 
-    def resize(self, width):
+    def resize(self, width, height=None):
         self.width = max(240,min(8192,int(width)))
+        if height is not None:
+            self.height = _viewport_height(height)
         self.layout_cache = None
         if self.realm:
-            self.realm.command({"op":"resize","width":self.width})
+            self.realm.command({"op":"resize","width":self.width,"height":self.height})
             self.update()
         return self.render()
 
@@ -608,7 +629,11 @@ class Session:
 
         pictures = self.resources(((k,v) for k,v in refs.items() if v),self.pictures,IMAGES,20,2*1024*1024,
                                   preview=publish if preview else None)
-        return frame(pictures)
+        page = frame(pictures)
+        if self.scroll_y is not None:
+            page["scrollY"] = self.scroll_y
+            self.scroll_y = None
+        return page
 
     def click(self, node, edits=None):
         anchor = None
@@ -657,7 +682,7 @@ class Session:
                 # the submitting document, separate from destination scripts.
                 seed = self.storage.next_document(url) if self.storage else None
                 other = Session(url,*self.options,cafile=self.cafile,jar=self.jar,body=body,custom=self.custom,
-                                block_js=self.block_js,width=self.width,storage=seed)
+                                block_js=self.block_js,width=self.width,height=self.height,storage=seed)
                 if self.storage and self.status == "active":
                     other.submitted_storage = self.storage.take()
                 self.close()
@@ -687,7 +712,8 @@ def main():
     storage = None
     if job.get("live") is True and job.get("blockJS") is not True:
         storage = WebStorage(job["address"],job.get("webStorage"))
-    session = Session(job["address"],job["mode"],Path(sys.argv[1]).resolve(),jar=jar,custom=job.get("custom"),block_js=job.get("blockJS") is True,width=job.get("width",1280),storage=storage)
+    session = Session(job["address"],job["mode"],Path(sys.argv[1]).resolve(),jar=jar,custom=job.get("custom"),
+                      block_js=job.get("blockJS") is True,width=job.get("width",1280),height=job.get("height",800),storage=storage)
     try:
         def emit(page):
             if session.submitted_storage and page.get("navigated") and not page.get("provisional"):
@@ -705,13 +731,15 @@ def main():
                 event = json.loads(line)
                 try:
                     if event.get("op")=="resize":
-                        page = session.resize(event["width"])
+                        session.sync_scroll(event.get("scrollY"))
+                        page = session.resize(event["width"],event.get("height"))
                     elif event.get("op")=="script" and isinstance(event.get("source"),str):
-                        ok = session.evaluate(event["source"])
+                        ok = session.evaluate(event["source"],event.get("scrollY"))
                         session.update()
                         page = session.render()
                         page["notice"] = "Skriptet kördes." if ok else "JavaScript returnerade ett fel."
                     elif event.get("op")=="click" and type(event.get("node")) is int:
+                        session.sync_scroll(event.get("scrollY"))
                         if "cookies" in event:
                             session.jar.replace_site(session.address,event["cookies"])
                         page = session.click(event["node"],event.get("edits"))

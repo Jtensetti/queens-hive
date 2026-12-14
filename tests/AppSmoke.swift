@@ -533,11 +533,23 @@ final class Probe {
                   let run = controls.compactMap({ $0 as? NSButton }).first(where: { $0.title == "Kör JavaScript en gång" }) else {
                 fail("Missing JavaScript editor or Run button")
             }
-            editor.string = "document.getElementById('count').textContent = 'Skript fungerar'"
+            editor.string = """
+                document.getElementById('count').textContent = 'Skript fungerar';
+                document.title = String(innerHeight);
+                for (let i=0; i<120; i++) {
+                    const p = document.createElement('p');
+                    p.textContent = 'Rad ' + i;
+                    document.body.appendChild(p);
+                }
+                window.scrollTo(0,120);
+                """
             run.performClick(nil)
         case 10:
-            guard text.contains("Skript fungerar"), canvas.window?.attachedSheet == nil,
+            guard text.contains("Skript fungerar"), canvas.window?.attachedSheet == nil, let page = browser.settledPage,
                   views.contains(where: { !$0.isHidden && ($0 as? NSTextField)?.stringValue == "Skriptet kördes." }) else { return }
+            guard let scroll = canvas.enclosingScrollView, page.title == String(Int(scroll.contentSize.height)),
+                  abs(scroll.contentView.bounds.origin.y - 120) < 1 else { fail("Incorrect viewport height or script scroll position") }
+            print("PASS native viewport height and script-requested scroll position")
             print("PASS native launch, Bee paint, palette, search, tabs, history, grid geometry and repeated JS clicks and the native script editor")
             exit(0)
         case 11:

@@ -66,7 +66,7 @@ final class Browser: NSObject, NSApplicationDelegate, NSWindowDelegate, NSTextFi
     private var finding = false
     private var selected = 0
     private var tab: Tab { tabs[selected] }
-    private var lastWidth: CGFloat = 0
+    private var lastViewport = NSSize.zero
 
     func applicationDidFinishLaunching(_ note: Notification) {
         window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 1040, height: 720),
@@ -375,8 +375,8 @@ final class Browser: NSObject, NSApplicationDelegate, NSWindowDelegate, NSTextFi
     }
 
     @objc private func resized() {
-        guard lastWidth != scroll.contentSize.width || tab.address == "hive:home" else { return }
-        lastWidth = scroll.contentSize.width
+        guard lastViewport != scroll.contentSize || tab.address == "hive:home" else { return }
+        lastViewport = scroll.contentSize
         canvas.reflow()
         scheduleLayout()
     }
@@ -384,6 +384,12 @@ final class Browser: NSObject, NSApplicationDelegate, NSWindowDelegate, NSTextFi
     private var resizeWork: DispatchWorkItem?
     private func viewport(_ t: Tab) -> Int {
         max(240,min(8192,Int(scroll.contentSize.width / t.zoom)))
+    }
+    private func viewportHeight(_ t: Tab) -> Int {
+        max(1,min(8192,Int(scroll.contentSize.height / t.zoom)))
+    }
+    private func viewportMatches(_ t: Tab) -> Bool {
+        t.layoutWidth == viewport(t) && t.layoutHeight == viewportHeight(t)
     }
 
     #if QH_SMOKE
@@ -409,7 +415,7 @@ final class Browser: NSObject, NSApplicationDelegate, NSWindowDelegate, NSTextFi
     var settledPage: Page? {
         guard let page = tab.page, !tab.loading, !tab.waiting, page.provisional != true,
               page.address == tab.address,
-              page.responsive != true || tab.layoutWidth == viewport(tab) else { return nil }
+              page.responsive != true || viewportMatches(tab) else { return nil }
         return page
     }
     #endif
@@ -417,12 +423,14 @@ final class Browser: NSObject, NSApplicationDelegate, NSWindowDelegate, NSTextFi
     private func scheduleLayout() {
         resizeWork?.cancel()
         let t = tab
-        guard t.page?.responsive == true, !t.waiting, viewport(t) != t.layoutWidth else { return }
+        guard t.page?.responsive == true, !t.waiting, !viewportMatches(t) else { return }
         let generation = t.sequence
         let work = DispatchWorkItem { [weak self, weak t] in
-            guard let self, let t, t === self.tab, generation == t.sequence, !t.waiting else { return }
+            guard let self, let t, t === self.tab, generation == t.sequence, !t.waiting,
+                  !self.viewportMatches(t) else { return }
             t.layoutWidth = self.viewport(t)
-            self.send(["op":"resize","width":t.layoutWidth],to:t)
+            t.layoutHeight = self.viewportHeight(t)
+            self.send(["op":"resize","width":t.layoutWidth,"height":t.layoutHeight],to:t)
         }
         resizeWork = work
         DispatchQueue.main.asyncAfter(deadline:.now()+0.18,execute:work)
@@ -580,8 +588,9 @@ final class Browser: NSObject, NSApplicationDelegate, NSWindowDelegate, NSTextFi
         let config = spaces.active.tools[site] ?? SiteTools()
         let seed = cookieSeed(site)
         t.layoutWidth = viewport(t)
+        t.layoutHeight = viewportHeight(t)
         let blocked = spaces.active.blockJS == true
-        var job: [String:Any] = ["address":t.address,"width":t.layoutWidth, "mode":t.mode.rawValue, "live":true, "progressive":true, "initiator":t.initiator,
+        var job: [String:Any] = ["address":t.address,"width":t.layoutWidth,"height":t.layoutHeight, "mode":t.mode.rawValue, "live":true, "progressive":true, "initiator":t.initiator,
               "blockJS":blocked, "cookies":seed, "custom":["site":site, "css":config.css, "js":startScript ?? config.js]]
         if let storage = t.storageSeed(for:site,blocked:blocked) { job["webStorage"] = storage }
         send(job, to:t)
@@ -631,6 +640,13 @@ final class Browser: NSObject, NSApplicationDelegate, NSWindowDelegate, NSTextFi
     private func send(_ message: [String:Any], to t: Tab) {
         guard let input = t.input, !t.waiting else { return }
         do {
+            // Sample the clip view once per interaction. Scrolling alone must
+            // not trigger a render, and a new document starts at its own origin.
+            var message = message
+            if t === tab, message["op"] != nil {
+                let y = Double(scroll.contentView.bounds.origin.y / t.zoom)
+                if y.isFinite { message["scrollY"] = min(16_777_216, max(0,y)) }
+            }
             var data = try JSONSerialization.data(withJSONObject: message)
             data.append(10)
             // The host reads at most 1 MiB for the initial job, including LF.
@@ -686,7 +702,10 @@ final class Browser: NSObject, NSApplicationDelegate, NSWindowDelegate, NSTextFi
         if !first, let url = page.follow {
             t.initiator = Workspaces.site(t.address) ?? ""; t.visit(url); load(t); return
         }
-        if !first && t === tab { t.y = scroll.contentView.bounds.origin.y }
+        if !first && t === tab && page.navigated != true { t.y = scroll.contentView.bounds.origin.y }
+        if page.scrollIndex == nil, let y = page.scrollY, y.isFinite, y >= 0, y <= 16_777_216 {
+            t.y = CGFloat(y) * t.zoom
+        }
         // A script can replace or change the type of the original password
         // control while the document process is handling a click.
         t.edits = t.edits.filter { id,_ in
