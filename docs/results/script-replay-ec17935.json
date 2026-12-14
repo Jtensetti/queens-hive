@@ -1,0 +1,88 @@
+{
+  "commit": "ec17935",
+  "moduleComparison": "module-comparison-f2edb1d.json",
+  "moduleCasesUnchanged": 14,
+  "helsingborg": {
+    "inputs": "module-search-f2edb1d.json",
+    "before": {
+      "javascript": "active",
+      "rejected": [],
+      "errors": 11,
+      "listenerErrors": 6,
+      "requests": 0,
+      "primary": 0,
+      "additional": 0,
+      "failedSources": [
+        7,
+        8,
+        10,
+        11,
+        12
+      ]
+    },
+    "after": {
+      "javascript": "active",
+      "rejected": [],
+      "errors": 9,
+      "listenerErrors": 4,
+      "requests": 0,
+      "primary": 0,
+      "additional": 0,
+      "failedSources": [
+        7,
+        8,
+        10,
+        11,
+        12
+      ]
+    }
+  },
+  "trelleborg": {
+    "inputs": "trelleborg-timing-ec17935.json",
+    "method": "Original document and CSP, eight public external scripts, original inline scripts chosen by the nonce policy, seven stylesheets, two simulated JSON responses and no network. Diagnostic processes classify failures only. Original uninstrumented versions confirm script and listener error counts. Stage values refer to execution order.",
+    "stages": [
+      {
+        "revision": "f2edb1d",
+        "scriptErrors": 3,
+        "listenerErrors": 0,
+        "failedSources": [
+          2,
+          7,
+          17
+        ],
+        "hits": 4,
+        "diagnosis": [
+          "Missing navigator.platform string",
+          "Unsupported :not() in a DOM selector",
+          "Missing MutationObserver"
+        ]
+      },
+      {
+        "revision": "1b5ab85",
+        "scriptErrors": 3,
+        "listenerErrors": 1,
+        "failedSources": [
+          2,
+          17
+        ],
+        "hits": 4,
+        "diagnosis": [
+          "The script using :not() now runs, then attempts a stylesheet fallback using unsupported XMLHttpRequest."
+        ]
+      },
+      {
+        "revision": "ec17935",
+        "scriptErrors": 1,
+        "listenerErrors": 0,
+        "failedSources": [
+          2
+        ],
+        "hits": 4,
+        "diagnosis": [
+          "CSS.supports advertises the implemented custom-property subset. The module can register a subtree observer. The platform string remains absent."
+        ]
+      }
+    ],
+    "notes": "Scratch-only probes of a neutral navigator.platform and a logical pixel ratio exposed a subsequent localStorage requirement. No storage or platform declaration was introduced."
+  }
+}

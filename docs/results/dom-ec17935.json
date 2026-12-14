@@ -1,0 +1,245 @@
+{
+  "method": "Same HTML and script in the isolated locked document and offline Chromium. Fresh DOM each time. Compare document titles after pending microtasks. Exception names count as outcomes. No network. These are local compatibility checks, not WPT.",
+  "html": "<!doctype html><main id=\"box\"><section class=\"list\">\n<a id=\"one\" data-cssvars=\"in\" class=\"card\">One</a>\n<a id=\"two\" data-cssvars=\"out\" class=\"card\" hidden>Two</a>\n<a id=\"three\" data-cssvars=\"in\" title=\"a),b\">Three</a>\n</section><a id=\"four\" class=\"card\">Four</a></main>",
+  "chromium": "158.0.8127.0",
+  "cases": [
+    {
+      "group": "selector",
+      "query": "[data-cssvars]:not([data-cssvars=\"out\"])",
+      "script": "document.title=Array.from(document.querySelector(\"#box\").querySelectorAll(\"[data-cssvars]:not([data-cssvars=\\\"out\\\"])\"),n=>n.id).join()",
+      "chromium": "one,three",
+      "f942805": "Exception:SyntaxError",
+      "ec17935": "one,three"
+    },
+    {
+      "group": "selector",
+      "query": "a:not([hidden], .list > :last-child)",
+      "script": "document.title=Array.from(document.querySelector(\"#box\").querySelectorAll(\"a:not([hidden], .list > :last-child)\"),n=>n.id).join()",
+      "chromium": "one,four",
+      "f942805": "Exception:SyntaxError",
+      "ec17935": "one,four"
+    },
+    {
+      "group": "selector",
+      "query": ":is(.list a, main > a):where(.card, [hidden]):not(#two)",
+      "script": "document.title=Array.from(document.querySelector(\"#box\").querySelectorAll(\":is(.list a, main > a):where(.card, [hidden]):not(#two)\"),n=>n.id).join()",
+      "chromium": "one,four",
+      "f942805": "Exception:SyntaxError",
+      "ec17935": "one,four"
+    },
+    {
+      "group": "selector",
+      "query": "a:is(:not(.card), :where(#one, #two))",
+      "script": "document.title=Array.from(document.querySelector(\"#box\").querySelectorAll(\"a:is(:not(.card), :where(#one, #two))\"),n=>n.id).join()",
+      "chromium": "one,two,three",
+      "f942805": "Exception:SyntaxError",
+      "ec17935": "one,two,three"
+    },
+    {
+      "group": "selector",
+      "query": "a:NOT(:is([hidden], [title=\"a),b\"]))",
+      "script": "document.title=Array.from(document.querySelector(\"#box\").querySelectorAll(\"a:NOT(:is([hidden], [title=\\\"a),b\\\"]))\"),n=>n.id).join()",
+      "chromium": "one,four",
+      "f942805": "Exception:SyntaxError",
+      "ec17935": "one,four"
+    },
+    {
+      "group": "selector",
+      "query": "a:where(.bad:unknown, main > a)",
+      "script": "document.title=Array.from(document.querySelector(\"#box\").querySelectorAll(\"a:where(.bad:unknown, main > a)\"),n=>n.id).join()",
+      "chromium": "four",
+      "f942805": "Exception:SyntaxError",
+      "ec17935": "four"
+    },
+    {
+      "group": "selector",
+      "query": "a:is(.bad:unknown)",
+      "script": "document.title=Array.from(document.querySelector(\"#box\").querySelectorAll(\"a:is(.bad:unknown)\"),n=>n.id).join()",
+      "chromium": "",
+      "f942805": "Exception:SyntaxError",
+      "ec17935": ""
+    },
+    {
+      "group": "selector",
+      "query": ":is(:scope > a, :scope > section > :first-child)",
+      "script": "document.title=Array.from(document.querySelector(\"#box\").querySelectorAll(\":is(:scope > a, :scope > section > :first-child)\"),n=>n.id).join()",
+      "chromium": "one,four",
+      "f942805": "Exception:SyntaxError",
+      "ec17935": "one,four"
+    },
+    {
+      "group": "selector",
+      "query": "a:not(:not(.card))",
+      "script": "document.title=Array.from(document.querySelector(\"#box\").querySelectorAll(\"a:not(:not(.card))\"),n=>n.id).join()",
+      "chromium": "one,two,four",
+      "f942805": "Exception:SyntaxError",
+      "ec17935": "one,two,four"
+    },
+    {
+      "group": "supports",
+      "query": [
+        "(--a: 0)"
+      ],
+      "script": "document.title=String(CSS.supports(...[\"(--a: 0)\"]))",
+      "chromium": "true",
+      "f942805": "Exception:ReferenceError",
+      "ec17935": "true"
+    },
+    {
+      "group": "supports",
+      "query": [
+        "--accent",
+        "#176312"
+      ],
+      "script": "document.title=String(CSS.supports(...[\"--accent\", \"#176312\"]))",
+      "chromium": "true",
+      "f942805": "Exception:ReferenceError",
+      "ec17935": "true"
+    },
+    {
+      "group": "supports",
+      "query": [
+        " (color: var(--accent)) "
+      ],
+      "script": "document.title=String(CSS.supports(...[\" (color: var(--accent)) \"]))",
+      "chromium": "true",
+      "f942805": "Exception:ReferenceError",
+      "ec17935": "true"
+    },
+    {
+      "group": "supports",
+      "query": [
+        "display",
+        "flex"
+      ],
+      "script": "document.title=String(CSS.supports(...[\"display\", \"flex\"]))",
+      "chromium": "true",
+      "f942805": "Exception:ReferenceError",
+      "ec17935": "true"
+    },
+    {
+      "group": "supports",
+      "query": [
+        "display",
+        "masonry"
+      ],
+      "script": "document.title=String(CSS.supports(...[\"display\", \"masonry\"]))",
+      "chromium": "false",
+      "f942805": "Exception:ReferenceError",
+      "ec17935": "false"
+    },
+    {
+      "group": "supports",
+      "query": [
+        "color",
+        "var()"
+      ],
+      "script": "document.title=String(CSS.supports(...[\"color\", \"var()\"]))",
+      "chromium": "false",
+      "f942805": "Exception:ReferenceError",
+      "ec17935": "false"
+    },
+    {
+      "group": "supports",
+      "query": [
+        "(unknown: flex)"
+      ],
+      "script": "document.title=String(CSS.supports(...[\"(unknown: flex)\"]))",
+      "chromium": "false",
+      "f942805": "Exception:ReferenceError",
+      "ec17935": "false"
+    },
+    {
+      "group": "supports",
+      "query": [
+        "(--a: 0"
+      ],
+      "script": "document.title=String(CSS.supports(...[\"(--a: 0\"]))",
+      "chromium": "true",
+      "f942805": "Exception:ReferenceError",
+      "ec17935": "false"
+    },
+    {
+      "group": "supports",
+      "query": [
+        "--a",
+        "0; color:red"
+      ],
+      "script": "document.title=String(CSS.supports(...[\"--a\", \"0; color:red\"]))",
+      "chromium": "false",
+      "f942805": "Exception:ReferenceError",
+      "ec17935": "false"
+    },
+    {
+      "group": "supports",
+      "query": [
+        "(--: 1)"
+      ],
+      "script": "document.title=String(CSS.supports(...[\"(--: 1)\"]))",
+      "chromium": "false",
+      "f942805": "Exception:ReferenceError",
+      "ec17935": "false"
+    },
+    {
+      "group": "supports",
+      "query": [
+        "(--a: 0 !important)"
+      ],
+      "script": "document.title=String(CSS.supports(...[\"(--a: 0 !important)\"]))",
+      "chromium": "true",
+      "f942805": "Exception:ReferenceError",
+      "ec17935": "false"
+    },
+    {
+      "group": "supports",
+      "query": [
+        "--foo",
+        "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx"
+      ],
+      "script": "document.title=String(CSS.supports(...[\"--foo\", \"xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx\"]))",
+      "chromium": "true",
+      "f942805": "Exception:ReferenceError",
+      "ec17935": "false"
+    },
+    {
+      "group": "supports",
+      "query": [
+        "(color: var(--a)) or (display: grid)"
+      ],
+      "script": "document.title=String(CSS.supports(...[\"(color: var(--a)) or (display: grid)\"]))",
+      "chromium": "true",
+      "f942805": "Exception:ReferenceError",
+      "ec17935": "false"
+    },
+    {
+      "group": "supports",
+      "query": [
+        "display",
+        "contents"
+      ],
+      "script": "document.title=String(CSS.supports(...[\"display\", \"contents\"]))",
+      "chromium": "true",
+      "f942805": "Exception:ReferenceError",
+      "ec17935": "false"
+    },
+    {
+      "group": "supports",
+      "query": [
+        "color",
+        "red"
+      ],
+      "script": "document.title=String(CSS.supports(...[\"color\", \"red\"]))",
+      "chromium": "true",
+      "f942805": "Exception:ReferenceError",
+      "ec17935": "false"
+    },
+    {
+      "group": "observer",
+      "query": "subtree",
+      "script": "\n const root=document.querySelector('#box'), seen=[];\n const observe=new MutationObserver((items,owner)=>{\n    for (const it of items) {\n        seen.push([it.type,it.attributeName,it.oldValue,it.addedNodes.length,it.removedNodes.length]);\n    }\n    document.title=JSON.stringify(seen);\n });\n observe.observe(root,{childList:true,attributes:true,attributeOldValue:true,subtree:true,\n                        attributeFilter:['data-flag'],characterData:true,characterDataOldValue:true});\n const a=document.querySelector('#one');\n a.setAttribute('data-flag','a');\n a.setAttribute('hidden','');\n a.setAttribute('data-flag','b');\n a.firstChild.data='changed';\n const node=document.createElement('span');\n a.appendChild(node);\n a.removeChild(node);\n",
+      "chromium": "[[\"attributes\",\"data-flag\",null,0,0],[\"attributes\",\"data-flag\",\"a\",0,0],[\"characterData\",null,\"One\",0,0],[\"childList\",null,null,1,0],[\"childList\",null,null,0,1]]",
+      "f942805": "Exception:ReferenceError",
+      "ec17935": "[[\"attributes\",\"data-flag\",null,0,0],[\"attributes\",\"data-flag\",\"a\",0,0],[\"characterData\",null,\"One\",0,0],[\"childList\",null,null,1,0],[\"childList\",null,null,0,1]]"
+    }
+  ]
+}
