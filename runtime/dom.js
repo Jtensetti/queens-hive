@@ -139,6 +139,28 @@
         }
     }
     const selectorCache=new Map();
+    // Conservative declaration queries for the subset the painter handles.
+    // No styles are installed and no URLs are resolved during feature tests.
+    function supports(property,value) {
+        if (!arguments.length) throw new TypeError("Expected a CSS condition");
+        property=String(property);
+        if (arguments.length===1) {
+            if (property.length>512) return false;
+            const declaration=/^\s*\(\s*([-\w]+)\s*:\s*([^;{}]+)\)\s*$/.exec(property);
+            if (!declaration) return false;
+            [,property,value]=declaration;
+        }
+        value=String(value).trim();
+        if (!value || property.length>128 || value.length>128) return false;
+        if (/^--[\w-]+$/.test(property))
+            return /^[#\w.%+\- \t]+$/.test(value);
+        if (property.toLowerCase()==="display")
+            return /^(none|block|inline|flex|grid)$/i.test(value);
+        if (/^(color|background-color)$/i.test(property))
+            return /^(#[0-9a-f]{3}|#[0-9a-f]{6}|var\(\s*--[\w-]+\s*\))$/i.test(value);
+        return false;
+    }
+    Object.defineProperty(globalThis,"CSS",{value:{supports},writable:true,configurable:true});
     function selectorList(rest,depth,negate) {
         // A comma in an attribute string or nested list is not a separator.
         let level=1, quote="", start=0, functional=false;
