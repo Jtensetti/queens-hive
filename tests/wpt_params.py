@@ -82,7 +82,7 @@ def main():
         report["files"][name] = result
     (OUT/(report["runner"]+".json")).write_text(json.dumps(report,indent=2)+"\n")
     print(f'{report["runner"]}: {report["passed"]}/{report["total"]} passed, {report["incomplete"]} incomplete files')
-    return report["incomplete"] or report["total"]!=98 or report["passed"]!=report["total"]
+    return report["incomplete"] or report["total"]!=107 or report["passed"]!=report["total"]
 
 
 if __name__=="__main__":

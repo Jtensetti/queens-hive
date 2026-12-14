@@ -97,6 +97,20 @@ CASES = {
         check(mail.href === "mailto:user@example.test?subject=Hello+again");
         check(new URL("#x",mail).href === mail.href + "#x" && !URL.canParse("/x",mail));
     """,
+    "hierarchical_non_special_url": r"""
+        const u = new URL("aaa:/b");
+        check(u.href === "aaa:/b" && u.origin === "null" && u.protocol === "aaa:");
+        check(u.host === "" && u.hostname === "" && u.pathname === "/b");
+        check(URL.canParse("aaa:/b") && URL.canParse(undefined,"aaa:/b"));
+        check(new URL(undefined,"aaa:/b").href === "aaa:/undefined");
+        check(new URL("../c","aaa:/x/y").href === "aaa:/c");
+        check(new URL("//host/c",u).href === "aaa://host/c");
+        check(new URL("aaa:///b").href === "aaa:///b");
+        check(new URL(String.raw`aaa:/b\\c`).href === String.raw`aaa:/b\\c`);
+        u.host="other:99";
+        check(u.href === "aaa://other:99/b" && u.origin === "null");
+        check(new URL("aaa:b").pathname === "b" && !URL.canParse("/x","aaa:b"));
+    """,
     "invalid": r"""
         const p = new URLSearchParams("x=%E2%82%AC%ZZ%F0%9F&y=%FF%41%00&z=%ED%A0%80");
         check(p.get("x") === "€%ZZ\ufffd" && p.get("y") === "\ufffdA\0" && p.get("z") === "\ufffd\ufffd\ufffd");
@@ -115,7 +129,8 @@ CASES = {
 class URLSearchParamsTests(unittest.TestCase):
     def test_opaque_urls_do_not_enable_fetch(self):
         html = """<p>waiting</p><script>
-            const urls = [new URL("data:text/plain,local"), new URL("mailto:user@example.test")];
+            const urls = [new URL("data:text/plain,local"), new URL("mailto:user@example.test"),
+                          new URL("aaa:/local")];
             Promise.all(urls.map(url => fetch(url).then(()=>"sent", ()=>"blocked")))
                 .then(results => document.querySelector("p").textContent=results.join(","));
         </script>"""
@@ -125,7 +140,7 @@ class URLSearchParamsTests(unittest.TestCase):
             self.addCleanup(session.close)
             page = session.render()
             self.assertEqual(network.call_count,1)  # Only the initial document.
-            self.assertIn("blocked,blocked",[r["data"] for r in page["runs"]])
+            self.assertIn("blocked,blocked,blocked",[r["data"] for r in page["runs"]])
 
     def test_document_scripts(self):
         for name, script in CASES.items():

@@ -186,8 +186,8 @@
     }
     const queryText = (query, opaque) => opaque ? escapePart(query, '"#<>') : escapePart(query, '"#<>\'');
     const fragmentText = fragment => escapePart(fragment, '"<>`');
-    function pathText(value) {
-        const path = value.replace(/\\/g, "/");
+    function pathText(value, special = true) {
+        const path = special ? value.replace(/\\/g, "/") : value;
         const parts = (path.startsWith("/") ? path.slice(1) : path).split("/");
         const result = [];
         for (let i = 0; i < parts.length; i++) {
@@ -226,7 +226,11 @@
             if (fragment !== 0) throw new TypeError("Only a fragment can resolve against an opaque base");
             return {...base, hash};
         }
-        const opaque = scheme && !/^(?:ftp|file|https?|wss?):$/i.test(scheme[0]);
+        const special = scheme && /^(?:ftp|file|https?|wss?):$/i.test(scheme[0]);
+        // A non-special scheme is opaque only without an initial slash. Values
+        // such as aaa:/b are hierarchical and can resolve relative paths even
+        // though they have no network origin.
+        const opaque = scheme && !special && !ref.slice(scheme[0].length).startsWith("/");
         const search = query < 0 ? "" : "?" + queryText(ref.slice(query + 1), opaque);
         if (query >= 0) ref = ref.slice(0, query);
         if (opaque) {
@@ -237,7 +241,20 @@
             const pathname = escapePart(path, "", false).replace(/ $/, "%20");
             return {opaque:true, protocol:scheme[0].toLowerCase(), hostname:"", port:"", pathname, search, hash};
         }
-        ref = ref.replace(/\\/g, "/");
+        if (scheme && !special) {
+            const protocol = scheme[0].toLowerCase();
+            const path = ref.slice(scheme[0].length);
+            if (path.startsWith("//")) {
+                const slash = path.indexOf("/", 2);
+                const rawHost = path.slice(2, slash < 0 ? path.length : slash);
+                const host = rawHost ? authority(rawHost, protocol) : {hostname:"", port:""};
+                return {nonSpecial:true, authority:true, protocol, ...host,
+                        pathname:slash < 0 ? "" : pathText(path.slice(slash),false), search, hash};
+            }
+            return {nonSpecial:true, authority:false, protocol, hostname:"", port:"",
+                    pathname:pathText(path,false), search, hash};
+        }
+        if (!base?.nonSpecial) ref = ref.replace(/\\/g, "/");
         if (scheme) {
             if (!/^https?:\/\//i.test(ref)) throw new TypeError("Unsupported URL");
             ref = ref.slice(scheme[0].length);
@@ -245,12 +262,16 @@
         if (ref.startsWith("//")) {
             const protocol = scheme ? scheme[0].toLowerCase() : base.protocol;
             const slash = ref.indexOf("/", 2);
-            const host = authority(ref.slice(2, slash < 0 ? ref.length : slash), protocol);
-            return {protocol, ...host, pathname:pathText(slash < 0 ? "/" : ref.slice(slash)), search, hash};
+            const rawHost = ref.slice(2, slash < 0 ? ref.length : slash);
+            const nonSpecial = !!base?.nonSpecial;
+            const host = rawHost ? authority(rawHost, protocol) :
+                (nonSpecial ? {hostname:"",port:""} : authority(rawHost,protocol));
+            return {protocol, ...host, nonSpecial, authority:nonSpecial,
+                    pathname:slash < 0 ? (nonSpecial ? "" : "/") : pathText(ref.slice(slash),!nonSpecial), search, hash};
         }
         if (!ref) return {...base, search:search || base.search, hash};
         const path = ref.startsWith("/") ? ref : base.pathname.slice(0, base.pathname.lastIndexOf("/") + 1) + ref;
-        return {...base, pathname:pathText(path), search, hash};
+        return {...base, pathname:pathText(path,!base.nonSpecial), search, hash};
     }
 
     class URL {
@@ -279,6 +300,11 @@
                     this.#parts.protocol = protocol;
                 return;
             }
+            if (this.#parts.nonSpecial) {
+                if (/^[a-z][a-z0-9+.-]*:$/.test(protocol) && !/^(?:ftp|file|https?|wss?):$/.test(protocol))
+                    this.#parts.protocol = protocol;
+                return;
+            }
             if (protocol !== "http:" && protocol !== "https:") return;
             this.#parts.protocol = protocol;
             this.#parts.port = portText(this.#parts.port, protocol);
@@ -287,21 +313,25 @@
         set host(value) {
             value = clean(value);
             if (this.#parts.opaque) return;
-            try { Object.assign(this.#parts, authority(value, this.protocol, this.port)); } catch (_) {}
+            try {
+                Object.assign(this.#parts, authority(value, this.protocol, this.port));
+                if (this.#parts.nonSpecial) this.#parts.authority = true;
+            } catch (_) {}
         }
         get hostname() { return this.#parts.hostname; }
         set hostname(value) {
             value = clean(value);
+            if (this.#parts.nonSpecial && !this.#parts.hostname) return;
             if (!value.includes(":")) this.host = value;
         }
         get port() { return this.#parts.port; }
         set port(value) {
             value = clean(value);
-            if (this.#parts.opaque) return;
+            if (this.#parts.opaque || (this.#parts.nonSpecial && (!this.#parts.authority || !this.#parts.hostname))) return;
             try { this.#parts.port = portText(value, this.protocol); } catch (_) {}
         }
         get origin() {
-            if (!this.#parts.opaque) return this.protocol + "//" + this.host;
+            if (!this.#parts.opaque && !this.#parts.nonSpecial) return this.protocol + "//" + this.host;
             if (this.protocol === "blob:" && /^https?:\/\//i.test(this.pathname))
                 return URL.parse(this.pathname)?.origin ?? "null";
             return "null";
@@ -326,7 +356,11 @@
             }
             return this.#params;
         }
-        get href() { return (this.#parts.opaque ? this.protocol : this.origin) + this.pathname + this.#parts.search + this.#parts.hash; }
+        get href() {
+            const prefix = this.#parts.opaque ? this.protocol : this.#parts.nonSpecial ?
+                this.protocol + (this.#parts.authority ? "//" + this.host : "") : this.origin;
+            return prefix + this.pathname + this.#parts.search + this.#parts.hash;
+        }
         set href(value) {
             this.#parts = resolve(value);
             if (this.#params) replaceQuery(this.#params, this.#parts.search);

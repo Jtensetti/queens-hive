@@ -2,6 +2,8 @@
   "revision": "58cc52bbd79d7894a8783f5d7a11aab962d5c208",
   "sources": {
     "resources/testharness.js": "7a108d7cfa98ac413ddb38f82fd509fb2037dfcc25ccf466567520cbb6bdf1fa",
+    "url/url-statics-canparse.any.js": "65aac5c10f153bc2ac851a0b88257a69dd5f4c92cb5e70a225b6fb06f1300de1",
+    "url/url-tojson.any.js": "dc5707460963a2cc4dd2e77d48b369ac174515b8fd2f76083f0ade9328b5551a",
     "url/urlsearchparams-append.any.js": "b3fdef26237562dee586c7768af5b484b3ff9d372595d8a8e59b7ebd1099c19b",
     "url/urlsearchparams-constructor.any.js": "0bc48950e56b6ae61e1664ba4a63c13e9810e6ba193c3cbe6c23ef0a5751d825",
     "url/urlsearchparams-delete.any.js": "946cf6e91d89a4d40ca848430ec8298e2de6fbbd3a9d1efd7b47425ce90a55c1",
