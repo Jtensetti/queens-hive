@@ -15,7 +15,7 @@ ROOT=Path(__file__).resolve().parents[1]
 sys.path.insert(0,str(ROOT/"host"))
 from browser import Session
 from session_cookies import Cookies, site_key
-from transport import fetch, origin
+from transport import _cors_unsafe_headers, fetch, origin
 
 ENGINE=Path(os.environ.get("HIVE_ENGINE",ROOT/".build/hive-page"))
 
@@ -103,6 +103,29 @@ class Document(BaseHTTPRequestHandler):
               request.onerror=()=>document.querySelector("p").textContent="blocked";
               request.send(JSON.stringify({{q:"bibliotek"}}));
             }})()'''
+        elif self.path=="/xhr-text":
+            script=f'''(()=>{{
+              const request=new XMLHttpRequest();
+              request.open("POST",{json.dumps(api)});
+              request.setRequestHeader("Accept","application/json");
+              request.setRequestHeader("Content-Type","text/plain; charset=UTF-8");
+              request.onload=()=>document.querySelector("p").textContent=
+                JSON.parse(request.responseText).title;
+              request.onerror=()=>document.querySelector("p").textContent="blocked";
+              request.send(JSON.stringify({{q:"bibliotek"}}));
+            }})()'''
+        elif self.path=="/xhr-text-parameters":
+            script='''(()=>{
+              const values=["text/plain; charset=iso-8859-1","text/plain; profile=search",
+                "text/plain"+" ".repeat(120)+";charset=UTF-8"];
+              const rejected=values.every(value=>{
+                const request=new XMLHttpRequest();
+                request.open("POST","/unused");
+                try { request.setRequestHeader("Content-Type",value); return false }
+                catch (_) { return true }
+              });
+              document.querySelector("p").textContent=rejected ? "blocked" : "allowed";
+            })()'''
         elif self.path=="/xhr-credentials":
             script=f'''(()=>{{
               const request=new XMLHttpRequest();
@@ -198,6 +221,32 @@ class CorsFetch(unittest.TestCase):
         self.assertEqual([call["method"] for call in api.calls],["OPTIONS","POST"])
         self.assertEqual(api.calls[1]["authorization"],
                          "SiteKey MzE4MDoxNDQ5MzpTZWFyY2hLZXk=")
+
+    def test_safelisted_text_plain_xhr_posts_without_preflight(self):
+        api,_,_,doc_url=self.servers()
+        session=Session(doc_url+"/xhr-text","strict",ENGINE,cafile=self.cert,jar=Cookies())
+        self.addCleanup(session.close)
+        self.assertIn("Bibliotek",[run["data"] for run in session.render()["runs"]])
+        self.assertEqual([call["method"] for call in api.calls],["POST"])
+        post=api.calls[0]
+        self.assertEqual((post["origin"],post["content_type"],post["body"]),
+                         (doc_url,"text/plain;charset=UTF-8",b'{"q":"bibliotek"}'))
+
+    def test_text_plain_keeps_a_narrow_content_type_grammar(self):
+        api,api_url,_,doc_url=self.servers()
+        session=Session(doc_url+"/xhr-text-parameters","strict",ENGINE,cafile=self.cert,jar=Cookies())
+        self.addCleanup(session.close)
+        self.assertIn("blocked",[run["data"] for run in session.render()["runs"]])
+        self.assertEqual(api.calls,[])
+        values=("text/plain; charset=iso-8859-1", "text/plain; profile=search",
+                "text/plain"+" "*120+";charset=UTF-8")
+        for value in values:
+            with self.assertRaisesRegex(ValueError,"content type"):
+                fetch(api_url+"/api/search","strict",self.cert,within=origin(api_url),
+                      fetch_api=True,media_types=("*/*",),request_method="POST",body=b'{}',
+                      request_headers={"content-type":value},document_origin=doc_url,
+                      deadline=__import__("time").monotonic()+3)
+        self.assertIn("content-type",_cors_unsafe_headers({"content-type":values[-1]}))
 
     def test_cross_origin_xhr_credentials_fail_before_api_network(self):
         api,_,_,doc_url=self.servers()

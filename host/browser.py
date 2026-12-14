@@ -292,9 +292,9 @@ class Session:
             if (name not in ("accept","authorization","content-type") or name in headers or
                     not value.isascii() or re.search(r"[\x00-\x1f\x7f]",value) or len(value)>2048):
                 raise ValueError("Unsupported document request header.")
-            if (name=="content-type" and not re.fullmatch(
-                    r"application/(?:json|x-www-form-urlencoded)(?:[ \t]*;[ \t]*charset=utf-8)?",
-                    value,re.I)):
+            if (name=="content-type" and (len(value)>128 or not re.fullmatch(
+                    r"(?:application/(?:json|x-www-form-urlencoded)|text/plain)(?:[ \t]*;[ \t]*charset=utf-8)?",
+                    value,re.I))):
                 raise ValueError("Unsupported document content type.")
             total += len(name)+len(value)
             if total>4096:

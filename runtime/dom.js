@@ -1559,8 +1559,8 @@
             if (!/^(accept|authorization|content-type)$/.test(name) || seen.has(name) ||
                 /[\0-\x1f\x7f]/.test(field) || field.length>2048)
                 throw new TypeError("Unsupported request header");
-            if (name==="content-type" &&
-                !/^application\/(?:json|x-www-form-urlencoded)(?:[ \t]*;[ \t]*charset=utf-8)?$/i.test(field))
+            if (name==="content-type" && (field.length>128 ||
+                !/^(?:application\/(?:json|x-www-form-urlencoded)|text\/plain)(?:[ \t]*;[ \t]*charset=utf-8)?$/i.test(field)))
                 throw new TypeError("Unsupported content type");
             if (name==="content-type") {
                 const charset=/;[ \t]*charset=utf-8$/i.test(field);

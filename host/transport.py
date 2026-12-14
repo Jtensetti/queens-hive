@@ -106,9 +106,9 @@ def _author_headers(values):
                 or not value.isascii() or re.search(r"[\x00-\x1f\x7f]",value)
                 or len(value)>2048):
             raise ValueError("Unsupported request header.")
-        if name=="content-type" and not re.fullmatch(
-                r"application/(?:json|x-www-form-urlencoded)(?:[ \t]*;[ \t]*charset=utf-8)?",
-                value,re.I):
+        if name=="content-type" and (len(value)>128 or not re.fullmatch(
+                r"(?:application/(?:json|x-www-form-urlencoded)|text/plain)(?:[ \t]*;[ \t]*charset=utf-8)?",
+                value,re.I)):
             raise ValueError("Unsupported request content type.")
         total += len(name)+len(value)
         if total>4096:
@@ -122,8 +122,8 @@ def _cors_unsafe_headers(headers):
     for name,value in headers.items():
         if name=="authorization":
             unsafe.append(name)
-        elif name=="content-type" and value.split(";",1)[0].strip().lower() not in (
-                "application/x-www-form-urlencoded","multipart/form-data","text/plain"):
+        elif name=="content-type" and (len(value)>128 or value.split(";",1)[0].strip().lower() not in (
+                "application/x-www-form-urlencoded","multipart/form-data","text/plain")):
             unsafe.append(name)
         elif name=="accept" and (len(value)>128 or re.search(r'["():<>?@\[\\\]{}\x60\x7f]',value)):
             unsafe.append(name)
