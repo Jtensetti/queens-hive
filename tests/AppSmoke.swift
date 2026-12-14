@@ -550,8 +550,16 @@ final class Probe {
         case 7:
             guard text.contains("Antal klick 1") else { return }
             hit("Räkna ett klick")
-        case 8:
-            guard text.contains("Antal klick 2") else { return }
+        case 8, 10:
+            if step == 8 {
+                guard text.contains("Antal klick 2") else { return }
+            } else {
+                // Check the editor notice before the next layout can dismiss it.
+                guard text.contains("Skript fungerar"), canvas.window?.attachedSheet == nil,
+                      views.contains(where: { !$0.isHidden && ($0 as? NSTextField)?.stringValue == "Skriptet kördes." }) else { return }
+                print("PASS native launch, Bee paint, palette, search, tabs, history, grid geometry and repeated JS clicks and the native script editor")
+                step = 21
+            }
             guard let studio = app.mainMenu?.item(withTitle:"Arbetsyta")?.submenu?.item(withTitle:"Skript och sidstil…"),
                   let action = studio.action else { fail("Missing script editor") }
             let start = ProcessInfo.processInfo.systemUptime
@@ -561,15 +569,14 @@ final class Probe {
                 fail("Script editor failed to open promptly (\(seconds) s)")
             }
             print("Script editor opened in \(Int(seconds*1000)) ms")
-        case 9:
+        case 9, 22:
             guard let panel = canvas.window?.attachedSheet?.contentView else { return }
             let controls = descendants(panel)
             guard let editor = controls.compactMap({ $0 as? NSTextView }).first(where: { $0.isEditable }),
                   let run = controls.compactMap({ $0 as? NSButton }).first(where: { $0.title == "Kör JavaScript en gång" }) else {
                 fail("Missing JavaScript editor or Run button")
             }
-            editor.string = """
-                document.getElementById('count').textContent = 'Skript fungerar';
+            editor.string = step == 9 ? "document.getElementById('count').textContent = 'Skript fungerar'" : """
                 document.title = String(innerHeight);
                 for (let i=0; i<120; i++) {
                     const p = document.createElement('p');
@@ -579,13 +586,16 @@ final class Probe {
                 window.scrollTo(0,120);
                 """
             run.performClick(nil)
-        case 10:
-            guard text.contains("Skript fungerar"), canvas.window?.attachedSheet == nil, let page = browser.settledPage,
-                  views.contains(where: { !$0.isHidden && ($0 as? NSTextField)?.stringValue == "Skriptet kördes." }) else { return }
-            guard let scroll = canvas.enclosingScrollView, page.title == String(Int(scroll.contentSize.height)),
-                  abs(scroll.contentView.bounds.origin.y - 120) < 1 else { fail("Incorrect viewport height or script scroll position") }
+        case 23:
+            guard let page = browser.settledPage, page.runs.count > 300, canvas.window?.attachedSheet == nil else { return }
+            guard page.scriptErrors == 0, text.contains("Rad 119"), let scroll = canvas.enclosingScrollView else {
+                fail("The long viewport fixture did not render")
+            }
+            guard page.title == String(Int(scroll.contentSize.height)) else { fail("Incorrect viewport height") }
+            guard page.scrollY == 120, abs(scroll.contentView.bounds.origin.y - 120) < 1 else {
+                fail("Incorrect scroll target or position in the clip view")
+            }
             print("PASS native viewport height and script-requested scroll position")
-            print("PASS native launch, Bee paint, palette, search, tabs, history, grid geometry and repeated JS clicks and the native script editor")
             exit(0)
         case 11:
             guard text.contains("My shopping list") else { return }
