@@ -44,6 +44,13 @@ class Visuals(unittest.TestCase):
             self.assertEqual(assets(refs,url,url,'compatible',None,media=('text/css',),**opts),{})
             self.assertEqual(fetch.call_count,1)
 
+    def test_css_wire_budget_does_not_count_utf8_reencoding(self):
+        url='https://example.test/'
+        reply=Reply('ääää',url+'style.css','text/css','TLS','','',resource_bytes=4)
+        with patch("assets.fetch",return_value=reply):
+            self.assertEqual(assets([('style','/style.css')],url,url,'compatible',None,
+                                    media=('text/css',),count=1,size=4),{'style':'ääää'})
+
     def test_search_does_not_send_other_form_data(self):
         url='https://example.test/'
         doc=Document(url)

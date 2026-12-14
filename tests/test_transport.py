@@ -397,6 +397,103 @@ class TLS(unittest.TestCase):
             conn.close.assert_called_once()
             pool.close()
 
+    def test_connect_request_and_headers_share_one_absolute_deadline(self):
+        from transport import _exchange
+        from unittest.mock import Mock
+        clock=[0.0]
+        conn=Mock()
+        conn.sock.group.return_value="X25519"
+        conn.sock.version.return_value="TLSv1.3"
+        conn.sock.cipher.return_value=("TLS_AES_128_GCM_SHA256",None,None)
+        conn.connect.side_effect=lambda:clock.__setitem__(0,2.5)
+        conn.request.side_effect=lambda *a,**k:clock.__setitem__(0,5.0)
+        key=(object(),"compatible","example.test",443,None)
+        with patch("transport.time.monotonic",side_effect=lambda:clock[0]), \
+                patch("transport.HTTPSConnection",return_value=conn) as connection, \
+                self.assertRaises(TimeoutError):
+            _exchange(key,None,"/","GET",None,{},4.0,False)
+        connection.assert_called_once_with("example.test",port=443,context=key[0],timeout=3)
+        conn.sock.settimeout.assert_called_once_with(1.5)
+        conn.getresponse.assert_not_called()
+        conn.close.assert_called_once()
+
+    def test_each_body_read_uses_the_remaining_absolute_deadline(self):
+        from email.message import Message
+        from unittest.mock import Mock
+        clock=[0.0]
+        headers=Message()
+        headers["Content-Type"]="text/javascript"
+        response=Mock(status=200,headers=headers,length=None,version=11,will_close=True)
+        response.getheader.side_effect=headers.get
+        response.isclosed.return_value=False
+        reads=0
+        def read1(size):
+            nonlocal reads
+            reads += 1
+            clock[0] = 3.9 if reads==1 else 7.8
+            return b"x"
+        response.read1.side_effect=read1
+        conn=Mock()
+        with patch("transport.time.monotonic",side_effect=lambda:clock[0]), \
+                patch("transport._exchange",return_value=(conn,response,"X25519","TLSv1.3",
+                                                          "TLS_AES_128_GCM_SHA256")), \
+                self.assertRaises(TimeoutError):
+            fetch("https://example.test/a.js","compatible",media_types=("text/javascript",),
+                  within=("example.test",443),deadline=4.0,max_bytes=10,_batch=object())
+        timeouts=[entry.args[0] for entry in conn.sock.settimeout.call_args_list]
+        self.assertEqual(len(timeouts),2)
+        self.assertAlmostEqual(timeouts[0],3.0)
+        self.assertAlmostEqual(timeouts[1],0.1)
+        response.close.assert_called_once()
+        conn.close.assert_called_once()
+
+    def test_detached_close_delimited_body_keeps_the_absolute_deadline(self):
+        from email.message import Message
+        from unittest.mock import Mock
+        clock=[0.0]
+        headers=Message()
+        headers["Content-Type"]="text/javascript"
+        response=Mock(status=200,headers=headers,length=None,version=10,will_close=True)
+        response.getheader.side_effect=headers.get
+        response.isclosed.return_value=False
+        reads=0
+        def read1(size):
+            nonlocal reads
+            reads += 1
+            clock[0] = 3.9 if reads==1 else 7.8
+            return b"x"
+        response.read1.side_effect=read1
+        conn=Mock()
+        conn.sock=None
+        read_sock=Mock()
+        with patch("transport.time.monotonic",side_effect=lambda:clock[0]), \
+                patch("transport._exchange",return_value=(conn,response,"X25519","TLSv1.3",
+                                                          "TLS_AES_128_GCM_SHA256",read_sock)), \
+                self.assertRaises(TimeoutError):
+            fetch("https://example.test/a.js","compatible",media_types=("text/javascript",),
+                  within=("example.test",443),deadline=4.0,max_bytes=10,_batch=object())
+        timeouts=[entry.args[0] for entry in read_sock.settimeout.call_args_list]
+        self.assertEqual(len(timeouts),2)
+        self.assertAlmostEqual(timeouts[0],3.0)
+        self.assertAlmostEqual(timeouts[1],0.1)
+        response.close.assert_called_once()
+        conn.close.assert_called_once()
+
+    def test_expired_headers_cannot_mutate_the_cookie_jar(self):
+        from unittest.mock import Mock
+        response=Mock()
+        conn=Mock()
+        jar=Mock()
+        with patch("transport.time.monotonic",return_value=5.0), \
+                patch("transport._exchange",return_value=(conn,response,"X25519","TLSv1.3",
+                                                          "TLS_AES_128_GCM_SHA256")), \
+                self.assertRaises(TimeoutError):
+            fetch("https://example.test/a.js","compatible",media_types=("text/javascript",),
+                  within=("example.test",443),deadline=4.0,max_bytes=10,_batch=object(),jar=jar)
+        jar.accept.assert_not_called()
+        response.close.assert_called_once()
+        conn.close.assert_called_once()
+
     def test_persistent_asset_batch(self):
         with ThreadingHTTPServer(("127.0.0.1",0),StaticHandler) as server:
             server.socket = self.server_context("X25519").wrap_socket(server.socket,server_side=True)

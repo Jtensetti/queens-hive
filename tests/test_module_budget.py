@@ -78,23 +78,116 @@ class ModuleBudget(unittest.TestCase):
             self.assertEqual(self.plan(module(data),lambda *a:stream(raw,"gzip" if raw.startswith(b"\x1f") else "identity"))[0],[])
 
     def test_oversized_module_and_bad_sri_do_not_stop_later_source(self):
-        for size in (384*K+1, 200*K):
+        for size in (1024*K+1, 200*K):
             data=padded(size)
-            markup=module(data if size>384*K else data+b"1")+module(CODE,"/last.js")
+            markup=module(data if size>1024*K else data+b"1")+module(CODE,"/last.js")
             def deliver(key,pool,target,*args):
                 return stream(gzip.compress(data),"gzip") if target=="/module.js" else stream(CODE)
             plan,obs=self.plan(markup,deliver)
             self.assertEqual(plan,[("m",CODE.decode())])
             self.assertEqual(obs[1]["status"],200)
 
-    def test_full_batch_uses_fixed_shares_and_keeps_source_order(self):
+    def test_full_batch_reuses_earlier_shares_and_keeps_source_order(self):
         data=padded(250*K)
         markup="".join(module(CODE,f"/{i}.js") for i in range(23))+module(data)
         def deliver(key,pool,target,*args):
             return stream(data if target=="/module.js" else CODE,known=True)
         plan,obs=self.plan(markup,deliver)
-        self.assertEqual(plan,[("m",CODE.decode())]*23)
+        self.assertEqual(plan,[("m",CODE.decode())]*23+[("m",data.decode())])
         self.assertEqual([r["id"] for r in obs],list(range(1,25)))
+
+    def test_reverse_completion_order_cannot_change_the_accepted_set(self):
+        import time
+        large=padded(250*K)
+        markup="".join(module(large if i==11 else CODE,f"/{i}.js") for i in range(24))
+        outcomes=[]
+        for reverse in (False,True):
+            def deliver(key,pool,target,*args):
+                index=int(target[1:-3])
+                time.sleep((index if reverse else 23-index)*0.0002)
+                return stream(large if index==11 else CODE,known=True)
+            plan,_=self.plan(markup,deliver)
+            outcomes.append([len(source) for _,source in plan])
+        self.assertEqual(outcomes[0],outcomes[1])
+        self.assertEqual(len(outcomes[0]),24)
+        self.assertEqual(outcomes[0][11],len(large.decode()))
+
+    def test_earlier_large_candidate_wins_reused_credit_regardless_of_wakeup(self):
+        import time
+        from assets import _OrderedScriptBudget
+        for delay_first,delay_second in ((0.01,0),(0,0.01)):
+            budget=_OrderedScriptBudget(3,3*128*K,128*K,time.monotonic()+1)
+            shares=[budget.share(i) for i in range(3)]
+            outcomes={}
+            def borrow(rank,delay):
+                time.sleep(delay)
+                try:
+                    shares[rank].grow(128*K,1024*K,192*K)
+                    outcomes[rank]="accepted"
+                except ValueError:
+                    outcomes[rank]="blocked"
+                finally:
+                    shares[rank].release(0)
+                    shares[rank].accept()
+            later=threading.Thread(target=borrow,args=(2,delay_second))
+            earlier=threading.Thread(target=borrow,args=(1,delay_first))
+            later.start()
+            earlier.start()
+            shares[0].release(64*K)
+            shares[0].accept()
+            earlier.join(1)
+            later.join(1)
+            self.assertFalse(earlier.is_alive() or later.is_alive())
+            self.assertEqual(outcomes,{1:"accepted",2:"blocked"})
+
+    def test_timeout_rejection_is_swept_when_earlier_ranks_finish(self):
+        import time
+        from assets import _OrderedScriptBudget
+        budget=_OrderedScriptBudget(3,3*128*K,128*K,time.monotonic()-1)
+        shares=[budget.share(i) for i in range(3)]
+        with self.assertRaises(TimeoutError):
+            shares[2].grow(128*K,1024*K,128*K+1)
+        shares[2].reject()
+        for share in shares[:2]:
+            share.release(128*K)
+            share.accept()
+        self.assertEqual(budget.prefix,3)
+        self.assertEqual(budget.spare,256*K)
+
+    def test_late_758_kib_response_reuses_only_earlier_unused_reservations(self):
+        bodies=[padded(90*K) for _ in range(18)]+[padded(758*K)]+[padded(20*K) for _ in range(5)]
+        markup="".join(module(body,f"/{i}.js") for i,body in enumerate(bodies))
+        def deliver(key,pool,target,*args):
+            return stream(bodies[int(target[1:-3])],known=True)
+        plan,obs=self.plan(markup,deliver)
+        self.assertEqual([row.get("status") for row in obs],[200]*24)
+        self.assertLessEqual(sum(len(source.encode()) for _,source in plan),1024*K)
+        self.assertLess(sum(map(len,bodies)),3*1024*K)
+
+    def test_waiting_growth_never_starves_a_later_small_script(self):
+        release_first=threading.Event()
+        first_done=threading.Event()
+        later_started=[]
+        large=padded(128*K+1)
+        markup="".join(module(large if 1<=i<=5 else CODE,f"/{i}.js") for i in range(24))
+        def deliver(key,pool,target,*args):
+            rank=int(target[1:-3])
+            if rank==0:
+                try:
+                    if not release_first.wait(0.5):
+                        raise TimeoutError("later script was starved")
+                    return stream(CODE,known=True)
+                finally:
+                    first_done.set()
+            if rank==6:
+                later_started.append(not first_done.is_set())
+                release_first.set()
+            return stream(large if 1<=rank<=5 else CODE,known=True)
+        plan,obs=self.plan(markup,deliver)
+        self.assertEqual(later_started,[True])
+        self.assertEqual(obs[0].get("status"),200)
+        self.assertEqual([row.get("status") for row in obs[6:]],[200]*18)
+        self.assertIn(("m",CODE.decode()),plan)
 
     def test_large_scripts_do_not_expand_total_code_allowance(self):
         data=padded(320*K)
@@ -118,6 +211,31 @@ class ModuleBudget(unittest.TestCase):
             self.assertEqual(sorted(job.result() for job in jobs),[0]*5+[384*K])
         self.assertEqual(budget.spare,0)
 
+    def test_ordered_growth_and_decoding_cannot_cross_the_shared_deadline(self):
+        import time
+        import zlib
+        from assets import _OrderedScriptBudget, _ScriptBudget, JS_MEDIA
+        from transport import fetch, origin
+        expired=_OrderedScriptBudget(1,384*K,128*K,time.monotonic()-1)
+        with self.assertRaises(TimeoutError):
+            expired.share(0).grow(128*K,384*K,128*K+1)
+
+        encoded=gzip.compress(padded(180*K))
+        real_decompressobj=zlib.decompressobj
+        class SlowDecoder:
+            def __init__(self,*args):
+                self.inner=real_decompressobj(*args)
+            def decompress(self,*args):
+                time.sleep(0.03)
+                return self.inner.decompress(*args)
+            def __getattr__(self,name):
+                return getattr(self.inner,name)
+        with patch("transport._exchange",return_value=stream(encoded,"gzip",known=True)), \
+                patch("transport.zlib.decompressobj",SlowDecoder),self.assertRaises(TimeoutError):
+            fetch(SITE,"compatible",media_types=JS_MEDIA,within=origin(SITE),
+                  deadline=time.monotonic()+0.01,max_bytes=128*K,_batch=object(),raw_body=True,
+                  _budget=_ScriptBudget(256*K),_ceiling=384*K)
+
     def test_encoded_and_decoded_costs_and_partial_failures(self):
         import os
         from assets import _ScriptBudget, JS_MEDIA
@@ -129,6 +247,7 @@ class ModuleBudget(unittest.TestCase):
                 result=fetch(SITE,"compatible",media_types=JS_MEDIA,within=origin(SITE),
                              max_bytes=128*K,_batch=object(),raw_body=True,_budget=budget,_ceiling=384*K)
             self.assertEqual(result.body,data)
+            self.assertEqual(result.resource_bytes,max(len(data),len(encoded)))
             self.assertEqual(budget.spare,384*K-max(len(data),len(encoded)))
         budget=_ScriptBudget(256*K)
         res=stream(padded(384*K),known=True)
@@ -138,7 +257,17 @@ class ModuleBudget(unittest.TestCase):
                   _batch=object(),raw_body=True,_budget=budget,_ceiling=384*K)
         self.assertEqual(budget.spare,0)
 
-    def test_full_batch_never_exceeds_encoded_or_decoded_budget(self):
+    def test_shared_url_keeps_each_tags_encoded_and_decoded_ceiling(self):
+        from assets import assets, JS_MEDIA
+        data=padded(128*K)
+        reply=Reply(data,SITE+"shared.js","text/javascript","","","",resource_bytes=128*K+1)
+        with patch("assets.context",return_value=object()),patch("assets.fetch",return_value=reply):
+            found=assets([(1,"/shared.js"),(2,"/shared.js")],SITE,SITE,"compatible",None,
+                         media=JS_MEDIA,count=24,size=128*K,raw_keys=(1,2),
+                         key_ceilings={1:128*K,2:1024*K})
+        self.assertEqual(found,{2:data})
+
+    def test_full_batch_never_accepts_beyond_encoded_or_decoded_budget(self):
         # Reserve all 24 shares. Half the body streams ask for more. No
         # response can give back a byte. A failed transfer never pays twice.
         big=padded(128*K+1)
@@ -149,5 +278,35 @@ class ModuleBudget(unittest.TestCase):
                 return stream(gzip.compress(big),"gzip")
             return stream(small,known=True)
         plan,obs=self.plan(html,deliver)
+        # Twelve transfers succeed, but the independent 1 MiB source limit
+        # still admits only eight 128 KiB modules for execution.
         self.assertEqual(len(plan),8)
         self.assertEqual([r["id"] for r in obs if r.get("status")==200],list(range(1,25,2)))
+
+    def test_unframed_oversize_probe_is_one_unaccepted_byte_per_response(self):
+        data=padded(128*K+1)
+        html="".join(module(data,f"/{i}.js") for i in range(24))
+        read_bytes=0
+        def deliver(*args):
+            record=stream(data)
+            read=record[1].read1.side_effect
+            def counted(size):
+                nonlocal read_bytes
+                part=read(size)
+                read_bytes += len(part)
+                return part
+            record[1].read1.side_effect=counted
+            return record
+        plan,obs=self.plan(html,deliver)
+        self.assertEqual(plan,[])
+        self.assertFalse(any("status" in row for row in obs))
+        self.assertEqual(read_bytes,24*(128*K+1))
+
+    def test_exact_unknown_length_batch_needs_no_payload_byte_for_eof(self):
+        data=padded(128*K)
+        html="".join(module(data,f"/{i}.js") for i in range(24))
+        for encoding,body in (("identity",data),("gzip",gzip.compress(data))):
+            with self.subTest(encoding=encoding):
+                plan,obs=self.plan(html,lambda *a:stream(body,encoding))
+                self.assertEqual(len(plan),8)
+                self.assertEqual([row.get("status") for row in obs],[200]*24)

@@ -2,7 +2,7 @@
 from collections import deque
 from concurrent.futures import FIRST_COMPLETED, ThreadPoolExecutor, wait
 from http.client import HTTPException
-from threading import Lock
+from threading import Condition, Lock
 from time import monotonic
 from urllib.parse import urljoin
 
@@ -85,9 +85,86 @@ class _ScriptBudget:
             self.spare += unused
 
 
+class _OrderedScriptBudget:
+    """Bound accepted representations and publish credit in document order."""
+    def __init__(self, count, total, base, deadline):
+        if count<1 or total<count*base:
+            raise ValueError("Invalid script budget.")
+        self.condition = Condition()
+        self.spare = total-count*base
+        self.done = [False]*count
+        self.credits = [0]*count
+        self.prefix = 0
+        self.deadline = deadline
+        self.on_wait = None
+        self.replaced = set()
+
+    def share(self, rank):
+        return _OrderedScriptShare(self,rank)
+
+    def grow(self, rank, current, ceiling, required):
+        with self.condition:
+            while True:
+                remaining = self.deadline-monotonic()
+                if remaining<=0:
+                    raise TimeoutError("Script budget deadline reached.")
+                if self.prefix >= rank:
+                    break
+                if rank not in self.replaced:
+                    self.replaced.add(rank)
+                    if self.on_wait is not None:
+                        self.on_wait()
+                    remaining = self.deadline-monotonic()
+                    if remaining<=0:
+                        raise TimeoutError("Script budget deadline reached.")
+                self.condition.wait(remaining)
+            available = min(ceiling-current,self.spare)
+            if available < required-current:
+                raise ValueError("Script response exceeds the available budget.")
+            grant = min(available,max(required-current,65536))
+            self.spare -= grant
+            return current+grant
+
+    def finish(self, rank, unused):
+        with self.condition:
+            if self.done[rank]:
+                return
+            self.done[rank] = True
+            self.credits[rank] = unused
+            while self.prefix<len(self.done) and self.done[self.prefix]:
+                self.spare += self.credits[self.prefix]
+                self.prefix += 1
+            self.condition.notify_all()
+
+
+class _OrderedScriptShare:
+    def __init__(self, budget, rank):
+        self.budget, self.rank = budget, rank
+        self.unused = None
+        self.finished = False
+
+    def grow(self, current, ceiling, required):
+        return self.budget.grow(self.rank,current,ceiling,required)
+
+    def release(self, unused):
+        # Transport has completed, but the caller still validates status.
+        self.unused = unused
+
+    def accept(self):
+        if not self.finished:
+            self.finished = True
+            self.budget.finish(self.rank,self.unused if self.unused is not None else 0)
+
+    def reject(self):
+        if not self.finished:
+            self.finished = True
+            self.budget.finish(self.rank,0)
+
+
 def assets(refs, base, page, mode, cafile, *, media, count, size, jar=None, preview=None, raw_keys=(), startup=None,
            observations=None, module_keys=(), module_ceiling=0, module_addresses=None,
-           expanded_keys=(), expanded_ceiling=0, anonymous_keys=(), source_keys=(), url_policy=None):
+           expanded_keys=(), expanded_ceiling=0, anonymous_keys=(), source_keys=(), url_policy=None,
+           key_ceilings=None):
     site = origin(page)
     anonymous_keys = frozenset(anonymous_keys)
     source_keys = frozenset(source_keys)
@@ -106,39 +183,56 @@ def assets(refs, base, page, mode, cafile, *, media, count, size, jar=None, prev
             continue
     if not urls:
         return {}
-    # Give every admitted script URL a fixed, equal share. Up to eight URLs
-    # retain the old 384 KiB ceiling; larger batches divide the same 3 MiB.
-    # Unlike a completion-driven pool, admission cannot change with network
-    # timing. A failed attempt is not backfilled and duplicates cost one share.
-    eligible_ceiling = max(module_ceiling,expanded_ceiling,size)
-    batch_ceiling = max(size,min(eligible_ceiling,count*size//len(urls)))
+    # Every admitted script URL keeps a 128 KiB reservation. An expandable
+    # URL may reuse only spare capacity and unused reservations from a
+    # completed prefix in document order. Network timing cannot choose a
+    # winner, failures return nothing and duplicates cost one reservation.
     connections = startup if startup is not None else AssetPool()
     tls = connections.begin(page,mode,cafile,jar,media)
     progressive = media == IMAGES and preview is not None
     queued = monotonic()
     deadline = queued + (8 if progressive else 4)
+    script_budget = (_OrderedScriptBudget(len(urls),count*size,size,deadline)
+                     if media==JS_MEDIA else None)
+    shares = ({url:script_budget.share(index) for index,url in enumerate(urls)}
+              if script_budget else {})
+
+    def key_ceiling(key):
+        if key_ceilings is not None:
+            return key_ceilings.get(key,size)
+        if key in expanded_keys:
+            return expanded_ceiling
+        if key in module_keys:
+            return module_ceiling
+        return size
 
     def load(url, row):
+        share = shares.get(url)
         if row is not None:
             started = monotonic()
             row["queued_ms"] = round((started-queued)*1000,1)
         try:
             target = origin(url)
             raw = raw_keys and any(key in raw_keys for key in urls[url])
-            expanded = any(key in module_keys or key in expanded_keys for key in urls[url])
             constrained = any(key in source_keys for key in urls[url])
-            limit = batch_ceiling if expanded else size
-            reply = fetch(url,mode,cafile,within=target,deadline=deadline,media_types=media,max_bytes=limit,_batch=tls,
+            limit = max(size,*(key_ceiling(key) for key in urls[url]))
+            reply = fetch(url,mode,cafile,within=target,deadline=deadline,media_types=media,max_bytes=size if share else limit,_batch=tls,
                           _pool=connections, **({"raw_body":True} if raw else {}),
                           **({"jar":jar} if jar and target==site else {}),
                           **({"url_policy":url_policy} if constrained and url_policy else {}),
-                          **({"resource_origin":site} if target!=site else {}))
+                          **({"resource_origin":site} if target!=site else {}),
+                          **({"_budget":share,"_ceiling":limit} if share else {}))
             if row is not None:
                 row["status"] = reply.status
             # Script bodies execute only after a complete successful response.
             # Do not let a partial body bypass the per-element CSP decision.
             if media==JS_MEDIA and reply.status != 200:
                 return {}
+            if share:
+                share.accept()
+            body_bytes = (len(reply.body) if isinstance(reply.body,bytes)
+                          else len(reply.body.encode("utf-8")))
+            resource_bytes = reply.resource_bytes or body_bytes
             if module_addresses is not None and reply.status == 200 and reply.address == url:
                 # Only a direct response can bind its original import path.
                 # The caller still has to admit the bytes for each individual tag.
@@ -149,11 +243,10 @@ def assets(refs, base, page, mode, cafile, *, media, count, size, jar=None, prev
                     return {}
                 # One download can serve tags with different integrity metadata,
                 # and ordinary scripts which keep their existing charset handling.
-                keys = urls[url]
-                if len(reply.body)>size:
-                    # A fixed-share tag sharing a larger response cannot
-                    # inherit another element's expanded allowance.
-                    keys = [key for key in keys if key in module_keys or key in expanded_keys]
+                # A stricter tag sharing a URL cannot inherit another
+                # element's larger per-file allowance.
+                keys = ([key for key in urls[url] if resource_bytes<=key_ceiling(key)]
+                        if media==JS_MEDIA else urls[url])
                 plain = [key for key in keys if key not in raw_keys]
                 batch = dict.fromkeys(plain, decode_text(reply.body,reply.charset)) if plain else {}
                 if reply.status == 200:
@@ -162,12 +255,16 @@ def assets(refs, base, page, mode, cafile, *, media, count, size, jar=None, prev
             data = reply.body
             if media==IMAGES and (reply.media=="image/svg+xml" or data.lstrip().startswith(b"<")):
                 data = svg_paths(data)
-            return dict.fromkeys(urls[url],data) if data is not None else {}
+            keys = ([key for key in urls[url] if resource_bytes<=key_ceiling(key)]
+                    if media==JS_MEDIA else urls[url])
+            return dict.fromkeys(keys,data) if data is not None else {}
         except (OSError, ValueError, HTTPException) as exc:
             if row is not None:
                 row.update(error=type(exc).__name__,network_phase=network_phase(exc))
             return {}
         finally:
+            if share:
+                share.reject()
             if row is not None:
                 row["ms"] = round((monotonic()-started)*1000,1)
 
@@ -191,7 +288,11 @@ def assets(refs, base, page, mode, cafile, *, media, count, size, jar=None, prev
 
     try:
         # Keep each of the first four script workers busy without waiting on
-        # the caller. Only add workers if a backlog remains after 25 ms.
+        # the caller. Add up to two ordinary backlog workers after 25 ms. A
+        # worker that waits for document-order budget credit gets one bounded
+        # replacement, so it cannot starve a later small script. Ordinary
+        # batches therefore retain 4--6 workers; the hard ceiling is one per
+        # admitted URL.
         if media==JS_MEDIA and len(queue)>4:
             def drain():
                 loaded = {}
@@ -201,13 +302,31 @@ def assets(refs, base, page, mode, cafile, *, media, count, size, jar=None, prev
                     except IndexError:
                         return loaded
                     loaded[url] = load(url, row)
-            with ThreadPoolExecutor(max_workers=6) as pool:
-                workers = [pool.submit(drain) for _ in range(4)]
-                wait(workers,timeout=max(0,queued+0.025-monotonic()),return_when=FIRST_COMPLETED)
-                if queue:
-                    workers.extend(pool.submit(drain) for _ in range(min(2,len(queue))))
+            worker_limit = min(count,len(queue))
+            with ThreadPoolExecutor(max_workers=worker_limit) as pool:
+                workers = []
+                worker_lock = Lock()
+                def replace_waiter():
+                    with worker_lock:
+                        if queue and len(workers)<worker_limit:
+                            workers.append(pool.submit(drain))
+                if script_budget is not None:
+                    script_budget.on_wait = replace_waiter
+                for _ in range(4):
+                    replace_waiter()
+                with worker_lock:
+                    initial = list(workers)
+                wait(initial,timeout=max(0,queued+0.025-monotonic()),return_when=FIRST_COMPLETED)
+                for _ in range(2):
+                    replace_waiter()
                 merged = {}
-                for worker in workers:
+                index = 0
+                while True:
+                    with worker_lock:
+                        if index==len(workers):
+                            break
+                        worker = workers[index]
+                        index += 1
                     merged.update(worker.result())
                 return {key:value for url in urls for key,value in merged[url].items()}
 

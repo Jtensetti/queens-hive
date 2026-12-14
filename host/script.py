@@ -18,7 +18,8 @@ MAX_EXTERNAL_SCRIPTS = 24
 MAX_MODULE_PATHS = 24
 MAX_SCRIPT_BYTES = 1024 * 1024
 SCRIPT_SHARE_BYTES = 128 * 1024
-SCRIPT_FILE_BYTES = 384 * 1024
+SCRIPT_VERIFIED_BYTES = 384 * 1024
+SCRIPT_FILE_BYTES = MAX_SCRIPT_BYTES
 
 
 class ScriptPlan(list):
@@ -122,15 +123,23 @@ def scripts(tree, address, mode, cafile, jar=None, *, policy=None, observations=
         if len(planned) == MAX_SCRIPT_CANDIDATES:
             break
     refs = [(ref, attrs["src"]) for ref, _, attrs, _ in planned if attrs.get("src")]
-    # One four-second batch may attempt 24 unique URLs. It divides a fixed
-    # 3 MiB deterministically: 384 KiB each through eight URLs, decreasing to
-    # 128 KiB at 24. Pinned classic scripts remain fixed at 128 KiB.
+    # One four-second batch may attempt 24 unique URLs. Every URL keeps a
+    # 128 KiB share of the fixed 3 MiB accepted-representation total. Eligible
+    # scripts may reuse only earlier unused shares, in document order, up to
+    # 1 MiB per file. An unframed oversize check may consume one validation
+    # byte per response, but never returns or executes it. Pinned classic
+    # scripts remain fixed at 128 KiB.
     external_refs = {ref for ref,_,attrs,_ in planned if attrs.get("src")}
     module_keys = {ref for ref,kind,attrs,_ in planned if kind=="m" and attrs.get("src")}
     expanded_keys = (external_refs - pinned_refs) | module_keys
+    key_ceilings = {ref:(SCRIPT_FILE_BYTES if ref in module_keys else
+                         SCRIPT_SHARE_BYTES if ref in pinned_refs else
+                         SCRIPT_VERIFIED_BYTES if ref in integrity else SCRIPT_FILE_BYTES)
+                    for ref in external_refs}
     addresses = {}
     options = {"module_keys":module_keys, "module_ceiling":SCRIPT_FILE_BYTES,
-               "expanded_keys":expanded_keys, "expanded_ceiling":SCRIPT_FILE_BYTES}
+               "expanded_keys":expanded_keys, "expanded_ceiling":SCRIPT_FILE_BYTES,
+               "key_ceilings":key_ceilings}
     if anonymous_refs:
         options["anonymous_keys"] = anonymous_refs
     if source_refs:

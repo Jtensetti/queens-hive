@@ -179,4 +179,7 @@ class PinnedScripts(unittest.TestCase):
         self.assertEqual(self.run_page(bundle),("active",24,["Öppet"]))
         large=CODE+b" "*(384*1024)
         self.assertEqual(self.run_page('<script src="/large.js"></script>',data=large),
+                         ("active",1,["Öppet"]))
+        oversized=CODE+b" "*(1024*1024)
+        self.assertEqual(self.run_page('<script src="/large.js"></script>',data=oversized),
                          ("blocked-csp",1,["Stängt"]))

@@ -37,6 +37,7 @@ class Reply:
     policies: tuple = ()
     status: int = 200
     charset: str | None = None
+    resource_bytes: int = 0
 
 
 def decode_text(data, charset):
@@ -87,6 +88,11 @@ def _fetch_timeout(deadline):
     if remaining <= 0:
         raise TimeoutError("Resource deadline reached.")
     return remaining
+
+
+def _io_timeout(deadline, fetch_api):
+    remaining = _fetch_timeout(deadline)
+    return remaining if fetch_api else min(3,remaining)
 
 
 def idle_usable(conn, since):
@@ -156,12 +162,14 @@ def _exchange(key, pool, target, method, body, headers, deadline, fetch_api):
                 allowed.update(("prime256v1", "p-256"))
             if not group or group.lower() not in allowed:
                 raise ValueError("TLS peer selected a group outside the active policy.")
+            if deadline is not None:
+                sock.settimeout(_io_timeout(deadline,fetch_api))
             conn.request(method, target, body=body, headers=headers)
-            # Keep the short connection timeout, but let a connected Fetch
-            # wait for response headers within its existing shared deadline.
-            if fetch_api and deadline is not None:
-                sock.settimeout(_fetch_timeout(deadline))
-            return conn, conn.getresponse(), group, tls, cipher
+            # Connect, request transmission and response headers all consume
+            # the same absolute resource deadline.
+            if deadline is not None:
+                sock.settimeout(_io_timeout(deadline,fetch_api))
+            return conn, conn.getresponse(), group, tls, cipher, sock
         except (RemoteDisconnected, ConnectionResetError, BrokenPipeError, ssl.SSLEOFError):
             conn.close()
             if not reused or fetch_api:
@@ -208,9 +216,13 @@ def fetch(address, mode, cafile=None, *, media_types=("text/html", "text/plain")
             headers["Cookie"] = cookies
         key = (ctx, mode, host, port, jar)
         pool = _pool if method == "GET" and within is not None and not fetch_api else _initial
-        conn, response, group, tls, cipher = _exchange(key, pool, target, method, body, headers, deadline, fetch_api)
+        exchange = _exchange(key, pool, target, method, body, headers, deadline, fetch_api)
+        conn, response, group, tls, cipher = exchange[:5]
+        read_sock = exchange[5] if len(exchange)>5 else conn.sock
         reusable = False
         try:
+            if deadline is not None:
+                _fetch_timeout(deadline)
             if jar is not None:
                 jar.accept(address, response.headers)
             if response.status in (301, 302, 303, 307, 308):
@@ -246,14 +258,27 @@ def fetch(address, mode, cafile=None, *, media_types=("text/html", "text/plain")
             while len(chunks) <= max_bytes:
                 if deadline is not None:
                     left = _fetch_timeout(deadline)
-                    if fetch_api and conn.sock is not None:
-                        conn.sock.settimeout(left)
+                    if read_sock is not None:
+                        try:
+                            read_sock.settimeout(left if fetch_api else min(3,left))
+                        except OSError:
+                            if response.isclosed() is True:
+                                break
+                            raise
                 if _budget is not None and len(chunks)==max_bytes:
                     if response.length==0 or response.isclosed() is True:
                         break
-                    # An unframed stream needs room to check for EOF. Never
-                    # accept its truncated prefix or read beyond a reservation.
+                    # Probe an unframed boundary before borrowing. An exact
+                    # fit must not need a fictitious accepted payload byte
+                    # merely to observe EOF. If growth is denied, at most this
+                    # one validation byte was read; it is never retained,
+                    # returned or executed.
+                    probe = response.read1(1)
+                    if not probe:
+                        break
                     max_bytes = _budget.grow(max_bytes,_ceiling,max_bytes+1)
+                    chunks.extend(probe)
+                    continue
                 remaining = max_bytes-len(chunks) + int(_budget is None)
                 part = response.read1(min(65536,remaining))
                 if not part:
@@ -264,17 +289,28 @@ def fetch(address, mode, cafile=None, *, media_types=("text/html", "text/plain")
             if len(chunks) > max_bytes:
                 raise ValueError("Response exceeds the size limit.")
             data = bytes(chunks)
+            if deadline is not None:
+                _fetch_timeout(deadline)
             if encoding != "identity":
                 unpack = zlib.decompressobj(zlib.MAX_WBITS + (16 if encoding == "gzip" else 0))
                 try:
                     data = unpack.decompress(data,max_bytes+int(_budget is None))
                     while _budget is not None and not unpack.eof and len(data)==max_bytes:
+                        # Let zlib consume an exact-fit stream trailer before
+                        # asking the shared payload budget for another byte.
+                        # A denied one-byte probe is never retained or returned.
+                        probe = unpack.decompress(unpack.unconsumed_tail,1)
+                        if not probe:
+                            break
                         max_bytes = _budget.grow(max_bytes,_ceiling,max_bytes+1)
+                        data += probe
                         data += unpack.decompress(unpack.unconsumed_tail,max_bytes-len(data))
                 except zlib.error as exc:
                     raise ValueError("Invalid compressed response.") from exc
                 if len(data)>max_bytes or not unpack.eof or unpack.unused_data:
                     raise ValueError("Compressed response exceeds the limit or is incomplete.")
+            if deadline is not None:
+                _fetch_timeout(deadline)
             if (media.startswith("image/") or media=="video/mp4") and "*/*" not in media_types:
                 reply = Reply(data, address, media, tls, group, cipher, status=response.status)
             else:
@@ -284,6 +320,9 @@ def fetch(address, mode, cafile=None, *, media_types=("text/html", "text/plain")
                 policies = tuple(response.headers.get_all("Content-Security-Policy", []))
                 reply = Reply(decoded, address, media, tls, group, cipher, bool(policies), policies, response.status,
                               charset if raw_body else None)
+            reply.resource_bytes = max(len(chunks),len(data))
+            if deadline is not None:
+                _fetch_timeout(deadline)
             if _budget is not None:
                 # The larger representation pays for the bytes in transit
                 # as well as the decompressed bytes retained for SRI.
