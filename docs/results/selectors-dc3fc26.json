@@ -1,0 +1,325 @@
+{
+  "baseline": "6c44b932b1b8dda5fd02dd27c78f3ac9ea39af91",
+  "candidate": "dc3fc2628b5cda20c1ffb8fe035fcb3b1172312e",
+  "selector_diagnostic": {
+    "revision": "58cc52bbd79d7894a8783f5d7a11aab962d5c208",
+    "lock_sha256": "991bdbe6106f91c27c46100a7887f4d29d50baa11c3b11cc155101567c641b9f",
+    "method": "tests/wpt_selectors.py, parsed DOM, isolated local Playwright references. Diagnostic exits nonzero on Crownboard. No parsing-time, frame, performance or platform parity claim.",
+    "excluded": {
+      "ParentNode-querySelector-All.html": "requires helpers and a child frame",
+      "ParentNode-querySelector-All-content.html": "frame fixture without tests"
+    },
+    "totals": {
+      "base117": {
+        "registered": 155,
+        "passed": 65,
+        "failed": 90,
+        "incomplete": [
+          "ParentNode-querySelector-class-change.html",
+          "ParentNode-querySelector-namespace-tagname-attribute.html",
+          "ParentNode-querySelectorAll-namespace.html",
+          "ParentNode-querySelectorAll-removed-elements.html",
+          "ParentNode-querySelectors-namespaces.html"
+        ],
+        "sha256": "a628826ca64dec8c7a2c23c5b978004cc20674230000b76b3d0fc4c3a48f066a"
+      },
+      "crownboard": {
+        "registered": 155,
+        "passed": 129,
+        "failed": 26,
+        "incomplete": [
+          "ParentNode-querySelector-class-change.html",
+          "ParentNode-querySelector-namespace-tagname-attribute.html",
+          "ParentNode-querySelectorAll-namespace.html",
+          "ParentNode-querySelectorAll-removed-elements.html",
+          "ParentNode-querySelectors-namespaces.html"
+        ],
+        "sha256": "6207fdd01b7538a1e842230301090b9e69cd63efda91aebfae552a103d42c876"
+      },
+      "chromium": {
+        "registered": 166,
+        "passed": 166,
+        "failed": 0,
+        "incomplete": [],
+        "version": "158.0.8127.0"
+      },
+      "firefox": {
+        "registered": 166,
+        "passed": 166,
+        "failed": 0,
+        "incomplete": [],
+        "version": "153.0"
+      },
+      "webkit": {
+        "registered": 166,
+        "passed": 166,
+        "failed": 0,
+        "incomplete": [],
+        "version": "26.5"
+      }
+    },
+    "lost_passing_cases": [],
+    "columns": [
+      "registered_both_CB",
+      "passed_base117",
+      "passed_crownboard",
+      "passed_chromium",
+      "passed_firefox",
+      "passed_webkit"
+    ],
+    "files": {
+      "ParentNode-querySelector-All-comma-selector.html": [2, 2, 2, 2, 2, 2],
+      "ParentNode-querySelector-All-multiple-not.html": [1, 1, 1, 1, 1, 1],
+      "ParentNode-querySelector-All-scope.html": [8, 6, 6, 8, 8, 8],
+      "ParentNode-querySelector-argument-stringification.html": [3, 3, 3, 3, 3, 3],
+      "ParentNode-querySelector-attribute-change.html": [7, 7, 7, 7, 7, 7],
+      "ParentNode-querySelector-basic-has.html": [1, 1, 1, 1, 1, 1],
+      "ParentNode-querySelector-case-insensitive.html": [2, 2, 2, 2, 2, 2],
+      "ParentNode-querySelector-class-change.html": [6, 0, 0, 6, 6, 6],
+      "ParentNode-querySelector-dupe-id.html": [2, 0, 0, 2, 2, 2],
+      "ParentNode-querySelector-empty-attribute-value.html": [2, 2, 2, 2, 2, 2],
+      "ParentNode-querySelector-escapes.html": [68, 9, 68, 68, 68, 68],
+      "ParentNode-querySelector-external-siblings.html": [4, 0, 0, 4, 4, 4],
+      "ParentNode-querySelector-host-pseudo-class.html": [1, 0, 0, 1, 1, 1],
+      "ParentNode-querySelector-hyphen-prefix.html": [4, 2, 4, 4, 4, 4],
+      "ParentNode-querySelector-innerHTML.html": [1, 0, 0, 1, 1, 1],
+      "ParentNode-querySelector-invalid-comment-like.html": [3, 0, 3, 3, 3, 3],
+      "ParentNode-querySelector-is-nested-pseudo-class.html": [2, 2, 2, 2, 2, 2],
+      "ParentNode-querySelector-is-not.html": [1, 1, 1, 1, 1, 1],
+      "ParentNode-querySelector-last-child-combinator.html": [1, 1, 1, 1, 1, 1],
+      "ParentNode-querySelector-matches.html": [4, 4, 4, 4, 4, 4],
+      "ParentNode-querySelector-namespace-tagname-attribute.html": [0, 0, 0, 8, 8, 8],
+      "ParentNode-querySelector-nested-nth-child.html": [1, 0, 0, 1, 1, 1],
+      "ParentNode-querySelector-nested.html": [1, 1, 1, 1, 1, 1],
+      "ParentNode-querySelector-nth-of-type-complex.html": [1, 0, 0, 1, 1, 1],
+      "ParentNode-querySelector-orphan-scope.html": [2, 2, 2, 2, 2, 2],
+      "ParentNode-querySelector-parent-context.html": [1, 0, 0, 1, 1, 1],
+      "ParentNode-querySelector-scope-in-not.html": [1, 1, 1, 1, 1, 1],
+      "ParentNode-querySelector-scope.html": [4, 2, 2, 4, 4, 4],
+      "ParentNode-querySelector-shadowroot-nth-child.html": [1, 0, 0, 1, 1, 1],
+      "ParentNode-querySelector-svg-not-root.html": [1, 0, 0, 1, 1, 1],
+      "ParentNode-querySelector-tag-case.html": [6, 6, 6, 6, 6, 6],
+      "ParentNode-querySelectorAll-case-insensitive-attribute-flag.html": [2, 2, 2, 2, 2, 2],
+      "ParentNode-querySelectorAll-namespace.html": [0, 0, 0, 1, 1, 1],
+      "ParentNode-querySelectorAll-nested-not-has.html": [1, 1, 1, 1, 1, 1],
+      "ParentNode-querySelectorAll-not-descendant.html": [1, 0, 0, 1, 1, 1],
+      "ParentNode-querySelectorAll-removed-elements.html": [0, 0, 0, 1, 1, 1],
+      "ParentNode-querySelectorAll-scope-change.html": [1, 0, 0, 1, 1, 1],
+      "ParentNode-querySelectorAll-scope-colon-id-class.html": [2, 2, 2, 2, 2, 2],
+      "ParentNode-querySelectorAll-svg-append.html": [2, 1, 1, 2, 2, 2],
+      "ParentNode-querySelectorAll-svg-class.html": [1, 1, 1, 1, 1, 1],
+      "ParentNode-querySelectors-exclusive.html": [1, 1, 1, 1, 1, 1],
+      "ParentNode-querySelectors-namespaces.html": [0, 0, 0, 1, 1, 1],
+      "ParentNode-querySelectors-space-and-dash-attribute-value.html": [2, 2, 2, 2, 2, 2]
+    },
+    "manual": {
+      "checks": 61,
+      "chromium": 61,
+      "firefox": 61,
+      "webkit": 60,
+      "webkit_difference": "Element.matches with escaped asterisk type selector",
+      "literal_star_class_width_px": [93, 7]
+    }
+  },
+  "css_projection": {
+    "environment": "Linux x86_64, EPYC 9V74, Python 3.15.2, 1280 CSS px, one saved homepage, 7 saved stylesheets",
+    "method": "CPU ms, 2 warm-ups then 20 alternating pairs. Same outputs on this sample. Excludes startup, network, JS and paint. Full replay refused, legacy capture missing a requested script and fresh capture lacks a policy in the HTTP headers.",
+    "html_sha256": "7002cb58d04f7558e7fe6ff101eb827f6e450532823bd4cd78ac04d41f328f12",
+    "css_sha256": "e17612040fc52b84652084332cc27561893dc13066c3f6b697c6d30a69fcd72d",
+    "prepare": {
+      "base117": {
+        "median_ms": 16.5525,
+        "p95_ms": 24.451,
+        "cpu_ms": [16.049, 15.589, 15.643, 24.451, 19.322, 24.389, 24.563, 18.947, 16.032, 15.74, 16.023, 15.567, 17.862, 16.506, 16.451, 17.988, 16.599, 16.436, 17.061, 16.947]
+      },
+      "crownboard": {
+        "median_ms": 17.167,
+        "p95_ms": 25.313,
+        "cpu_ms": [15.666, 15.042, 17.599, 25.373, 19.065, 21.649, 25.313, 24.943, 15.689, 15.23, 15.544, 15.899, 16.992, 18.369, 17.812, 18.11, 16.307, 16.262, 16.428, 17.342]
+      }
+    },
+    "measurement_sheets": {
+      "base117": {
+        "median_ms": 11.4265,
+        "p95_ms": 16.064,
+        "cpu_ms": [11.999, 11.277, 11.855, 11.281, 11.399, 11.271, 11.296, 13.363, 12.577, 11.454, 12.467, 10.519, 11.151, 15.722, 12.462, 10.993, 10.499, 16.064, 16.645, 11.241]
+      },
+      "crownboard": {
+        "median_ms": 13.094,
+        "p95_ms": 17.117,
+        "cpu_ms": [13.092, 12.746, 14.986, 13.096, 13.375, 13.59, 17.117, 20.026, 14.189, 14.632, 14.109, 12.491, 13.024, 12.814, 12.333, 13.509, 12.399, 12.52, 12.069, 11.858]
+      }
+    }
+  },
+  "live_baseline": {
+    "run": "https://github.com/Jtensetti/queens-hive/actions/runs/49342281835/artifacts/16787210335",
+    "utc": "2026-12-14T17:05:07.989876+00:00",
+    "municipal_tabs": {
+      "https://www.trelleborg.se/": {
+        "query": "bibliotek",
+        "opened": true,
+        "stages_ms": {
+          "home": 7546.9,
+          "first_results": 6340.1,
+          "first_article": 6767.2,
+          "back": 6331.8,
+          "second_results": 1273.4,
+          "second_article": 5329.2
+        },
+        "address_updated": true,
+        "requests": 1,
+        "errors": 0,
+        "listener_errors": 0,
+        "restored": true,
+        "second": {
+          "query": "bygglov",
+          "opened": true,
+          "navigated": false,
+          "address_updated": true,
+          "errors": 0,
+          "listener_errors": 0
+        }
+      },
+      "https://malmo.se/": {
+        "opened": false,
+        "skipped": "previous_flow_incomplete"
+      },
+      "https://lund.se/": {
+        "opened": false,
+        "skipped": "previous_flow_incomplete"
+      },
+      "https://helsingborg.se/": {
+        "query": "bibliotek",
+        "opened": true,
+        "stages_ms": {
+          "home": 4960.6,
+          "expand_search": 410,
+          "first_results": 6600,
+          "first_article": 6206.8,
+          "back": 6919.1,
+          "second_results": 2100.6,
+          "second_article": 5042.2
+        },
+        "address_updated": true,
+        "requests": 1,
+        "errors": 2,
+        "listener_errors": 0,
+        "restored": true,
+        "second": {
+          "query": "bygglov",
+          "opened": true,
+          "navigated": false,
+          "address_updated": true,
+          "errors": 2,
+          "listener_errors": 0
+        }
+      },
+      "https://ystad.se/": {
+        "query": "bibliotek",
+        "opened": true,
+        "stages_ms": {
+          "home": 7817.9,
+          "first_results": 7148,
+          "first_article": 8217.9,
+          "back": 7294.1,
+          "second_results": 7148.4,
+          "second_article": 8400.6
+        },
+        "address_updated": true,
+        "requests": 0,
+        "errors": 4,
+        "listener_errors": 1,
+        "restored": true,
+        "second": {
+          "query": "bygglov",
+          "opened": true,
+          "navigated": true,
+          "address_updated": true,
+          "errors": 4,
+          "listener_errors": 1
+        }
+      }
+    },
+    "prior_failure": {
+      "https://malmo.se/": {
+        "query": "bibliotek",
+        "opened": false,
+        "stages_ms": {
+          "home": 10162.1
+        },
+        "failed_stage": "home",
+        "network_phase": "connect",
+        "error": "TimeoutError"
+      },
+      "https://lund.se/": {
+        "query": "bibliotek",
+        "opened": false,
+        "stages_ms": {
+          "home": 8680.9,
+          "first_results": 7694.8,
+          "first_article": 1
+        },
+        "address_updated": true,
+        "requests": 0,
+        "errors": 2,
+        "listener_errors": 0
+      }
+    }
+  },
+  "earlier_visual": {
+    "run": "https://github.com/Jtensetti/queens-hive/actions/runs/49338502586/artifacts/16787417525",
+    "commit": "8638050",
+    "trelleborg_vs_chrome": 4.55,
+    "versions": {
+      "chrome": "158.0.8127.108",
+      "chromium": "141.0.7390.37",
+      "webkit": "26.0",
+      "firefox": "142.0.1"
+    },
+    "addresses": 100,
+    "captured": {
+      "crownboard": 86,
+      "chrome": 91,
+      "chromium": 84,
+      "webkit": 93,
+      "firefox": 91
+    },
+    "pairs": {
+      "chromium_vs_chrome": {
+        "count": 82,
+        "median": 99.76,
+        "at_least_98": 65
+      },
+      "crownboard_vs_chrome": {
+        "count": 84,
+        "median": 3.4050000000000002,
+        "at_least_98": 0
+      },
+      "crownboard_vs_chromium": {
+        "count": 79,
+        "median": 4.1,
+        "at_least_98": 0
+      },
+      "crownboard_vs_firefox": {
+        "count": 83,
+        "median": 3.45,
+        "at_least_98": 0
+      },
+      "crownboard_vs_webkit": {
+        "count": 84,
+        "median": 3.16,
+        "at_least_98": 0
+      },
+      "firefox_vs_chrome": {
+        "count": 87,
+        "median": 91.66,
+        "at_least_98": 11
+      },
+      "webkit_vs_chrome": {
+        "count": 89,
+        "median": 89.11,
+        "at_least_98": 4
+      }
+    }
+  }
+}
