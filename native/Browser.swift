@@ -580,8 +580,11 @@ final class Browser: NSObject, NSApplicationDelegate, NSWindowDelegate, NSTextFi
         let config = spaces.active.tools[site] ?? SiteTools()
         let seed = cookieSeed(site)
         t.layoutWidth = viewport(t)
-        send(["address":t.address,"width":t.layoutWidth, "mode":t.mode.rawValue, "live":true, "progressive":true, "initiator":t.initiator,
-              "blockJS":spaces.active.blockJS == true, "cookies":seed, "custom":["site":site, "css":config.css, "js":startScript ?? config.js]], to:t)
+        let blocked = spaces.active.blockJS == true
+        var job: [String:Any] = ["address":t.address,"width":t.layoutWidth, "mode":t.mode.rawValue, "live":true, "progressive":true, "initiator":t.initiator,
+              "blockJS":blocked, "cookies":seed, "custom":["site":site, "css":config.css, "js":startScript ?? config.js]]
+        if let storage = t.storageSeed(for:site,blocked:blocked) { job["webStorage"] = storage }
+        send(job, to:t)
     }
 
     private func cookieSeed(_ site: String) -> Any {
@@ -630,6 +633,11 @@ final class Browser: NSObject, NSApplicationDelegate, NSWindowDelegate, NSTextFi
         do {
             var data = try JSONSerialization.data(withJSONObject: message)
             data.append(10)
+            // The host reads at most 1 MiB for the initial job, including LF.
+            if message["live"] as? Bool == true && data.count > 1024 * 1024 {
+                failed("Document exceeds the size limit.", in:t)
+                return
+            }
             try input.write(contentsOf: data)
         } catch { failed(error.localizedDescription, in: t); return }
         t.waiting = true
@@ -642,7 +650,11 @@ final class Browser: NSObject, NSApplicationDelegate, NSWindowDelegate, NSTextFi
     }
 
     private func received(_ page: Page?, error: String?, in t: Tab) {
-        guard let page else { failed(error ?? "Ogiltigt svar från dokumentprocessen.", in: t); return }
+        guard var page else { failed(error ?? "Ogiltigt svar från dokumentprocessen.", in: t); return }
+        if page.webStorage != nil {
+            let site = Workspaces.site(page.address)
+            t.acceptStorage(from:&page, site:site, blocked:spaces.active.blockJS == true)
+        }
         let isSearch = SearchProvider.originalQuery(t.requestAddress) != nil
         if page.provisional == true {
             guard t.page == nil, t.loading && t.waiting else { return }
@@ -813,7 +825,7 @@ final class Browser: NSObject, NSApplicationDelegate, NSWindowDelegate, NSTextFi
     @objc private func closeTab() {
         stopVideo()
         tab.y = scroll.contentView.bounds.origin.y
-        tab.stop(); tab.edits.removeAll(); tab.page = nil; recentlyClosed.append(tab)
+        tab.discardSession(); recentlyClosed.append(tab)
         if recentlyClosed.count > 16 { recentlyClosed.removeFirst() }
         tabs.remove(at:selected)
         if tabs.isEmpty { tabs = [freshTab()]; selected = 0; dismiss(); load(tab) }
@@ -1048,7 +1060,7 @@ final class Browser: NSObject, NSApplicationDelegate, NSWindowDelegate, NSTextFi
         return true
     }
     func applicationShouldTerminateAfterLastWindowClosed(_ sender: NSApplication) -> Bool { true }
-    func applicationWillTerminate(_ notification: Notification) { stopVideo(); tabs.forEach { $0.stop() } }
+    func applicationWillTerminate(_ notification: Notification) { stopVideo(); tabs.forEach { $0.discardSession() } }
 }
 
 extension Browser {
@@ -1155,7 +1167,7 @@ extension Browser {
     private func reset(to profile: Workspace) {
         stopVideo()
         if let sheet = window.attachedSheet { window.endSheet(sheet, returnCode:.cancel) }
-        for t in tabs + recentlyClosed { t.stop(); t.edits.removeAll(); t.page = nil }
+        for t in tabs + recentlyClosed { t.discardSession() }
         spaces.select(profile)
         recentlyClosed = []; tabs = [freshTab()]; selected = 0; cookies = [:]
         revision += 1; pendingMatch?.cancel(); options = []; palette.stringValue = ""

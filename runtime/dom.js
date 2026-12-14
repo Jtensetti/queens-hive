@@ -1552,11 +1552,97 @@
             }
         }
     }
+    // The host chooses the HTTPS origin. The realm only sees two arrays of
+    // string pairs. Never include these in DOM snapshots or diagnostics.
+    const areas = new WeakMap(), storageToken = {};
+    let localArea, sessionArea, storageChanged = false;
+    function area(receiver, args, count) {
+        const data = areas.get(receiver);
+        if (!data || args.length<count) throw new TypeError("Invalid Storage operation");
+        return data;
+    }
+    function writeItem(data, key, value) {
+        const previous = data.items.get(key);
+        if (previous===value) return;
+        // The native bridge requires complete Unicode scalar values.
+        if (/[\uD800-\uDFFF]/u.test(key) || /[\uD800-\uDFFF]/u.test(value))
+            throw new TypeError("Invalid storage string");
+        const size = data.size + value.length + (previous===undefined ? key.length : -previous.length);
+        if (size>16384 || (previous===undefined && data.items.size>=128))
+            throw new DOMException("Storage limit exceeded","QuotaExceededError");
+        data.items.set(key,value);
+        data.size = size;
+        storageChanged = true;
+    }
+    function removeItem(data, key) {
+        const value = data.items.get(key);
+        if (value===undefined) return;
+        data.items.delete(key);
+        data.size -= key.length+value.length;
+        storageChanged = true;
+    }
+    class Storage {
+        constructor(token) {
+            if (token!==storageToken) throw new TypeError("Illegal constructor");
+        }
+        get length() { return area(this,arguments,0).items.size; }
+        key(index) {
+            const data = area(this,arguments,1);
+            index = index>>>0;
+            for (const key of data.items.keys()) if (index--===0) return key;
+            return null;
+        }
+        getItem(name) { return area(this,arguments,1).items.get(`${name}`) ?? null; }
+        setItem(name,value) { writeItem(area(this,arguments,2),`${name}`,`${value}`); }
+        removeItem(name) { removeItem(area(this,arguments,1),`${name}`); }
+        clear() {
+            const data = area(this,arguments,0);
+            if (!data.items.size) return;
+            data.items.clear();
+            data.size = 0;
+            storageChanged = true;
+        }
+    }
+    Object.defineProperty(Storage.prototype,Symbol.toStringTag,{value:"Storage"});
+    function createArea(rows) {
+        const data = {items:new Map(rows),size:0};
+        for (const [k,v] of rows) data.size += k.length+v.length;
+        const named = (target,k) => typeof k==="string" && !Reflect.has(target,k) && data.items.has(k);
+        const proxy = new Proxy(new Storage(storageToken), {
+            get(t,k,r) { return named(t,k) ? data.items.get(k) : Reflect.get(t,k,r); },
+            has(t,k) { return Reflect.has(t,k) || data.items.has(k); },
+            ownKeys(t) { return [...Reflect.ownKeys(t), ...Array.from(data.items.keys()).filter(k=>named(t,k))]; },
+            getOwnPropertyDescriptor(t,k) {
+                if (!named(t,k)) return Reflect.getOwnPropertyDescriptor(t,k);
+                return {value:data.items.get(k),writable:true,enumerable:true,configurable:true};
+            },
+            set(t,k,v) {
+                if (typeof k!=="string") return Reflect.set(t,k,v);
+                writeItem(data,k,`${v}`);
+                return true;
+            },
+            defineProperty(t,k,d) {
+                if (typeof k!=="string") return Reflect.defineProperty(t,k,d);
+                if (!("value" in d) || d.configurable===false) return false;
+                writeItem(data,k,`${d.value}`);
+                return true;
+            },
+            deleteProperty(t,k) {
+                if (typeof k!=="string") return Reflect.deleteProperty(t,k);
+                removeItem(data,k);
+                return true;
+            },
+            setPrototypeOf() { return false; },
+            preventExtensions() { return false; }
+        });
+        areas.set(proxy,data);
+        return proxy;
+    }
     Object.assign(globalThis,{requestAnimationFrame,cancelAnimationFrame});
     for (const k of ["addEventListener","removeEventListener","dispatchEvent"])
         globalThis[k]=EventTarget.prototype[k].bind(globalThis);
     Object.assign(globalThis,{window:globalThis,self:globalThis,parent:globalThis,customElements,Node,Element,HTMLElement:Element,HTMLInputElement,HTMLFormElement,Document,DocumentType,DOMImplementation,DocumentFragment,Event,EventTarget,Request,Response,fetch,
-        console:{log(){},warn(){},error(){},info(){},debug(){}},navigator:{userAgent:"QueensHive/0.4",language:"sv-SE"}});
+        console:{log(){},warn(){},error(){},info(){},debug(){}},devicePixelRatio:1,navigator:{platform:"",userAgent:"QueensHive/0.4",language:"sv-SE"}});
     let viewport = 1280;
     const queries = new Set();
     function matchesWidth(media) {
@@ -1589,6 +1675,15 @@
             document = new Document(); globalThis.document=document;
             for (const k of message.tree) document.appendChild(unpack(k));
             initHistory(message.location,message.base);
+            if (message.webStorage && message.location.protocol==="https:") {
+                localArea = createArea(message.webStorage.local);
+                sessionArea = createArea(message.webStorage.session);
+                Object.defineProperties(globalThis,{
+                    Storage:{value:Storage,configurable:true,writable:true},
+                    localStorage:{get:()=>localArea,configurable:true,enumerable:true},
+                    sessionStorage:{get:()=>sessionArea,configurable:true,enumerable:true}
+                });
+            }
             let html=document.documentElement;
             if (!html) { html=new Element("html"); const old=document.childNodes; document.appendChild(html); html.append(...old); }
             Object.defineProperty(html,"clientWidth",{get:()=>viewport});
@@ -1598,6 +1693,10 @@
             if (hasRadios) initialRadios();
             return true;
         }
+        case "storage":
+            if (!storageChanged) return null;
+            storageChanged = false;
+            return {local:[...areas.get(localArea).items],session:[...areas.get(sessionArea).items]};
         case "resize":
             if (viewport === message.width) return true;
             viewport=message.width;

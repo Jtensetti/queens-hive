@@ -95,5 +95,62 @@ import Foundation
         }
         try redirectedSearch()
         print("PASS history and explicit retry after 403, 429, verification and ordinary responses")
+        try checkStorage()
+    }
+
+    static func checkStorage() throws {
+        let tab = Tab()
+        let site = "https://library.test"
+        let other = site + ":8443"
+        let keys = [["é","one"],["e\u{301}","two"]]
+        let full = [["ab",String(repeating:"🎵",count:8191)]]
+        func receive(_ origin: String, local: [[String]] = [], session: [[String]] = [],
+                     claimed: String? = nil, status: Int = 200, title: String = "Search",
+                     provisional: Bool = false, js: String = "active", blocked: Bool = false) throws {
+            let storage: [String:Any] = ["site":claimed ?? origin,"local":local,"session":session]
+            let frame: [String:Any] = ["address":origin + "/search","httpStatus":status,
+                "title":title,"interactive":true,"javascript":js,"scriptErrors":0,"security":"TLS",
+                "controls":[String:Any](),"cookies":[],"images":[String:String](),"runs":[],
+                "provisional":provisional,"webStorage":storage]
+            let data = try JSONSerialization.data(withJSONObject:frame)
+            var page = try JSONDecoder().decode(Page.self,from:data)
+            tab.acceptStorage(from:&page,site:origin,blocked:blocked)
+            precondition(page.webStorage == nil)
+        }
+        try receive(site,local:keys,session:full)
+        precondition(tab.beginLoad(restoring:false))
+        precondition(Tab().storageSeed(for:site,blocked:false) == nil)
+        precondition(tab.storageSeed(for:site,blocked:true) == nil)
+        precondition(tab.storageSeed(for:other,blocked:false) == nil)
+        try receive("hive:home",local:keys)
+        precondition(tab.storageSeed(for:"hive:home",blocked:false) == nil)
+        // A rejected clear or malformed snapshot must leave both stores untouched.
+        try receive(other,claimed:site)
+        for status in [202,403,429] { try receive(site,status:status) }
+        try receive(site,title:"CAPTCHA")
+        try receive(site,provisional:true)
+        try receive(site,js:"none")
+        try receive(site,blocked:true)
+        try receive(site,local:[["a","b"],["a","c"]])
+        try receive(site,session:[["bad"]])
+        try receive(site,session:full + [["x",""]])
+        let rows = (0..<128).map { [String($0),""] }
+        try receive(site,local:rows + [["128",""]])
+        let seed = tab.storageSeed(for:site,blocked:false)
+        precondition(seed?["site"] as? String == site)
+        precondition(seed?["local"] as? [[String]] == keys)
+        precondition(seed?["session"] as? [[String]] == full)
+        try receive(site)
+        precondition(tab.storageSeed(for:site,blocked:false) == nil)
+        try receive(site,local:rows,session:rows)
+        for i in 1...15 { try receive("https://\(i).test",local:keys) }
+        precondition(tab.storageSeed(for:site,blocked:false) != nil)
+        try receive(other,session:keys)
+        precondition(tab.storageSeed(for:"https://1.test",blocked:false) == nil)
+        precondition(tab.storageSeed(for:site,blocked:false) != nil)
+        tab.discardSession()
+        precondition(tab.storageSeed(for:site,blocked:false) == nil)
+        precondition(tab.storageSeed(for:other,blocked:false) == nil)
+        print("PASS tab storage isolation, document policy, UTF-16 limits, eviction and cleanup")
     }
 }

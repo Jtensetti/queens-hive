@@ -16,6 +16,7 @@ from urllib.parse import urljoin, urlsplit
 from forms import (checked_controls, enabled, form_index, submit_label, submitter, toggle,
                    action as form_action, request as form_request)
 from session_cookies import Cookies, site_key
+from web_storage import WebStorage
 from assets import IMAGES, assets
 import media
 import continuation
@@ -74,7 +75,8 @@ _DOCUMENT_LIMIT = 1024 * 1024
 
 
 class Session:
-    def __init__(self, address, mode, engine, resources=RESOURCES, *, cafile=None, jar=None, body=None, custom=None, block_js=False, width=1280):
+    def __init__(self, address, mode, engine, resources=RESOURCES, *, cafile=None, jar=None, body=None, custom=None, block_js=False, width=1280, storage=None):
+        self.storage = storage
         with closing(InitialConnection()) as initial:
             self._open(address,mode,engine,resources,cafile,jar,body,custom,block_js,width,initial)
 
@@ -110,6 +112,10 @@ class Session:
         # Keep the verified transport address immutable, even when the current
         # entry is replaced by a single-page application.
         self.address = self.document_url = address
+        # A redirect may end on another host or port. Never supply the
+        # requested site's seed there or export its replacement as that site.
+        if self.storage and (self.http_status != 200 or not self.storage.accepts(address)):
+            self.storage = None
         self.tree = Document(address)
         self.tree.feed(source)
         self.tree.close()
@@ -157,7 +163,8 @@ class Session:
             return
         if sources or handlers or self.custom.get("js"):
             try:
-                self.realm = Realm(engine, address, self.tree, sources,self.width,restricted=self.has_csp)
+                self.realm = Realm(engine, address, self.tree, sources,self.width,restricted=self.has_csp,
+                                   storage=self.storage_seed())
                 if not self.has_csp and self.custom.get("js"):
                     self.evaluate(self.custom["js"])
                 self.update(initial)
@@ -165,6 +172,11 @@ class Session:
             except (OSError, ValueError, RecursionError):
                 self.close()
                 self.status = "stopped"
+
+    def storage_seed(self):
+        if self.local or self.blocked or self.http_status != 200:
+            return False
+        return self.storage.areas if self.storage else None
 
     def apply_base(self, tree):
         # Resolve against the verified response URL, including after a DOM snapshot.
@@ -201,7 +213,7 @@ class Session:
         if len(source.encode())>64*1024:
             raise ValueError("Skriptet är för stort.")
         if self.realm is None:
-            self.realm = Realm(self.engine,self.address,self.tree,[],self.width)
+            self.realm = Realm(self.engine,self.address,self.tree,[],self.width,storage=self.storage_seed())
         try:
             result = self.realm.command(source,"s")
         except (ValueError,OSError) as exc:
@@ -309,6 +321,9 @@ class Session:
 
     def update(self,initial=None):
         self.settle_fetches(initial)
+        # Storage can change during an event without a DOM mutation.
+        if self.storage:
+            self.storage.capture(self.realm)
         snapshot = self.realm.snapshot_if_changed()
         if snapshot is None:
             return
@@ -636,7 +651,7 @@ class Session:
                         return self.render()
                     values = {str(ref):v for ref,v in self.tree.form_values.items()}
                 url, body = form_request(self.tree,form,i,self.document_url,values,allow_search_alias=self.allow_search_alias)
-                other = Session(url,*self.options,cafile=self.cafile,jar=self.jar,body=body,custom=self.custom,block_js=self.block_js,width=self.width)
+                other = Session(url,*self.options,cafile=self.cafile,jar=self.jar,body=body,custom=self.custom,block_js=self.block_js,width=self.width,storage=self.storage)
                 self.close()
                 self.__dict__.update(other.__dict__)
                 page = self.render()
@@ -661,9 +676,16 @@ def navigate(address, mode, engine, resources=RESOURCES, *, cafile=None):
 def main():
     job = json.loads(sys.stdin.buffer.readline(1024*1024))
     jar = Cookies(job.get("cookies",[]), job.get("initiator",""))
-    session = Session(job["address"],job["mode"],Path(sys.argv[1]).resolve(),jar=jar,custom=job.get("custom"),block_js=job.get("blockJS") is True,width=job.get("width",1280))
+    storage = None
+    if job.get("live") is True and job.get("blockJS") is not True:
+        storage = WebStorage(job["address"],job.get("webStorage"))
+    session = Session(job["address"],job["mode"],Path(sys.argv[1]).resolve(),jar=jar,custom=job.get("custom"),block_js=job.get("blockJS") is True,width=job.get("width",1280),storage=storage)
     try:
         def emit(page):
+            if session.storage and session.status == "active" and not page.get("provisional"):
+                update = session.storage.take()
+                if update:
+                    page = dict(page,webStorage=update)
             print(json.dumps(page),flush=True)
         progressive = job.get("live") is True and job.get("progressive") is True
         emit(session.render(preview=emit if progressive else None))
@@ -687,7 +709,7 @@ def main():
                 except ValueError as exc:
                     page = session.render()
                     page["notice"] = str(exc)
-                print(json.dumps(page),flush=True)
+                emit(page)
     finally:
         session.close()
 

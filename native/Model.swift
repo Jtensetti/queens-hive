@@ -69,7 +69,26 @@ struct SiteCookie: Codable {
     let deleted: Bool
 }
 
+struct WebStorage: Decodable {
+    let site: String
+    let local, session: [[String]]
+
+    static func valid(_ rows: [[String]]) -> Bool {
+        guard rows.count <= 128 else { return false }
+        var remaining = 16384
+        // Swift String equality folds canonically equivalent keys. JS does not.
+        var keys = Set<Data>()
+        for row in rows {
+            guard row.count == 2 else { return false }
+            remaining -= row[0].utf16.count + row[1].utf16.count
+            guard remaining >= 0, keys.insert(Data(row[0].utf8)).inserted else { return false }
+        }
+        return true
+    }
+}
+
 struct Page: Decodable {
+    var webStorage: WebStorage?
     let httpStatus: Int?
     var verificationPrompt: Bool {
         // A search or an article about CAPTCHA can mention it in the title.
@@ -238,5 +257,37 @@ final class Tab {
         if let task, task.isRunning { task.terminate() }
         task = nil
         loading = false
+    }
+
+    // Both stores are deliberately ephemeral and confined to this open tab.
+    private var origins: [WebStorage] = []
+
+    func storageSeed(for site: String, blocked: Bool) -> [String:Any]? {
+        guard !blocked, site.hasPrefix("https://"),
+              let index = origins.firstIndex(where: { $0.site.utf8.elementsEqual(site.utf8) }) else { return nil }
+        let stored = origins.remove(at:index)
+        origins.append(stored)
+        return ["site":stored.site, "local":stored.local, "session":stored.session]
+    }
+
+    func acceptStorage(from page: inout Page, site: String?, blocked: Bool) {
+        guard let incoming = page.webStorage else { return }
+        page.webStorage = nil
+        guard !blocked, page.provisional != true, page.javascript == "active",
+              page.httpStatus == 200, page.accessNotice == nil, !page.verificationPrompt,
+              let site, site.hasPrefix("https://"), site.utf8.count <= 8192,
+              incoming.site.utf8.elementsEqual(site.utf8),
+              WebStorage.valid(incoming.local), WebStorage.valid(incoming.session) else { return }
+        origins.removeAll { $0.site.utf8.elementsEqual(site.utf8) }
+        if incoming.local.isEmpty && incoming.session.isEmpty { return }
+        if origins.count == 16 { origins.removeFirst() }
+        origins.append(incoming)
+    }
+
+    func discardSession() {
+        stop()
+        edits.removeAll()
+        page = nil
+        origins.removeAll()
     }
 }
