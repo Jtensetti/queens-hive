@@ -30,6 +30,9 @@ class AbortTests(unittest.TestCase):
         return self.page_js.command({"op":"response","id":request["id"],"body":body,
                                      "status":200,"url":request["url"],"redirected":False})
 
+    def failure(self, request):
+        return self.page_js.command({"op":"response","id":request["id"],"error":True})
+
     def test_abort_event_reason_and_brand(self):
         self.page()
         self.js("""
@@ -140,12 +143,75 @@ class AbortTests(unittest.TestCase):
             fetch("/fresh",{signal:next.signal}).then(r=>r.text()).then(text=>log.push(text));
         """)
         stale, fresh = self.requests()
-        self.assertEqual(set(stale),{"id","url","credentials","method","body"})
+        self.assertEqual(set(stale),{"id","url","credentials","mode","headers","method","body"})
         self.js("c.abort()")
         self.assertIs(self.response(stale,"stale"),False)
         self.assertIs(self.response(fresh,"fresh"),True)
         self.js('next.abort(); check(log.join()==="AbortError,fresh")')
         self.assertEqual(self.requests(),[])
+
+    def test_xhr_reentrancy_cannot_apply_an_old_response_to_a_new_request(self):
+        self.page()
+        self.js("""
+            const credentialState=new XMLHttpRequest();
+            credentialState.withCredentials=true; credentialState.open("GET","/credentials");
+            check(credentialState.withCredentials);
+            globalThis.xhrLog=[];
+            globalThis.reopened=new XMLHttpRequest();
+            reopened.onreadystatechange=()=>{
+                xhrLog.push(reopened.readyState);
+                if(reopened.readyState===2) reopened.open("GET","/new");
+            };
+            reopened.onload=()=>xhrLog.push("old-load");
+            reopened.open("GET","/old"); reopened.send();
+        """)
+        old=self.requests()[0]
+        self.assertIs(self.response(old,"old"),True)
+        self.js('check(xhrLog.join()==="1,2,1" && reopened.readyState===1)')
+
+        self.js("""
+            globalThis.abortLog=[];
+            globalThis.abortedXHR=new XMLHttpRequest();
+            abortedXHR.onreadystatechange=()=>{
+                abortLog.push(abortedXHR.readyState);
+                if(abortedXHR.readyState===2) abortedXHR.abort();
+            };
+            abortedXHR.onabort=()=>abortLog.push("abort@"+abortedXHR.readyState);
+            abortedXHR.onloadend=()=>abortLog.push("end@"+abortedXHR.readyState);
+            abortedXHR.onload=()=>abortLog.push("bad-load");
+            abortedXHR.open("GET","/abort"); abortedXHR.send();
+        """)
+        aborting=self.requests()[0]
+        self.assertIs(self.response(aborting,"ignored"),True)
+        self.js('check(abortLog.join()==="1,2,4,abort@4,end@4" && abortedXHR.status===0)')
+
+        self.js("""
+            globalThis.doneLog=[];
+            globalThis.doneXHR=new XMLHttpRequest();
+            doneXHR.onreadystatechange=()=>{
+                doneLog.push(doneXHR.readyState);
+                if(doneXHR.readyState===4) doneXHR.open("GET","/after-done");
+            };
+            doneXHR.onload=()=>doneLog.push("old-load");
+            doneXHR.open("GET","/done"); doneXHR.send();
+        """)
+        done=self.requests()[0]
+        self.assertIs(self.response(done,"done"),True)
+        self.js('check(doneLog.join()==="1,2,3,4,1" && doneXHR.readyState===1)')
+
+        self.js("""
+            globalThis.errorLog=[];
+            globalThis.errorXHR=new XMLHttpRequest();
+            errorXHR.onreadystatechange=()=>{
+                errorLog.push(errorXHR.readyState);
+                if(errorXHR.readyState===4) errorXHR.open("GET","/after-error");
+            };
+            errorXHR.onerror=()=>errorLog.push("old-error");
+            errorXHR.open("GET","/error"); errorXHR.send();
+        """)
+        failed=self.requests()[0]
+        self.assertIs(self.failure(failed),True)
+        self.js('check(errorLog.join()==="1,4,1" && errorXHR.readyState===1)')
 
     def test_manually_fired_event_cannot_cancel_and_budget_is_preserved(self):
         self.page()

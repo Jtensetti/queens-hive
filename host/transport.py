@@ -8,6 +8,7 @@ import ssl
 import select
 import time
 import zlib
+import re
 
 MAX_BYTES = 4 * 1024 * 1024
 GROUPS = {
@@ -38,6 +39,7 @@ class Reply:
     status: int = 200
     charset: str | None = None
     resource_bytes: int = 0
+    cors_headers: tuple = ()
 
 
 def decode_text(data, charset):
@@ -81,6 +83,70 @@ def validate(address):
 def origin(address):
     p = validate(address)
     return p.hostname.lower(), p.port or 443
+
+
+def serialized_origin(address):
+    """Return the canonical HTTPS origin chosen by the host document."""
+    p = validate(address)
+    host = p.hostname.encode("idna").decode("ascii").lower()
+    if ":" in host:
+        host = "["+host+"]"
+    return "https://"+host+(f":{p.port}" if p.port and p.port!=443 else "")
+
+
+def _author_headers(values):
+    """Validate the host-side copy; never forward a realm dictionary."""
+    if values is None:
+        return {}
+    if not isinstance(values,dict) or len(values)>3:
+        raise ValueError("Invalid request headers.")
+    result, total = {}, 0
+    for name,value in values.items():
+        if (name not in ("accept","authorization","content-type") or not isinstance(value,str)
+                or not value.isascii() or re.search(r"[\x00-\x1f\x7f]",value)
+                or len(value)>2048):
+            raise ValueError("Unsupported request header.")
+        if name=="content-type" and not re.fullmatch(
+                r"application/(?:json|x-www-form-urlencoded)(?:[ \t]*;[ \t]*charset=utf-8)?",
+                value,re.I):
+            raise ValueError("Unsupported request content type.")
+        total += len(name)+len(value)
+        if total>4096:
+            raise ValueError("Request headers are too large.")
+        result[name] = value
+    return result
+
+
+def _cors_unsafe_headers(headers):
+    unsafe = []
+    for name,value in headers.items():
+        if name=="authorization":
+            unsafe.append(name)
+        elif name=="content-type" and value.split(";",1)[0].strip().lower() not in (
+                "application/x-www-form-urlencoded","multipart/form-data","text/plain"):
+            unsafe.append(name)
+        elif name=="accept" and (len(value)>128 or re.search(r'["():<>?@\[\\\]{}\x60\x7f]',value)):
+            unsafe.append(name)
+    return sorted(unsafe)
+
+
+def _cors_values(rows, name):
+    return [value.strip() for key,value in rows if key==name]
+
+
+def _cors_origin_allowed(rows, expected):
+    values = _cors_values(rows,"access-control-allow-origin")
+    return len(values)==1 and values[0] in ("*",expected)
+
+
+def _cors_tokens(rows, name):
+    values = _cors_values(rows,name)
+    if not values:
+        return set()
+    tokens = [token.strip().lower() for value in values for token in value.split(",")]
+    if any(not re.fullmatch(r"[!#$%&'*+.^_`|~0-9a-z-]+",token) for token in tokens):
+        return set()
+    return set(tokens)
 
 
 def _fetch_timeout(deadline):
@@ -184,12 +250,53 @@ def _exchange(key, pool, target, method, body, headers, deadline, fetch_api):
 def fetch(address, mode, cafile=None, *, media_types=("text/html", "text/plain"),
           max_bytes=MAX_BYTES, within=None, deadline=None, jar=None, body=None, fetch_api=False, navigation=False, raw_body=False,
           _batch=None, _pool=None, _initial=None, _budget=None, _ceiling=0, form_origin=None, url_policy=None,
-          resource_origin=None):
-    if _initial is not None and body is None and (navigation or (fetch_api and within is not None)):
+          resource_origin=None, request_method=None, request_headers=None, document_origin=None,
+          allow_redirects=True, _preflight=False):
+    method = (request_method or ("POST" if body is not None else "GET")).upper()
+    if _initial is not None and method=="GET" and body is None and (navigation or (fetch_api and within is not None)):
         ctx = _initial.context(mode,cafile)
     else:
         _initial = None
         ctx = context(mode, cafile) if _batch is None else _batch
+    if method not in ("GET","POST","OPTIONS") or (method in ("GET","OPTIONS") and body is not None):
+        raise ValueError("Unsupported HTTP method or body.")
+    if _preflight:
+        if (set(request_headers or {}) != {"Origin","Access-Control-Request-Method",
+                "Access-Control-Request-Headers"} or jar is not None or method!="OPTIONS"):
+            raise ValueError("Invalid CORS preflight.")
+        author_headers = dict(request_headers)
+    else:
+        author_headers = _author_headers(request_headers)
+    document = serialized_origin(document_origin) if document_origin is not None else None
+    document_site = origin(document_origin) if document_origin is not None else None
+    cors_cross = document_site is not None and origin(address)!=document_site
+    if cors_cross and jar is not None:
+        raise ValueError("Cross-origin credentials are not supported.")
+    unsafe = _cors_unsafe_headers(author_headers) if cors_cross else []
+    preflight_bytes = 0
+    if unsafe:
+        target = origin(address)
+        requested = ", ".join(unsafe)
+        # A preflight body is never exposed. Accept zero representation bytes
+        # so OPTIONS cannot create a second download budget beside the API
+        # response; a framed non-empty body fails before it is read.
+        preflight = fetch(address,mode,cafile,media_types=("*/*",),max_bytes=0,
+                          within=target,deadline=deadline,jar=None,fetch_api=True,
+                          request_method="OPTIONS",request_headers={
+                              "Origin":document,
+                              "Access-Control-Request-Method":method,
+                              "Access-Control-Request-Headers":requested},
+                          _batch=ctx,url_policy=url_policy,allow_redirects=False,_preflight=True)
+        if not (200<=preflight.status<300 and _cors_origin_allowed(preflight.cors_headers,document)):
+            raise ValueError("CORS preflight was refused.")
+        methods = _cors_tokens(preflight.cors_headers,"access-control-allow-methods")
+        if method not in ("GET","POST") and method.lower() not in methods:
+            raise ValueError("CORS method was refused.")
+        allowed = _cors_tokens(preflight.cors_headers,"access-control-allow-headers")
+        if any(name=="authorization" and name not in allowed or
+               name!="authorization" and name not in allowed and "*" not in allowed for name in unsafe):
+            raise ValueError("CORS request headers were refused.")
+        preflight_bytes = preflight.resource_bytes
     # A top-level GET may display a refusal. Never reinterpret an asset,
     # form POST (including its redirects) or API response as a document.
     show_denial = navigation and body is None and within is None and media_types == ("text/html", "text/plain")
@@ -207,11 +314,19 @@ def fetch(address, mode, cafile=None, *, media_types=("text/html", "text/plain")
         port = p.port
         target = urlunsplit(("", "", quote(p.path or "/", safe="/%:@!$&'()*+,;=-._~"),
                              quote(p.query, safe="=&?/:%@!$'()*+,;-._~"), ""))
-        method = "POST" if body is not None else "GET"
         headers = {"Accept": ",".join(media_types), "Accept-Encoding": "gzip, deflate", "User-Agent":"QueensHive/0.4"}
-        if body is not None:
-            headers["Content-Type"] = "application/x-www-form-urlencoded" + (";charset=UTF-8" if fetch_api else "")
-            headers["Origin"] = "https://" + p.netloc
+        if _preflight:
+            headers.update(author_headers)
+        else:
+            names = {"accept":"Accept","authorization":"Authorization","content-type":"Content-Type"}
+            for name,value in author_headers.items():
+                headers[names[name]] = value
+            if body is not None and "Content-Type" not in headers:
+                headers["Content-Type"] = "application/x-www-form-urlencoded" + (";charset=UTF-8" if fetch_api else "")
+            if document is not None and (cors_cross or method=="POST"):
+                headers["Origin"] = document
+            elif body is not None:
+                headers["Origin"] = serialized_origin(address)
         if jar is not None and (cookies := jar.header(address, method)):
             headers["Cookie"] = cookies
         key = (ctx, mode, host, port, jar)
@@ -226,6 +341,14 @@ def fetch(address, mode, cafile=None, *, media_types=("text/html", "text/plain")
             if jar is not None:
                 jar.accept(address, response.headers)
             if response.status in (301, 302, 303, 307, 308):
+                if not allow_redirects:
+                    raise ValueError("Redirect is not allowed for this request.")
+                selected = tuple((name.lower(),value) for name,value in response.headers.raw_items()
+                                 if name.lower().startswith("access-control-allow-"))
+                if cors_cross and not _cors_origin_allowed(selected,document):
+                    raise ValueError("CORS redirect was refused.")
+                if cors_cross and unsafe:
+                    raise ValueError("A preflighted request may not redirect.")
                 location = response.getheader("Location")
                 if not location or not location.strip():
                     raise RedirectError("missing",hop+1)
@@ -234,10 +357,16 @@ def fetch(address, mode, cafile=None, *, media_types=("text/html", "text/plain")
                 redirected = urljoin(address, location)
                 if response.status in (301,302,303):
                     body = None
+                    method = "GET"
+                    author_headers.pop("content-type",None)
                 if body is not None and origin(redirected) != origin(address):
                     raise ValueError("A POST redirect must stay on the same origin.")
                 address = redirected
                 continue
+            selected = tuple((name.lower(),value) for name,value in response.headers.raw_items()
+                             if name.lower().startswith("access-control-allow-"))
+            if cors_cross and not _cors_origin_allowed(selected,document):
+                raise ValueError("CORS response was refused.")
             if response.status >= 400 and not fetch_api and not (show_denial and response.status in (403,429)):
                 raise ValueError(f"Server returned HTTP {response.status}.")
             if resource_origin is not None and origin(address)!=resource_origin:
@@ -312,15 +441,16 @@ def fetch(address, mode, cafile=None, *, media_types=("text/html", "text/plain")
             if deadline is not None:
                 _fetch_timeout(deadline)
             if (media.startswith("image/") or media=="video/mp4") and "*/*" not in media_types:
-                reply = Reply(data, address, media, tls, group, cipher, status=response.status)
+                reply = Reply(data, address, media, tls, group, cipher, status=response.status,
+                              cors_headers=selected)
             else:
                 charset = "utf-8-sig" if fetch_api else (response.headers.get_content_charset() or "utf-8")
                 # SRI covers the representation after decompressing, before any text conversion.
                 decoded = data if raw_body else decode_text(data, charset)
                 policies = tuple(response.headers.get_all("Content-Security-Policy", []))
                 reply = Reply(decoded, address, media, tls, group, cipher, bool(policies), policies, response.status,
-                              charset if raw_body else None)
-            reply.resource_bytes = max(len(chunks),len(data))
+                              charset if raw_body else None,cors_headers=selected)
+            reply.resource_bytes = preflight_bytes+max(len(chunks),len(data))
             if deadline is not None:
                 _fetch_timeout(deadline)
             if _budget is not None:

@@ -259,20 +259,48 @@ class Session:
         self.status = "active"
         return not failed
 
-    def fetch_body(self, request):
-        # The realm is untrusted. Never forward its headers or infer POST from a body alone.
-        if set(request) != {"id", "url", "method", "credentials", "body"} or request["credentials"] not in (
-                "omit", "same-origin", "include"):
+    def fetch_request(self, request):
+        """Rebuild the bounded request from untrusted realm data."""
+        if (set(request) != {"id","url","method","credentials","mode","headers","body"} or
+                request["credentials"] not in ("omit","same-origin","include") or
+                request["mode"] not in ("cors","same-origin")):
             raise ValueError("Invalid document request.")
+        rows = request["headers"]
+        if not isinstance(rows,list) or len(rows)>3:
+            raise ValueError("Invalid document request headers.")
+        headers, total = {}, 0
+        for row in rows:
+            if (not isinstance(row,list) or len(row)!=2 or
+                    not all(isinstance(value,str) for value in row)):
+                raise ValueError("Invalid document request header.")
+            name,value = row
+            if (name not in ("accept","authorization","content-type") or name in headers or
+                    not value.isascii() or re.search(r"[\x00-\x1f\x7f]",value) or len(value)>2048):
+                raise ValueError("Unsupported document request header.")
+            if (name=="content-type" and not re.fullmatch(
+                    r"application/(?:json|x-www-form-urlencoded)(?:[ \t]*;[ \t]*charset=utf-8)?",
+                    value,re.I)):
+                raise ValueError("Unsupported document content type.")
+            total += len(name)+len(value)
+            if total>4096:
+                raise ValueError("Document request headers are too large.")
+            headers[name] = value
         body = request["body"]
         if request["method"] == "GET" and body is None:
-            return None
-        if (request["method"] != "POST" or not isinstance(body, str) or len(body) > 65536
-                or self.fetch_upload_bytes + len(body) > 256 * 1024
-                or re.search(r"[^a-zA-Z0-9*_.%+&=-]|%(?![0-9a-fA-F]{2})", body)):
+            return None,headers
+        content_type = headers.get("content-type","")
+        if request["method"]!="POST" or (body is not None and not isinstance(body,str)):
             raise ValueError("Invalid or oversized form body.")
-        self.fetch_upload_bytes += len(body)
-        return body.encode("ascii")
+        if body is None:
+            return None,headers
+        encoded = body.encode("utf-8")
+        if (not content_type or len(encoded)>65536 or
+                self.fetch_upload_bytes+len(encoded)>256*1024 or
+                (content_type.lower().startswith("application/x-www-form-urlencoded") and
+                 (not body.isascii() or re.search(r"[^a-zA-Z0-9*_.%+&=-]|%(?![0-9a-fA-F]{2})",body)))):
+            raise ValueError("Invalid or oversized request body.")
+        self.fetch_upload_bytes += len(encoded)
+        return encoded,headers
 
     def _plan_fetch(self, request, deadline, limit, initial):
         """Check each untrusted request and charge uploads on the document thread."""
@@ -282,15 +310,27 @@ class Session:
         observation = {"id":self.fetch_count}
         try:
             site = origin(self.address)
-            if self.blocked or origin(request["url"]) != site or limit <= 0 or monotonic() >= deadline:
+            target = origin(request["url"])
+            cross_origin = target != site
+            if (self.blocked or limit<=0 or monotonic()>=deadline or
+                    (cross_origin and (request.get("mode")!="cors" or request.get("credentials")=="include"))):
                 raise ValueError("Resource outside document fetch policy.")
-            if self.nonce_policy and not self.nonce_policy.allows("connect-src"):
+            if self.nonce_policy and not self.nonce_policy.permits_url(
+                    "connect-src",self.address,request["url"]):
                 raise ValueError("Document disallows connections.")
-            body = self.fetch_body(request)
-            omit = request["credentials"]=="omit"
-            options = dict(within=site, deadline=deadline, media_types=("*/*",),
-                           max_bytes=limit, fetch_api=True, body=body,
-                           _initial=None if omit or body is not None else initial,
+            body,headers = self.fetch_request(request)
+            omit = cross_origin or request["credentials"]=="omit"
+            def admitted(url):
+                try:
+                    return (origin(url)==target and (not self.nonce_policy or
+                            self.nonce_policy.permits_url("connect-src",self.address,url)))
+                except ValueError:
+                    return False
+            options = dict(within=target,deadline=deadline,media_types=("*/*",),
+                           max_bytes=limit,fetch_api=True,body=body,
+                           request_method=request["method"],request_headers=headers,
+                           document_origin=self.address,url_policy=admitted,
+                           _initial=None if omit or request["method"]!="GET" else initial,
                            jar=None if omit else self.jar)
         except (ValueError,OSError,HTTPException) as exc:
             observation.update(error=type(exc).__name__,network_phase=network_phase(exc))
@@ -305,7 +345,7 @@ class Session:
         if options is not None:
             try:
                 result = fetch(url,self.mode,self.cafile,**options)
-                size = len(result.body.encode("utf-8"))
+                size = max(len(result.body.encode("utf-8")),result.resource_bytes)
                 if size > options["max_bytes"]:
                     raise ValueError("Decoded fetch response exceeds budget.")
                 used = size

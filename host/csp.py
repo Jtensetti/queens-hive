@@ -160,6 +160,32 @@ class NoncePolicy:
                 return False
         return bool(self.policies)
 
+    def permits_url(self, directive, document_url, target_url):
+        """Match one HTTPS connection target against every effective policy.
+
+        Crownboard deliberately implements a narrow CSP source subset. A
+        policy may grant the document origin, an exact HTTPS host/port/path,
+        or all HTTPS targets with ``https:``/``*``. Unsupported host
+        wildcards and malformed sources fail closed instead of turning a
+        boolean ``connect-src`` grant into access to an arbitrary host.
+        """
+        if directive != "connect-src":
+            return False
+        document, target = _url_parts(document_url), _url_parts(target_url)
+        if not document or not target:
+            return False
+        for policy in self.policies:
+            sources = _sources(policy,directive,"default-src")
+            # A policy without an effective directive does not restrict this
+            # resource type; every other policy still has to admit it.
+            if sources is None:
+                continue
+            if (not sources or any(t.lower()=="'none'" for t in sources) or
+                    not any(t.lower() in ("https:","*") or
+                            _matches_source(t,document,target) for t in sources)):
+                return False
+        return bool(self.policies)
+
     def allows(self, directive, *, same_origin=True):
         names = (directive, "style-src", "default-src") if directive=="style-src-elem" else (directive,"default-src")
         for policy in self.policies:

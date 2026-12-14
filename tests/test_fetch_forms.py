@@ -51,7 +51,7 @@ class FetchForms(unittest.TestCase):
 
     def test_rejected_before_network(self):
         s = self.open("""
-            const opts={method:"POST",body:new URLSearchParams({q:"abc"})};
+            const opts={method:"POST",mode:"same-origin",body:new URLSearchParams({q:"abc"})};
             const requests=[
                 fetch("http://archive.test/",opts), fetch("https://archive.test:444/",opts),
                 fetch("https://archive.test:0/",opts), fetch("//other.test/",opts),
@@ -77,18 +77,19 @@ class FetchForms(unittest.TestCase):
 
     def test_host_revalidates_wire_and_limits(self):
         s = self.open("")
-        valid = dict(id=1, url=s.address, credentials="omit", method="POST", body="q=ok")
+        valid = dict(id=1,url=s.address,credentials="omit",mode="cors",method="POST",body="q=ok",
+                     headers=[["content-type","application/x-www-form-urlencoded;charset=UTF-8"]])
         for change in (dict(method="GET"), dict(method="PATCH"), dict(credentials="invalid"),
-                       dict(headers={}), dict(body=None), dict(body="q=ä"), dict(body="q=%2"),
+                       dict(headers={}),dict(mode="no-cors"),dict(body="q=ä"),dict(body="q=%2"),
                        dict(body="q=x\n"), dict(body="x"*65537)):
             with self.subTest(change=list(change)), self.assertRaises(ValueError):
-                s.fetch_body(valid | change)
+                s.fetch_request(valid | change)
         self.assertEqual(s.fetch_upload_bytes,0)
         for _ in range(4):
-            self.assertEqual(s.fetch_body(valid | dict(body="x"*65536)),b"x"*65536)
+            self.assertEqual(s.fetch_request(valid | dict(body="x"*65536))[0],b"x"*65536)
         with self.assertRaises(ValueError):
-            s.fetch_body(valid)
-        self.assertIsNone(s.fetch_body(valid | dict(method="GET",body=None)))
+            s.fetch_request(valid)
+        self.assertEqual(s.fetch_request(valid | dict(method="GET",body=None,headers=[])),(None,{}))
 
     def test_icon_submit_label_and_enter_target(self):
         base="https://library.test/"

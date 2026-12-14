@@ -81,6 +81,16 @@ class FetchTime(unittest.TestCase):
             conn.close.assert_called_once()
             fresh.assert_not_called()
 
+    def test_explicit_bodyless_post_cannot_take_the_initial_get_socket(self):
+        initial=Mock()
+        with patch("transport.context",return_value=object()), \
+                patch("transport._exchange",side_effect=RuntimeError("stop")) as exchange:
+            with self.assertRaisesRegex(RuntimeError,"stop"):
+                fetch("https://library.test/api","compatible",_initial=initial,
+                      within=("library.test",443),fetch_api=True,request_method="POST")
+        initial.context.assert_not_called()
+        self.assertIsNone(exchange.call_args.args[1])
+
     def test_slow_fetch_can_use_remaining_time(self):
         self.assertEqual(self.delayed(3.2,after=0.25),"data")
 

@@ -88,7 +88,7 @@ class FrameCallbacks(unittest.TestCase):
     def test_frame_posted_fetch_still_uses_host_checks(self):
         session = self.page("""
             requestAnimationFrame(()=>{
-                Promise.resolve().then(()=>fetch("https://elsewhere.test/")).catch(()=>{
+                Promise.resolve().then(()=>fetch("https://elsewhere.test/",{mode:"same-origin"})).catch(()=>{
                     requestAnimationFrame(()=>{ document.title="Denied"; });
                 });
             });

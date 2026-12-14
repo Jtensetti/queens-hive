@@ -60,7 +60,7 @@ class Crownboard(unittest.TestCase):
             const data=await response.json();
             let consumed=false; try { await response.text() } catch (_) { consumed=true }
             const error=await fetch('/missing');
-            const blocked=await fetch('https://other.invalid/private').then(()=>false,()=>true);
+            const blocked=await fetch('https://other.invalid/private',{mode:'same-origin'}).then(()=>false,()=>true);
             document.querySelector('p').textContent=[data.name,response.ok,response.bodyUsed,consumed,error.status,error.ok,blocked].join('/');
           } show()</script>"""
         origin = "https://example.test"

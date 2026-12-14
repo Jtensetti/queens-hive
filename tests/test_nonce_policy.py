@@ -116,6 +116,33 @@ class Nonces(unittest.TestCase):
             "default-src https://cdn.test/exact/; style-src 'unsafe-inline'"],Document(SITE))
         self.assertFalse(policy.permits_script_url(SITE,target))
 
+    def test_connect_source_matches_each_exact_target_and_policy(self):
+        def permits(first,target,second=None):
+            headers=["script-src 'nonce-Y29kZQ=='; style-src 'unsafe-inline'; "+first]
+            if second:
+                headers.append("script-src 'nonce-Y29kZQ=='; style-src 'unsafe-inline'; "+second)
+            policy=NoncePolicy.from_headers(headers,Document(SITE))
+            return policy is not None and policy.permits_url("connect-src",SITE,target)
+
+        api="https://api.catalog.test:8443/v3/search"
+        self.assertTrue(permits("connect-src https://api.catalog.test:8443/v3/",api))
+        self.assertTrue(permits("default-src https://api.catalog.test:8443/v3/",api))
+        self.assertTrue(permits("connect-src https:",api))
+        self.assertTrue(permits("connect-src *",api))
+        self.assertTrue(permits("connect-src 'self'",SITE+"data"))
+        for directive,target in (
+                ("connect-src 'self'",api),
+                ("connect-src https://api.catalog.test:8443/v3/","https://api.catalog.test:8443/v30/search"),
+                ("connect-src https://api.catalog.test:8443/v3/","https://api.catalog.test/v3/search"),
+                ("connect-src https://api.catalog.test:8443/v3/","https://api.catalog.test:8443/v3/%2e%2e/private"),
+                ("connect-src 'none'",SITE+"data")):
+            with self.subTest(directive=directive,target=target):
+                self.assertFalse(permits(directive,target))
+        self.assertFalse(permits("connect-src https://api.catalog.test:8443/v3/",api,
+                                 "connect-src https://other.test/"))
+        # An explicit connect-src overrides a permissive default-src.
+        self.assertFalse(permits("default-src *; connect-src 'self'",api))
+
     def test_no_matching_script_or_disabled_profile(self):
         markup='<script nonce="Y29kZQ==" src="/bundle.js"></script>'
         for doc,disabled in ((reply(markup),True),

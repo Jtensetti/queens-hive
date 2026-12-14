@@ -1,0 +1,283 @@
+"""Credentialless CORS Fetch, preflight and document-origin boundaries."""
+import json
+import os
+from pathlib import Path
+import shutil
+import ssl
+import subprocess
+import sys
+import tempfile
+import threading
+import unittest
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+
+ROOT=Path(__file__).resolve().parents[1]
+sys.path.insert(0,str(ROOT/"host"))
+from browser import Session
+from session_cookies import Cookies, site_key
+from transport import fetch, origin
+
+ENGINE=Path(os.environ.get("HIVE_ENGINE",ROOT/".build/hive-page"))
+
+
+class Api(BaseHTTPRequestHandler):
+    def log_message(self,*args):
+        pass
+
+    def record(self,body=b""):
+        self.server.calls.append(dict(method=self.command,path=self.path,body=body,
+            origin=self.headers.get("Origin"),cookie=self.headers.get("Cookie"),
+            authorization=self.headers.get("Authorization"),content_type=self.headers.get("Content-Type"),
+            request_method=self.headers.get("Access-Control-Request-Method"),
+            request_headers=self.headers.get("Access-Control-Request-Headers")))
+
+    def cors(self):
+        for value in self.server.allow_origins:
+            self.send_header("Access-Control-Allow-Origin",value)
+        if self.server.allow_headers is not None:
+            self.send_header("Access-Control-Allow-Headers",self.server.allow_headers)
+        if self.server.allow_methods is not None:
+            self.send_header("Access-Control-Allow-Methods",self.server.allow_methods)
+
+    def do_OPTIONS(self):
+        self.record()
+        if self.server.preflight_redirect:
+            self.send_response(307)
+            self.send_header("Location","/api/elsewhere")
+        else:
+            self.send_response(self.server.preflight_status)
+            self.cors()
+        self.send_header("Content-Length",str(len(self.server.preflight_body)))
+        self.end_headers()
+        self.wfile.write(self.server.preflight_body)
+
+    def do_GET(self):
+        self.record()
+        data=b'{"title":"Bibliotek"}'
+        self.send_response(200)
+        self.send_header("Content-Type","application/json")
+        self.cors()
+        self.send_header("Set-Cookie","api=secret; Secure; SameSite=None")
+        self.send_header("Content-Length",str(len(data)))
+        self.end_headers()
+        self.wfile.write(data)
+
+    def do_POST(self):
+        body=self.rfile.read(int(self.headers.get("Content-Length","0")))
+        self.record(body)
+        if self.path=="/api/same-redirect":
+            self.send_response(303)
+            self.send_header("Location","/api/simple")
+            self.send_header("Content-Length","0")
+            self.end_headers()
+            return
+        data=b'{"title":"Bibliotek","href":"/library"}'
+        self.send_response(200)
+        self.send_header("Content-Type","application/json")
+        self.cors()
+        self.send_header("Set-Cookie","api=secret; Secure; SameSite=None")
+        self.send_header("Content-Length",str(len(data)))
+        self.end_headers()
+        self.wfile.write(data)
+
+
+class Document(BaseHTTPRequestHandler):
+    def log_message(self,*args):
+        pass
+
+    def do_GET(self):
+        api=self.server.api+"/api/search"
+        if self.path=="/xhr":
+            script=f'''(()=>{{
+              const states=[], request=new XMLHttpRequest();
+              const key=btoa("3180:14493:SearchKey");
+              request.onreadystatechange=()=>states.push(request.readyState);
+              request.open("POST",{json.dumps(api)});
+              request.responseType="json";
+              request.setRequestHeader("Accept","application/json");
+              request.setRequestHeader("Authorization","SiteKey "+key);
+              request.setRequestHeader("Content-Type","application/json; charset=UTF-8");
+              request.onload=()=>document.querySelector("p").textContent=
+                [request.response.title,request.status,states.join("")].join("/");
+              request.onloadend=()=>document.querySelector("p").textContent+="/end";
+              request.onerror=()=>document.querySelector("p").textContent="blocked";
+              request.send(JSON.stringify({{q:"bibliotek"}}));
+            }})()'''
+        elif self.path=="/xhr-credentials":
+            script=f'''(()=>{{
+              const request=new XMLHttpRequest();
+              request.open("GET",{json.dumps(api)});
+              request.withCredentials=true;
+              request.onload=()=>document.querySelector("p").textContent="bad-load";
+              request.onerror=()=>document.querySelector("p").textContent=
+                [request.status,request.readyState].join("/");
+              request.send();
+            }})()'''
+        else:
+            script=f'''(async()=>{{
+          try {{
+            const response=await fetch({json.dumps(api)},{{method:"POST",credentials:"same-origin",
+              headers:{{Accept:"application/json",Authorization:"SiteKey public",
+                       "Content-Type":"application/json; charset=UTF-8"}},
+              body:JSON.stringify({{q:"bibliotek"}})}});
+            document.querySelector("p").textContent=(await response.json()).title;
+          }} catch (_) {{ document.querySelector("p").textContent="blocked"; }}
+        }})()'''
+        data=(f'<p>loading</p><script nonce="Y29kZQ==">{script}</script>').encode()
+        self.send_response(200)
+        self.send_header("Content-Type","text/html; charset=utf-8")
+        self.send_header("Content-Security-Policy",
+                         f"script-src 'nonce-Y29kZQ=='; connect-src {self.server.api}/api/")
+        self.send_header("Set-Cookie","doc=one; Secure; SameSite=None")
+        self.send_header("Content-Length",str(len(data)))
+        self.end_headers()
+        self.wfile.write(data)
+
+
+class CorsFetch(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        cls.temp=tempfile.TemporaryDirectory()
+        cls.addClassCleanup(cls.temp.cleanup)
+        cls.cert,cls.key=[str(Path(cls.temp.name)/name) for name in ("site.pem","key.pem")]
+        openssl=os.environ.get("OPENSSL_BIN") or shutil.which("openssl")
+        subprocess.run([openssl,"req","-x509","-nodes","-newkey","rsa:2048","-keyout",cls.key,
+                        "-out",cls.cert,"-subj","/CN=localhost","-days","1",
+                        "-addext","subjectAltName=DNS:localhost","-addext","basicConstraints=critical,CA:TRUE"],
+                       check=True,capture_output=True)
+
+    def tls(self,server):
+        context=ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER)
+        context.minimum_version=context.maximum_version=ssl.TLSVersion.TLSv1_3
+        context.set_groups("SecP384r1MLKEM1024")
+        context.load_cert_chain(self.cert,self.key)
+        server.socket=context.wrap_socket(server.socket,server_side=True)
+
+    def servers(self):
+        api=ThreadingHTTPServer(("127.0.0.1",0),Api)
+        self.tls(api)
+        api.calls=[]; api.allow_origins=[]; api.allow_headers="authorization, content-type"
+        api.allow_methods="POST"; api.preflight_status=204; api.preflight_redirect=False
+        api.preflight_body=b""
+        api_url=f"https://localhost:{api.server_port}"
+        document=ThreadingHTTPServer(("127.0.0.1",0),Document)
+        self.tls(document)
+        doc_url=f"https://localhost:{document.server_port}"
+        document.api=api_url
+        api.allow_origins=[doc_url]
+        threads=[threading.Thread(target=server.serve_forever,daemon=True) for server in (api,document)]
+        for thread in threads: thread.start()
+        def stop():
+            for server in (api,document): server.shutdown(); server.server_close()
+            for thread in threads: thread.join(3)
+        self.addCleanup(stop)
+        return api,api_url,document,doc_url
+
+    def test_json_authorization_preflight_and_response_in_one_realm(self):
+        api,api_url,_,doc_url=self.servers()
+        jar=Cookies()
+        session=Session(doc_url+"/","strict",ENGINE,cafile=self.cert,jar=jar)
+        self.addCleanup(session.close)
+        self.assertIn("Bibliotek",[run["data"] for run in session.render()["runs"]])
+        self.assertEqual([call["method"] for call in api.calls],["OPTIONS","POST"])
+        preflight,post=api.calls
+        self.assertEqual((preflight["origin"],preflight["request_method"],preflight["request_headers"]),
+                         (doc_url,"POST","authorization, content-type"))
+        self.assertIsNone(preflight["cookie"])
+        self.assertIsNone(preflight["authorization"])
+        self.assertEqual((post["origin"],post["authorization"],post["content_type"],post["body"]),
+                         (doc_url,"SiteKey public","application/json;charset=UTF-8",b'{"q":"bibliotek"}'))
+        self.assertIsNone(post["cookie"])
+        self.assertFalse(any(key[0]==site_key(api_url) for key in jar.rows))
+
+    def test_async_xhr_reuses_the_same_cors_queue_and_json_response(self):
+        api,_,_,doc_url=self.servers()
+        session=Session(doc_url+"/xhr","strict",ENGINE,cafile=self.cert,jar=Cookies())
+        self.addCleanup(session.close)
+        self.assertIn("Bibliotek/200/1234/end",[run["data"] for run in session.render()["runs"]])
+        self.assertEqual([call["method"] for call in api.calls],["OPTIONS","POST"])
+        self.assertEqual(api.calls[1]["authorization"],
+                         "SiteKey MzE4MDoxNDQ5MzpTZWFyY2hLZXk=")
+
+    def test_cross_origin_xhr_credentials_fail_before_api_network(self):
+        api,_,_,doc_url=self.servers()
+        session=Session(doc_url+"/xhr-credentials","strict",ENGINE,cafile=self.cert,jar=Cookies())
+        self.addCleanup(session.close)
+        self.assertIn("0/4",[run["data"] for run in session.render()["runs"]])
+        self.assertEqual(api.calls,[])
+
+    def test_refused_preflight_never_sends_actual_request(self):
+        api,api_url,_,doc_url=self.servers()
+        api.allow_headers="content-type"
+        with self.assertRaisesRegex(ValueError,"headers were refused"):
+            fetch(api_url+"/api/search","strict",self.cert,within=origin(api_url),fetch_api=True,media_types=("*/*",),
+                  request_method="POST",body=b'{}',request_headers={
+                      "authorization":"SiteKey public","content-type":"application/json"},
+                  document_origin=doc_url,deadline=__import__("time").monotonic()+3)
+        self.assertEqual([call["method"] for call in api.calls],["OPTIONS"])
+
+    def test_redirected_preflight_and_ambiguous_origin_fail_closed(self):
+        api,api_url,_,doc_url=self.servers()
+        api.preflight_redirect=True
+        with self.assertRaisesRegex(ValueError,"Redirect"):
+            fetch(api_url+"/api/search","strict",self.cert,within=origin(api_url),fetch_api=True,media_types=("*/*",),
+                  request_method="GET",request_headers={"authorization":"SiteKey public"},
+                  document_origin=doc_url,deadline=__import__("time").monotonic()+3)
+        self.assertEqual([call["method"] for call in api.calls],["OPTIONS"])
+        api.calls.clear(); api.preflight_redirect=False; api.allow_origins=[doc_url,"*"]
+        with self.assertRaisesRegex(ValueError,"CORS response"):
+            fetch(api_url+"/api/simple","strict",self.cert,within=origin(api_url),fetch_api=True,media_types=("*/*",),
+                  request_method="GET",request_headers={"accept":"application/json"},
+                  document_origin=doc_url,deadline=__import__("time").monotonic()+3)
+        self.assertEqual([call["method"] for call in api.calls],["GET"])
+
+    def test_wildcard_allows_only_anonymous_simple_response(self):
+        api,api_url,_,doc_url=self.servers()
+        api.allow_origins=["*"]
+        reply=fetch(api_url+"/api/simple","strict",self.cert,within=origin(api_url),fetch_api=True,media_types=("*/*",),
+                    request_method="GET",request_headers={"accept":"application/json"},
+                    document_origin=doc_url,deadline=__import__("time").monotonic()+3)
+        self.assertEqual(json.loads(reply.body)["title"],"Bibliotek")
+        self.assertEqual(api.calls[0]["origin"],doc_url)
+        with self.assertRaisesRegex(ValueError,"credentials"):
+            fetch(api_url+"/api/simple","strict",self.cert,within=origin(api_url),fetch_api=True,media_types=("*/*",),
+                  request_method="GET",document_origin=doc_url,jar=Cookies(),
+                  deadline=__import__("time").monotonic()+3)
+
+    def test_get_content_type_is_preflighted_and_sent(self):
+        api,api_url,_,doc_url=self.servers()
+        api.allow_headers="content-type"
+        fetch(api_url+"/api/simple","strict",self.cert,within=origin(api_url),fetch_api=True,media_types=("*/*",),
+              request_method="GET",request_headers={"content-type":"application/json"},
+              document_origin=doc_url,deadline=__import__("time").monotonic()+3)
+        self.assertEqual([call["method"] for call in api.calls],["OPTIONS","GET"])
+        self.assertEqual(api.calls[0]["request_headers"],"content-type")
+        self.assertEqual(api.calls[1]["content_type"],"application/json")
+
+    def test_post_redirect_to_get_drops_its_body_content_type(self):
+        api,api_url,_,_=self.servers()
+        fetch(api_url+"/api/same-redirect","strict",self.cert,within=origin(api_url),fetch_api=True,
+              media_types=("*/*",),request_method="POST",body=b'{}',
+              request_headers={"content-type":"application/json"},document_origin=api_url,
+              deadline=__import__("time").monotonic()+3)
+        self.assertEqual([call["method"] for call in api.calls],["POST","GET"])
+        self.assertEqual(api.calls[0]["content_type"],"application/json")
+        self.assertIsNone(api.calls[1]["content_type"])
+
+    def test_unsafe_accept_and_preflight_body_cannot_bypass_limits(self):
+        api,api_url,_,doc_url=self.servers()
+        with self.assertRaisesRegex(ValueError,"headers were refused"):
+            fetch(api_url+"/api/simple","strict",self.cert,within=origin(api_url),fetch_api=True,media_types=("*/*",),
+                  request_method="GET",request_headers={"accept":"text/`plain"},
+                  document_origin=doc_url,deadline=__import__("time").monotonic()+3)
+        self.assertEqual([call["method"] for call in api.calls],["OPTIONS"])
+        api.calls.clear(); api.preflight_status=200; api.preflight_body=b"x"
+        with self.assertRaisesRegex(ValueError,"size limit"):
+            fetch(api_url+"/api/search","strict",self.cert,within=origin(api_url),fetch_api=True,media_types=("*/*",),
+                  request_method="GET",request_headers={"authorization":"SiteKey public"},
+                  document_origin=doc_url,deadline=__import__("time").monotonic()+3)
+        self.assertEqual([call["method"] for call in api.calls],["OPTIONS"])
+
+
+if __name__=="__main__":
+    unittest.main()

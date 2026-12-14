@@ -98,3 +98,22 @@ class DatasetTests(unittest.TestCase):
             }
             p.textContent=checks.every(Boolean) ? 'passed' : JSON.stringify(checks);
         """)
+
+    def test_bounded_base64_for_authorization_values(self):
+        self.run_script(r"""
+            const p=document.querySelector('p'), checks=[
+                btoa('3180:14493:SearchKey')==='MzE4MDoxNDQ5MzpTZWFyY2hLZXk=',
+                btoa('\x00\xff')==='AP8=', atob(' AP8=\n')==='\x00\xff',
+                atob('YQ')==='a', btoa('')==='' && atob('')===''
+            ];
+            for(const [run,name] of [
+                [()=>btoa('🐝'),'InvalidCharacterError'],
+                [()=>atob('A==='),'InvalidCharacterError'],
+                [()=>btoa('x'.repeat(65537)),'QuotaExceededError'],
+                [()=>atob('A'.repeat(87385)),'InvalidCharacterError']
+            ]) {
+                try { run(); checks.push(false); }
+                catch(error) { checks.push(error instanceof DOMException,error.name===name); }
+            }
+            p.textContent=checks.every(Boolean) ? 'passed' : JSON.stringify(checks);
+        """)

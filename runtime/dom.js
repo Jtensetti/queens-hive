@@ -1508,27 +1508,93 @@
         if (joined.endsWith("/.") || joined.endsWith("/..")) segments.push("");
         return match[1]+"/"+segments.join("/")+suffix;
     }
-    // Only form bodies cross the realm boundary. The host builds the wire headers.
-    const serializeParams = URLSearchParams.prototype.toString;
-    function formBody(value, headers, previous) {
-        let explicit = false;
-        if (headers !== undefined) {
-            if (!headers || typeof headers !== "object") throw new TypeError("Invalid headers");
-            const entries = Array.isArray(headers) ? headers : Object.entries(headers);
-            if (entries.length !== 1 || !Array.isArray(entries[0]) || entries[0].length !== 2)
-                throw new TypeError("Expected one form content type");
-            const [name, type] = entries[0];
-            if (String(name).toLowerCase() !== "content-type" ||
-                !/^application\/x-www-form-urlencoded(?:[ \t]*;[ \t]*charset=utf-8)?$/i.test(String(type)))
-                throw new TypeError("Unsupported form header");
-            explicit = true;
+    const base64Alphabet="ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
+    function btoa(value) {
+        const input=String(value);
+        if (input.length>65536) throw new DOMException("String is too large","QuotaExceededError");
+        let output="";
+        for (let i=0;i<input.length;i+=3) {
+            const a=input.charCodeAt(i), hasB=i+1<input.length, hasC=i+2<input.length;
+            const b=hasB ? input.charCodeAt(i+1) : 0, c=hasC ? input.charCodeAt(i+2) : 0;
+            if (a>255 || b>255 || c>255)
+                throw new DOMException("String contains an invalid character","InvalidCharacterError");
+            output += base64Alphabet[a>>2]+base64Alphabet[(a&3)<<4|b>>4]+
+                (hasB ? base64Alphabet[(b&15)<<2|c>>6] : "=")+
+                (hasC ? base64Alphabet[c&63] : "=");
         }
-        let body;
-        if (value == null && previous != null) body = previous;
-        else if (explicit && typeof value === "string") body = value;
-        else body = serializeParams.call(value);
-        if (body.length > 65536 || /[^a-zA-Z0-9*_.%+&=-]|%(?![\da-fA-F]{2})/.test(body))
-            throw new TypeError("Invalid or oversized form body");
+        return output;
+    }
+    function atob(value) {
+        const input=String(value).replace(/[\t\n\f\r ]/g,"");
+        if (input.length>87384 || input.length%4===1 || /[^A-Za-z0-9+/=]/.test(input))
+            throw new DOMException("Invalid base64 data","InvalidCharacterError");
+        const padding=input.endsWith("==") ? 2 : input.endsWith("=") ? 1 : 0;
+        if (padding && input.length%4 || input.slice(0,input.length-padding).includes("="))
+            throw new DOMException("Invalid base64 data","InvalidCharacterError");
+        const core=input.slice(0,input.length-padding), remainder=core.length%4;
+        if (remainder===1) throw new DOMException("Invalid base64 data","InvalidCharacterError");
+        let output="", bits=0, count=0;
+        for (const character of core) {
+            bits=bits<<6|base64Alphabet.indexOf(character); count+=6;
+            if (count>=8) { count-=8; output+=String.fromCharCode(bits>>count&255); }
+        }
+        if (output.length>65536) throw new DOMException("String is too large","QuotaExceededError");
+        return output;
+    }
+    // Only three bounded author headers cross the realm boundary. The host
+    // validates them again and always builds Origin, Cookie and wire framing.
+    const serializeParams = URLSearchParams.prototype.toString;
+    function authorHeaders(value, previous=[]) {
+        if (value === undefined) return previous.map(pair=>pair.slice());
+        if (!value || typeof value !== "object") throw new TypeError("Invalid headers");
+        const entries=Array.isArray(value) ? value : Object.entries(value);
+        if (entries.length>3) throw new TypeError("Too many request headers");
+        const result=[], seen=new Set();
+        let size=0;
+        for (const pair of entries) {
+            if (!Array.isArray(pair) || pair.length!==2) throw new TypeError("Invalid request header");
+            const name=String(pair[0]).toLowerCase();
+            let field=String(pair[1]).trim();
+            if (!/^(accept|authorization|content-type)$/.test(name) || seen.has(name) ||
+                /[\0-\x1f\x7f]/.test(field) || field.length>2048)
+                throw new TypeError("Unsupported request header");
+            if (name==="content-type" &&
+                !/^application\/(?:json|x-www-form-urlencoded)(?:[ \t]*;[ \t]*charset=utf-8)?$/i.test(field))
+                throw new TypeError("Unsupported content type");
+            if (name==="content-type") {
+                const charset=/;[ \t]*charset=utf-8$/i.test(field);
+                field=field.split(";",1)[0].toLowerCase()+(charset ? ";charset=UTF-8" : "");
+            }
+            size += name.length+field.length;
+            if (size>4096) throw new TypeError("Request headers are too large");
+            seen.add(name); result.push([name,field]);
+        }
+        return result;
+    }
+    function headerValue(headers,name) {
+        return headers.find(pair=>pair[0]===name)?.[1];
+    }
+    function requestBody(method, value, headers, previous) {
+        if (method==="GET") {
+            if (value != null || previous != null) throw new TypeError("GET cannot have a body");
+            return null;
+        }
+        if (value == null) return previous ?? null;
+        let body, type=headerValue(headers,"content-type") || "";
+        if (value instanceof URLSearchParams) {
+            if (type && !/^application\/x-www-form-urlencoded(?:[ \t]*;[ \t]*charset=utf-8)?$/i.test(type))
+                throw new TypeError("Parameters require a form content type");
+            body=serializeParams.call(value);
+            if (!type) headers.push(["content-type","application/x-www-form-urlencoded;charset=UTF-8"]);
+        } else if (typeof value === "string" && type) {
+            body=value;
+        } else {
+            throw new TypeError("Unsupported request body");
+        }
+        if (body.length>65536) throw new TypeError("Request body is too large");
+        if (/^application\/x-www-form-urlencoded/i.test(headerValue(headers,"content-type") || "") &&
+            /[^a-zA-Z0-9*_.%+&=-]|%(?![\da-fA-F]{2})/.test(body))
+            throw new TypeError("Invalid form body");
         return body;
     }
     class Request {
@@ -1543,15 +1609,13 @@
             const mode=options.mode ?? old?.mode ?? "cors";
             if (!["GET","POST"].includes(method) || !["omit","same-origin","include"].includes(credentials) ||
                 !["cors","same-origin"].includes(mode)) throw new TypeError("Unsupported request");
-            const value=options.body, headers=options.headers;
+            const value=options.body, headers=authorHeaders(options.headers,old?.headers);
             const transfer=old?.body != null && value == null;
             if (transfer && old.used) throw new TypeError("Request body already used");
-            if (method==="GET" && (transfer || value != null || headers !== undefined))
-                throw new TypeError("Unsupported GET options");
             const url=old?.url ?? absoluteURL(String(input));
-            const body=method==="POST" ? formBody(value,headers,old?.body) : null;
+            const body=requestBody(method,value,headers,old?.body);
             if (transfer) old.used=true;
-            requestState.set(this,{url,method,credentials,mode,body,source,signal:null,used:false});
+            requestState.set(this,{url,method,credentials,mode,headers,body,source,signal:null,used:false});
         }
         get signal() {
             // A Request has its own signal. Avoid retaining unobserved signal
@@ -1591,7 +1655,8 @@
             if (r.source?.aborted) { reject(r.source.reason); return; }
             if (nextRequest>=16) throw new TypeError("Document fetch limit reached");
             const id=++nextRequest;
-            const request={id,url:r.url,credentials:r.credentials,method:r.method,body:r.body};
+            const request={id,url:r.url,credentials:r.credentials,mode:r.mode,headers:r.headers,
+                method:r.method,body:r.body};
             const detach=r.source && onAbort(r.source,reason=>{
                 // Once the host has taken a batch we can only ignore late
                 // replies. Never reuse an ID or refund the document limit.
@@ -1603,6 +1668,127 @@
             pending.set(id,{resolve,reject,detach});
             outgoing.push(request);
         });
+    }
+    const xhrState=new WeakMap();
+    function xhr(receiver) {
+        const state=xhrState.get(receiver);
+        if (!state) throw new TypeError("Illegal XMLHttpRequest receiver");
+        return state;
+    }
+    function xhrEvent(receiver,type) {
+        xhr(receiver);
+        const event=new Event(type);
+        try { receiver.dispatchEvent(event); }
+        catch (_) { listenerErrors++; }
+    }
+    function xhrReady(receiver,value) {
+        xhr(receiver).readyState=value;
+        xhrEvent(receiver,"readystatechange");
+    }
+    function xhrCurrent(state,generation,controller,active=true) {
+        return state.generation===generation && state.controller===controller && (!active || state.sent);
+    }
+    class XMLHttpRequest extends EventTarget {
+        constructor() {
+            super();
+            xhrState.set(this,{readyState:0,method:"",url:"",headers:new Map(),sent:false,
+                controller:null,status:0,statusText:"",responseURL:"",responseType:"",
+                responseText:"",response:null,withCredentials:false,generation:0});
+            this.onreadystatechange=this.onload=this.onerror=this.onabort=this.onloadend=null;
+        }
+        open(method,url,async=true,user=null,password=null) {
+            const state=xhr(this), verb=String(method).toUpperCase();
+            if (!Boolean(async) || user!=null || password!=null || !["GET","POST"].includes(verb))
+                throw new DOMException("Unsupported XMLHttpRequest","NotSupportedError");
+            state.generation++;
+            if (state.sent) state.controller.abort();
+            state.method=verb; state.url=String(url); state.headers.clear(); state.sent=false;
+            state.controller=null; state.status=0; state.statusText=""; state.responseURL="";
+            state.responseText=""; state.response=null;
+            xhrReady(this,1);
+        }
+        setRequestHeader(name,value) {
+            const state=xhr(this);
+            if (state.readyState!==1 || state.sent) throw new DOMException("Request is not open","InvalidStateError");
+            const pair=authorHeaders([[name,value]])[0];
+            if (!state.headers.has(pair[0]) && state.headers.size>=3)
+                throw new DOMException("Too many request headers","QuotaExceededError");
+            state.headers.set(pair[0],pair[1]);
+        }
+        send(body=null) {
+            const state=xhr(this);
+            if (state.readyState!==1 || state.sent) throw new DOMException("Request is not open","InvalidStateError");
+            if (state.method==="GET" && body!=null) throw new TypeError("GET cannot have a body");
+            state.sent=true; state.controller=new AbortController();
+            const controller=state.controller, generation=++state.generation;
+            const headers=Array.from(state.headers), options={method:state.method,headers,
+                credentials:state.withCredentials ? "include" : "same-origin",mode:"cors",
+                signal:controller.signal};
+            if (body!=null) options.body=body;
+            fetch(state.url,options).then(async response=>{
+                if (!xhrCurrent(state,generation,controller)) return;
+                state.status=response.status; state.responseURL=response.url; xhrReady(this,2);
+                if (!xhrCurrent(state,generation,controller)) return;
+                xhrReady(this,3);
+                if (!xhrCurrent(state,generation,controller)) return;
+                const text=await response.text();
+                if (!xhrCurrent(state,generation,controller)) return;
+                state.responseText=text;
+                try { state.response=state.responseType==="json" ? JSON.parse(text) : text; }
+                catch (_) { state.response=null; }
+                state.sent=false; xhrReady(this,4);
+                if (!xhrCurrent(state,generation,controller,false)) return;
+                xhrEvent(this,"load");
+                if (xhrCurrent(state,generation,controller,false)) xhrEvent(this,"loadend");
+            },error=>{
+                if (!xhrCurrent(state,generation,controller)) return;
+                state.sent=false; state.status=0; state.responseURL=""; state.responseText=""; state.response=null;
+                xhrReady(this,4);
+                if (!xhrCurrent(state,generation,controller,false)) return;
+                xhrEvent(this,"error");
+                if (xhrCurrent(state,generation,controller,false)) xhrEvent(this,"loadend");
+            });
+        }
+        abort() {
+            const state=xhr(this);
+            if (!state.sent) return;
+            const controller=state.controller, generation=++state.generation;
+            state.sent=false; controller.abort(); state.status=0; state.statusText="";
+            state.responseURL=""; state.responseText=""; state.response=null;
+            xhrReady(this,4);
+            if (state.generation===generation) xhrEvent(this,"abort");
+            if (state.generation===generation) xhrEvent(this,"loadend");
+        }
+        get readyState() { return xhr(this).readyState; }
+        get status() { return xhr(this).status; }
+        get statusText() { return xhr(this).statusText; }
+        get responseURL() { return xhr(this).responseURL; }
+        get response() { return xhr(this).response; }
+        get responseText() {
+            const state=xhr(this);
+            if (state.responseType && state.responseType!=="text")
+                throw new DOMException("Response is not text","InvalidStateError");
+            return state.responseText;
+        }
+        get responseType() { return xhr(this).responseType; }
+        set responseType(value) {
+            const state=xhr(this), type=String(value);
+            if (!["","text","json"].includes(type) || state.sent)
+                throw new DOMException("Unsupported response type","InvalidStateError");
+            state.responseType=type;
+        }
+        get withCredentials() { return xhr(this).withCredentials; }
+        set withCredentials(value) {
+            const state=xhr(this);
+            if (state.sent) throw new DOMException("Request already sent","InvalidStateError");
+            state.withCredentials=Boolean(value);
+        }
+        getResponseHeader() { return null; }
+        getAllResponseHeaders() { return ""; }
+    }
+    for (const [name,value] of Object.entries({UNSENT:0,OPENED:1,HEADERS_RECEIVED:2,LOADING:3,DONE:4})) {
+        Object.defineProperty(XMLHttpRequest,name,{value});
+        Object.defineProperty(XMLHttpRequest.prototype,name,{value});
     }
     // There is no background event loop. Give each host update at most two
     // rendering opportunities, including callbacks posted by fetch responses.
@@ -1775,10 +1961,10 @@
         areas.set(proxy,data);
         return proxy;
     }
-    Object.assign(globalThis,{requestAnimationFrame,cancelAnimationFrame,setTimeout,clearTimeout});
+    Object.assign(globalThis,{requestAnimationFrame,cancelAnimationFrame,setTimeout,clearTimeout,btoa,atob});
     for (const k of ["addEventListener","removeEventListener","dispatchEvent"])
         globalThis[k]=EventTarget.prototype[k].bind(globalThis);
-    Object.assign(globalThis,{window:globalThis,self:globalThis,parent:globalThis,customElements,Node,Element,HTMLElement:Element,HTMLInputElement,HTMLFormElement,Document,DocumentType,DOMImplementation,DocumentFragment,Event,EventTarget,Request,Response,fetch,
+    Object.assign(globalThis,{window:globalThis,self:globalThis,parent:globalThis,customElements,Node,Element,HTMLElement:Element,HTMLInputElement,HTMLFormElement,Document,DocumentType,DOMImplementation,DocumentFragment,Event,EventTarget,Request,Response,fetch,XMLHttpRequest,
         console:{log(){},warn(){},error(){},info(){},debug(){}},devicePixelRatio:1,navigator:{platform:"",userAgent:"QueensHive/0.4",language:"sv-SE"}});
 
     const queries = new Set();

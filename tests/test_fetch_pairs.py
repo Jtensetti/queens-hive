@@ -13,7 +13,8 @@ LIMIT = 256 * 1024
 
 
 def queued(index, **changes):
-    return dict(id=index,url=SITE+str(index),method="GET",body=None,credentials="same-origin") | changes
+    return dict(id=index,url=SITE+str(index),method="GET",body=None,credentials="same-origin",
+                mode="cors",headers=[]) | changes
 
 
 class FetchPairs(unittest.TestCase):
@@ -74,7 +75,8 @@ class FetchPairs(unittest.TestCase):
         self.assertEqual([o.get("pair") for o in s.fetch_observations],[1,1,None,None])
 
     def test_no_upload_overcommit_no_replay_after_failure(self):
-        pair=[queued(i,method="POST",body="q=ok") for i in (1,2)]
+        pair=[queued(i,method="POST",body="q=ok",
+                     headers=[["content-type","application/x-www-form-urlencoded;charset=UTF-8"]]) for i in (1,2)]
         def interrupt(*args,**kwargs):
             raise TimeoutError("Private server details")
         s,log,send,_=self.settle([pair],interrupt,uploaded=LIMIT-4)
@@ -89,11 +91,20 @@ class FetchPairs(unittest.TestCase):
         self.assertNotIn("Private",repr(s.fetch_observations)+repr(log))
         self.assertTrue(all(c.kwargs["_initial"] is None for c in send.call_args_list))
 
+    def test_bodyless_post_never_uses_the_initial_get_connection(self):
+        def receive(url,*args,**kwargs):
+            self.assertIsNone(kwargs["_initial"])
+            self.assertEqual(kwargs["request_method"],"POST")
+            return Reply("ok",url,"text/plain","","","")
+        s,log,send,_=self.settle([[queued(1,method="POST")]],receive)
+        self.assertFalse(log[0]["error"])
+        self.assertEqual(send.call_count,1)
+
     def test_origin_policy_and_renderer_validation_apply_to_both_slots(self):
         def receive(url,*args,**kwargs):
             return Reply("ok",url,"text/plain","","","")
         valid=queued(1)
-        for bad in (queued(2,url="https://other.test/"),queued(2,headers={"X":"other"})):
+        for bad in (queued(2,url="https://other.test/",mode="same-origin"),queued(2,headers={"X":"other"})):
             for pair in ([valid,bad],[bad,valid]):
                 with self.subTest(pair=pair):
                     s,log,send,_=self.settle([pair],receive)
@@ -102,8 +113,8 @@ class FetchPairs(unittest.TestCase):
                     self.assertEqual({row["id"]:row["error"] for row in log},{1:False,2:True})
                     self.assertTrue(all("pair" not in o for o in s.fetch_observations))
         policy=Mock()
-        policy.allows.return_value=False
+        policy.permits_url.return_value=False
         s,log,send,_=self.settle([[valid,queued(2)]],receive,policy=policy)
         send.assert_not_called()
-        self.assertEqual(policy.allows.call_count,2)
+        self.assertEqual(policy.permits_url.call_count,2)
         self.assertTrue(all(row["error"] for row in log))
