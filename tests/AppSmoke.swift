@@ -6,6 +6,7 @@ final class Probe {
     private var entered = false
     private var savedResults = ""
     private var expectedHit = ""
+    private var scrollRequests = [Double]()
     private var deadline = Date().addingTimeInterval(30)
 
     private func fail(_ message: String) -> Never {
@@ -576,14 +577,17 @@ final class Probe {
                   let run = controls.compactMap({ $0 as? NSButton }).first(where: { $0.title == "Kör JavaScript en gång" }) else {
                 fail("Missing JavaScript editor or Run button")
             }
+            if step == 22 {
+                browser.observeScroll = { [weak self] y in self?.scrollRequests.append(y) }
+            }
             editor.string = step == 9 ? "document.getElementById('count').textContent = 'Skript fungerar'" : """
-                document.title = String(innerHeight);
                 for (let i=0; i<120; i++) {
                     const p = document.createElement('p');
                     p.textContent = 'Rad ' + i;
                     document.body.appendChild(p);
                 }
                 window.scrollTo(0,120);
+                document.title = innerHeight + "/" + scrollY;
                 """
             run.performClick(nil)
         case 23:
@@ -591,10 +595,14 @@ final class Probe {
             guard page.scriptErrors == 0, text.contains("Rad 119"), let scroll = canvas.enclosingScrollView else {
                 fail("The long viewport fixture did not render")
             }
-            guard page.title == String(Int(scroll.contentSize.height)) else { fail("Incorrect viewport height") }
-            guard page.scrollY == 120, abs(scroll.contentView.bounds.origin.y - 120) < 1 else {
-                fail("Scroll requested \\(page.scrollY ?? -1), clip \\(scroll.contentView.bounds.origin.y), document \\(canvas.frame.height), viewport \\(scroll.contentSize.height)")
+            guard page.title == String(Int(scroll.contentSize.height)) + "/120" else {
+                fail("Incorrect script viewport height or scroll position")
             }
+            let y = scroll.contentView.bounds.origin.y
+            guard scrollRequests == [120], abs(y - 120) < 1 else {
+                fail("Scroll requests \(scrollRequests), clip \(y), document \(canvas.frame.height), viewport \(scroll.contentSize.height)")
+            }
+            print("Scroll requests \(scrollRequests), clip \(y), document \(canvas.frame.height), viewport \(scroll.contentSize.height)")
             print("PASS native viewport height and script-requested scroll position")
             exit(0)
         case 11:

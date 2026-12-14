@@ -402,6 +402,10 @@ final class Browser: NSObject, NSApplicationDelegate, NSWindowDelegate, NSTextFi
     }
 
     #if QH_SMOKE
+    // A scroll request is consumed once. A later resize can replace the
+    // frame, so observe it at delivery rather than retaining it in Page.
+    var observeScroll: ((Double)->Void)?
+
     // Exercise the real controls with an offline response in a disposable tab.
     func withTestPage(_ page: Page, requested: String? = nil, check: (Tab) -> Void) {
         let old = selected
@@ -719,6 +723,9 @@ final class Browser: NSObject, NSApplicationDelegate, NSWindowDelegate, NSTextFi
         if !first && t === tab && page.navigated != true { t.y = scroll.contentView.bounds.origin.y }
         if page.scrollIndex == nil, let y = page.scrollY, y.isFinite, y >= 0, y <= 16_777_216 {
             t.y = CGFloat(y) * t.zoom
+            #if QH_SMOKE
+            if t === tab { observeScroll?(y) }
+            #endif
         }
         // A script can replace or change the type of the original password
         // control while the document process is handling a click.
