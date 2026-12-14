@@ -608,7 +608,8 @@ class Session:
                 tree.nodes[i]["listener"] = True
                 if tag == "button" and (label := submit_label(attrs,kids)):
                     labels[i] = label
-        model = tree.finish(sheets,self.width)
+        custom_css = self.custom.get("css","")[:32768]
+        model = tree.finish(sheets,self.width,custom_css=custom_css)
         # Keep clipped children in the live DOM. Only the paint input changes,
         # so a later translation can reveal the same controls and links.
         refs = []
@@ -645,7 +646,7 @@ class Session:
         media.insert_controls(model,videos)
         if self.realm is None:
             inactive_search(tree,model)
-        model["css"] += self.custom.get("css","")[:32768]
+        model["css"] += custom_css
         style_key = (model["css"],model["palette"],tuple(refs))
         if self.realm is not None and self.layout_cache is not None and self.layout_cache[0] == style_key:
             wire = self.layout_cache[1]

@@ -364,7 +364,7 @@ class Document(HTMLParser):
             doc.component_states[ref] = {v for v in values if STATE_NAME.fullmatch(v)}
         return doc
 
-    def finish(self, sheets=None, width=1280):
+    def finish(self, sheets=None, width=1280, *, custom_css=""):
         self.close()
         while len(self.stack) > 1:
             self.pop()
@@ -373,8 +373,10 @@ class Document(HTMLParser):
         palette = {}
         self.top_margins = {}
         wrapping = {}
-        css, self.responsive = prepare("\n".join(parts),self.nodes,width,palette,self.top_margins,wrapping)
         nodes = self.nodes.copy()
+        root = next(((i,self.dom[i][2]) for i in nodes[0]["children"] if nodes[i]["tag"]=="html"),None)
+        css, self.responsive = prepare("\n".join(parts),nodes,width,palette,self.top_margins,wrapping,
+                                       root=root,custom_css=custom_css)
         for i,node in enumerate(self.nodes):
             attrs = self.dom[i][2]
             # Reuse Bee's input geometry and CSS visibility. Do not copy the

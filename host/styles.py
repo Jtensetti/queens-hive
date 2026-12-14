@@ -16,7 +16,15 @@ VAR_TOKENS = re.compile(r"""\\.|['"()]|(?<![\w-])var\(""",re.S | re.I)
 AUTO = re.compile(r"repeat\(auto-(fit|fill),minmax\((?:min\(100%,)?([\d.]+(?:px|rem|em))\)?,1fr\)\)")
 # Keep a literal first character in every branch so Python's regex engine
 # can skip directly to punctuation in long, minified stylesheets.
-TOKEN = re.compile(r"""(?:/\*.*?\*/|"(?:[^"\\]|\\.)*"|'(?:[^'\\]|\\.)*'|\\.|\{|\}|;)""", re.S)
+_CSS_STRING = r""""(?:[^"\\]|\\.)*"|'(?:[^'\\]|\\.)*'|\\."""
+_COMMENTS = re.compile(r"/\*.*?\*/|"+_CSS_STRING, re.S)
+TOKEN = re.compile(_COMMENTS.pattern+r"|\{|\}|;", re.S)
+
+
+def _without_comments(css):
+    if "/*" not in css:
+        return css
+    return _COMMENTS.sub(lambda m: "" if m[0].startswith("/*") else m[0],css)
 
 
 NAMED_COLORS = {
@@ -428,11 +436,15 @@ def _selector_name(source):
 # A single class/id inside :is() has the same specificity as the
 # unwrapped compound. Keep its original ancestor/child constraint.
 IS_SIMPLE = re.compile(r"(?<![\\:]):is\(\s*([.#](?:\\[^\r\n\f]|[\w-])+)\s*\)", re.I)
+_QUOTED_IS = re.compile(_CSS_STRING+"|"+IS_SIMPLE.pattern,re.I|re.S)
 
 
 def selector_list(header):
     if ":is(" in header.lower():
-        header = IS_SIMPLE.sub(r"\1",header)
+        if "[" in header:
+            header = _QUOTED_IS.sub(lambda m: m[1] or m[0],header)
+        else:
+            header = IS_SIMPLE.sub(r"\1",header)
     if "(" not in header and "[" not in header and r"\," not in header:
         yield from header.split(",")
         return
@@ -464,7 +476,40 @@ _SELECTOR_TOKEN = re.compile(r"[.#]?[\w-]+")
 ROOT_SELECTORS = {"html":1, ":root":10, "html:root":11}
 
 
-def _root_variables(rules):
+# A constrained root compound followed by a descendant or child selector.
+# Attribute values are compared verbatim and never become selector text.
+_ROOT_DATA = re.compile(
+    r""":root\[\s*(data-[\w-]+)\s*(?:([~|^$*]?=)\s*(?:"([^"\\\0\r\n\f]*)"|'([^'\\\0\r\n\f]*)'|([a-z_][\w-]*))\s*)?\]"""
+    r"""(?:(?P<join>\s*>\s*|\s+)(?P<suffix>.+))?""", re.I|re.ASCII|re.S)
+
+
+def _root_data_matches(condition, attrs):
+    key,op = condition.group(1,2)
+    value = attrs.get(key.lower())
+    if value is None:
+        return False
+    if not op:
+        return True
+    expected = next(v for v in condition.group(3,4,5) if v is not None)
+    if op=="=":
+        return value==expected
+    if op=="|=":
+        return value==expected or value.startswith(expected+"-")
+    if not expected:
+        return False
+    if op=="^=":
+        return value.startswith(expected)
+    if op=="$=":
+        return value.endswith(expected)
+    # Bound per-rule scans of long, opaque data attributes.
+    if len(value)>4096:
+        return False
+    if op=="*=":
+        return expected in value
+    return expected in re.split(r"[ \t\r\n\f]+",value)
+
+
+def _root_variables(rules, root=None):
     """Resolve the supported document-root selectors before expanding any uses."""
     values, priorities = {}, {}
     for header,body in rules:
@@ -473,8 +518,15 @@ def _root_variables(rules):
         name = header.lower()
         if "html" not in name and ":root" not in name:
             continue
-        specificity = max((ROOT_SELECTORS.get(sel.strip().lower(),0)
-                           for sel in selector_list(header)),default=0)
+        specificity = 0
+        for part in selector_list(header):
+            sel = part.strip()
+            specificity = max(specificity,ROOT_SELECTORS.get(sel.lower(),0))
+            if root and len(sel)<=256 and sel.endswith("]"):
+                condition = _ROOT_DATA.fullmatch(sel)
+                if condition and not condition["suffix"] and _root_data_matches(condition,root[1]):
+                    specificity = 20
+                    break
         if not specificity:
             continue
         for item in _declarations(body):
@@ -786,9 +838,8 @@ def _wrapping_rows(rules, nodes):
     return rows if budget>=0 else {}
 
 
-def prepare(css, nodes, width, palette=None, margins=None, columns=None):
-    css = css[:2_000_000]
-    css = re.sub(r"/\*.*?\*/","",css,flags=re.S)
+def prepare(css, nodes, width, palette=None, margins=None, columns=None, *, root=None, custom_css=""):
+    css = _without_comments(css[:2_000_000])
     classes = {name for node in nodes for name in node["classes"]}
     tags = {node["tag"] for node in nodes}
     ids = {node["ident"] for node in nodes}
@@ -797,10 +848,19 @@ def prepare(css, nodes, width, palette=None, margins=None, columns=None):
     spacing = SiblingSpacing() if margins is not None else None
     responsive = ("@media" in css or "auto-fit" in css or "auto-fill" in css or
                   re.search(r"[0-9][vV][wW]\b",css) is not None)
+    root_marker = None
     def selectors(header):
+        nonlocal root_marker
         for part in selector_list(header):
             source = part.strip()
-            parsed = _selector_name(source)
+            condition = None
+            if root and source.startswith(":") and len(source)<=256:
+                condition = _ROOT_DATA.fullmatch(source)
+            if condition:
+                if not _root_data_matches(condition,root[1]):
+                    continue
+                source = condition["suffix"]
+            parsed = _selector_name(source) if source is not None else ("",[])
             if not parsed:
                 continue
             sel,tokens = parsed
@@ -814,6 +874,20 @@ def prepare(css, nodes, width, palette=None, margins=None, columns=None):
                 elif name!="*" and name.lower() not in tags:
                     break
             else:
+                if condition:
+                    if root_marker is None:
+                        # User CSS is appended after this selector filter.
+                        reserved = set(re.findall(r"-qh-root-[0-9]+",custom_css))
+                        index = 0
+                        while f"-qh-root-{index}" in classes or f"-qh-root-{index}" in reserved:
+                            index += 1
+                        root_marker = f"-qh-root-{index}"
+                    # Preserve both :root and [data-*] specificity. The
+                    # marker is deliberately absent from author token checks.
+                    join = (">" if ">" in condition["join"] else " ") if sel else ""
+                    sel = f".{root_marker}.{root_marker}"+join+sel
+                    if len(sel)>256:
+                        continue
                 yield sel
 
     paint = None
@@ -822,7 +896,7 @@ def prepare(css, nodes, width, palette=None, margins=None, columns=None):
     wrap_slots = 1024
     if "var(" in css.lower():
         rules = list(rules)
-        variables = _root_variables(rules)
+        variables = _root_variables(rules,root)
         if palette is not None:
             paint = _local_colors(rules,nodes,variables,palette,selectors)
     resolved = {}
@@ -923,6 +997,9 @@ def prepare(css, nodes, width, palette=None, margins=None, columns=None):
         columns.update(_wrapping_rows(wrapping,nodes))
     if spacing is not None:
         margins.update(spacing.resolve(nodes))
+    if root_marker is not None:
+        i = root[0]
+        nodes[i] = dict(nodes[i],classes=[*nodes[i]["classes"],root_marker])
     return "".join(encode(sel,out[i,sel]) for i,sel in sorted(out,key=lambda item:item[0])),responsive
 
 
@@ -1022,7 +1099,7 @@ def measurement_sheets(sheets, names, width, added=()):
             break
         if not text or len(href)>8192:
             continue
-        css = re.sub(r"/\*.*?\*/","",text[:remaining],flags=re.S)
+        css = _without_comments(text[:remaining])
         remaining -= min(remaining,len(text))
         active[href] = list(islice(blocks(css,width),blocks_left))
         blocks_left -= len(active[href])

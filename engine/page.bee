@@ -28,8 +28,11 @@ fn declarations(src: Text) -> Dict[Text, Text] =
 
 fn parts(s: Text) -> List[Text] = layout.words(swap_text(swap_text(s, "#", " #"), ".", " ."))
 
+let class_rank = 65536
+let id_rank = class_rank * class_rank
+
 fn rank_part(p: Text) -> Int =
-    if begins_with(p,"#") then 100 else if begins_with(p,".") then 10 else if p == "*" then 0 else 1
+    if begins_with(p,"#") then id_rank else if begins_with(p,".") then class_rank else if p == "*" then 0 else 1
 
 fn selector(s: Text) -> Selector =
     let terms = layout.words(swap_text(s, ">", " > "))
@@ -56,8 +59,8 @@ let class_keys = if tally(rules) == 0 then [] else [{("." + c): true for c in no
 fn part_score(p: Text, e: Element, pos: Int) -> Int =
     if p == "*" then 0
     else if quiet(p) == e.tag then 1
-    else if e.ident != "" and p == "#" + e.ident then 100
-    else if p in (class_keys[pos] ?? {}) then 10 else -1
+    else if e.ident != "" and p == "#" + e.ident then id_rank
+    else if p in (class_keys[pos] ?? {}) then class_rank else -1
 
 fn all_parts(parts: List[Text], e: Element, i: Int) -> Int =
     let scores = [part_score(p, e, i) for p in parts]
