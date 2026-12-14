@@ -248,6 +248,14 @@ public class ReaderTest {
         verification();
         continuation();
         siteSearch();
+        for(int level=1;level<=6;level++) {
+            String tag="H"+level;
+            Reader.Page headings=Reader.parse("<"+tag+"><a href='/x'>Titel</a></"+tag+">"
+                +"<p><h0>A</h0><h7>B</h7><h10>C</h10></p>","https://town.test/");
+            assert headings.rows.size()==2;
+            assert headings.rows.get(0).heading && headings.rows.get(0).link.equals("https://town.test/x");
+            assert !headings.rows.get(1).heading && headings.rows.get(1).text.equals("ABC");
+        }
         assert Reader.address(" example.org ").equals("https://example.org");
         for(String bad:new String[]{"","file:///tmp/x","http://example.org","https://user@example.org","javascript:bad","//example.org","https://a:70000"}) {
             try { Reader.address(bad); throw new AssertionError(bad); } catch(IllegalArgumentException expected){}

@@ -45,8 +45,9 @@ public final class Reader {
     }
     // Keep in sync with native/Model.swift. An article or search about
     // CAPTCHA is not a request for verification. Do not join separate rows.
+    private static final Pattern WHITESPACE=Pattern.compile("[\\p{Z}\\s]+");
     private static String normalized(String text){
-        return text.replaceAll("[\\p{Z}\\s]+"," ").trim().toLowerCase(Locale.ROOT);
+        return WHITESPACE.matcher(text).replaceAll(" ").trim().toLowerCase(Locale.ROOT);
     }
     private static boolean verificationPrompt(Page page,int status){
         String title=normalized(page.title);
@@ -455,6 +456,11 @@ public final class Reader {
         } catch(IllegalArgumentException invalid) { /* No search or navigation fallback. */ }
     }
 
+    // jsoup normalizes HTML tag names. Avoid compiling a regex twice per element.
+    private static boolean headingTag(String tag){
+        return tag.length()==2 && tag.charAt(0)=='h' && tag.charAt(1)>='1' && tag.charAt(1)<='6';
+    }
+
     static Page parse(String html,String url,List<String> headers) {
         // jsoup drops duplicate attributes. Reject ambiguous offers.
         boolean hasForm=FORM.matcher(html).find();
@@ -497,7 +503,7 @@ public final class Reader {
                 Element e=(Element)n;
                 String tag=e.normalName();
                 if(e.isBlock()||tag.equals("br")||tag.equals("a")) flush();
-                if(tag.matches("h[1-6]")) heading=true;
+                if(headingTag(tag)) heading=true;
                 if(tag.equals("a") && e.hasAttr("href")) {
                     String target=e.absUrl("href");
                     if(target.startsWith("https://")) try { link=address(target); } catch(IllegalArgumentException ignored){}
@@ -506,9 +512,10 @@ public final class Reader {
             public void tail(Node n,int depth) {
                 if(!(n instanceof Element)) return;
                 Element e=(Element)n;
-                if(e.isBlock()||e.normalName().equals("a")) flush();
-                if(e.normalName().equals("a")) link="";
-                if(e.normalName().matches("h[1-6]")) heading=false;
+                String tag=e.normalName();
+                if(e.isBlock()||tag.equals("a")) flush();
+                if(tag.equals("a")) link="";
+                if(headingTag(tag)) heading=false;
             }
         });
         if(page.rows.isEmpty() && refresh!=null) offerContinuation(page,refresh,policies);
