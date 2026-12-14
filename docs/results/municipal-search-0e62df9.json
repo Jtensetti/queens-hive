@@ -1,0 +1,176 @@
+{
+  "date": "2026-12-14",
+  "scope": "Q1, Q3, Q4, C2, C3, C4, C6. No candidate or platform qualified.",
+  "live": {
+    "commit": "f02563179d744d0738feeeb81a61b32fbda87d45",
+    "workflow": 49331655422,
+    "artifact": 16778590738,
+    "platform": "Linux x86_64",
+    "tests": 524,
+    "params": [
+      115,
+      115
+    ],
+    "jquery": "3.7.1",
+    "trelleborg": {
+      "direct_ms": {
+        "first_results": 5611.4,
+        "first_article": 5957.8,
+        "back": 5268.6,
+        "second_results": 1029.6,
+        "second_article": 4695.7
+      },
+      "tab_ms": {
+        "home": 5938.9,
+        "first_results": 5024.8,
+        "first_article": 5537.7,
+        "back": 5333.7,
+        "second_results": 997.6,
+        "second_article": 4335.9
+      },
+      "first_request": [
+        {
+          "id": 1,
+          "ms": 741.8,
+          "status": 200
+        }
+      ],
+      "script_errors": 0,
+      "listener_errors": 0,
+      "links": [
+        20,
+        20,
+        20
+      ],
+      "headings": [
+        2,
+        2,
+        3
+      ],
+      "old_observer": 0,
+      "opened": true,
+      "restored": true,
+      "second_opened": true
+    },
+    "previous_run": 49327948872,
+    "previous_tab_first_results_ms": 4391,
+    "municipal_tabs": {
+      "https://www.trelleborg.se/": true,
+      "https://malmo.se/": false,
+      "https://lund.se/": false,
+      "https://helsingborg.se/": false,
+      "https://ystad.se/": true
+    },
+    "municipal_failures": [
+      "Malmö connection timeout",
+      "Lund no request",
+      "Helsingborg MissingSearchControl"
+    ],
+    "dom_lookup_ns": {
+      "crownboard": 204.6,
+      "chrome": 42.2
+    },
+    "previous_dom_lookup_ns": {
+      "crownboard": 217.4,
+      "chrome": 57.8
+    },
+    "mac_artifacts": [
+      {
+        "id": 16781910865,
+        "name": "QueensHive-mac-arm64",
+        "bytes": 35699397,
+        "sha256": "36d0f0d704171332a4a2fdce7ec06aed25a8064d183a605c3dfc5e454be801f0"
+      },
+      {
+        "id": 16781831143,
+        "name": "QueensHive-mac-x86_64",
+        "bytes": 36256223,
+        "sha256": "dba2dc3a64704ecfb43d7e577d096fd410702e0f4d3d981d42ba9fc35da282a6"
+      }
+    ],
+    "visual": {
+      "run": 49331655344,
+      "artifact": 16781870747,
+      "versions": {
+        "chrome": "158.0.8127.108",
+        "chromium": "141.0.7390.37",
+        "webkit": "26.0",
+        "firefox": "142.0.1"
+      },
+      "addresses": 100,
+      "captured": {
+        "crownboard": 86,
+        "chrome": 91,
+        "chromium": 85,
+        "webkit": 93,
+        "firefox": 91
+      },
+      "pairs": {
+        "chromium_vs_chrome": {
+          "count": 84,
+          "median": 99.71,
+          "at_least_98": 72
+        },
+        "crownboard_vs_chrome": {
+          "count": 84,
+          "median": 3.35,
+          "at_least_98": 0
+        },
+        "crownboard_vs_chromium": {
+          "count": 80,
+          "median": 3.365,
+          "at_least_98": 0
+        },
+        "crownboard_vs_firefox": {
+          "count": 82,
+          "median": 3.495,
+          "at_least_98": 0
+        },
+        "crownboard_vs_webkit": {
+          "count": 84,
+          "median": 3.16,
+          "at_least_98": 0
+        },
+        "firefox_vs_chrome": {
+          "count": 88,
+          "median": 92.41499999999999,
+          "at_least_98": 11
+        },
+        "webkit_vs_chrome": {
+          "count": 89,
+          "median": 87.58,
+          "at_least_98": 3
+        }
+      }
+    }
+  },
+  "local": {
+    "commit": "0e62df964b190d79586ed057fa39cdb7d5120b44",
+    "tests": 536,
+    "params": [
+      115,
+      115
+    ],
+    "jquery": "3.7.1",
+    "helsingborg": {
+      "source": "Offline replay of captured responses. No API responses. Real network and article navigation unverified.",
+      "widths": [
+        1280,
+        1920
+      ],
+      "home_scripts": 24,
+      "home_styles": 60,
+      "selector_limit": 69,
+      "home_panel_opened": true,
+      "query": "bibliotek",
+      "address_updated": true,
+      "results_scripts_loaded": 23,
+      "results_script_errors": 5,
+      "results_listener_errors": 2,
+      "approved_request_plans": 1,
+      "api_network_calls": 0,
+      "verified_hits": 0,
+      "tradeoff": "With two import slots the navigation and search groups take the place of the shared preload and style dependencies. Only the search dependency is available for this replay."
+    }
+  }
+}

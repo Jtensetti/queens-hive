@@ -69,6 +69,10 @@ Före exekvering kan en separat, sandlådad och parse-only QuickJS-process uppt�
 
 Closure, vanliga externa skript och rotmoduler delar samma högst 24 adresser och 3 MiB accepterade representationer. Varje adress reserverar 128 KiB. En modul eller ett vanligt externt skript får, i dokumentordning, återanvända tidigare färdiga adressers outnyttjade utrymme upp till 1 MiB per fil. Ett klassiskt SRI-skript behåller 384 KiB och ett klassiskt skript som enbart tillåts av en CSP-källa 128 KiB. Registrerade modulberoenden och exekverad källkod får tillsammans vara högst 1 MiB. För ett oframat svar kan storlekskontrollen läsa en extra valideringsbyte; den accepteras, lagras eller körs aldrig.
 
+Om de sista importerna inte ryms väljer Crownboard mellan breddordningen och två förslag som prioriterar grupper med få kvarvarande beroenden. Fler kompletta grupper av kända importer vinner. Vid lika antal prioriteras redan hämtad kod över grundreservationen, sedan ursprungsordningen. Det kan tränga undan andra moduler. Nya beroenden eller nätfel kan fortfarande hindra körning.
+
+På en sida med CSP kan högst åtta enkla `var`-deklarationer per block läsas som JSON-objekt om varje tillämplig skriptlista uttryckligen medger `'unsafe-inline'` utan nonce, hash eller `'strict-dynamic'`. Hela blocket valideras som data före överföring till skriptprocessen. För sidans egna API-anrop stöds även `X-API-Key` och `X-<namn>-API-Key` med ett enkelt alfanumeriskt namn. Mellan ursprung krävs godkänd CORS-förfrågan i förväg utan kakor eller nyckelvärde. Omdirigeringar med sådana nycklar stoppas även inom samma ursprung.
+
 För bredare vardagsbruk återstår bland annat federerad inloggning, beständiga sessionscookies, filer och flerdelade formulär, credentialed CORS, exponerade svarshuvuden och strömmande Fetch/XHR, dynamiska importer, importkartor, importattribut, HTML-standardens felåterhämtning, CSS-boxmodellen, fler mediefrågor, fullständig flex/grid, strömmad video och undertexter. På MDN:s inköpslista går det att lägga till och ta bort varor. MDN:s superhjältesida kan hämta sin JSON-fil och skapa tre kort i DOM.
 
 ## TLS
