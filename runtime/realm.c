@@ -72,11 +72,11 @@ static double now(void) {
 }
 static int interrupted(JSRuntime *rt, void *unused) { (void)rt; (void)unused; return now() > deadline; }
 
-static int lock_probe(JSContext *ctx, JSValueConst command) {
+static int command_is(JSContext *ctx, JSValueConst command, const char *expected) {
     JSValue op = JS_GetPropertyStr(ctx,command,"op");
     size_t n = 0;
     const char *name = JS_IsString(op) ? JS_ToCStringLen(ctx,&n,op) : NULL;
-    int match = name && n == sizeof("codegenLocked")-1 && !memcmp(name,"codegenLocked",n);
+    int match = name && n == strlen(expected) && !memcmp(name,expected,n);
     if (name) JS_FreeCString(ctx,name);
     JS_FreeValue(ctx,op);
     return match;
@@ -255,18 +255,33 @@ static int respond(JSContext *ctx, JSRuntime *rt, Registry *table, JSValue drive
         if (line[0] == 'm' && !JS_IsException(answer)) module = JS_DupValue(ctx,answer);
         /* Script return values are private to the realm and never serialized. */
         if (!JS_IsException(answer)) { JS_FreeValue(ctx,answer); answer = JS_TRUE; }
-    } else if (line[0]=='d' && QH_CodegenLocked(ctx) && lock_probe(ctx,arg)) {
+    } else if (line[0]=='d' && QH_CodegenLocked(ctx) && command_is(ctx,arg,"codegenLocked")) {
         answer = JS_TRUE;
     } else {
         answer = JS_Call(ctx,driver,JS_UNDEFINED,1,&arg);
     }
+    /* Only the private requests handler may yield a continuation. Page
+       evaluation results are discarded above. Each timer or animation
+       callback gets a full microtask checkpoint within this same command. */
+    int checkpoint = line[0]=='d' && JS_IsFunction(ctx,answer) && command_is(ctx,arg,"requests");
     JS_FreeValue(ctx,arg);
     JSContext *job_ctx = ctx;
-    int jobs = 0;
-    while (!JS_IsException(answer) && JS_IsJobPending(rt)) {
-        if (++jobs > 2048 || now() > deadline) return -1;
-        if (JS_ExecutePendingJob(rt,&job_ctx) < 0) {
-            JS_FreeValue(ctx,answer); answer = JS_EXCEPTION; break;
+    int jobs = 0, callbacks = 0;
+    while (!JS_IsException(answer)) {
+        if (now() > deadline) return -1;
+        if (JS_IsJobPending(rt)) {
+            if (++jobs > 2048) return -1;
+            if (JS_ExecutePendingJob(rt,&job_ctx) < 0) {
+                JS_FreeValue(ctx,answer); answer = JS_EXCEPTION; break;
+            }
+        } else if (checkpoint && JS_IsFunction(ctx,answer)) {
+            /* 32 timers and at most two frames of 128 callbacks each. */
+            if (++callbacks > 32 + 2 * 128) return -1;
+            JSValue next = JS_Call(ctx,answer,JS_UNDEFINED,0,NULL);
+            JS_FreeValue(ctx,answer);
+            answer = next;
+        } else {
+            break;
         }
     }
     if (now() > deadline) return -1;

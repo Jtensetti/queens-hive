@@ -10,6 +10,21 @@ from transport import Reply
 
 SITE = "https://library.test/"
 
+CHECKPOINT = """
+    const log=[];
+    function first() {
+        log.push("first");
+        Promise.resolve().then(()=>log.push("one")).then(()=>log.push("two")).then(()=>{
+            log.push("three");
+            cancel(last);
+            document.title=log.join(",");
+        });
+    }
+    queue(first);
+    queue(()=>{log.push("second");document.title=log.join(",")});
+    const last=queue(()=>{log.push("cancelled");document.title=log.join(",")});
+"""
+
 
 class Timeouts(unittest.TestCase):
     def page(self, script, *, response=None, connect="'self'"):
@@ -44,6 +59,25 @@ class Timeouts(unittest.TestCase):
         """).render()
         self.assertEqual(page["title"],"set,load,ab,promise,next")
         self.assertEqual(page["scriptErrors"],0)
+
+    def test_microtasks_drain_between_callbacks_even_when_chained(self):
+        for enqueue,clear in [("setTimeout","clearTimeout"),("requestAnimationFrame","cancelAnimationFrame")]:
+            with self.subTest(enqueue=enqueue):
+                page=self.page(f"const queue={enqueue},cancel={clear};"+CHECKPOINT).render()
+                self.assertEqual(page["scriptErrors"],0)
+                self.assertEqual(page["title"],"first,one,two,three,second")
+
+    def test_all_permitted_callbacks_fit_in_one_bounded_checkpoint(self):
+        session=self.page("""
+            let count=0,ticks=0;
+            function next(){
+                if (++count<=128) requestAnimationFrame(next);
+                document.title=count+"/"+ticks;
+            }
+            for(let i=0;i<32;i++)setTimeout(()=>ticks++);
+            for(let i=0;i<128;i++)requestAnimationFrame(next);
+        """)
+        self.assertEqual(session.render()["title"],"256/32")
 
     def test_future_timers_wait_for_real_time_and_next_turn(self):
         session = self.page("""

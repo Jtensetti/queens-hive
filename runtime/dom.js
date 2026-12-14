@@ -1656,34 +1656,38 @@
         }
         return first;
     }
-    async function runCallbacks() {
-        while (true) {
-            const id=timersLeft && timerCount && dueTimer();
-            if (id) {
-                const {callback,args}=timers[id];
-                clearTimeout(id);
-                timersLeft--;
-                try { invoke(callback,globalThis,args); }
-                catch (_) { listenerErrors++; }
-                await 0;
-                continue;
-            }
-            if (!framesLeft || !frameCount) return;
-            framesLeft--;
-            // Coarse per-document time. Two logical frames may share one
-            // host millisecond, but successive timestamps must advance.
-            const elapsed=clock()-originTime;
-            frameTime=elapsed>frameTime ? elapsed : frameTime+1;
-            const ids=frameKeys(frames);
-            for (let i=0;i<ids.length;i++) {
-                const id=ids[i], callback=frames[id];
-                if (!callback) continue; // An earlier callback cancelled it.
-                cancelAnimationFrame(id);
-                try { invoke(callback,globalThis,[frameTime]); }
-                catch (_) { listenerErrors++; }
-                await 0; // Allow pending Promise reactions before the next callback.
+    function runCallbacks() {
+        // Yield to the same realm after every callback. A single await
+        // would interleave the next callback with nested Promise reactions.
+        let ids=[], pos=0;
+        function step() {
+            while (true) {
+                while (pos<ids.length) {
+                    const id=ids[pos++], callback=frames[id];
+                    if (!callback) continue;
+                    cancelAnimationFrame(id);
+                    try { invoke(callback,globalThis,[frameTime]); }
+                    catch (_) { listenerErrors++; }
+                    return step;
+                }
+                const timer=timersLeft && timerCount && dueTimer();
+                if (timer) {
+                    const {callback,args}=timers[timer];
+                    clearTimeout(timer);
+                    timersLeft--;
+                    try { invoke(callback,globalThis,args); }
+                    catch (_) { listenerErrors++; }
+                    return step;
+                }
+                if (!framesLeft || !frameCount) return takeRequests();
+                framesLeft--;
+                const elapsed=clock()-originTime;
+                frameTime=elapsed>frameTime ? elapsed : frameTime+1;
+                ids=frameKeys(frames);
+                pos=0;
             }
         }
+        return step();
     }
     // The host chooses the HTTPS origin. The realm only sees two arrays of
     // string pairs. Never include these in DOM snapshots or diagnostics.
@@ -1869,11 +1873,7 @@
             return true;
         case "requests":
             if (!(framesLeft && frameCount) && !(timersLeft && timerCount)) return takeRequests();
-            runCallbacks();
-            // The realm drains its bounded QuickJS jobs before JSON encoding.
-            // Collect only then so requests posted by callbacks and their
-            // Promise reactions enter the existing host validation queue.
-            return {toJSON:()=>takeRequests()};
+            return runCallbacks();
         case "response": {
             const p=pending.get(message.id);
             if (!p) return false;
