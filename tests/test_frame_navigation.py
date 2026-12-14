@@ -108,6 +108,70 @@ class FrameNavigation(unittest.TestCase):
         self.assertEqual(session.frame_loads[1]["error"],"PermissionError")
         self.assertFalse(session.frame_loads[1]["admitted"])
 
+    def test_dynamic_meta_policy_persists_without_same_turn_frame(self):
+        source="""<body><script>
+            const policy=document.createElement('meta');
+            policy.setAttribute('http-equiv','Content-Security-Policy');
+            policy.setAttribute('content',"frame-src 'none'");
+            document.head.appendChild(policy);
+        </script></body>"""
+        parent=Reply(source,SITE,"text/html","","","")
+        with patch("browser.fetch",return_value=parent) as send:
+            session=Session(SITE,"strict",ENGINE)
+        self.addCleanup(session.close)
+        send.assert_called_once()
+        self.assertIn("frame-src 'none'",session._frame_policies)
+
+        self.assertIs(session.realm.command("""
+            document.querySelector('meta').remove();
+            const frame=document.createElement('iframe');
+            frame.src='/frame?value=2'; document.body.appendChild(frame);
+        ""","s"),True)
+        with patch("browser.fetch") as retry:
+            session.update()
+        retry.assert_not_called()
+        self.assertEqual(session.frame_loads[0]["error"],"PermissionError")
+        self.assertFalse(session.frame_loads[0]["admitted"])
+
+    def test_load_handler_policy_is_retained_and_policy_cap_fails_closed(self):
+        source="""<body><iframe id="child" src="/frame?value=1"></iframe><script>
+            document.getElementById('child').addEventListener('load',()=>{
+              const policy=document.createElement('meta');
+              policy.setAttribute('http-equiv','Content-Security-Policy');
+              policy.setAttribute('content',"frame-src 'none'");
+              document.head.appendChild(policy);
+            });
+        </script></body>"""
+        parent=Reply(source,SITE,"text/html","","","")
+        child=Reply("<p>child</p>",FRAME,"text/html","","","")
+        with patch("browser.fetch",side_effect=[parent,child]) as send:
+            session=Session(SITE,"strict",ENGINE)
+        self.addCleanup(session.close)
+        self.assertEqual(send.call_count,2)
+        self.assertIn("frame-src 'none'",session._frame_policies)
+
+        self.assertIs(session.realm.command("""
+            document.querySelector('meta').remove();
+            document.getElementById('child').src='/frame?value=2';
+        ""","s"),True)
+        with patch("browser.fetch") as retry:
+            session.update()
+        retry.assert_not_called()
+        self.assertEqual(session.frame_loads[-1]["error"],"PermissionError")
+        node=next(ref for ref,tag,_,_ in session.tree.dom if tag=="iframe")
+
+        session._frame_policy_blocked=False
+        session._frame_policies=[]
+        session._frame_policy_bytes=0
+        policies=["frame-src 'self'; report-to p"+str(i) for i in range(33)]
+        session._observe_frame_policies(session.tree,policies)
+        self.assertTrue(session._frame_policy_blocked)
+        with patch("browser.fetch") as retry:
+            session.settle_frames([{"node":node,"generation":99,
+                                    "url":FRAME}])
+        retry.assert_not_called()
+        self.assertEqual(session.frame_loads[-1]["error"],"PermissionError")
+
     def test_redirect_policy_and_response_restrictions_remain_host_side(self):
         policy="script-src 'nonce-c2FmZQ=='; frame-src 'self'"
         session,calls=self.open((policy,),("frame-ancestors 'none'",),())

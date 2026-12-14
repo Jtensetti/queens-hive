@@ -85,6 +85,8 @@ _FRAME_REQUESTS = 16
 _FRAME_SECONDS = 2
 _FRAME_WIDTH = 300
 _FRAME_HEIGHT = 150
+_FRAME_POLICY_COUNT = 32
+_FRAME_POLICY_BYTES = 64 * 1024
 
 
 class FrameContext:
@@ -199,7 +201,10 @@ class Session:
         # A meta-delivered CSP remains active after its element is removed or
         # changed. Retain every frame policy observed for this document so a
         # later navigation can never regain authority by deleting the meta.
-        self._frame_policies = self.base_policies.copy()
+        self._frame_policies = []
+        self._frame_policy_bytes = 0
+        self._frame_policy_blocked = False
+        self._observe_frame_policies(self.tree,self.base_policies)
         self.apply_base(self.tree)
         self.media_policies = policies if policies or not (policy or self.tree.csp) else ["media-src 'none'"]
         self.allow_search_alias = not any(re.search(r"(?:^|;)\s*form-action\b",policy,re.I) for policy in policies)
@@ -515,6 +520,21 @@ class Session:
         return {ref:(index,attrs) for index,(ref,tag,attrs,_) in enumerate(self.tree.dom)
                 if tag=="iframe" and index not in self.tree.template_content}
 
+    def _observe_frame_policies(self, tree, policies=None):
+        """Retain active meta CSP for the document lifetime within a hard cap."""
+        if self._frame_policy_blocked:
+            return
+        for policy in document_policies([],tree) if policies is None else policies:
+            if policy in self._frame_policies:
+                continue
+            size = len(policy.encode("utf-8"))
+            if (len(self._frame_policies)>=_FRAME_POLICY_COUNT or
+                    self._frame_policy_bytes+size>_FRAME_POLICY_BYTES):
+                self._frame_policy_blocked = True
+                return
+            self._frame_policies.append(policy)
+            self._frame_policy_bytes += size
+
     def _prune_child_frame(self, frames):
         child = self.child_frame
         if child is None:
@@ -597,14 +617,12 @@ class Session:
             raise ValueError("Invalid frame navigation queue.")
         frames = self._frame_elements()
         self._prune_child_frame(frames)
-        if not requests:
-            return False
         # A meta policy inserted by page code starts restricting subsequent
         # navigations. Keep every policy already observed and intersect it
         # with the current live snapshot; removal never relaxes an old policy.
-        for policy in document_policies([],self.tree):
-            if policy not in self._frame_policies:
-                self._frame_policies.append(policy)
+        self._observe_frame_policies(self.tree)
+        if not requests:
+            return False
         frame_policies = self._frame_policies
         frame_policy = NoncePolicy.from_headers(frame_policies,self.tree) if frame_policies else None
         if self._frame_deadline is None:
@@ -640,7 +658,7 @@ class Session:
                 # is not text-identical to urllib for spaces, IDNs, host case
                 # or default ports. No page callback can run between the
                 # drained request batch and this snapshot.
-                if frame_policies and frame_policy is None:
+                if self._frame_policy_blocked or (frame_policies and frame_policy is None):
                     raise PermissionError("Unsupported document policy blocks the frame.")
                 if frame_policy and not frame_policy.permits_url(
                         "frame-src",self.address,expected):
@@ -746,6 +764,7 @@ class Session:
             self.document_url = replacement
         self.document_history = history
         self.apply_base(tree)
+        self._observe_frame_policies(tree)
         self.tree = tree
         target = snapshot.get("scrollToNode")
         if type(target) is int and target > 0:
