@@ -41,6 +41,12 @@ Kör `python3 ports/fdroid/metadata.py > /tmp/io.tensetti.hive.reader.yml` från
 
 Ge en förstagångsanvändare tre uppgifter. Be personen öppna example.org, öppna en andra sida utan att stänga den första och hitta tillbaka till första fliken. Visa inga kortkommandon. Anteckna första klicket, om hjälp behövdes och om båda sidorna finns kvar. Registrera inga privata adresser. Automatiska tester kan kontrollera knappflöden men avgör inte om en ny användare förstår gränssnittet.
 
+### Paneler och sökning 14 december 2026
+
+På en sparad startsida från Helsingborg flyttas 19 av 205 rader och 17 av 134 länkar till **Visa sidans paneler** i både Java och Swift. Ett stängt sökformulär blir inte sidans sökfält. Artikeln har företräde inom gränsen på 500 rader. [Tre parade mätserier](qa/panels-a7baefe.json) visar något högre allokering i Java och varierande tolktid.
+
+[Linuxprovet 8638050](https://github.com/Jtensetti/queens-hive/actions/runs/49338502556/artifacts/16781964474) prövade även Crownboard med den första låsta frågan utan skript och underresurser. DuckDuckGo öppnade en träff och gick tillbaka. Mojeek svarade 403. Qwant och Google svarade 200 utan verifierad träff. Det är ett enstaka motorprov. Samtliga läsarplattformar behöver fortfarande egna nätprov.
+
 ### Sökprov 13 december 2026
 
 Läsarna använder samma [20 låsta frågor](../tests/search-queries.sv.json) som Mac. Testerna anropar varje valbar tjänsts adressfunktion lokalt. Inga frågor skickas. Java-koden för Windows, Linux och Android samt iOS-koden gick från 64/80 till 80/80 var på Mac med JDK 17 respektive Swift. Skyddsfall omfattar bland annat inloggningsuppgifter, filvägar och kodade adresser. Testerna körs från repots rot som en del av skrivbordsbygget och iOS-kontrollen. De visar att användarens text hamnar i rätt sökadress. Återkomst från verkliga resultat och verifiering på enheter återstår. Läsläget kan fortfarande inte skapa kommunens JavaScript-styrda sökresultat.

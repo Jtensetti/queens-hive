@@ -1,0 +1,32 @@
+{
+  "date": "2026-12-14",
+  "baseline": "8638050c3c8c4fb4e6ccf4c76d42523d9780e1e6",
+  "candidate": "a7baefe6ce5f897e4135d1011045054bc8787fe5",
+  "scope": "Reader extraction on saved HTML only. No UI, network, peak RSS, reference browser or candidate credit.",
+  "helsingborg.se": {
+    "html_sha256": "60259a405bc14b59d0e976c7887a27d5b25c8e4d19e940964f9a6bb6b9d3ee67",
+    "before_rows_links": [205, 134],
+    "article_rows_links": [186, 117],
+    "disclosure_rows_links": [19, 17]
+  },
+  "java": {
+    "os": "Linux",
+    "runtime": "Temurin 17.0.21.1+2, 256 MiB heap",
+    "reader_sha256": "5890e6087229eef42a3f4e7d6c323aa1067227dd029eef7d85fc8ddfcaa37bb6",
+    "command": "bash ports/qa/benchmark-reader.sh 8638050 jsoup.jar saved www.trelleborg.se lund.se",
+    "protocol": "30 warm-up pairs then 100 alternating pairs per page per JVM. Three JVMs. No panels in these two snapshots. Identical title, rows, links and search targets. Allocations cover the parsing thread only.",
+    "columns": ["median_ms", "p95_ms", "median_allocated_bytes", "p95_allocated_bytes"],
+    "www.trelleborg.se": {
+      "html_sha256": "6f6991e7a2f89c2156e69f13fdb9f26f883fbb5f0bdecda2099d2b766009109d",
+      "before": [[7.8105,22.2604,3140160,3152800],[7.2572,21.6952,3141480,3152800],[6.3009,13.8146,3141480,3152800]],
+      "after": [[7.0421,14.6052,3143624,3156264],[7.4169,21.6405,3144920,3156264],[6.2732,17.0471,3145440,3156264]]
+    },
+    "lund.se": {
+      "html_sha256": "9829b7142c3a4aee22d3d959523aba970ef05d7ba399715d27b2b7d93bd2e5a4",
+      "before": [[5.9522,18.0438,2261184,2281152],[5.7894,15.0218,2270952,2281152],[4.9577,16.6008,2272872,2281152]],
+      "after": [[6.4671,12.8028,2271832,2291800],[5.4368,11.6818,2281576,2291800],[5.0856,12.5161,2282056,2291800]]
+    }
+  },
+  "regressions": "Higher median thread allocation in all six samples. Median time rose in three samples and p95 rose once. No speed claim.",
+  "fdroid": "Metadata check blocked by missing approved license. No change to licensing."
+}
