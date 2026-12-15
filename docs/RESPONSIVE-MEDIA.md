@@ -17,7 +17,9 @@ Skriv `:` i adressfältet för alla 15 kommandon. Pil upp från första raden g�
 
 Bildvalet stämde i 24/24 isolerade fall men bara 12 fick hämtas. I det lokala provet med `createElement` fungerade sökning, miniatyr, videokontroll och Bakåt vid 0/3 bredder i 51cab96 och 3/3 i [a7f4fb4](https://github.com/Jtensetti/queens-hive/actions/runs/49503151727) vid 390, 1 024 och 1 440 px. Provet hämtade ingen video. Uppspelning, strömning och video via `innerHTML` återstår.
 
-[Liveprov 4de7f2e](https://github.com/Jtensetti/queens-hive/actions/runs/49504752322/artifacts/16861567875) · YouTube gick från blockerade skript till 34 inbäddade skript med ett fel. Sökfältet saknas. På Pornhub fanns ett sökfält men inga hämtade bilder. Alla 70 bildkällor låg på andra ursprung.
+[Liveprov 3d16cc9](https://github.com/Jtensetti/queens-hive/actions/runs/49513168609/artifacts/16865563130) · YouTube fick 8/9 skriptsvar med HTTP 200. Kommando 6, 8 och 9 föll och skriptbudgeten nåddes. Sökfält saknas. Pornhub visade ett sökfält och 0 hämtade bilder. Uppspelning är öppen på båda.
+
+I [bildprovet](../tests/test_picture_sources.py) vid 390, 760, 1 024 och 1 440 px valde Crownboard rätt fil och bredd i 1/4 fall på c03d50e och 4/4 på 3d16cc9. [Bee 09c0fde1](https://github.com/Jtensetti/B/blob/6ab4ca287a0e57c659252158c7db357607633a74/experiments/browser-layout/results/09c0fde1.json) gav lägre median i 8/8 layoutfall mot 628d879f men högre p95 för artikeln. Låset kvarstår.
 
 På 4de7f2e med 150 bildkort och 32 körningar per version på Linux gav 628d879 → [1ccd6ae](https://github.com/Jtensetti/B/blob/5d6707f95b54fcff1742e0aa878c52b8bd2a369b/experiments/browser-layout/results/1ccd6ae9.json) median 26,37 → 25,59 ms och p95 36,85 → 39,90 ms. Oförändrat versionslås.
 

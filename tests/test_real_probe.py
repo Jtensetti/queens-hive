@@ -308,6 +308,17 @@ class MediaEntry(unittest.TestCase):
         self.assertNotIn("cHJpdmF0ZQ",str(row))
         self.assertNotIn("private",str(row))
 
+    def test_script_fetch_miss_is_technical_only(self):
+        from real_sites import media_entry
+        url="https://example.test/"
+        html='<script src="/private.js"></script><script>noSuchPrivateGlobal()</script>'
+        with patch("browser.fetch",return_value=Reply(html,url,"text/html","","","")), \
+                patch("assets.fetch",side_effect=TimeoutError("private")):
+            row=media_entry(url)
+        self.assertEqual(row["script_misses"][0]["error"],"TimeoutError")
+        self.assertEqual(row["failures"][0]["category"],"reference")
+        self.assertNotIn("private",repr(row).lower())
+
     def test_distinguishes_policy_layout_and_source_without_recording_values(self):
         from real_sites import media_entry
         url="https://example.test/"
