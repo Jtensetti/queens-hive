@@ -1,5 +1,6 @@
 """One fixed viewport, no login, no interactions. Reference browsers are test-only."""
 import asyncio
+from io import BytesIO
 import json
 import os
 from pathlib import Path
@@ -16,7 +17,7 @@ SITES = Path(__file__).with_name("sites.txt").read_text().splitlines()
 WIDTH,HEIGHT = 1280,800
 
 
-def paint(index,url):
+def paint(index,url,target):
     name = str(index)
     data = OUT/(name+".json")
     request = json.dumps(dict(address=url,mode="compatible",width=WIDTH))+"\n"
@@ -28,10 +29,17 @@ def paint(index,url):
             return f"HTTP {page['httpStatus']}"
         if not any(r["kind"]=="image" and r["image"] or r["kind"]=="text" and r["data"].strip() for r in page["runs"]):
             return "empty document"
+        if isinstance(target,BytesIO):
+            frame = subprocess.run([".build/snapshot",str(WIDTH),"-"],input=job.stdout,
+                                   check=True,capture_output=True,timeout=12)
+            target.write(frame.stdout)
+            return "ok"
         data.write_bytes(job.stdout)
         subprocess.run([".build/snapshot",str(WIDTH),name],check=True,capture_output=True,timeout=12)
         return "ok"
     except subprocess.CalledProcessError as e:
+        if isinstance(target,BytesIO):
+            return "process failed"
         if e.stdout:
             try:
                 error = json.loads(e.stdout).get("error")
@@ -58,9 +66,14 @@ async def capture(browser,url,path):
             await page.wait_for_load_state("load",timeout=3500)
         except Exception:
             pass
-        await page.screenshot(path=path,animations="disabled",timeout=5500)
+        if isinstance(path,BytesIO):
+            path.write(await page.screenshot(animations="disabled",timeout=5500))
+        else:
+            await page.screenshot(path=path,animations="disabled",timeout=5500)
         return "ok"
     except Exception as e:
+        if isinstance(path,BytesIO):
+            return type(e).__name__
         return str(e).splitlines()[0][:130]
     finally:
         await context.close()
@@ -92,11 +105,13 @@ async def main():
         async def sample(i,site):
             async with limit:
                 url="https://"+site
-                paths={name:OUT/f"{i}-{name}.png" for name in engines}
-                status=await asyncio.gather(loop.run_in_executor(None,paint,i,url),
+                # Keep the fixed comparisons, but retain only scores for media sites.
+                private = site in ("www.youtube.com","www.pornhub.com")
+                paths={name:BytesIO() if private else OUT/f"{i}-{name}.png" for name in engines}
+                paths["crownboard"]=BytesIO() if private else OUT/f"{i}.png"
+                status=await asyncio.gather(loop.run_in_executor(None,paint,i,url,paths["crownboard"]),
                     *(capture(browser,url,paths[key]) for key,browser in engines.items()))
                 row=dict(url=url,status=dict(zip(["crownboard",*engines],status)))
-                paths["crownboard"]=OUT/f"{i}.png"
                 for name in engines:
                     if row["status"]["crownboard"] == row["status"][name] == "ok":
                         row["crownboard_vs_"+name] = similarity(paths["crownboard"],paths[name])

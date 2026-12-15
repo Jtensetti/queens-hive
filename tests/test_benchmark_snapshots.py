@@ -14,7 +14,7 @@ from visual import benchmark_snapshots as probe
 
 
 class BenchmarkSnapshots(unittest.TestCase):
-    def test_one_session_reports_and_paints_only_the_final_frame(self):
+    def test_one_session_reports_only_the_final_frame_without_saving_unreviewed_content(self):
         url=probe.SITES["youtube"]
         html=('<script>document.title="private title"</script><script>'+" "*(MAX_SCRIPT_BYTES+1)+
               '</script><a href="/private"><img src="private.png"></a><img src="second.png">')
@@ -37,11 +37,11 @@ class BenchmarkSnapshots(unittest.TestCase):
             self.assertEqual(visit.call_count,1)
             self.assertEqual(download.call_count,2)
             self.assertTrue(all(call.kwargs["deadline"]==18 for call in download.call_args_list))
-            self.assertEqual(len(rendered),1)
-            self.assertNotIn("provisional",rendered[0])
-            self.assertEqual(list(Path(tmp).iterdir()),[Path(tmp)/"youtube.png"])
+            self.assertEqual(rendered,[])
+            self.assertEqual(list(Path(tmp).iterdir()),[])
             row,=rows
-            self.assertTrue(row["captured"])
+            self.assertFalse(row["captured"])
+            self.assertEqual(row["capture_policy"],"technical-only")
             self.assertEqual(row["frame"],"final")
             self.assertFalse(row["redirected"])
             self.assertEqual((row["script_requests"],row["script_ok"],row["script_misses"]),(0,0,[]))
@@ -50,6 +50,19 @@ class BenchmarkSnapshots(unittest.TestCase):
             self.assertEqual(row["image_fetch"],dict(progressive=True,requests=2,http_200=1,
                                                     failures={"timeout":1},denied_statuses={}))
             self.assertEqual((row["image_nodes"],row["image_runs"],row["loaded_image_runs"]),(2,2,1))
-            self.assertEqual(row["linked_images"],len(rendered[0]["images"]))
+            self.assertEqual(row["linked_images"],1)
             self.assertFalse(row["playback_verified"])
             self.assertNotIn("private",repr(row))
+
+    def test_player_sites_never_send_a_page_to_native_capture(self):
+        session = SimpleNamespace(listener_errors=0, tree=SimpleNamespace(dom=[]))
+        page = dict(javascript=True, scriptErrors=0, images={},
+                    runs=[dict(kind="text",data="private",videoURL="unverified")])
+        for name in ("pornhub","youtube"):
+            with self.subTest(name=name), patch.object(probe,"TemporaryDirectory") as tmp:
+                row = dict(name=name,captured=False)
+                probe.snapshot(row,session,page)
+                tmp.assert_not_called()
+                self.assertFalse(row["captured"])
+                self.assertEqual(row["capture_policy"],"technical-only")
+                self.assertNotIn("private",repr(row))

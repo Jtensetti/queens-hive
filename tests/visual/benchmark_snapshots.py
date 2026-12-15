@@ -51,6 +51,10 @@ def snapshot(row, session, page, width=1280):
         # Retain the actual canvas, even when a public site produced no
         # visible runs. It is still a failure and never a benchmark pass.
         row["failure"] = "empty"
+    if row["name"] in ("youtube", "pornhub"):
+        # A landing page is never an approved playing clip. AppSmoke owns player evidence.
+        row["capture_policy"] = "technical-only"
+        return
     # Snapshot.swift reads .build/visual relative to its working directory.
     # Keep all raw page state outside the uploaded folder.
     with TemporaryDirectory(dir=BUILD) as tmp:
@@ -64,7 +68,7 @@ def snapshot(row, session, page, width=1280):
 
 
 def media_frame(session, row):
-    # Match media_entry's progressive load. Only the returned frame goes to AppKit.
+    # Match media_entry's progressive load. Count only the returned frame.
     requests = []
     page = session.render(preview=lambda _: None, image_observations=requests)
     if page.get("provisional"):

@@ -1,6 +1,41 @@
 import AppKit
 import AVFoundation
+import CryptoKit
 import ScreenCaptureKit
+
+// Review the exact neutral MP4 bytes independently, never a link or a title.
+private enum MediaProof {
+    static func approved(_ data: Data, by list: String) -> Bool {
+        let digest = SHA256.hash(data:data).map { String(format:"%02x",$0) }.joined()
+        return list.split(separator:",").contains { $0 == digest }
+    }
+
+    static func reviewed(_ item: AVPlayerItem) -> Bool {
+        guard let list = ProcessInfo.processInfo.environment["QH_REVIEWED_MEDIA_SHA256"], !list.isEmpty,
+              let url = (item.asset as? AVURLAsset)?.url, LocalMovie.temporaryFile(url),
+              let data = try? Data(contentsOf:url,options:.mappedIfSafe) else { return false }
+        return approved(data,by:list)
+    }
+
+    // Sample the middle of the picture, well away from the controls and clock.
+    static func samples(_ frame: CGImage) -> [UInt8]? {
+        let w = CGFloat(frame.width), h = CGFloat(frame.height)
+        guard w >= 440, h >= 440,
+              let crop = frame.cropping(to:CGRect(x:w/4,y:h/4,width:w/2,height:h/2)) else { return nil }
+        var pixels = [UInt8](repeating:0,count:16*12)
+        pixels.withUnsafeMutableBytes { bytes in
+            let context = CGContext(data:bytes.baseAddress, width:16, height:12, bitsPerComponent:8,
+                                    bytesPerRow:16, space:CGColorSpaceCreateDeviceGray(), bitmapInfo:0)
+            context?.draw(crop,in:CGRect(x:0,y:0,width:16,height:12))
+        }
+        guard Int(pixels.max()!) - Int(pixels.min()!) > 8 else { return nil }
+        return pixels
+    }
+
+    static func moved(_ a: [UInt8], _ b: [UInt8]) -> Bool {
+        zip(a,b).filter { abs(Int($0.0)-Int($0.1)) >= 3 }.count > 2
+    }
+}
 
 // Drive the real application run loop. Rendering and navigation complete asynchronously.
 final class Probe {
@@ -13,30 +48,53 @@ final class Probe {
     private var deadline = Date().addingTimeInterval(30)
     private enum MovieStep { case playing, capturing, paused, done }
     private var movieStep = MovieStep.playing
-    private let technicalOnly = ProcessInfo.processInfo.environment["QH_MEDIA_FIRST"] == "1"
+    private let firstCard = ProcessInfo.processInfo.environment["QH_MEDIA_FIRST"] == "1"
+    private let watch = ProcessInfo.processInfo.environment["QH_MEDIA_WATCH"] == "1"
     private var watchAddress = "https://www.youtube.com/watch?v=aqz-KE-bpKQ"
     private var watchTime: Double?
+    private weak var watchItem: AVPlayerItem?
     private var watchViaCard = false
+    private var watchProof = false
+    private var watchAudio = false
 
     init() {
-        if technicalOnly { step = 200 }
-        else if ProcessInfo.processInfo.environment["QH_MEDIA_WATCH"] == "1" { step = 99 }
+        if firstCard { step = 200 }
+        else if watch { step = 99 }
     }
 
-    // Render only the native controls' own layer tree. Never capture the
-    // window, the page, the poster or the sibling video layer here.
-    private func captureTransport(_ surface: NSView) {
-        guard let bar = surface.subviews.compactMap({$0 as? NSStackView}).first(where: {
-            $0.arrangedSubviews.contains { $0.identifier?.rawValue == "QueenHiveTimeline" }
-        }), let layer = bar.layer, bar.bounds.width > 0, bar.bounds.height > 0,
-            let bitmap = NSBitmapImageRep(bitmapDataPlanes:nil,pixelsWide:Int(ceil(bar.bounds.width)),
-                pixelsHigh:Int(ceil(bar.bounds.height)),bitsPerSample:8,samplesPerPixel:4,hasAlpha:true,
-                isPlanar:false,colorSpaceName:.deviceRGB,bytesPerRow:0,bitsPerPixel:0),
-            let context = NSGraphicsContext(bitmapImageRep:bitmap)?.cgContext else { exit(27) }
-        context.clear(bar.bounds)
-        layer.render(in:context)
-        guard let png = bitmap.representation(using:.png,properties:[:]) else { exit(27) }
-        savePNG(png,"transport-only")
+    // The borderless fullscreen child contains only QH's video and transport.
+    // Never capture the parent and attempt to crop the page out afterwards.
+    @MainActor private func watchPNG(_ panel: NSWindow, surface: NSView, layer: AVPlayerLayer,
+                                     item: AVPlayerItem, canvas: Canvas) async throws -> Data? {
+        guard #available(macOS 14.4, *), MediaProof.reviewed(item) else { return nil }
+        @MainActor func valid() -> Bool {
+            guard let browser = NSApp.delegate as? Browser, browser.isGuest,
+                  let page = browser.settledPage, page.address == watchAddress, page.refusal == nil,
+                  !hasAccessPrompt(canvas.accessibilityValue() as? String ?? ""),
+                  panel.isVisible, !panel.styleMask.contains(.titled), panel.parent === canvas.window,
+                  panel.contentView === surface, surface.window === panel, surface.frame.size == panel.frame.size,
+                  surface.subviews.contains(where: { $0.layer === layer && !$0.isHiddenOrHasHiddenAncestor }),
+                  layer.player?.currentItem === item, layer.isReadyForDisplay, layer.player?.timeControlStatus == .playing
+                  else { return false }
+            return descendants(surface).contains { $0.toolTip == "Pausa" && !$0.isHiddenOrHasHiddenAncestor }
+        }
+        let content = try await SCShareableContent.currentProcess
+        guard valid(), let window = content.windows.first(where: { $0.windowID == CGWindowID(panel.windowNumber) })
+              else { return nil }
+        let filter = SCContentFilter(desktopIndependentWindow:window)
+        let config = SCStreamConfiguration()
+        config.width = Int(window.frame.width)
+        config.height = Int(window.frame.height)
+        config.showsCursor = false
+        let a = try await SCScreenshotManager.captureImage(contentFilter:filter, configuration:config)
+        let start = item.currentTime().seconds
+        guard valid(), let first = MediaProof.samples(a) else { return nil }
+        try await Task.sleep(nanoseconds:220_000_000)
+        guard valid(), item.currentTime().seconds > start else { return nil }
+        let b = try await SCScreenshotManager.captureImage(contentFilter:filter, configuration:config)
+        guard valid(), item.currentTime().seconds > start, let last = MediaProof.samples(b),
+              MediaProof.moved(first,last) else { return nil }
+        return NSBitmapImageRep(cgImage:b).representation(using:.png,properties:[:])
     }
 
     private func fail(_ message: String) -> Never {
@@ -50,7 +108,7 @@ final class Probe {
 
     // Only the app's content view, never the desktop or other windows.
     private func capture(_ view: NSView?, _ name: String) {
-        if technicalOnly { exit(27) }
+        if firstCard || watch { exit(27) }
         guard let view else { fail("No content view for \(name)") }
         view.layoutSubtreeIfNeeded()
         guard let bitmap = view.bitmapImageRepForCachingDisplay(in:view.bounds) else {
@@ -64,7 +122,7 @@ final class Probe {
     }
 
     private func savePNG(_ png: Data, _ name: String) {
-        if technicalOnly && name != "transport-only" { exit(27) }
+        if (firstCard || watch) && name != (firstCard ? "first-card-player" : "youtube-player") { exit(27) }
         let dir = URL(fileURLWithPath:".build/screens",isDirectory:true)
         do {
             try FileManager.default.createDirectory(at:dir,withIntermediateDirectories:true)
@@ -74,12 +132,11 @@ final class Probe {
 
     // AppKit's cached view may omit AVPlayerLayer. Keep its controls and the
     // decoded source frame separate from the window captured by the compositor.
-    private func captureMovie(_ panel: NSWindow, layer: AVPlayerLayer, playing: Bool, embedded: Bool = false, watch: Bool = false) {
-        if technicalOnly { exit(27) }
+    private func captureMovie(_ panel: NSWindow, layer: AVPlayerLayer, playing: Bool, embedded: Bool = false) {
+        if firstCard || watch { exit(27) }
         movieStep = .capturing
-        let name = watch ? "youtube-playing" : (embedded ? "mdn-inline-playing" : (playing ? "video-playing" : "video-paused"))
-        if !watch { capture(panel.contentView, name + "-controls") }
-        let itemAtStart = layer.player?.currentItem
+        let name = embedded ? "mdn-inline-playing" : (playing ? "video-playing" : "video-paused")
+        capture(panel.contentView, name + "-controls")
         Task { @MainActor in
             if #available(macOS 14.4, *) {
                 do {
@@ -92,15 +149,7 @@ final class Probe {
                         let filter = SCContentFilter(desktopIndependentWindow: window)
                         let image = try await SCScreenshotManager.captureImage(contentFilter: filter, configuration: config)
                         if let png = NSBitmapImageRep(cgImage: image).representation(using: .png, properties: [:]) {
-                            if watch {
-                                guard let item = itemAtStart, item === layer.player?.currentItem,
-                                      layer.isReadyForDisplay, let player = layer.player, player.rate > 0,
-                                      player.timeControlStatus == .playing,
-                                      (NSApp.delegate as? Browser)?.settledPage?.address == self.watchAddress
-                                else { print("MEDIA watch interrupted"); exit(0) }
-                            }
                             self.savePNG(png, name + "-window")
-                            if watch { print("MEDIA watch window captured during playback") }
                         }
                     }
                 } catch {
@@ -833,12 +882,12 @@ final class Probe {
         if let message = views.compactMap({$0 as? NSTextField}).first(where:{
             !$0.isHidden && $0.stringValue.hasPrefix("Sidan kunde inte öppnas.")
         }) {
-            if technicalOnly { exit(20) }
+            if firstCard { exit(20) }
             if step >= 100 { print("MEDIA navigation unavailable at step \(step)"); exit(0) }
             fail("Navigation failed on public test page: " + (message.toolTip ?? message.stringValue))
         }
         if Date() > deadline {
-            if technicalOnly { exit(step == 104 ? 25 : 26) }
+            if firstCard { exit(step == 104 ? 25 : 26) }
             if step >= 100 { print("MEDIA timeout at step \(step)"); exit(0) }
             // Hidden controls contain stale notices and sometimes user input.
             // Report the actual settled frame without echoing any field values.
@@ -852,6 +901,11 @@ final class Probe {
               let palette = views.compactMap({$0 as? NSTextField}).first(where: {$0.identifier?.rawValue == "QueenHiveCommandPalette"}),
               let menu = app.mainMenu?.item(withTitle:"Navigering")?.submenu else { return }
         let text = canvas.accessibilityValue() as? String ?? ""
+        if (firstCard || watch) && (!browser.isGuest || hasAccessPrompt(text)) {
+            if firstCard { exit(21) }
+            print("MEDIA watch access-stop")
+            exit(0)
+        }
         func click(_ title: String) {
             guard let item = menu.item(withTitle:title), let action = item.action,
                   app.sendAction(action,to:item.target,from:item) else { fail("Unavailable menu action \(title)") }
@@ -1321,14 +1375,12 @@ final class Probe {
                         ($0 as? NSTextField)?.stringValue == ""
                     }) else { fail("Missing clean site form after Back") }
                 }
-                capture(canvas.window?.contentView,"youtube-back-window")
                 print("MEDIA Back restored site entry after empty search response")
                 openWatchControl()
                 break
             }
             if step == 101 {
                 guard page.address == expectedHit else { print("MEDIA destination changed"); exit(0) }
-                capture(canvas.window?.contentView,"youtube-search-window")
                 if let card = linked.first(where: { $0.href == watchAddress }),
                    let rect = canvas.linkBounds(for: card, below: 0) {
                     canvas.scrollToVisible(rect)
@@ -1346,7 +1398,6 @@ final class Probe {
                 checkSiteStop(root).performClick(nil)
                 break
             }
-            capture(canvas.window?.contentView,"youtube-entry-window")
             let query = "Big Buck Bunny Blender Foundation"
             guard page.address == "https://www.youtube.com/", let target = page.siteSearch?.address(for:query)
                 else { print("MEDIA no site search offered"); exit(0) }
@@ -1378,19 +1429,21 @@ final class Probe {
             guard let rect = parts.lazy.compactMap({ canvas.linkBounds(for:$0,below:0) }).first else { exit(30) }
             watchAddress = card.href
             canvas.scrollToVisible(rect)
+            watchViaCard = true
+            expectedHit = page.address
+            savedResultsY = canvas.visibleRect.minY
             hit(rect)
             step = 102
         case 103:
             guard let page = browser.settledPage, palette.isHidden else { return }
             guard page.address == watchAddress, page.httpStatus == 200, page.refusal == nil else {
-                if technicalOnly { exit(23) }
+                if firstCard { exit(23) }
                 print("MEDIA watch unavailable or redirected")
                 exit(0)
             }
-            if technicalOnly && (!browser.isGuest || hasAccessPrompt(text)) { exit(21) }
             let players = page.runs.filter { $0.videoURL != nil }
             print("MEDIA watch controls \(players.count), size limit \(page.scriptSizeLimit ?? "none")")
-            guard players.count == 1, let box = canvas.posterBounds, !box.isEmpty else { exit(technicalOnly ? 24 : 0) }
+            guard players.count == 1, let box = canvas.posterBounds, !box.isEmpty else { exit(firstCard ? 24 : 0) }
             movieStep = .playing
             canvas.scrollToVisible(box)
             hit(box)
@@ -1398,21 +1451,51 @@ final class Probe {
             guard movieStep != .capturing, let window = canvas.window,
                   let surface = canvas.subviews.first(where:{ $0.identifier?.rawValue == "QueenHiveMovieSurface" }),
                   let layer = surface.subviews.compactMap({$0.layer as? AVPlayerLayer}).first,
-                  let player = layer.player, player.timeControlStatus == .playing, layer.isReadyForDisplay,
+                  let player = layer.player, let item = player.currentItem,
+                  player.timeControlStatus == .playing, layer.isReadyForDisplay,
                   player.rate > 0, player.currentTime().seconds.isFinite else { return }
             if movieStep == .playing {
                 let t = player.currentTime().seconds
-                guard let start = watchTime else { watchTime = t; return }
+                guard let start = watchTime, watchItem === item else { watchTime = t; watchItem = item; return }
                 guard t - start >= 0.6, surface.frame.intersects(canvas.visibleRect) else { return }
-                if technicalOnly {
-                    guard browser.isGuest, browser.settledPage?.address == watchAddress else { exit(23) }
-                    captureTransport(surface)
-                    click("Bakåt")
-                    exit(28)
+                guard let page = browser.settledPage, page.address == watchAddress, page.refusal == nil else {
+                    if firstCard { exit(23) }
+                    print("MEDIA watch interrupted")
+                    exit(0)
                 }
-                captureMovie(window,layer:layer,playing:true,embedded:true,watch:true)
+                watchAudio = item.tracks.contains { $0.isEnabled && $0.assetTrack?.mediaType == .audio }
+                guard let expand = surface.subviews.compactMap({$0 as? NSButton}).first(where: {
+                    $0.toolTip == "Helskärm" && !$0.isHiddenOrHasHiddenAncestor
+                }) else { return }
+                movieStep = .capturing
+                expand.performClick(nil)
+                guard let panel = surface.window, panel !== window, panel.contentView === surface else {
+                    fail("Failed to enter fullscreen during live playback")
+                }
+                Task { @MainActor in
+                    let start = item.currentTime().seconds
+                    try? await Task.sleep(nanoseconds:350_000_000)
+                    guard panel.isVisible, panel.contentView === surface, layer.isReadyForDisplay,
+                          layer.player === player, player.currentItem === item, player.timeControlStatus == .playing,
+                          item.currentTime().seconds > start else {
+                        if self.firstCard { exit(25) }
+                        print("MEDIA watch no fullscreen advancement")
+                        exit(0)
+                    }
+                    if let png = try? await self.watchPNG(panel,surface:surface,layer:layer,item:item,canvas:canvas) {
+                        self.savePNG(png,self.firstCard ? "first-card-player" : "youtube-player")
+                        self.watchProof = true
+                    }
+                    expand.performClick(nil)
+                    guard surface.superview === canvas, layer.player === player, player.currentItem === item else {
+                        self.fail("Live fullscreen did not preserve the current movie")
+                    }
+                    self.movieStep = .done
+                }
                 return
             }
+            guard watchItem === item else { fail("Player changed after fullscreen") }
+            print("MEDIA watch advancing fullscreen-return, audio track \(watchAudio), screenshot \(watchProof)")
             click("Bakåt")
         case 105:
             guard let page = browser.settledPage, palette.isHidden else { return }
@@ -1421,6 +1504,10 @@ final class Probe {
                     fail("Watch Back lost the result position")
                 }
                 print("MEDIA watch result restored")
+            }
+            if firstCard {
+                // Only these two flags cross the guest process boundary.
+                exit(40 + (watchAudio ? 2 : 0) + (watchProof ? 1 : 0))
             }
             exit(0)
         case 19:
@@ -1447,6 +1534,12 @@ final class Probe {
 @main
 struct AppSmoke {
     static func main() {
+        let abc = Data("abc".utf8)
+        let digest = "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad"
+        precondition(MediaProof.approved(abc,by:digest) && MediaProof.approved(abc,by:"other,"+digest))
+        precondition(!MediaProof.approved(abc,by:"") && !MediaProof.approved(abc,by:digest+"0"))
+        precondition(!MediaProof.approved(Data("abcd".utf8),by:digest))
+        precondition(!MediaProof.moved([0,5,9],[0,5,9]) && MediaProof.moved([0,5,9],[9,0,20]))
         let app = NSApplication.shared
         let browser = Browser()
         let probe = Probe()

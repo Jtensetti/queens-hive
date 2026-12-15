@@ -43,6 +43,8 @@ jobs:
       - name: Exercise native UI
         run: sh scripts/smoke-mac
       - name: Exercise public MDN pages in the Mac window
+        env:
+          QH_REVIEWED_MEDIA_SHA256: ${{ vars.QH_REVIEWED_MEDIA_SHA256 }}
         run: QH_SMOKE_LIVE=1 sh scripts/smoke-mac
       - name: Capture public test pages with Crownboard and the native canvas
         if: success() && contains(github.event.head_commit.message, '[screens]')

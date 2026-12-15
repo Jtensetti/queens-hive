@@ -2,7 +2,14 @@ import AppKit
 @main struct Preview {
  static func main() throws {
     let dir = URL(fileURLWithPath:".build/visual")
-    let page = try JSONDecoder().decode(Page.self,from:Data(contentsOf:dir.appendingPathComponent(CommandLine.arguments[2]+".json")))
+    let pipe = CommandLine.arguments[2] == "-"
+    let input: Data
+    if pipe {
+        input = FileHandle.standardInput.readDataToEndOfFile()
+    } else {
+        input = try Data(contentsOf:dir.appendingPathComponent(CommandLine.arguments[2]+".json"))
+    }
+    let page = try JSONDecoder().decode(Page.self,from:input)
     let w = Int(CommandLine.arguments[1])!
     let scroll = NSScrollView(frame:NSRect(x:0,y:0,width:CGFloat(w),height:800))
     let canvas = Canvas()
@@ -22,6 +29,11 @@ import AppKit
         field.draw(field.bounds)
         ctx.cgContext.restoreGState()
     }
-    try image.representation(using:.png,properties:[:])!.write(to:URL(fileURLWithPath:".build/visual/"+CommandLine.arguments[2]+".png"))
+    let png = image.representation(using:.png,properties:[:])!
+    if pipe {
+        FileHandle.standardOutput.write(png)
+    } else {
+        try png.write(to:dir.appendingPathComponent(CommandLine.arguments[2]+".png"))
+    }
  }
 }

@@ -34,16 +34,20 @@ if (os.environ.get("QH_SMOKE_LIVE")=="1" and
         # A fresh guest process. Only fixed outcome names may reach CI logs.
         outcomes = {20:"navigation-unavailable",21:"access-stop",22:"no-video-link",
                     23:"destination-changed",24:"no-single-player",25:"no-advancing-frame",
-                    26:"timeout",27:"controls-unavailable",28:"playing-controls-captured",
+                    26:"timeout",27:"capture-rejected",
                     29:"ineligible-address",30:"no-clickable-fragment"}
         try:
             status = subprocess.run([sys.argv[1]], env=dict(os.environ,QH_MEDIA_FIRST="1"),
                                     stdout=subprocess.DEVNULL,stderr=subprocess.DEVNULL,timeout=140).returncode
         except subprocess.TimeoutExpired:
             status = 26
-        print("MEDIA first-card",outcomes.get(status,"test-error"))
-        if status not in outcomes:
-            failed = True
+        if 40 <= status <= 43:
+            print("MEDIA first-card advancing fullscreen-return back-restored",
+                  "audio-track",bool(status & 2),"screenshot",bool(status & 1))
+        else:
+            print("MEDIA first-card",outcomes.get(status,"test-error"))
+            if status == 27 or status not in outcomes:
+                failed = True
     if "[media-probe]" in message:
         try:
             status = subprocess.run([sys.argv[1]], env=dict(os.environ,QH_MEDIA_WATCH="1"),
