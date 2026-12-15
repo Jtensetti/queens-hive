@@ -2346,11 +2346,74 @@
         }
         return "probably";
     }
+    // Resolve only the source proposal for the script. The host still checks
+    // the live element and policy before exposing playback to a user gesture.
+    const dispatchMediaEvent=EventTarget.prototype.dispatchEvent;
+    let topLevelMedia=false;
+    function mediaSelectionAllowed(s) {
+        return topLevelMedia && !metaCSPOverflow && !metaCSPPolicies.length && s.owner===document;
+    }
+    function videoChoice(s) {
+        if (!mediaSelectionAllowed(s)) return "";
+        function resolve(attrs) {
+            const src=attrs.src?.trim(), type=attrs.type?.trim();
+            if (!src || src.length>8192 || /[\x00-\x1f\x7f\\]/.test(src) ||
+                (type && !videoSupport(type))) return "";
+            try {
+                const url=new PageURL(src,document.baseURI);
+                if (url.href.length<=8192 && url.protocol==="https:" &&
+                    url.hostname===loadURL.hostname && url.port===loadURL.port &&
+                    (type || lower(url.pathname).endsWith(".mp4"))) return url.href;
+            } catch (_) {}
+            return "";
+        }
+        if (s.attrs.src!==undefined) return resolve(s.attrs);
+        let hasSource=false;
+        for (const child of s.kids) {
+            const item=state(child);
+            if (item.tag!=="source" || item.namespace) continue;
+            hasSource=true;
+            const query=item.attrs.media?.trim();
+            if (query && (query.length>2048 || !matchesWidth(query))) continue;
+            const url=resolve(item.attrs);
+            if (url) return url;
+        }
+        // No source elements at all retains the last selected URL for
+        // script inspection. A rejected replacement must still clear it.
+        return hasSource ? "" : null;
+    }
+    function selectVideo(node) {
+        const s=state(node);
+        if (s?.tag!=="video" || s.namespace) throw new TypeError("Expected video element");
+        const choice=s.videoChoice;
+        if (choice.pending || !mediaSelectionAllowed(s)) return;
+        if (documentTasks.length>=32) throw new DOMException("Task limit reached","QuotaExceededError");
+        choice.pending=true;
+        documentTasks.push(()=>{
+            if (choice.active) {
+                choice.active=false;
+                invoke(dispatchMediaEvent,node,[new Event("emptied")]);
+            }
+            choice.pending=false;
+            const url=videoChoice(s);
+            if (url===null) return;
+            choice.url=url;
+            choice.active=!!url;
+            if (choice.active) invoke(dispatchMediaEvent,node,[new Event("loadstart")]);
+        });
+    }
     class HTMLMediaElement extends Element {
         constructor(token,tag,id) {
             if (token!==inputToken) throw new TypeError("Illegal constructor");
             super(tag,id);
             primordialDefine(state(this),"muted",{value:undefined,writable:true});
+            primordialDefine(state(this),"videoChoice",{value:wireRecord()});
+        }
+        load() { selectVideo(this); }
+        get currentSrc() {
+            const s=state(this);
+            if (s?.tag!=="video" || s.namespace) throw new TypeError("Expected video element");
+            return mediaSelectionAllowed(s) ? s.videoChoice.url ?? "" : "";
         }
         canPlayType(type) {
             const s=state(this);
@@ -3037,7 +3100,7 @@
             this.newURL=tokenString(options.newURL ?? "");
         }
     }
-    const historyTasks=[];
+    const documentTasks=[];
     let replaceLocation, traverseHistory, historyPosition;
     let captureClickNavigation=false, clickNavigation=null;
     function initHistory(initial, base) {
@@ -3162,12 +3225,12 @@
         function setFragmentURL(target) {
             const next=checkedURL(target), oldURL=loadURL.href;
             if (next.href===oldURL) return;
-            if (historyTasks.length>=32) quota();
+            if (documentTasks.length>=32) quota();
             push(next,null);
             loadURL=next;
             historyURL=next.href;
             saved=null;
-            historyTasks.push(()=>hashChange(oldURL,next.href));
+            documentTasks.push(()=>hashChange(oldURL,next.href));
             let id=next.hash.slice(1);
             try { id=decodeURIComponent(id); } catch (_) {}
             if (!id) scroll(0,false);
@@ -3193,8 +3256,8 @@
         function go(delta) {
             // Do not synthesize a reload or leave this document for out-of-range requests.
             if (!delta || Math.abs(delta)>=32) return;
-            if (historyTasks.length>=32) quota();
-            historyTasks.push(()=>traverseHistory(delta));
+            if (documentTasks.length>=32) quota();
+            documentTasks.push(()=>traverseHistory(delta));
         }
         const history={
             get state() { return saved; },
@@ -3855,9 +3918,9 @@
                 }
                 // Share the existing callback limit without creating a timer
                 // ID that page code could cancel with clearTimeout.
-                if (timersLeft && historyTasks.length) {
+                if (timersLeft && documentTasks.length) {
                     timersLeft--;
-                    try { historyTasks.shift()(); }
+                    try { documentTasks.shift()(); }
                     catch (_) { listenerErrors++; }
                     return step;
                 }
@@ -4068,6 +4131,7 @@
             if (initialized) return false;
             initialized=true;
             restrictedScripts=message.restricted===true;
+            topLevelMedia=!restrictedScripts && !message.framed && message.location.protocol==="https:";
             activeScript=null;
             lockParserSinks=message.lockSinks===true;
             if (lockParserSinks && (!restrictedScripts || message.framed)) rejectString();
@@ -4166,11 +4230,11 @@
             globalThis.dispatchEvent(new Event("resize"));
             return true;
         case "requests":
-            if (!activeResizes.size && !(framesLeft && frameCount) && !(timersLeft && (timerCount || historyTasks.length))) return takeRequests();
+            if (!activeResizes.size && !(framesLeft && frameCount) && !(timersLeft && (timerCount || documentTasks.length))) return takeRequests();
             return runCallbacks();
         case "requestBatch": {
             const requests=!activeResizes.size && !(framesLeft && frameCount) &&
-                !(timersLeft && (timerCount || historyTasks.length)) ? takeRequests() : runCallbacks();
+                !(timersLeft && (timerCount || documentTasks.length)) ? takeRequests() : runCallbacks();
             // runCallbacks yields a function after each callback so the shell
             // can drain Promise jobs between them. Preserve that continuation
             // protocol and add frame proposals only to the final array result.
