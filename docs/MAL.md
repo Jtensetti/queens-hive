@@ -1,6 +1,3 @@
-Warning: truncated output (original token count: 53287)
-Total output lines: 994
-
 # Queens Hive ska vara bäst
 
 En person ska kunna använda Queen’s Hive som enda webbläsare för vardagsuppgifter, även på en enklare telefon. En snabb start, ett enstaka prestandaprov eller en välrenderad startsida räcker inte för att nå målet.
@@ -436,7 +433,86 @@ Linux, Python 3.15.2, 1 280 punkter. Varje rad jämför med 673a2fd i en separat
 
 | Version och antal par | Median, ms | p95, ms | CPU-median, ms | RSS, KiB |
 | --- | ---: | ---: | ---: | ---: |
-| [39f2e45, 30](results/trelleborg-timing-39f2e45.json) | 443,56 → 487,53 | 486,00 → 605,24 | 483,55 → 519,95 | 41…3287 tokens truncated…fierad träff. Det är en lyckad kedja av fyra försök. 76 av 80 kombinationer återstår i denna serie. Mojeek är fortsatt förvalt. Byte av tjänst kräver användarens val och en ny bekräftelse.
+| [39f2e45, 30](results/trelleborg-timing-39f2e45.json) | 443,56 → 487,53 | 486,00 → 605,24 | 483,55 → 519,95 | 41 372 → 41 512 |
+| [fe030b7, 30](results/trelleborg-timing-fe030b7.json) | 437,72 → 370,50 | 510,04 → 446,15 | 477,86 → 413,07 | 41 378 → 41 508 |
+| [5409401, 30](results/trelleborg-timing-5409401.json) | 427,35 → 365,80 | 473,35 → 483,10 | 466,87 → 406,81 | 41 378 → 41 512 |
+| [5409401 med fliklagring, 60](results/trelleborg-tab-5409401.json) | 426,54 → 377,62 | 540,35 → 511,28 | 473,98 → 415,75 | 41 398 → 41 528 |
+| [3b804ee med fliklagring, 60](results/trelleborg-tab-3b804ee.json) | 439,47 → 376,84 | 558,39 → 473,54 | 480,27 → 418,80 | 41 400 → 41 532 |
+
+De två längre serierna startar med tom kakburk och använder det nya gränssnittet för fliklagring där det finns. I den sista var 47 av 60 par snabbare. Medianen sjönk 14,25 procent och p95 sjönk 15,19 procent. RSS ökade 132 KiB. På kontrollsidan med 20 länkar utan skript **ökade** medianen 0,65 procent och p95 20,93 procent. Samma kontrollsida i 5409401 gav +3,19 respektive −19,73 procent. Svansen varierar för mycket för att belägga en generell förbättring.
+
+Ytterligare 20 par per version mätte delar av arbetet. Medianen för att leverera dokumentets starthändelser var [106,37 ms i 39f2e45](results/trelleborg-stages-39f2e45.json), [23,86 ms i fe030b7](results/trelleborg-stages-fe030b7.json) och [23,66 ms i 5409401](results/trelleborg-stages-5409401.json). Faserna överlappar. Alla versioner efter 673a2fd gav samma 693 ritkommandon i omspelningen. Jämfört med 673a2fd flyttade sidans skript en meny sist. De 58 textvärdena och 96 länkmålen i textfragmenten fanns kvar med samma antal förekomster.
+
+### Jämförelse med andra motorer
+
+[36 lokala prov](results/storage-selectors-5409401.json) mot Chromium 158 gav 13 lika resultat i 673a2fd, [32 i fe030b7](results/storage-selectors-fe030b7.json) och 33 i 5409401. I 3b804ee kördes samma 36 fall om i Crownboard. Varje utfall var identiskt med 5409401, även de tre avvikelserna. Skillnader kvarstår för tilldelning till `__proto__`, ofullständiga UTF-16-par och lagringskvoten. [14 separata modulprov](results/module-comparison-5409401.json) gav fortsatt 10 godkända i Crownboard och 14 i varje referens. Oregistrerade importer, cykler, absoluta URL:er och punktsegment återstår. Dessa två grupper ingår inte i WPT.
+
+[100-adressprovet i 39f2e45](results/search-visuals-39f2e45.json) gav 87 bilder mot tidigare 88. GNU föll bort. Chrome gav 91, Chromium 83, WebKit 92 och Firefox 91. I 85 par mot Chrome var medianen 3,88 procent jämfört med 3,99 i föregående prov. Inget par nådde 98 procent. Trelleborg nådde 33,49 procent. Bilderna visar bland annat olika höjd på varningsraden och olika placering av sökfältet. [Bildmaterialet](https://github.com/Jtensetti/queens-hive/actions/runs/49188629586/artifacts/16708136146) gäller 1 280 × 800 och togs före den senare ändringen av DOM-uppslag. Antalet bilder är inte ett mått på antalet fungerande sidor.
+
+**Kvar på startsidan.** Ett separat händelsefel på www-adressen uppstod när sidans bildspel frågade efter `getBoundingClientRect()`. Den sparade sidan och åtta skript reproducerade felet. [27 måttprov](results/geometry-3b804ee.json) vid 390, 1 024 och 1 440 punkter gav tre överensstämmelser med Chromium, alla för fönsterbredd. Nästa steg är att koppla elementens verkliga kantboxar till dokumentet. Prova först syskonens lägen, dolda och borttagna element, ändrad stil och rullning. Ett konstant nollvärde skulle dölja felet i bildspelet.
+
+### Testbyggen för läsläget
+
+[Windows, Linux och Android](https://github.com/Jtensetti/queens-hive/actions/runs/49189086904) och [iOS](https://github.com/Jtensetti/queens-hive/actions/runs/49189086875) klarade sina jobb i 0107c07. Windows och Linux provade adress, byte av tjänst och historik i fönstret. iOS startade i iPhone 16 Pro-simulatorn. [Sex kontrollerade paket och fem skärmbilder](results/reader-archives-0107c07.json) gäller läsläget. Android saknar enhetsprov. F-Droid-kontrollen stannade vid saknad godkänd licens i `ports/android/build.gradle`. Ingen licens ändrades.
+
+### Nätprov och begränsningar
+
+Tider i sekunder till ritdata för respektive steg i det publika sökprovet. En körning per version, kompatibelt TLS-läge. Maskin och nät varierar. Tiderna är inga parade jämförelser.
+
+| Trelleborg | Bibliotek | Bakåt | Bygglov | Skriptfel per fråga | Kommuner med hela flödet |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| [ec17935](results/network-ec17935.json) | 6,40 | 6,44 | 1,39 | 1 | 2 av 5 |
+| [39f2e45](results/network-39f2e45.json) | 6,24 | 6,45 | 1,24 | 0 | 1 av 5 |
+| [5409401](results/network-5409401.json) | 6,18 | 5,69 | 1,12 | 0 | 2 av 5 |
+| [3b804ee](results/network-3b804ee.json) | 6,81 | 6,36 | 1,39 | 0 | 2 av 5 |
+
+Den sista nätkörningen var långsammare än 5409401 i alla tre steg. Trelleborg gav 24 laddade träfflänkar för vardera frågan, inklusive en användbar träff efter Bakåt. Ystad gav 5 och 10. I båda kommunerna gick det att öppna två olika artiklar. I 39f2e45 stannade både Lund och Ystad vid ogiltig eller för lång omdirigering. I de två senare körningarna ändrade Lund och Helsingborg adress utan att provet kunde bekräfta en träff. Helsingborg hade nio skriptfel varav fyra i händelselyssnare. Malmö fick timeout vid anslutning.
+
+[Lunds formulär](results/search-form-lund-3b804ee.json) saknar `action`. Crownboard behöll frågan i `searchrequest` på samma sökväg. I det sparade dokumentet fanns 60 skriptelement. 30 hade godkänd nonce och 24 planerades. Av fyra filer för sökfunktionen låg två på sidans eget ursprung och två på ett annat. Ingen hade en godkänd nonce eller en kontrollsumma. Att sidans policy även nämner det egna ursprunget räcker inte för Crownboards nuvarande stöd. Provet undersökte endast den skickade adressen med sparad HTML. Mät en godkänd skriptkedja och synliga resultat var för sig innan flödet kan räknas.
+
+[Omspelning för de fyra söktjänsterna](results/provider-replay-3b804ee.json) med sparade svar för bibliotek gav samma utfall som tidigare. Mojeek gav 403 och DuckDuckGo 202 med verifiering. Qwant och Google gav 200 utan verifierad resultatlänk i HTML-provet. Ett simulerat byte av ursprung följt av det sparade avslaget gav två anrop och inget omförsök. Leverantörernas aktuella tillgänglighet avgörs inte av de sparade svaren.
+
+I samtliga tre motorbyggen klarade de åtta adressproven 8 av 8 i kompatibelt läge, 6 av 8 i hybridläge och 0 av 8 i strikt läge. Båda adresserna till Trelleborg gav TLS-fel i hybridläge. Ingen automatisk sänkning av användarens TLS-krav gjordes.
+
+### Referenser och fungerande byggen
+
+Linux klarade 347 tester i 39f2e45, 350 i 5409401 och 351 i 3b804ee. [Senaste jobbet](https://github.com/Jtensetti/queens-hive/actions/runs/49190460149/job/151324117057) körde också Swift-proven för historik och båda lagringsytorna samt jQuery 3.7.1. URLSearchParams gav 98 av 98 i [39f2e45](results/wpt-39f2e45.json), [5409401](results/wpt-5409401.json) och [3b804ee](results/wpt-3b804ee.json). WebKit klarade 98 och de tre andra referenserna 96 vardera i samma låsta grupp. Övriga WPT-grupper är öppna.
+
+I [senaste uppslagsprovet](results/render-ci-3b804ee.json) tog ett id-uppslag 366,6 ns i Crownboard och 78,5 ns i Chrome på samma maskin. Det är ungefär 4,7 gånger längre tid. Se även [39f2e45](results/render-ci-39f2e45.json) och [5409401](results/render-ci-5409401.json). Layouttider mot Crownboard 0.3.1 ska bara jämföras där ritdata överensstämmer.
+
+[39f2e45 på Apple Silicon](https://github.com/Jtensetti/queens-hive/actions/runs/49188629594/job/151319653920) fick timeout i MDN:s JSON-prov. Orsaken kunde inte fastställas från fönstrets etiketter. Vid timeout redovisar provet nu om dokumentet är färdigt, HTTP-status, skriptstatus och antal fel, ritkommandon och fält. Innehållet i fälten utelämnas. Tidsgränsen och kravet på tre färdiga kort är kvar. [5409401](https://github.com/Jtensetti/queens-hive/actions/runs/49189608674) klarade båda Mac-jobben. [Paketkontrollen](results/packages-5409401.json) och [jämförelsen av träffarnas mellanrum](results/link-screens-5409401.json) gäller samma version.
+
+[3b804ee](https://github.com/Jtensetti/queens-hive/actions/runs/49190460149) klarade 351 tester vardera på [Apple Silicon](https://github.com/Jtensetti/queens-hive/actions/runs/49190460149/job/151325698540) och [Intel](https://github.com/Jtensetti/queens-hive/actions/runs/49190460149/job/151325698574). I båda Mac-fönstren fungerade Trelleborgs två sökningar med Bakåt och olika artiklar, MDN:s tre dynamiska kort och MP4-uppspelning. Det lokala videoprovet omfattade paus, hopp på tio sekunder åt båda håll, ljud av, Esc och borttagning av videofilen.
+
+[Skärmbilderna](results/link-screens-3b804ee.json) visar hela fönsterbredden på 1 024 respektive 1 920 punkter. De sex bilderna var pixelidentiska med 5409401 på respektive plattform. Mot ec17935 skilde sig färgen på filterkontrollerna på Intel, från grå till blå. Startsidan och träfflistan var oförändrade. [Paketkontrollen](results/packages-3b804ee.json) verifierade arkiven, fyra körbara filer per processor, alla 15 Python-filer i värdprogrammet och startsidan Ny flik. [Hämta testbyggen](../ports/README.md#aktuella-testbyggen).
+
+Närmast återstår att bekräfta en synlig träff i fler kommuner och att jämföra bildspelets elementmått med referenserna. Prova sökningen igen när en tillåten skriptkedja har kunnat köras. Varken ett ändrat adressfält eller ett uteblivet skriptfel visar i sig att sidan fungerar.
+
+<a id="sokning-i-alla-klienter"></a>
+
+## Sökning i alla klienter den 14 december 2026
+
+**Delmål 1, 2, 4, 6, 7 och 9 är fortfarande öppna.** [Testbyggen och bilder](../ports/README.md#aktuella-testbyggen) finns för Mac med Crownboard samt för Windows, Linux, Android och iOS i läsläge. [Mätprotokollet](PROVNING.md) och de 30 separata kontrolluppgifterna är fastlagda. Slutprovet har inte körts.
+
+### Från sökfält till två artiklar
+
+Retur fungerar nu också i ett enkelt GET-formulär med ett synligt namngivet sökfält utan knapp. Crownboard skickar händelser för inmatning, ändring och avbrytbar formulärinlämning. Utan knapp blir `submitter` tom och inget klick skapas. Motorn läser om formuläret efter lyssnarna och kontrollerar mål och omdirigeringar mot tillåtna ursprung och CSP. En saknad omdirigeringsadress och för många omdirigeringar får olika felbesked.
+
+I [tolv kontrollerade fall](results/implicit-3cda64d.json) gav Chromium 158, Firefox 153 och WebKit 26.5 samma titel och ordnade GET-adresser i tre upprepningar på Linux. Crownboard gick från 3 till 9 överensstämmelser. Dolt filter, dold knapp och fält utan namn återstår. Provet använder fångade anrop och säger inget om nätets svarstid.
+
+[Motorprovet och båda Mac-byggena](https://github.com/Jtensetti/queens-hive/actions/runs/49235737585) klarade vardera 416 projekttester. På båda Mac-arkitekturerna gick det att öppna trelleborg.se från adressfältet, söka, öppna en artikel, gå tillbaka och välja en annan artikel efter en ny sökning. Skärm, fönster, rullvy och rityta hade samma bredd vid 1 024 respektive 1 920 punkter. Bilderna visar sökfältet över fotot och läsbara träffar utan svarta sidofält. MDN:s dynamiska kort och en offentlig MP4 fungerade. [Första paketkontrollen](results/packages-3cda64d.json) och [omprovet](results/packages-e88b061.json) omfattar arkiv, processorarkitektur, motorns värdkod och bilder.
+
+| Linux, samma ordinarie prov | Två olika artiklar | Bibliotek, ms | Bakåt, ms | Bygglov, ms |
+| --- | ---: | ---: | ---: | ---: |
+| [679c3c5](results/network-679c3c5.json) | 2/5 | 6 464,5 | 6 334,5 | 1 276,2 |
+| [3cda64d](results/network-3cda64d.json) | 1/5 | 5 180,9 | 4 942,6 | 1 184,9 |
+| [e88b061](results/network-e88b061.json) | 2/5 | 5 125,2 | 4 827,2 | 1 283,7 |
+
+Tiderna gäller Trelleborg från direktlänken till första resultatlistan. De fyra andra kommunerna provades från startsidan. Varje rad är ett enstaka nätprov. Den andra sökningen blev långsammare i sista körningen. Ystad och Lund fick tidigare fel vid omdirigering. Dessa återkom inte i sista provet. Orsaken är fortfarande oklar.
+
+Det nya tilläggsprovet börjar på startsidan med en separat kakburk per flik. I Trelleborg hittade provet 24 matchande länkar för vardera frågan, i Ystad 5 och 10. Båda klarade artikel, Bakåt och en ny artikel. Trelleborg tog 6 255 ms till startsidan, 5 488 till första listan, 5 583 tillbaka och 1 219 till andra listan. Det ordinarie provet fick tidsgräns i Malmö och noll verifierade träffar i Lund och Helsingborg. Helsingborg hade åtta skriptfel. De tre ofullständiga flödena upprepades inte automatiskt.
+
+**Webbsökning.** Första låsta frågan *bibliotek i Trelleborg* provades en gång per tjänst i [e88b061](results/network-e88b061.json) utan skript och underresurser. DuckDuckGo klarade träff, mellansida, artikel och Bakåt. Mojeek gav 403, Qwant och Google gav 200 utan verifierad träff. Det är en lyckad kedja av fyra försök. 76 av 80 kombinationer återstår i denna serie. Mojeek är fortsatt förvalt. Byte av tjänst kräver användarens val och en ny bekräftelse.
 
 ### Laddtid och kompatibilitet
 
