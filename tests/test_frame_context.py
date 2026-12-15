@@ -1,5 +1,6 @@
 """A bounded iframe response becomes one isolated depth-1 child context."""
 import os
+import json
 from pathlib import Path
 import sys
 import unittest
@@ -84,6 +85,66 @@ class FrameContexts(unittest.TestCase):
         session.update()
         self.assert_js(session.realm,"loadCount===1")
 
+    def test_frame_load_precedes_parent_window_load(self):
+        parent = """<iframe id="child" src="/frame"></iframe><script>
+            globalThis.order=[];
+            document.addEventListener('DOMContentLoaded',()=>order.push('dom:'+document.readyState));
+            document.getElementById('child').addEventListener('load',()=>order.push('frame:'+document.readyState));
+            window.addEventListener('load',()=>order.push('window:'+document.readyState));
+        </script>"""
+        child = Reply("<p>child</p>",FRAME,"text/html","","","")
+        session,_ = self.open(parent,[child])
+
+        self.assert_js(session.realm,
+            "order.join('|')==='dom:interactive|frame:interactive|window:complete'")
+        self.assertIs(session.realm.command({"op":"ready"}),True)
+        self.assert_js(session.realm,
+            "order.join('|')==='dom:interactive|frame:interactive|window:complete'")
+
+    def test_dom_ready_frame_and_load_handler_navigation_finish_before_window_load(self):
+        parent = """<script>
+            globalThis.order=[];
+            document.addEventListener('DOMContentLoaded',()=>{
+              order.push('dom');
+              const child=document.createElement('iframe'); child.id='child'; child.src='/frame';
+              child.addEventListener('load',()=>{
+                const count=order.filter(x=>x.startsWith('frame')).length+1;
+                order.push('frame'+count);
+                if (count===1) child.src='/second';
+                else if (count===2) child.src='/third';
+              });
+              document.body.appendChild(child);
+            });
+            window.addEventListener('load',()=>order.push('window'));
+        </script>"""
+        first = Reply("<p>first</p>",FRAME,"text/html","","","")
+        second = Reply("<p>second</p>","https://library.test:8080/second","text/html","","","")
+        third = Reply("<p>third</p>","https://library.test:8080/third","text/html","","","")
+        session,calls = self.open(parent,[first,second,third])
+
+        self.assertEqual([url for url,_ in calls],
+                         [SITE,FRAME,"https://library.test:8080/second","https://library.test:8080/third"])
+        self.assert_js(session.realm,"order.join('|')==='dom|frame1|frame2|frame3|window'")
+        self.assertEqual(session.child_frame.address,"https://library.test:8080/third")
+
+    def test_frame_created_by_parent_load_does_not_delay_that_event(self):
+        parent = """<iframe id="first" src="/frame"></iframe><script>
+            globalThis.order=[];
+            const child=document.getElementById('first');
+            child.addEventListener('load',()=>order.push(
+              'frame'+(order.filter(x=>x.startsWith('frame')).length+1)));
+            window.addEventListener('load',()=>{
+              order.push('window');
+              child.src='/late';
+            });
+        </script>"""
+        first = Reply("<p>first</p>",FRAME,"text/html","","","")
+        late = Reply("<p>late</p>","https://library.test:8080/late","text/html","","","")
+        session,calls = self.open(parent,[first,late])
+
+        self.assertEqual([url for url,_ in calls],[SITE,FRAME,"https://library.test:8080/late"])
+        self.assert_js(session.realm,"order.join('|')==='frame1|window|frame2'")
+
     def test_child_csp_blocks_its_script_without_blocking_static_document(self):
         child = Reply("<body><p>before</p><script>document.querySelector('p').textContent='after'</script></body>",
                       FRAME,"text/html","","", "", True,
@@ -98,6 +159,110 @@ class FrameContexts(unittest.TestCase):
         self.assertEqual(text,["before"])
         self.assertTrue(session.frame_loads[0]["document"])
         self.assertFalse(session.frame_loads[0]["realm"])
+        surface, = session.render()["frames"].values()
+        self.assertIn("before","".join(r["data"] for r in surface["runs"]))
+
+    def test_child_csp_cannot_bypass_inline_style_policy_during_paint(self):
+        child = Reply('<style>p{color:red}</style><p style="color:blue">plain</p>',
+                      FRAME,"text/html","","", "", True,
+                      ("script-src 'none'; style-src 'none'; frame-ancestors 'self'",))
+        session,_ = self.open('<iframe src="/frame"></iframe>',[child])
+        self.assertEqual(session.child_frame.status,"blocked-csp")
+        surface, = session.render()["frames"].values()
+        text = next(r for r in surface["runs"] if r["kind"]=="text" and r["data"]=="plain")
+        self.assertNotIn(text["color"].lower(),("blue","red"))
+
+    def test_child_paint_is_separate_clipped_and_inert(self):
+        parent = """<p>PARENT_BEFORE</p><iframe id="child" width="80" height="40" src="/frame">PARENT_FALLBACK</iframe>
+            <p>PARENT_AFTER</p><script>globalThis.parentRan=true</script>"""
+        child = Reply("""<p id="value">CHILD_BEFORE</p><a href="/next">CHILD_LINK</a>
+            <input type="password" value="secret" placeholder="Password">
+            <button onclick="globalThis.clicked=true">CHILD_BUTTON</button>
+            <img src="/secret.png" alt="CHILD_IMAGE">
+            <script>document.getElementById('value').textContent='CHILD_AFTER'</script>""",
+            FRAME,"text/html","","","")
+        session,calls = self.open(parent,[child])
+        page = session.render()
+
+        self.assertEqual(len(page["frames"]),1)
+        key,surface = next(iter(page["frames"].items()))
+        self.assertEqual((surface["width"],surface["height"]),(80,40))
+        self.assertEqual(key,f"{session.child_frame.node}:{session.child_frame.generation}")
+        frame_run = next(r for r in page["runs"] if r["kind"]=="frame")
+        self.assertEqual(frame_run["frame"],key)
+        before = next(i for i,r in enumerate(page["runs"]) if "PARENT_BEFORE" in r["data"])
+        frame = page["runs"].index(frame_run)
+        after = next(i for i,r in enumerate(page["runs"]) if "PARENT_AFTER" in r["data"])
+        self.assertLess(before,frame)
+        self.assertLess(frame,after)
+        self.assertNotIn("PARENT_FALLBACK","".join(r["data"] for r in page["runs"]))
+
+        child_text = "".join(r["data"] for r in surface["runs"])
+        self.assertIn("CHILD_AFTER",child_text)
+        self.assertNotIn("CHILD_BEFORE",child_text)
+        self.assertIn("CHILD_LINK",child_text)
+        self.assertTrue(all(r["target"]==-1 and r["href"]=="" for r in surface["runs"]))
+        self.assertFalse(any("linkBox" in r for r in surface["runs"]))
+        self.assertNotIn("secret",json.dumps(surface))
+        self.assertTrue(all(r.get("image","")=="" for r in surface["runs"] if r["kind"]=="image"))
+        self.assertEqual(len(calls),2)
+        self.assertFalse(session.links)
+        self.assertFalse(session.fields)
+        self.assertFalse(page["controls"])
+
+    def test_frame_paint_resizes_without_refetching_document(self):
+        child = Reply("<p>resized</p>",FRAME,"text/html","","","")
+        session,calls = self.open(
+            '<iframe id="child" width="80" height="40" src="/frame"></iframe><script>0</script>',[child])
+        first, = session.render()["frames"].values()
+        self.assertEqual((first["width"],first["height"]),(80,40))
+
+        self.assertIs(session.realm.command(
+            "const f=document.getElementById('child');"
+            "f.setAttribute('width','120');f.setAttribute('height','60')","s"),True)
+        session.update()
+        second, = session.render()["frames"].values()
+        self.assertEqual((second["width"],second["height"]),(120,60))
+        self.assertEqual(len(calls),2)
+
+    def test_frame_resize_failure_drops_stale_surface_and_child_process(self):
+        child = Reply("<p>resized</p><script>globalThis.ready=true</script>",
+                      FRAME,"text/html","","","")
+        session,_ = self.open(
+            '<iframe id="child" width="80" height="40" src="/frame"></iframe><script>0</script>',[child])
+        session.render()
+        context = session.child_frame
+        process = context.realm.process
+        self.assertIs(session.realm.command(
+            "document.getElementById('child').setAttribute('width','120')","s"),True)
+
+        with patch.object(context.realm,"snapshot_if_changed",side_effect=ValueError("bad snapshot")):
+            session.update()
+
+        self.assertIsNone(session.child_frame)
+        self.assertIsNotNone(process.poll())
+        self.assertEqual(session.render()["frames"],{})
+        self.assertEqual(session.frame_loads[-1]["resize_error"],"ValueError")
+
+    def test_frame_paint_dimensions_are_bounded(self):
+        child = Reply("<p>bounded</p>",FRAME,"text/html","","","")
+        session,_ = self.open('<iframe width="99999" height="0" src="/frame"></iframe>',[child])
+        surface, = session.render()["frames"].values()
+        self.assertEqual((surface["width"],surface["height"]),(8192,1))
+
+    def test_frame_paint_failure_closes_child_and_exposes_no_partial_surface(self):
+        child = Reply("<p>child</p><script>globalThis.ready=true</script>",
+                      FRAME,"text/html","","","")
+        session,_ = self.open('<iframe src="/frame"></iframe><script>0</script>',[child])
+        process = session.child_frame.realm.process
+        with patch.object(session,"_frame_paint",side_effect=ValueError("paint failed")):
+            page = session.render()
+
+        self.assertEqual(page["frames"],{})
+        self.assertFalse(any(r["kind"]=="frame" for r in page["runs"]))
+        self.assertIsNone(session.child_frame)
+        self.assertIsNotNone(process.poll())
+        self.assertEqual(session.frame_loads[-1]["paint_error"],"ValueError")
 
     def test_child_external_script_stays_inside_shared_frame_budget(self):
         child = Reply("""<script src="/outside.js"></script>
@@ -115,6 +280,7 @@ class FrameContexts(unittest.TestCase):
         self.assertEqual(len(calls),2)
         self.assertIsNone(cross.child_frame)
         self.assertEqual(cross.frame_loads[0]["activation"],"cross-origin")
+        self.assertEqual(cross.render()["frames"],{})
 
         same = Reply("<p>same</p>",FRAME,"text/html","","","")
         sandbox,_ = self.open('<iframe sandbox="allow-scripts" src="/frame"></iframe>',[same])
@@ -135,6 +301,7 @@ class FrameContexts(unittest.TestCase):
         session,_ = self.open(parent,[first])
         old = session.child_frame
         old_process = old.realm.process
+        old_key, = session.render()["frames"]
 
         second_url = "https://library.test:8080/second"
         second = Reply("<script>globalThis.version='second'</script>",second_url,"text/html","","","")
@@ -146,12 +313,15 @@ class FrameContexts(unittest.TestCase):
         self.assertIsNot(session.child_frame,old)
         self.assertIsNotNone(old_process.poll())
         self.assert_js(session.child_frame.realm,"version==='second'")
+        new_key, = session.render()["frames"]
+        self.assertNotEqual(old_key,new_key)
 
         current_process = session.child_frame.realm.process
         self.assertIs(session.realm.command("document.getElementById('child').remove()","s"),True)
         session.update()
         self.assertIsNone(session.child_frame)
         self.assertIsNotNone(current_process.poll())
+        self.assertEqual(session.render()["frames"],{})
 
     def test_load_handler_navigation_drops_stale_child_before_next_turn(self):
         parent = """<iframe id="child" src="/frame"></iframe><script>

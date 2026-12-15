@@ -1614,7 +1614,7 @@
 
     // Content attributes carry the defaults. Script and user edits live in the
     // input's private state, including when a filter is cloned or moved.
-    let initializing=true, hasRadios=false, hasMixed=false;
+    let initializing=true, hasRadios=false, hasMixed=false, readyPhase=0;
     const isCheckable=n=>n instanceof HTMLInputElement && (n.type==="checkbox" || n.type==="radio");
     function treeRoot(node) {
         while (state(node).parent) node=state(node).parent;
@@ -3284,9 +3284,35 @@
             }
             return {refs:Array.from(refs), names:Array.from(names)};
         }
+        case "interactive":
+            if (readyPhase>=1) return true;
+            readyPhase=1;
+            document.readyState="interactive";
+            document.dispatchEvent(new Event("DOMContentLoaded",{bubbles:true}));
+            return true;
+        case "complete":
+            if (readyPhase===0) {
+                readyPhase=1;
+                document.readyState="interactive";
+                document.dispatchEvent(new Event("DOMContentLoaded",{bubbles:true}));
+            }
+            if (readyPhase>=2) return true;
+            readyPhase=2;
+            document.readyState="complete";
+            globalThis.dispatchEvent(new Event("load"));
+            return true;
         case "ready":
-            document.readyState="interactive"; document.dispatchEvent(new Event("DOMContentLoaded",{bubbles:true}));
-            document.readyState="complete"; globalThis.dispatchEvent(new Event("load")); return true;
+            if (readyPhase===0) {
+                readyPhase=1;
+                document.readyState="interactive";
+                document.dispatchEvent(new Event("DOMContentLoaded",{bubbles:true}));
+            }
+            if (readyPhase<2) {
+                readyPhase=2;
+                document.readyState="complete";
+                globalThis.dispatchEvent(new Event("load"));
+            }
+            return true;
         case "commitSearch": {
             const input=byId.get(message.node);
             if (!(input instanceof HTMLInputElement) || input.type!=="search" || !input.isConnected ||

@@ -87,12 +87,15 @@ _FRAME_WIDTH = 300
 _FRAME_HEIGHT = 150
 _FRAME_POLICY_COUNT = 32
 _FRAME_POLICY_BYTES = 64 * 1024
+_FRAME_PAINT_WIRE = 1024 * 1024
+_FRAME_PAINT_RUNS = 36_000
 
 
 class FrameContext:
     """One depth-1 child document, isolated from the parent process."""
     def __init__(self,node,generation,source_url,address,tree,realm=None,*,status="static",
-                 script_loads=None,script_source_limit=None):
+                 script_loads=None,script_source_limit=None,width=_FRAME_WIDTH,height=_FRAME_HEIGHT,
+                 paint_styles=True):
         self.node = node
         self.generation = generation
         self.source_url = source_url
@@ -102,8 +105,13 @@ class FrameContext:
         self.status = status
         self.script_loads = [] if script_loads is None else script_loads
         self.script_source_limit = script_source_limit
+        self.width = width
+        self.height = height
+        self.paint_styles = paint_styles
+        self.paint_surface = None
 
     def close(self):
+        self.paint_surface = None
         realm, self.realm = self.realm, None
         if realm is not None:
             realm.close()
@@ -249,9 +257,18 @@ class Session:
                                    navigation_start=self.navigation_start)
                 self._prepare_ready_styles(startup)
                 startup.close()
-                self.realm.command({"op":"ready"})
+                # DOMContentLoaded may create frames, while the top-level load
+                # event must wait until every admitted initial frame has
+                # completed and dispatched its own load event.
+                self.realm.command({"op":"interactive"})
+                self._refresh_document()
+                self._settle_frame_turn(self.realm.command({"op":"frameRequests"}))
+                self.realm.command({"op":"complete"})
                 if not self.has_csp and self.custom.get("js"):
                     self.evaluate(self.custom["js"])
+                # Drain fetches, callbacks and work queued by load/custom code
+                # once, preserving the existing animation-frame cadence. A
+                # frame created by window load cannot delay that event.
                 self.update(initial)
                 self.status = "active"
             except (OSError, ValueError, RecursionError):
@@ -481,18 +498,23 @@ class Session:
         if self.storage:
             self.storage.capture(self.realm)
         self._refresh_document()
-        loaded = self.settle_frames(frames)
-        if loaded:
+        self._settle_frame_turn(frames)
+
+    def _settle_frame_turn(self, frames):
+        """Admit frame generations before top-level load, without running callbacks."""
+        first = True
+        while first or frames:
+            first = False
+            loaded = self.settle_frames(frames)
+            if not loaded:
+                return
             # The iframe load handler runs only after every proposal in the
-            # original batch has passed host policy. Reflect its synchronous
-            # DOM changes and admit at most one follow-up generation through
-            # the same lifetime request, byte and deadline budgets.
+            # batch has passed host policy. Reflect its synchronous DOM
+            # changes and admit subsequent generations through the same hard
+            # request, byte and deadline budgets until none remain.
             self._refresh_document()
             self._prune_child_frame(self._frame_elements())
-            follow = self.realm.command({"op":"frameRequests"})
-            if follow and self.settle_frames(follow):
-                self._refresh_document()
-                self._prune_child_frame(self._frame_elements())
+            frames = self.realm.command({"op":"frameRequests"})
 
     def _initial_frame_requests(self):
         requests = []
@@ -546,6 +568,26 @@ class Session:
                 keep = urldefrag(urljoin(self.tree.base,current[1].get("src","")))[0] == child.source_url
             except ValueError:
                 keep = False
+        if keep:
+            width,height = self._frame_viewport(current[1])
+            if (width,height)!=(child.width,child.height):
+                try:
+                    if child.realm is not None:
+                        if child.realm.command({"op":"resize","width":width,"height":height}) is not True:
+                            raise ValueError("Child resize was rejected.")
+                        snapshot = child.realm.snapshot_if_changed()
+                        if snapshot is not None:
+                            child.tree = Document.from_snapshot(child.address,snapshot)
+                except (OSError,ValueError,RecursionError) as exc:
+                    child.close()
+                    self.child_frame = None
+                    for observation in reversed(self.frame_loads):
+                        if observation.get("node")==child.node and observation.get("generation")==child.generation:
+                            observation["resize_error"] = type(exc).__name__
+                            break
+                    return
+                child.width,child.height = width,height
+                child.paint_surface = None
         if not keep:
             child.close()
             self.child_frame = None
@@ -556,6 +598,58 @@ class Session:
             raw = attrs.get(name,"").strip()
             return max(1,min(8192,int(raw))) if re.fullmatch(r"[0-9]{1,5}",raw) else default
         return dimension("width",_FRAME_WIDTH),dimension("height",_FRAME_HEIGHT)
+
+    def _frame_paint(self):
+        """Lay out the current child separately and expose only inert paint data."""
+        child = self.child_frame
+        if child is None:
+            return None
+        if child.paint_surface is not None:
+            return child.paint_surface
+        model = child.tree.finish({},child.width)
+        if not child.paint_styles:
+            # An unsupported or restrictive child CSP must not become a paint
+            # bypass. Preserve readable structure, hidden state and text, but
+            # discard style elements, palettes and inline declarations.
+            model["css"] = ""
+            model["palette"] = {}
+            model["nodes"] = [dict(node,style="") for node in model["nodes"]]
+        process = subprocess.run([self.engine],input=json.dumps(model,ensure_ascii=False),
+                                 capture_output=True,text=True,encoding="utf-8",timeout=15)
+        if process.returncode:
+            raise ValueError("Bee could not render the child document.")
+        wire = process.stdout
+        if len(wire.encode("utf-8"))>_FRAME_PAINT_WIRE:
+            raise ValueError("Child paint output exceeds its wire budget.")
+        rows = json.loads(wire)
+        if not isinstance(rows,list) or len(rows)>_FRAME_PAINT_RUNS:
+            raise ValueError("Invalid child paint output.")
+        painted = []
+        for source in rows:
+            if not isinstance(source,dict) or type(source.get("node")) is not int:
+                raise ValueError("Invalid child paint run.")
+            row = source.copy()
+            node = row["node"]
+            if not 0<=node<len(child.tree.dom):
+                raise ValueError("Invalid child paint node.")
+            # The first visual slice is deliberately inert. Child and parent
+            # refs overlap, so no child action may enter the parent's click,
+            # edit, cookie or Keychain channel until a generation-bound event
+            # namespace exists.
+            row.update(target=-1,href="")
+            for key in ("linkBox","submitTarget","videoURL","menu","controlLabel"):
+                row.pop(key,None)
+            if row.get("kind") in ("input","toggle"):
+                attrs = child.tree.dom[node][2]
+                secret = attrs.get("type","").lower()=="password"
+                row.update(kind="text",data="" if secret else attrs.get("placeholder","") or row.get("data",""))
+            if row.get("kind")=="image":
+                # External child resources are not admitted yet. Retain alt
+                # text but never borrow the parent's origin, CSP or image jar.
+                row["image"] = ""
+            painted.append(row)
+        child.paint_surface = dict(width=child.width,height=child.height,runs=painted,images={})
+        return child.paint_surface
 
     def _child_context(self, request, expected, reply, attrs):
         """Build one child from the already admitted response; never fetch it twice."""
@@ -572,9 +666,11 @@ class Session:
         has_csp = bool(reply.csp or policies or tree.csp)
         policy = NoncePolicy.from_headers(policies,tree) if has_csp else None
         loads = []
+        width,height = self._frame_viewport(attrs)
         context = FrameContext(request["node"],request["generation"],expected,
                                reply.address,tree,status="blocked-csp" if has_csp and policy is None else "static",
-                               script_loads=loads)
+                               script_loads=loads,width=width,height=height,
+                               paint_styles=not has_csp or policy is not None)
         if has_csp and policy is None:
             return context
         # Child external scripts need a network budget shared with the frame
@@ -586,7 +682,6 @@ class Session:
         context.script_source_limit = sources.source_limit
         if not (sources or handlers):
             return context
-        width,height = self._frame_viewport(attrs)
         realm = None
         try:
             realm = Realm(self.engine,reply.address,tree,sources,width,restricted=has_csp,
@@ -984,6 +1079,36 @@ class Session:
             self.layout_cache = (style_key,wire) if self.realm is not None and len(wire)<=1024*1024 else None
         # Native href, image and form annotations are rebuilt for each response.
         runs = json.loads(wire)
+        frame_surfaces = {}
+        frame_key = None
+        child_index = None
+        child = self.child_frame
+        if child is not None:
+            child_index = next((i for i,node in enumerate(tree.nodes) if node["ref"]==child.node),None)
+            if child_index is not None and any(
+                    r.get("kind")=="frame" and r.get("node")==child_index for r in runs):
+                try:
+                    surface = self._frame_paint()
+                except (OSError,ValueError,RecursionError,subprocess.TimeoutExpired) as exc:
+                    child.close()
+                    self.child_frame = None
+                    for observation in reversed(self.frame_loads):
+                        if observation.get("node")==child.node and observation.get("generation")==child.generation:
+                            observation["paint_error"] = type(exc).__name__
+                            break
+                else:
+                    if surface is not None:
+                        frame_key = f"{child.node}:{child.generation}"
+                        frame_surfaces[frame_key] = surface
+        framed_runs = []
+        for r in runs:
+            if r.get("kind")!="frame":
+                framed_runs.append(r)
+            elif frame_key is not None and r.get("node")==child_index:
+                r.update(frame=frame_key,target=-1,href="")
+                r.pop("linkBox",None)
+                framed_runs.append(r)
+        runs = framed_runs
         if self.http_status >= 400:
             runs = [r for r in runs if r["kind"] not in ("input","image")]
         self.links = {}
@@ -1167,7 +1292,7 @@ class Session:
                     r["image"] = url if url in images else ""
             return dict(httpStatus=self.http_status,continuation=destination,scrollIndex=None if provisional else scroll_index,
                         responsive=tree.responsive or self.realm is not None,submitTargets=submit_targets,address=self.document_url,title=title or urlsplit(self.address).hostname or self.address,
-                        security=self.security,runs=painted,images=images,interactive=self.realm is not None or bool(self.form_buttons or self.toggle_targets or self.popover_buttons or self.implicit_searches), controls=controls,
+                        security=self.security,runs=painted,images=images,frames=frame_surfaces,interactive=self.realm is not None or bool(self.form_buttons or self.toggle_targets or self.popover_buttons or self.implicit_searches), controls=controls,
                         cookies=self.jar.drain() if self.jar and not provisional else [],
                         javascript=self.status,scriptErrors=(self.realm.errors if self.realm else 0) + self.listener_errors)
 

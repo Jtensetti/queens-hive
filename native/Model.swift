@@ -37,6 +37,7 @@ struct PageLink: Decodable {
 
 struct Run: Decodable {
     var node: Int? = nil
+    var frame: String? = nil
     var canvasColor: String? = nil
     var background: String? = nil
     var backgroundEnd: Bool? = nil
@@ -55,6 +56,12 @@ struct Run: Decodable {
     let kind, data, href, color, size, anchor, align, family, image: String
     let indent: Int
     let bold, italic, mono, pre: Bool
+}
+
+struct ChildFrame: Decodable {
+    let width, height: Int
+    let runs: [Run]
+    let images: [String:String]
 }
 
 struct Control: Decodable {
@@ -150,6 +157,7 @@ struct Page: Decodable {
     let address, title, security: String
     let runs: [Run]
     let images: [String:String]
+    let frames: [String:ChildFrame]?
     let follow: String?
     let continuation: String?
     let interactive: Bool

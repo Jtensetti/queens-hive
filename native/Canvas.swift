@@ -2,6 +2,11 @@ import AppKit
 import CoreText
 import ImageIO
 
+private final class InertFrameView: NSScrollView {
+    override var acceptsFirstResponder: Bool { false }
+    override func hitTest(_ point: NSPoint) -> NSView? { nil }
+}
+
 private let toggleKey = NSAttributedString.Key("HiveToggleIndex")
 private let destinationKey = NSAttributedString.Key("HiveDestination")
 private let paper = NSColor(srgbRed: 0.991, green: 0.982, blue: 0.961, alpha: 1)
@@ -159,6 +164,8 @@ final class Canvas: NSView, NSTextFieldDelegate {
     private var matches: [CGRect] = []
     private var matchIndex = -1
     private var source: [Run] = []
+    private var childFrames: [String:ChildFrame] = [:]
+    private var frameViews: [NSScrollView] = []
     private var scale: CGFloat = 1
 
     private var pageColor: NSColor = .white
@@ -279,9 +286,10 @@ final class Canvas: NSView, NSTextFieldDelegate {
         return CGImageSourceCreateThumbnailAtIndex(src, 0, options as CFDictionary)
     }
 
-    func show(_ runs: [Run], images: [String:String], scale: CGFloat, edits: [Int:String] = [:], controls: [String:Control] = [:], home: Bool = false, tint: NSColor = .systemOrange, provisional: Bool = false, completing: Bool = false,
+    func show(_ runs: [Run], images: [String:String], frames: [String:ChildFrame] = [:], scale: CGFloat, edits: [Int:String] = [:], controls: [String:Control] = [:], home: Bool = false, tint: NSColor = .systemOrange, provisional: Bool = false, completing: Bool = false,
               submitTargets: [String:Int] = [:], restoringFilter: Int? = nil) {
         self.controls = controls; self.home = home; homeTint = tint
+        childFrames = frames
         self.submitTargets = submitTargets
         let previous = regions.indices.contains(focused) ? regions[focused].0 : nil
         let restore = restoringFilter.map { "node:" + String($0) }
@@ -340,6 +348,8 @@ final class Canvas: NSView, NSTextFieldDelegate {
 
     func reflow() {
         guard let clip = enclosingScrollView?.contentView else { return }
+        for view in frameViews { view.removeFromSuperview() }
+        frameViews = []
         let width = max(1, clip.bounds.width)
         let outer = home ? max(20, (width - 528) / 2) : min(12, width * 0.02)
         let contentWidth = max(1, width - 2 * outer)
@@ -350,7 +360,7 @@ final class Canvas: NSView, NSTextFieldDelegate {
         var painted = [Int:Set<Int>]()
         var nested = Set<Int>()
         if !home {
-            for run in source where run.kind == "input" || run.kind == "toggle" || run.kind == "image" ||
+            for run in source where run.kind == "input" || run.kind == "toggle" || run.kind == "image" || run.kind == "frame" ||
                 (run.kind == "text" && !run.data.trimmingCharacters(in:.whitespacesAndNewlines).isEmpty) {
                 for track in run.tracks { painted[track.owner,default:[]].insert(track.child) }
             }
@@ -499,6 +509,23 @@ final class Canvas: NSView, NSTextFieldDelegate {
             if requestedRun == index { requestedY = max(0, y-16) }
             if !r.anchor.isEmpty && anchors[r.anchor] == nil { anchors[r.anchor] = y }
             switch r.kind {
+            case "frame":
+                flush()
+                guard let key=r.frame, let child=childFrames[key],
+                      (1...8192).contains(child.width), (1...8192).contains(child.height) else { continue }
+                let frameWidth=min(measure,CGFloat(child.width)*scale)
+                let frameHeight=CGFloat(child.height)*scale
+                let box=CGRect(x:margin,y:y,width:max(1,frameWidth),height:max(1,frameHeight)).integral
+                let viewport=InertFrameView(frame:box)
+                viewport.drawsBackground=true; viewport.backgroundColor=.white
+                viewport.borderType = .noBorder
+                viewport.hasHorizontalScroller=false; viewport.hasVerticalScroller=false
+                let childCanvas=Canvas(frame:CGRect(origin:.zero,size:box.size))
+                viewport.documentView=childCanvas
+                addSubview(viewport)
+                childCanvas.show(child.runs,images:child.images,scale:scale)
+                frameViews.append(viewport)
+                y=box.maxY+7*scale
             case "toggle":
                 // Reserve one em inside the real paragraph. Core Text determines
                 // the button position, including wraps and responsive columns.

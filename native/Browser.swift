@@ -509,7 +509,7 @@ final class Browser: NSObject, NSApplicationDelegate, NSWindowDelegate, NSTextFi
         connectionChoice.isHidden = !tab.canChooseConnection
         errorLabel.toolTip = tab.errorDetail
         let empty = tab.page.map { page in
-            !page.runs.contains { run in
+            (page.frames?.isEmpty ?? true) && !page.runs.contains { run in
                 run.kind == "input" || run.kind == "toggle" || (run.kind == "image" && !run.image.isEmpty) ||
                 (run.kind == "text" && !run.data.trimmingCharacters(in:.whitespacesAndNewlines).isEmpty)
             }
@@ -534,7 +534,7 @@ final class Browser: NSObject, NSApplicationDelegate, NSWindowDelegate, NSTextFi
             pageNotice.toolTip = pageNotice.stringValue
             pageNotice.isHidden = false
         }
-        canvas.show(tab.page?.runs ?? [], images:tab.page?.images ?? [:], scale:tab.zoom, edits:tab.edits, controls:tab.page?.controls ?? [:], home:tab.address == "hive:home", tint:spaces.active.tint, provisional:tab.page?.provisional == true, completing:completing,
+        canvas.show(tab.page?.runs ?? [], images:tab.page?.images ?? [:], frames:tab.page?.frames ?? [:], scale:tab.zoom, edits:tab.edits, controls:tab.page?.controls ?? [:], home:tab.address == "hive:home", tint:spaces.active.tint, provisional:tab.page?.provisional == true, completing:completing,
                     submitTargets:tab.page?.submitTargets ?? [:], restoringFilter:restoringFilter)
         // The new document can be taller than the previous one. Constrain
         // against its new size, then update the clip view and scroll bars together.

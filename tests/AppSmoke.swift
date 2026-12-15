@@ -385,6 +385,33 @@ final class Probe {
         print("PASS early input, focus and selection survive final image frame")
     }
 
+    private func testInertChildFrame(in window: NSWindow) {
+        func run(_ kind:String, _ data:String, frame:String? = nil) -> Run {
+            var value: [String:Any] = ["target":-1,"tracks":[],"kind":kind,"data":data,
+                "href":"","color":"inherit","size":"16px","anchor":"","align":"start",
+                "family":"","image":"","indent":0,"bold":false,"italic":false,"mono":false,"pre":false]
+            if let frame { value["frame"] = frame }
+            let bytes = try! JSONSerialization.data(withJSONObject:value)
+            return try! JSONDecoder().decode(Run.self,from:bytes)
+        }
+        let scroll = NSScrollView(frame:NSRect(x:0,y:0,width:420,height:180))
+        let preview = Canvas()
+        scroll.documentView = preview
+        window.contentView?.addSubview(scroll)
+        defer { window.makeFirstResponder(nil); scroll.removeFromSuperview() }
+        let long = String(repeating:"CHILD CONTENT ",count:40)
+        let child = ChildFrame(width:80,height:40,runs:[run("text",long)],images:[:])
+        preview.show([run("text","PARENT BEFORE"),run("frame","",frame:"1:1"),
+                      run("text","PARENT AFTER")],images:[:],frames:["1:1":child],scale:1)
+        guard let viewport = preview.subviews.compactMap({$0 as? NSScrollView}).first,
+              abs(viewport.frame.width-80)<1, abs(viewport.frame.height-40)<1,
+              (viewport.documentView?.frame.height ?? 0)>viewport.frame.height,
+              viewport.hitTest(NSPoint(x:40,y:20)) == nil, !viewport.acceptsFirstResponder,
+              preview.find("PARENT AFTER"), let after=preview.matchBounds,
+              after.minY>=viewport.frame.maxY else { fail("Child frame is not clipped, inert or flow-bounded") }
+        print("PASS child frame is clipped to 80×40, inert and bounded in parent flow")
+    }
+
     private func searchField(on page: Page, in canvas: Canvas, value: String) -> NSTextField? {
         let fields = canvas.subviews.compactMap { $0 as? NSTextField }.filter { field in
             guard let control = page.controls[String(field.tag)], control.kind == "search",
@@ -527,6 +554,7 @@ final class Probe {
                 fail("Split UTF-8, multiple frames or per-message byte limit")
             }
             testProgressiveInput(in:window)
+            testInertChildFrame(in:window)
             testFilters(in:window)
             testSearchRecovery(browser,views,palette,click)
             testDocumentHistory(browser,click)

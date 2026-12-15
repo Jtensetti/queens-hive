@@ -105,7 +105,7 @@ fn property(ms: List[Match], key: Text, fallback: Text) -> Text =
 fn block(t: Text) -> Bool =
     t in ["html","body","main","article","aside","header","footer","nav","section","div","p","pre","blockquote","ul","ol","li","dl","dt","dd","h1","h2","h3","h4","h5","h6","table","tr","figure","figcaption","details","summary","form","address"]
 fn invisible(t: Text) -> Bool =
-    t in ["head","title","script","style","template","iframe","svg","canvas","object","select","textarea","datalist"]
+    t in ["head","title","script","style","template","svg","canvas","object","select","textarea","datalist"]
 fn heading_size(t: Text) -> Text =
     if t == "h1" then "38px" else if t == "h2" then "28px" else if t == "h3" then "22px" else if t in ["h4","h5","h6"] then "18px" else ""
 
@@ -203,7 +203,8 @@ fn layout_whitespace(s: Text) -> Bool =
     else swap_text(swap_text(swap_text(swap_text(swap_text(s, " ", ""), "\n", ""), "\t", ""), "\r", ""), "\f", "") == ""
 
 fn kind(a: Atom, current: Style) -> Text =
-    if a.kind == "text" and current.display in ["grid","flex"] and layout_whitespace(a.data) then "skip"
+    if current.tag == "iframe" then if a.kind == "open" then "frame" else "skip"
+    else if a.kind == "text" and current.display in ["grid","flex"] and layout_whitespace(a.data) then "skip"
     else if a.kind == "text" then "text"
     else if a.kind == "open" and current.tag == "br" then "line"
     else if a.kind == "open" and current.tag == "hr" then "rule"
@@ -293,7 +294,10 @@ fn paint_atom(a: Atom, k: Text) -> Run =
     let link = if k == "block" and base.linkBox != "" then (if a.kind == "open" then base.linkBox else "end") else ""
     base with {linkBox: link, background: if box and a.kind == "open" then base.background else "", backgroundEnd: box and a.kind == "close", kind: if k == "item" and base.data == "" then "block" else k, data: if k == "item" then base.data else a.data, anchor: if a.kind == "open" then base.anchor else "", image: if k == "image" then base.image else ""}
 
-let kinds = [if (paints[a.node] ?? fallback_paint).kind == "skip" then "skip" else kind(a, styles[a.node] ?? empty) for a in doc.atoms]
+fn inside_frame(i: Int) -> Bool =
+    true in [true for parent in (doc.nodes[i] ?? first_node).path where parent != i and (doc.nodes[parent] ?? first_node).tag == "iframe"]
+
+let kinds = [if inside_frame(a.node) or (paints[a.node] ?? fallback_paint).kind == "skip" then "skip" else kind(a, styles[a.node] ?? empty) for a in doc.atoms]
 let runs = [paint_atom(doc.atoms[i] ?? empty_atom, kinds[i] ?? "skip") for i in steps(tally(kinds)) where (kinds[i] ?? "skip") != "skip"]
 print write_json(runs)
 
