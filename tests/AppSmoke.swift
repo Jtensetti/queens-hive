@@ -20,6 +20,7 @@ final class Probe {
 
     init() {
         if technicalOnly { step = 200 }
+        else if ProcessInfo.processInfo.environment["QH_MEDIA_WATCH"] == "1" { step = 99 }
     }
 
     // Render only the native controls' own layer tree. Never capture the
@@ -36,15 +37,6 @@ final class Probe {
         layer.render(in:context)
         guard let png = bitmap.representation(using:.png,properties:[:]) else { exit(27) }
         savePNG(png,"transport-only")
-    }
-
-    private func requestedMediaProbe() -> Bool {
-        guard let path = ProcessInfo.processInfo.environment["GITHUB_EVENT_PATH"],
-              let data = try? Data(contentsOf:URL(fileURLWithPath:path)),
-              let event = try? JSONSerialization.jsonObject(with:data) as? [String:Any],
-              let commit = event["head_commit"] as? [String:Any],
-              let message = commit["message"] as? String else { return false }
-        return message.contains("[media-probe]")
     }
 
     private func fail(_ message: String) -> Never {
@@ -812,7 +804,7 @@ final class Probe {
     private func hasAccessPrompt(_ text: String) -> Bool {
         ["verify your age", "age verification required", "confirm your age", "i am 18",
          "i am over 18", "age restricted", "verifiera din ålder", "bekräfta din ålder",
-         "sign in to continue", "log in to continue", "verify you are human"].contains {
+         "sign in to continue", "log in to continue", "verify you are human", "captcha"].contains {
             text.localizedCaseInsensitiveContains($0)
         }
     }
@@ -1288,16 +1280,15 @@ final class Probe {
             capture(canvas.window?.contentView,step == 18 ? "first-article" : "second-article")
             if step == 21 {
                 print("PASS public search, first article, Back, second search and distinct article in the Mac window")
-                guard requestedMediaProbe() else { exit(0) }
-                click("Öppna webbsida…")
-                palette.stringValue = "https://www.youtube.com/"
-                guard let submit = palette.action else { fail("Missing navigation action") }
-                _ = app.sendAction(submit,to:palette.target,from:palette)
-                step = 100
-                deadline = Date().addingTimeInterval(32)
-                return
+                exit(0)
             }
             click("Bakåt")
+        case 99:
+            guard text.contains("Ny flik"), palette.isHidden else { return }
+            click("Öppna webbsida…")
+            palette.stringValue = "https://www.youtube.com/"
+            guard let submit = palette.action else { fail("Missing navigation action") }
+            _ = app.sendAction(submit,to:palette.target,from:palette)
         case 100,101,102:
             guard let page = browser.settledPage, palette.isHidden else { return }
             guard Workspaces.site(page.address) == "https://www.youtube.com", page.httpStatus == 200,

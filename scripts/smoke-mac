@@ -19,28 +19,14 @@ MACOSX_DEPLOYMENT_TARGET=14.0 swiftc -D QH_SMOKE -module-cache-path .build/modul
 python3 - "$smoke/MacOS/QueensHive" <<'PYTHON'
 import json
 import os
-import platform
 import subprocess
 import sys
 
-timeout = 240 if os.environ.get("QH_SMOKE_LIVE") == "1" else 150
-with subprocess.Popen([sys.argv[1]]) as app:
-    try:
-        result = app.wait(timeout=timeout)
-    except subprocess.TimeoutExpired:
-        try:
-            sample = subprocess.run(["/usr/bin/sample", str(app.pid), "1", "-file", ".build/ui-sample.txt"], timeout=20)
-            if sample.returncode == 0:
-                with open(".build/ui-sample.txt") as report:
-                    print("".join(report.readlines()[:110]), file=sys.stderr)
-        finally:
-            app.kill()
-        sys.exit(f"AppKit smoke test exceeded {timeout} seconds")
-if result:
-    sys.exit(result)
-
+# Fresh app processes prevent an unrelated public site failure from
+# suppressing the video probes. Every failing exit still fails the job.
+failed = False
 event = os.environ.get("GITHUB_EVENT_PATH")
-if (os.environ.get("QH_SMOKE_LIVE")=="1" and platform.machine()=="arm64" and
+if (os.environ.get("QH_SMOKE_LIVE")=="1" and
         os.environ.get("GITHUB_EVENT_NAME")=="push" and event):
     with open(event) as f:
         message = (json.load(f).get("head_commit") or {}).get("message","")
@@ -56,5 +42,28 @@ if (os.environ.get("QH_SMOKE_LIVE")=="1" and platform.machine()=="arm64" and
             status = 26
         print("MEDIA first-card",outcomes.get(status,"test-error"))
         if status not in outcomes:
-            sys.exit(1)
+            failed = True
+    if "[media-probe]" in message:
+        try:
+            status = subprocess.run([sys.argv[1]], env=dict(os.environ,QH_MEDIA_WATCH="1"),
+                                    timeout=240).returncode
+            failed |= status != 0
+        except subprocess.TimeoutExpired:
+            print("MEDIA watch process timeout",file=sys.stderr)
+            failed = True
+
+timeout = 240 if os.environ.get("QH_SMOKE_LIVE") == "1" else 150
+with subprocess.Popen([sys.argv[1]]) as app:
+    try:
+        result = app.wait(timeout=timeout)
+    except subprocess.TimeoutExpired:
+        try:
+            sample = subprocess.run(["/usr/bin/sample", str(app.pid), "1", "-file", ".build/ui-sample.txt"], timeout=20)
+            if sample.returncode == 0:
+                with open(".build/ui-sample.txt") as report:
+                    print("".join(report.readlines()[:110]), file=sys.stderr)
+        finally:
+            app.kill()
+        sys.exit(f"AppKit smoke test exceeded {timeout} seconds")
+sys.exit(result or int(failed))
 PYTHON

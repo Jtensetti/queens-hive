@@ -576,7 +576,9 @@ def video_sources(session):
           a.get("http-equiv","").strip().lower()=="content-security-policy"]
     videos=media.candidates(tree,session.address,session.media_policies+meta,session.width) if (
         direct and not session.local and session.http_status<400) else {}
-    return dict(direct=dict(direct),children=dict(children),eligible=len(videos.keys()-tree.inactive))
+    return dict(direct=dict(direct),children=dict(children),eligible=len(videos.keys()-tree.inactive),
+                click_listeners=sum(tree.nodes[i]["listener"] for i,(_,tag,_,_) in enumerate(tree.dom)
+                                    if tag=="video" and i not in tree.inactive and i not in tree.template_content))
 
 
 def first_card_probe(page, row):
@@ -597,7 +599,8 @@ def first_card_probe(page, row):
         return {"stop":"ineligible"}
     result=media_entry(link)
     return {k:result[k] for k in ("http","redirected","videos","video_sources","posters","controls","javascript",
-            "errors","failures","script_requests","script_sources","first_script_limit","playback_verified")
+            "errors","failures","script_requests","script_sources","csp","policy_supported",
+            "first_script_limit","playback_verified")
             if k in result} if "error" not in result else {"stop":"navigation"}
 
 

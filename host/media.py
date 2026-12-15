@@ -45,12 +45,21 @@ def candidates(tree, address, policies, width=1280):
 
 def pending_posters(tree, model, videos, policy):
     """A player may supply its source only after the user activates it."""
-    posters = {}
+    posters, actions = {}, {}
     clips = {_resource_key(url) for url in videos.values()}
-    for i, (_, tag, attrs, _) in enumerate(tree.dom):
+    for i, (_, tag, attrs, kids) in enumerate(tree.dom):
         if tag != "video" or "src" in attrs or i in tree.inactive or i in tree.template_content:
             continue
-        if not (poster := attrs.get("poster", "").strip()) or tree.nodes[i]["children"]:
+        # A slot with no source yet is different from a rejected clip.
+        if any(tree.dom[j][1]!="source" or tree.dom[j][2].get("src","").strip()
+               for j in tree.nodes[i]["children"]):
+            continue
+        label = attrs.get("aria-label","")[:160]
+        if (len(actions)<16 and tree.nodes[i]["listener"] and label.strip() and
+                not any(isinstance(k,str) and k.strip() for k in kids) and
+                not any(tree.dom[j][1] in ("a","button") for j in tree.nodes[i]["path"])):
+            actions[i] = label
+        if len(posters)>=16 or not (poster := attrs.get("poster", "").strip()):
             continue
         if policy:
             poster = policy.image_reference(poster)
@@ -63,14 +72,14 @@ def pending_posters(tree, model, videos, policy):
         except ValueError:
             continue
         posters[str(i)] = poster
-        if len(posters) == 16:
-            break
-    if posters:
+    if posters or actions:
         atoms = []
         for atom in model["atoms"]:
             atoms.append(atom)
             if atom["kind"] == "open" and str(atom["node"]) in posters:
                 atoms.append(dict(kind="poster",node=atom["node"],data=""))
+            if atom["kind"] == "open" and atom["node"] in actions:
+                atoms.append(dict(kind="videoAction",node=atom["node"],data=actions[atom["node"]]))
         model["atoms"] = atoms
     return posters
 

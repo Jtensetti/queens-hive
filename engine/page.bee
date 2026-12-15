@@ -230,6 +230,7 @@ fn kind(a: Atom, current: Style) -> Text =
     else if a.kind == "open" and current.tag == "hr" then "rule"
     else if a.kind == "open" and current.editable then "input"
     else if a.kind == "open" and current.tag == "img" then "image"
+    else if a.kind == "videoAction" then if current.tag == "video" and current.listener and tally(layout.words(a.data)) > 0 then "text" else "skip"
     else if a.kind == "video" and current.tag == "video" then "video"
     else if a.kind == "poster" and current.tag == "video" then "image"
     else if a.kind == "open" and current.display == "block" and current.tag == "li" then "item"
@@ -333,7 +334,7 @@ fn paint_atom(a: Atom, k: Text) -> Run =
     let base = paints[a.node] ?? fallback_paint
     let box = base.background != "" and (k == "block" or k == "item")
     let link = if k == "block" and base.linkBox != "" then (if a.kind == "open" then base.linkBox else "end") else ""
-    base with {linkBox: link, background: if box and a.kind == "open" then base.background else "", backgroundEnd: box and a.kind == "close", kind: if k == "item" and base.data == "" then "block" else k, data: if k == "video" then video_control(a) else if k == "item" then base.data else a.data, anchor: if a.kind == "open" then base.anchor else "", image: if k == "image" and a.kind == "poster" then spell_value(a.node) else if k == "image" then base.image else ""}
+    base with {linkBox: link, background: if box and a.kind == "open" then base.background else "", backgroundEnd: box and a.kind == "close", kind: if k == "item" and base.data == "" then "block" else k, data: if k == "video" then video_control(a) else if a.kind == "videoAction" then stitch(layout.words(a.data), " ") else if k == "item" then base.data else a.data, anchor: if a.kind == "open" then base.anchor else "", image: if k == "image" and a.kind == "poster" then spell_value(a.node) else if k == "image" then base.image else ""}
 
 let runs = [paint_atom(doc.atoms[i] ?? empty_atom, kinds[i] ?? "skip") for i in steps(tally(kinds)) where (kinds[i] ?? "skip") != "skip"]
 print write_json(runs)

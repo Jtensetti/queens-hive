@@ -2393,6 +2393,12 @@
         }
         get src() { return mediaURL(this,"src"); }
         set src(value) { invoke(setAttribute,this,["src",tokenString(value)]); }
+        get media() { return state(this).attrs.media ?? ""; }
+        set media(value) { invoke(setAttribute,this,["media",tokenString(value)]); }
+        get srcset() { return state(this).attrs.srcset ?? ""; }
+        set srcset(value) { invoke(setAttribute,this,["srcset",tokenString(value)]); }
+        get sizes() { return state(this).attrs.sizes ?? ""; }
+        set sizes(value) { invoke(setAttribute,this,["sizes",tokenString(value)]); }
         get type() { return state(this).attrs.type ?? ""; }
         set type(value) { invoke(setAttribute,this,["type",tokenString(value)]); }
     }
