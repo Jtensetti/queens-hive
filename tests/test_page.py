@@ -110,6 +110,26 @@ class EngineTests(unittest.TestCase):
             run = next(r for r in render(html,width) if r["data"]=="B")
             self.assertEqual((run["tracks"][0]["cols"],run["tracks"][0]["gap"]),(cols,"16px"))
 
+    def test_bounded_top_margin_reaches_only_the_opening_block(self):
+        html = """<style>
+          .cards {display:grid; margin-top:-3rem}
+          section.later {margin:12px 0 0}
+          #reset {margin-top:-20px!important}
+          .reset {margin-top:0!important}
+          .unsupported {margin-top:calc(10px - 2px)}
+          </style><main><section id="cards" class="cards">Cards</section>
+          <section id="later" class="later">Later</section>
+          <section id="reset" class="reset">Reset</section>
+          <section id="plain" class="unsupported" style="margin-top:7px">Plain</section></main>"""
+        doc = Document("https://example.test/a")
+        doc.feed(html)
+        model = doc.finish()
+        ids = {attrs.get("id"):i for i,(_,_,attrs,_) in enumerate(doc.dom) if "id" in attrs}
+        self.assertEqual({name:doc.top_margins.get(ids[name]) for name in ids},
+                         {"cards":-48,"later":12,"reset":-20,"plain":7})
+        result = subprocess.run([ENGINE], input=json.dumps(model), text=True, capture_output=True, check=True)
+        self.assertFalse(any("marginTop" in run for run in json.loads(result.stdout)))
+
     def test_menu_fallback_respects_hidden_and_resizes(self):
         html = '<style>.closed{display:none}</style><nav><ul class="closed"><li>X<li>Y</ul><ul><li>A<li>B</ul></nav>'
         for width,count in [(320,1),(900,2)]:

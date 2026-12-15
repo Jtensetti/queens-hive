@@ -539,9 +539,9 @@ final class Canvas: NSView, NSTextFieldDelegate {
                     }
                 }
             }
-            if let gap = r.marginTop, gap.isFinite && gap > 0 {
+            if let gap = r.marginTop, gap.isFinite && gap != 0 {
                 flush()
-                y += min(2048,gap) * scale
+                y = max(0, y + max(-2048, min(2048, gap)) * scale)
             }
             if requestedRun == index { requestedY = max(0, y-16) }
             if !r.anchor.isEmpty && anchors[r.anchor] == nil { anchors[r.anchor] = y }
