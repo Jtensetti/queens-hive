@@ -14,6 +14,7 @@
     const primordialSetHas=Set.prototype.has, primordialSetAdd=Set.prototype.add;
     const primordialSetForEach=Set.prototype.forEach;
     const primordialLower=String.prototype.toLowerCase, primordialSlice=String.prototype.slice;
+    const primordialIndexOf=String.prototype.indexOf;
     const primordialCharCode=String.prototype.charCodeAt;
     function wireArray(values=[]) {
         // Array literals define initial own indices without invoking inherited
@@ -35,10 +36,22 @@
     const pendingFrames = new Map(), initialFrames = new Set(), MAX_FRAME_REQUESTS = 16;
     const metaCSPPolicies=wireArray(), metaCSPSeen=new Set();
     let metaCSPBytes=0, metaCSPOverflow=false;
-    let nextId = 1, document, loadURL, historyURL, listenerErrors = 0, activeScript = null;
+    let nextId = 1, nextNodeSerial = 1, document, loadURL, historyURL, listenerErrors = 0, activeScript = null;
     let initialized=false;
     let restrictedScripts = false;
-    let viewport=1280, viewportHeight=800;
+    let viewport=1280, viewportHeight=800, screenWidth=1280, screenHeight=800;
+    // Crownboard does not receive native display metrics. Expose only the
+    // initial viewport dimensions already available to the page, then keep
+    // them stable when the app window is resized. This supplies the common
+    // Screen surface without adding another fingerprinting signal.
+    const screen=primordialCreate(null);
+    primordialDefines(screen,{
+        width:{get:()=>screenWidth,enumerable:true},
+        height:{get:()=>screenHeight,enumerable:true},
+        availWidth:{get:()=>screenWidth,enumerable:true},
+        availHeight:{get:()=>screenHeight,enumerable:true},
+        [Symbol.toStringTag]:{value:"Screen"}
+    });
     const geometry=globalThis.__qhGeometry({state:n=>state(n),root:()=>document,
         compileSelector,tester,matchesWidth,width:()=>viewport,height:()=>viewportHeight});
     delete globalThis.__qhGeometry;
@@ -1073,7 +1086,8 @@
             next:s.kids[index+(key==="added" ? 1 : 0)]});
     }
     class Node extends EventTarget {
-        constructor(type) { super(); nodes.set(this,{type,kids:[],parent:null,connected:type === 9,owner:type===9 ? this : document}); }
+        constructor(type) { super(); nodes.set(this,{type,kids:[],parent:null,connected:type === 9,
+            owner:type===9 ? this : document,serial:nextNodeSerial++}); }
         cloneNode(deep=false) {
             const s=state(this);
             if (s.type===9) throw new Error("NotSupportedError");
@@ -1095,6 +1109,43 @@
         contains(other) {
             for (let n=other; n instanceof Node; n=n.parentNode) if (n===this) return true;
             return false;
+        }
+        compareDocumentPosition(other) {
+            if (!state(this) || !state(other)) throw new TypeError("Expected a Node");
+            if (this===other) return 0;
+
+            // Walk private parent links. Public parentNode, childNodes and
+            // Array prototype methods can all be replaced by page code and
+            // must not decide document order.
+            const left=wireArray(), right=wireArray();
+            for (let node=this; node; node=state(node).parent) left[left.length]=node;
+            for (let node=other; node; node=state(node).parent) right[right.length]=node;
+            const leftRoot=left[left.length-1], rightRoot=right[right.length-1];
+            if (leftRoot!==rightRoot) {
+                const direction=state(leftRoot).serial<state(rightRoot).serial
+                    ? Node.DOCUMENT_POSITION_FOLLOWING : Node.DOCUMENT_POSITION_PRECEDING;
+                return Node.DOCUMENT_POSITION_DISCONNECTED |
+                    Node.DOCUMENT_POSITION_IMPLEMENTATION_SPECIFIC | direction;
+            }
+
+            let a=left.length-1, b=right.length-1;
+            while (a>=0 && b>=0 && left[a]===right[b]) { a--; b--; }
+            if (a<0)
+                return Node.DOCUMENT_POSITION_FOLLOWING | Node.DOCUMENT_POSITION_CONTAINED_BY;
+            if (b<0)
+                return Node.DOCUMENT_POSITION_PRECEDING | Node.DOCUMENT_POSITION_CONTAINS;
+
+            const siblings=children(left[a+1]);
+            let leftIndex=-1, rightIndex=-1;
+            for (let i=0;i<siblings.length && (leftIndex<0 || rightIndex<0);i++) {
+                if (siblings[i]===left[a]) leftIndex=i;
+                if (siblings[i]===right[b]) rightIndex=i;
+            }
+            // Both divergent nodes have the same private parent, so the
+            // indices must exist. Fail closed if internal state is damaged.
+            if (leftIndex<0 || rightIndex<0) throw new TypeError("Invalid DOM tree");
+            return leftIndex<rightIndex ? Node.DOCUMENT_POSITION_FOLLOWING
+                : Node.DOCUMENT_POSITION_PRECEDING;
         }
         get previousSibling() { return sibling(this,-1); }
         get nextSibling() { return sibling(this,1); }
@@ -1182,6 +1233,17 @@
                 return tokens.length>0 && tokens.every(name=>hasToken(value,name));
             });
         }
+    }
+    for (const [name,value] of Object.entries({
+        DOCUMENT_POSITION_DISCONNECTED:1,
+        DOCUMENT_POSITION_PRECEDING:2,
+        DOCUMENT_POSITION_FOLLOWING:4,
+        DOCUMENT_POSITION_CONTAINS:8,
+        DOCUMENT_POSITION_CONTAINED_BY:16,
+        DOCUMENT_POSITION_IMPLEMENTATION_SPECIFIC:32
+    })) {
+        primordialDefine(Node,name,{value,enumerable:true});
+        primordialDefine(Node.prototype,name,{value,enumerable:true});
     }
     class TextNode extends Node {
         constructor(value) { super(3); state(this).data=String(value); }
@@ -2373,6 +2435,7 @@
     }
     const historyTasks=[];
     let replaceLocation, traverseHistory, historyPosition;
+    let captureClickNavigation=false, clickNavigation=null;
     function initHistory(initial, base) {
         loadURL=initial;
         historyURL=undefined;
@@ -2380,7 +2443,41 @@
         baseURL=base && (base!==initial.href || document.querySelector("base[href]")) ? base : null;
         // The top-level page has no parent frame. The host checks a proposed
         // replacement and may offer a link without changing the loaded origin.
-        const location={toString:()=>loadURL.href,replace(value) {
+        function setLocation(value) {
+            // Convert exactly once and resolve inside the isolated realm. The
+            // host still validates the resulting absolute address before it
+            // can become a document navigation.
+            const ref=tokenString(value);
+            if (ref.length>8192) {
+                replaceLocation=undefined;
+                if (captureClickNavigation) clickNavigation=null;
+                return;
+            }
+            let parsed, target;
+            try {
+                parsed=new PageURL(ref,baseURL || loadURL.href);
+                target=parsed.href;
+            }
+            catch (_) {
+                // URL support in the isolated runtime is intentionally
+                // narrower than the host transport policy. Preserve the
+                // bounded spelling for host validation instead of aborting a
+                // click listener before it can cancel its native fallback.
+                target=ref;
+            }
+            if (parsed && withoutFragment(target)===withoutFragment(loadURL.href)) {
+                replaceLocation=undefined;
+                if (captureClickNavigation) clickNavigation=null;
+                setFragmentURL(parsed);
+                return;
+            }
+            replaceLocation=target.length<=8192 ? target : undefined;
+            if (captureClickNavigation) clickNavigation=replaceLocation ?? null;
+        }
+        const location={toString:()=>loadURL.href,assign(value) {
+            if (!arguments.length) throw new TypeError("Missing address");
+            setLocation(value);
+        },replace(value) {
             if (!arguments.length) throw new TypeError("Missing address");
             const ref=String(value);
             replaceLocation=ref.length<=8192 ? ref : undefined;
@@ -2388,6 +2485,7 @@
         for (const key of Object.keys(initial)) {
             const descriptor={get:()=>loadURL[key],enumerable:true};
             if (key==="hash") descriptor.set=setHash;
+            if (key==="href") descriptor.set=setLocation;
             Object.defineProperty(location,key,descriptor);
         }
         Object.freeze(location);
@@ -2442,8 +2540,12 @@
             globalThis.dispatchEvent(new HashChangeEvent("hashchange",{oldURL,newURL}));
         }
         function fragment(url) {
-            const i=url.indexOf("#");
-            return i===-1 ? null : url.slice(i+1);
+            const i=primordialApply(primordialIndexOf,url,["#"]);
+            return i===-1 ? null : primordialApply(primordialSlice,url,[i+1]);
+        }
+        function withoutFragment(url) {
+            const i=primordialApply(primordialIndexOf,url,["#"]);
+            return i===-1 ? url : primordialApply(primordialSlice,url,[0,i]);
         }
         function setHash(value) {
             const ref=tokenString(value);
@@ -2451,6 +2553,9 @@
             const target=new PageURL(loadURL.href);
             // Location.hash keeps an empty fragment, unlike URL.hash.
             target.hash=ref || "#";
+            setFragmentURL(target);
+        }
+        function setFragmentURL(target) {
             const next=checkedURL(target), oldURL=loadURL.href;
             if (next.href===oldURL) return;
             if (historyTasks.length>=32) quota();
@@ -3245,6 +3350,7 @@
         globalThis[k]=EventTarget.prototype[k].bind(globalThis);
     Object.assign(globalThis,{window:globalThis,self:globalThis,parent:globalThis,customElements,Node,Element,HTMLElement:Element,HTMLInputElement,HTMLFormElement,HTMLIFrameElement,HTMLScriptElement,Document,DocumentType,DOMImplementation,DOMParser,DocumentFragment,Event,EventTarget,Request,Response,fetch,XMLHttpRequest,
         console:{log(){},warn(){},error(){},info(){},debug(){}},devicePixelRatio:1,navigator:{platform:"",userAgent:"QueensHive/0.4",language:"sv-SE"}});
+    primordialDefine(globalThis,"screen",{value:screen,enumerable:true});
 
     const queries = new Set();
     function matchesWidth(media) {
@@ -3334,6 +3440,9 @@
             });
             viewport = message.width || 1280;
             viewportHeight=message.height || 800;
+            screenWidth=Number.isInteger(viewport) && viewport>0 && viewport<=65535 ? viewport : 1280;
+            screenHeight=Number.isInteger(viewportHeight) && viewportHeight>0 && viewportHeight<=65535
+                ? viewportHeight : 800;
             for (const k of message.tree) document.appendChild(unpack(k));
             const approved=message.scriptNodes ?? [];
             if (!Array.isArray(approved) || approved.length>64) return false;
@@ -3527,7 +3636,19 @@
             if (!n) return false;
             for (const [id, value] of Object.entries(message.edits || {}))
                 editInput(byId.get(Number(id)),value);
-            return activate(n,true);
+            // Only a Location assignment made synchronously inside this
+            // host-dispatched activation may be consumed as a trusted click
+            // navigation. Startup code, timers and Promise jobs cannot carry
+            // an older proposal into a later user action.
+            clickNavigation=null;
+            captureClickNavigation=true;
+            try { return activate(n,true); }
+            finally { captureClickNavigation=false; }
+        }
+        case "takeClickNavigation": {
+            const value=clickNavigation;
+            clickNavigation=null;
+            return value;
         }
         case "submit": {
             const form = byId.get(message.node);

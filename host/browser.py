@@ -1886,11 +1886,17 @@ class Session:
         button = self.form_buttons.get(node)
         button_ref = self.tree.dom[button][0] if button is not None else None
         allowed = button is not None
+        navigation = None
         if self.realm and node in self.links:
             try:
                 self._sync_layout_styles()
                 allowed = self.realm.command({"op":"click","node":node,"edits":values}) is True
-                if allowed and button_ref is not None:
+                proposal = self.realm.command({"op":"takeClickNavigation"})
+                if proposal is not None:
+                    if not isinstance(proposal,str):
+                        raise ValueError("Invalid script navigation proposal.")
+                    navigation = self.resolve(proposal) or None
+                if allowed and navigation is None and button_ref is not None:
                     # Check the live owner before default activation, without
                     # running timers, animation frames or fetch responses
                     # between click and submit. Even cancellation settles once.
@@ -1904,8 +1910,11 @@ class Session:
                 self.update()
             except (OSError, ValueError, RecursionError):
                 allowed = False
+                navigation = None
                 self.close()
                 self.status = "stopped"
+        if navigation is not None:
+            return self._navigate_form(navigation,None,restrict=False)
         if allowed and button_ref is not None:
             i,form = self._submit_target(button_ref)
             if form is not None:
