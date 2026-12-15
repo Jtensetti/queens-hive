@@ -52,3 +52,15 @@ jobs:
             .build/visual/0-firefox.png
             .build/visual/0-chromium.png
           if-no-files-found: error
+      - name: Keep every captured Crownboard page and its index
+        if: always() && (github.event_name == 'workflow_dispatch' || contains(github.event.head_commit.message, '[screens]'))
+        uses: actions/upload-artifact@v4
+        with:
+          name: Crownboard-pages
+          path: |
+            .build/visual/report.json
+            .build/visual/summary.json
+            .build/visual/[0-9].png
+            .build/visual/[0-9][0-9].png
+          if-no-files-found: error
+          retention-days: 7

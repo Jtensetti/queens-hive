@@ -3,28 +3,40 @@ Run with the app's python/bin/python3.15 -EBs after building .build/snapshot.
 A landing page or a runner's first frame gives no benchmark score.
 """
 from contextlib import closing
+from hashlib import sha256
 import json
 from pathlib import Path
 import subprocess
 import sys
 from tempfile import TemporaryDirectory
 import time
+from unittest.mock import patch
 
 BUILD = Path(__file__).resolve().parents[2] / ".build"
 BUNDLE = BUILD / "QueensHive.app/Contents/Resources"
 OUT = BUILD / "screens"
+MDN_MEDIA = "https://mdn.github.io/learning-area/html/multimedia-and-embedding/video-and-audio-content/"
+POSTER_HASH = "5ee74f86b93f62e34640360ad93fc84bc4d8105ba6d3e48b8232e4a7c4e634c9"
 SITES = {
     "speedometer": "https://browserbench.org/Speedometer3.1/",
     "jetstream": "https://browserbench.org/JetStream3.0/",
     "motionmark": "https://browserbench.org/MotionMark1.3.2/",
     "hacker-news": "https://news.ycombinator.com/",
     "wikipedia": "https://www.wikipedia.org/",
+    "mdn-video": MDN_MEDIA + "extra-video-features.html",
 }
 
 
 def snapshot(row, session, page):
     row.update(javascript=page["javascript"], script_errors=page["scriptErrors"],
                listener_errors=session.listener_errors)
+    if row["name"] in ("mdn-video", "video-thumbnails"):
+        videos = {i: attrs for i, (_, tag, attrs, _) in enumerate(session.tree.dom) if tag == "video"}
+        images = [r for r in page["runs"] if r["kind"] == "image" and r["image"] in page["images"]]
+        row.update(video_elements=len(videos), poster_attributes=sum("poster" in a for a in videos.values()),
+                   video_controls=sum(bool(r.get("videoURL")) for r in page["runs"]),
+                   loaded_image_runs=len(images), linked_images=sum(bool(r.get("href")) for r in images),
+                   video_image_runs=sum(r["node"] in videos for r in images))
     if row["name"].startswith("speedometer"):
         section = next((a.get("data-visible-section") for _, tag, a, _ in session.tree.dom if tag == "html"), None)
         row["section"] = section if section in ("home", "running", "summary", "details") else None
@@ -81,12 +93,57 @@ def capture(Session, name, url, rows):
         row["failure"] = type(exc).__name__
 
 
+def capture_thumbnails(Session, rows):
+    """Fetch only the pinned public still, then render the fixture offline without clicking."""
+    from transport import Reply, fetch, origin
+
+    url = "https://media.test/preview/"
+    row = dict(name="video-thumbnails", kind="offline-fixture", captured=False,
+               image_source=MDN_MEDIA + "poster.png")
+    rows.append(row)
+    try:
+        still = fetch(row["image_source"], "compatible", within=origin(MDN_MEDIA),
+                      media_types=("image/png",), max_bytes=65536, allow_redirects=False,
+                      deadline=time.monotonic() + 8)
+        row["image_sha256"] = sha256(still.body).hexdigest()
+        if still.status != 200 or row["image_sha256"] != POSTER_HASH:
+            row["failure"] = "unexpected poster"
+            return
+        markup = """<!doctype html><html lang="sv"><head><title>Miniatyrbilder</title>
+            <style>main {display: grid; grid-template-columns: repeat(3, 1fr); gap: 16px}</style>
+            </head><body><h1>Videominiatyrer · lokalt test</h1>
+            <p>Samma MP4 i tre exempel. Bilden kommer från MDN.</p>
+            <main>
+            <section><h2>Bildlänk till MP4</h2>
+            <a href="rabbit320.mp4"><img src="thumb.png" alt="MDN:s förhandsbild"></a></section>
+            <section><h2>Video med förhandsbild</h2>
+            <video controls poster="poster.png" src="rabbit320.mp4"></video></section>
+            <section><h2>Video utan förhandsbild</h2>
+            <video controls src="rabbit320.mp4"></video></section>
+            </main></body></html>"""
+        replies = {url: Reply(markup, url, "text/html", "", "", "")}
+        for name in ("thumb.png", "poster.png"):
+            replies[url + name] = Reply(still.body, url + name, "image/png", "", "", "")
+
+        def replay(address, *args, **kwargs):
+            return replies[address]
+
+        with patch("browser.fetch", replay), patch("assets.fetch", replay), patch("media.fetch") as film:
+            with closing(Session(url, "compatible", BUNDLE / "hive-page", width=1280, height=800)) as session:
+                page = session.render()
+                film.assert_not_called()
+                snapshot(row, session, page)
+    except Exception as exc:
+        row["failure"] = type(exc).__name__
+
+
 def main():
     sys.path.insert(0, str(BUNDLE / "host"))
     from browser import Session
 
     OUT.mkdir(exist_ok=True)
     rows = []
+    capture_thumbnails(Session, rows)
     for name, url in SITES.items():
         capture(Session, name, url, rows)
         report = dict(viewport=[1280, 800], cases=rows, failures=sum("failure" in row for row in rows))

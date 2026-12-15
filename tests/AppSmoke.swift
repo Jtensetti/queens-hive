@@ -1,4 +1,6 @@
 import AppKit
+import AVFoundation
+import ScreenCaptureKit
 
 // Drive the real application run loop. Rendering and navigation complete asynchronously.
 final class Probe {
@@ -8,6 +10,8 @@ final class Probe {
     private var expectedHit = ""
     private var scrollRequests = [Double]()
     private var deadline = Date().addingTimeInterval(30)
+    private enum MovieStep { case playing, capturing, paused, done }
+    private var movieStep = MovieStep.playing
 
     private func fail(_ message: String) -> Never {
         FileHandle.standardError.write(Data(("UI step \(step): \(message)\n").utf8))
@@ -29,11 +33,59 @@ final class Probe {
         guard let png = bitmap.representation(using:.png,properties:[:]) else {
             fail("Cannot encode \(name)")
         }
+        savePNG(png, name)
+    }
+
+    private func savePNG(_ png: Data, _ name: String) {
         let dir = URL(fileURLWithPath:".build/screens",isDirectory:true)
         do {
             try FileManager.default.createDirectory(at:dir,withIntermediateDirectories:true)
             try png.write(to:dir.appendingPathComponent(name+".png"),options:.atomic)
         } catch { fail("Cannot save \(name) screenshot") }
+    }
+
+    // AppKit's cached view may omit AVPlayerLayer. Keep its controls and the
+    // decoded source frame separate from the window captured by the compositor.
+    private func captureMovie(_ panel: NSWindow, layer: AVPlayerLayer, playing: Bool) {
+        movieStep = .capturing
+        let name = playing ? "video-playing" : "video-paused"
+        capture(panel.contentView, name + "-controls")
+        Task { @MainActor in
+            if #available(macOS 14.4, *) {
+                do {
+                    let content = try await SCShareableContent.currentProcess
+                    if let window = content.windows.first(where: { $0.windowID == CGWindowID(panel.windowNumber) }) {
+                        let config = SCStreamConfiguration()
+                        config.width = Int(window.frame.width)
+                        config.height = Int(window.frame.height)
+                        config.showsCursor = false
+                        let filter = SCContentFilter(desktopIndependentWindow: window)
+                        let image = try await SCScreenshotManager.captureImage(contentFilter: filter, configuration: config)
+                        if let png = NSBitmapImageRep(cgImage: image).representation(using: .png, properties: [:]) {
+                            self.savePNG(png, name + "-window")
+                        }
+                    }
+                } catch {
+                    print("Movie window capture unavailable", (error as NSError).code)
+                }
+            }
+            if playing {
+                panel.sendEvent(NSEvent.keyEvent(with:.keyDown, location:.zero, modifierFlags: [],
+                    timestamp:0, windowNumber:panel.windowNumber, context:nil, characters:" ",
+                    charactersIgnoringModifiers:" ", isARepeat:false, keyCode:49)!)
+                self.movieStep = .paused
+            } else {
+                if let item = layer.player?.currentItem {
+                    let generator = AVAssetImageGenerator(asset: item.asset)
+                    generator.appliesPreferredTrackTransform = true
+                    if let result = try? await generator.image(at: item.currentTime()),
+                       let png = NSBitmapImageRep(cgImage: result.image).representation(using: .png, properties: [:]) {
+                        self.savePNG(png, "video-decoded-frame")
+                    }
+                }
+                self.movieStep = .done
+            }
+        }
     }
 
     private func testSearchRecovery(_ browser: Browser, _ views: [NSView], _ palette: NSTextField, _ navigate: (String) -> Void) {
@@ -535,6 +587,20 @@ final class Probe {
                   let root = panel.contentView, let screen = panel.screen,
                   descendants(root).contains(where: { (($0 as? NSSlider)?.doubleValue ?? 0) > 0 }) else { return }
             guard panel.frame == screen.frame else { fail("Video does not fill screen") }
+            guard movieStep != .capturing,
+                  let layer = root.subviews.compactMap({ $0.layer as? AVPlayerLayer }).first,
+                  layer.isReadyForDisplay, let player = layer.player else { return }
+            if movieStep == .playing {
+                guard player.rate > 0, player.currentTime().seconds >= 0.6,
+                      descendants(root).contains(where: { $0.toolTip == "Pausa" }) else { return }
+                captureMovie(panel, layer:layer, playing:true)
+                return
+            }
+            if movieStep == .paused {
+                guard player.rate == 0, descendants(root).contains(where: { $0.toolTip == "Spela" }) else { return }
+                captureMovie(panel, layer:layer, playing:false)
+                return
+            }
             panel.sendEvent(NSEvent.keyEvent(with:.keyDown, location:.zero, modifierFlags: [],
                 timestamp:0, windowNumber:panel.windowNumber, context:nil, characters:"",
                 charactersIgnoringModifiers:"", isARepeat:false, keyCode:53)!)

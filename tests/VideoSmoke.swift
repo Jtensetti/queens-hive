@@ -85,16 +85,34 @@ struct VideoSmoke {
                 timestamp:0, windowNumber:panel.windowNumber, context:nil, characters:"",
                 charactersIgnoringModifiers:"", isARepeat:false, keyCode:code)!)
         }
+        // The local timing clip is deliberately black. Record the actual UI
+        // and timestamps separately from the public film in AppSmoke.
+        func captureControls(_ name: String) throws {
+            root.layoutSubtreeIfNeeded()
+            guard let bitmap = root.bitmapImageRepForCachingDisplay(in: root.bounds) else {
+                fatalError("Missing video controls snapshot")
+            }
+            root.cacheDisplay(in: root.bounds, to: bitmap)
+            let folder = URL(fileURLWithPath: ".build/screens", isDirectory: true)
+            try fm.createDirectory(at: folder, withIntermediateDirectories: true)
+            guard let png = bitmap.representation(using: .png, properties: [:]) else {
+                fatalError("Video controls encoding failed")
+            }
+            try png.write(to: folder.appendingPathComponent("seek-" + name + ".png"), options: .atomic)
+        }
         wait("Video did not play") { timeline.maxValue == 25 && timeline.doubleValue > 0 }
         key(49)
         wait("Video did not pause") { controls.arrangedSubviews.contains { $0.toolTip == "Spela" } }
         let paused = timeline.doubleValue
+        try captureControls("paused")
         key(124)
         wait("Forward failed") { abs(timeline.doubleValue - paused - 10) < 0.3 }
+        try captureControls("forward")
         key(123)
         wait("Back failed") { abs(timeline.doubleValue - paused) < 0.3 }
         key(46)
         precondition(controls.arrangedSubviews.contains { $0.toolTip == "Slå på ljud" })
+        try captureControls("back-muted")
         key(53)
         precondition(controller.window == nil && !fm.fileExists(atPath: file.path))
         controller.present(file: invalid, from: source)
