@@ -147,19 +147,30 @@ def image_order(tree, runs, refs, engine):
         hinted |= bool(keys[k])
     ordered = list(keys)
     if hinted and 1 < len(keys) <= 4096:
-        # Send only bounded priority hints. The helper has no access to the
-        # URLs and can only permute requests already selected for this frame.
-        try:
-            request = "image-order " + json.dumps(list(keys.values()))
-            answer = subprocess.run([engine.with_name("hive-commands")],input=request.encode(),
-                                    capture_output=True,check=True,timeout=1,env={})
-            ids = json.loads(answer.stdout)
-            if (isinstance(ids,list) and len(ids)==len(ordered) and all(type(i) is int for i in ids)
-                    and set(ids)==set(range(len(ordered)))):
-                ordered = [ordered[i] for i in ids]
-        except (OSError,ValueError,subprocess.SubprocessError):
-            pass
+        ids = _priority_indices(tree,engine,tuple(keys.values()))
+        if ids is not None:
+            ordered = [ordered[i] for i in ids]
     return {k:refs[k] for k in ordered}
+
+
+def _priority_indices(tree, engine, hints):
+    # A resize can change every URL without changing priority. Retain only
+    # one verified permutation per document, never a request or a response.
+    cached = getattr(tree,"_image_priority",None)
+    if cached and cached[:2] == (engine,hints):
+        return cached[2]
+    try:
+        request = "image-order " + json.dumps(hints)
+        answer = subprocess.run([engine.with_name("hive-commands")],input=request.encode(),
+                                capture_output=True,check=True,timeout=1,env={})
+        ids = json.loads(answer.stdout)
+    except (OSError,ValueError,subprocess.SubprocessError):
+        return None
+    if (isinstance(ids,list) and len(ids)==len(hints) and all(type(i) is int for i in ids)
+            and set(ids)==set(range(len(hints)))):
+        tree._image_priority = (engine,hints,tuple(ids))
+        return tree._image_priority[2]
+    return None
 
 
 def download(address, url, mode, cafile=None):

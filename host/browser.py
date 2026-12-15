@@ -32,6 +32,7 @@ from script import Realm, scripts
 from transport import fetch, origin, validate, validated_author_headers, InitialConnection
 from network_phase import network_phase
 
+IMAGE_LIMIT = 20
 RESOURCES = Path(__file__).resolve().parents[1] / "resources"
 LOCAL = {"hive:home":"home.html", "hive:keys":"keys.html", "hive:engine":"engine.html"}
 
@@ -1453,10 +1454,19 @@ class Session:
         labels = {}
         sources = {}
         has_picture = False
+        cached = None
+        if len(self.pictures) >= IMAGE_LIMIT:
+            def cached(ref):
+                if self.nonce_policy:
+                    ref = self.nonce_policy.image_reference(ref)
+                try:
+                    return bool(ref) and urljoin(tree.base,ref) in self.pictures
+                except ValueError:
+                    return False
         for i,(_,tag,attrs,kids) in enumerate(tree.dom):
             if tag=="picture":
                 has_picture = True
-                sources.update(picture_sources(tree,i,self.width,IMAGES))
+                sources.update(picture_sources(tree,i,self.width,IMAGES,cached=cached))
             if submitter(tag,attrs) and form_index(tree,i) is not None:
                 tree.nodes[i]["listener"] = True
                 if tag == "button" and (label := submit_label(attrs,kids)):
@@ -1762,7 +1772,7 @@ class Session:
                 continue
             chosen = sources[i][0] if i in sources else None
             if not chosen and attrs.get("srcset"):
-                chosen = responsive_source(attrs,self.width)
+                chosen = responsive_source(attrs,self.width,cached=cached)
             if chosen:
                 tree.responsive = True
                 url, slot = chosen
@@ -1851,7 +1861,7 @@ class Session:
                         page["pendingSearchTargets"].append(node)
             preview(page)
 
-        pictures = self.resources(refs.items(),self.pictures,IMAGES,20,2*1024*1024,
+        pictures = self.resources(refs.items(),self.pictures,IMAGES,IMAGE_LIMIT,2*1024*1024,
                                   preview=publish if preview else None,observations=image_observations)
         page = frame(pictures)
         site_search.discover(self,page)

@@ -26,7 +26,7 @@ def width_srcset(value):
 _SLOT = re.compile(r"(?:(\((?:min|max)-width\s*:\s*[0-9.]+(?:px|em|rem)\))\s+)?([0-9]{1,5}(?:\.[0-9]{1,3})?)(px|vw)",re.I|re.ASCII)
 
 
-def _width_candidate(attrs, width):
+def _width_candidate(attrs, width, cached):
     """Select an ordinary width candidate at 1x. Unsupported sizes default to 100vw."""
     variants = width_srcset(attrs["srcset"])
     if not variants:
@@ -42,6 +42,10 @@ def _width_candidate(attrs, width):
             if 0 < value <= 16384:
                 slot = value
                 break
+    # Once the document has no more image slots, keep an available
+    # resolution of this source. Never switch art direction or try src.
+    if cached is not None:
+        variants = [item for item in variants if cached(item[1])] or variants
     candidates = sorted(variants)
     url = next((url for pixels,url in candidates if pixels>=slot),candidates[-1][1])
     return url,slot
@@ -50,12 +54,12 @@ def _width_candidate(attrs, width):
 _DENSITY = re.compile(r"([^\s,]{1,2048})(?:[ \t\r\n\f]+([0-9]{1,3}(?:\.[0-9]{1,3})?)x)?")
 
 
-def responsive_source(attrs, width, *, image=True):
+def responsive_source(attrs, width, *, image=True, cached=None):
     value = attrs.get("srcset","")
     if not value or len(value)>16384 or value.count(",")>=32:
         return None
     if value.rstrip().endswith("w"):
-        return _width_candidate(attrs,width)
+        return _width_candidate(attrs,width,cached)
     densities = {}
     for part in value.split(","):
         match = _DENSITY.fullmatch(part.strip())
@@ -71,7 +75,7 @@ def responsive_source(attrs, width, *, image=True):
     return densities[chosen],None
 
 
-def picture_sources(tree, parent, width, supported):
+def picture_sources(tree, parent, width, supported, *, cached=None):
     """Keep the first matching source preceding each direct img, at 1x."""
     selected = None
     for i in tree.nodes[parent]["children"]:
@@ -84,7 +88,7 @@ def picture_sources(tree, parent, width, supported):
         media = attrs.get("media","").strip()
         if (kind and kind not in supported) or len(media)>2048 or (media and not screen(media,width)):
             continue
-        candidate = responsive_source(attrs,width,image=False)
+        candidate = responsive_source(attrs,width,image=False,cached=cached)
         if candidate:
             selected = (candidate,attrs.get("width","").strip())
 

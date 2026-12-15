@@ -91,3 +91,78 @@ class ImagePriority(unittest.TestCase):
                 ordered = image_order(tree,runs,tree.images,ENGINE)
             self.assertEqual(list(ordered.values()),["first","last"])
             self.assertNotIn(b"first",call.call_args.kwargs["input"])
+
+    def test_resize_reuses_only_verified_indices_for_the_same_hints_and_document(self):
+        from media import image_order
+        from document import Document
+        import subprocess
+        def document():
+            tree = Document(ROOT)
+            tree.feed('<img src="first"><img src="last" fetchpriority="high">')
+            tree.close()
+            return tree
+        tree = document()
+        runs = [dict(node=int(k),image=k) for k in tree.images]
+        def order(doc, refs):
+            return list(image_order(doc,runs,refs,ENGINE).values())
+        with patch("media.subprocess.run",wraps=subprocess.run) as call:
+            self.assertEqual(order(tree,tree.images),["last","first"])
+            resized = dict(zip(tree.images,["new-first","new-last"]))
+            self.assertEqual(order(tree,resized),["new-last","new-first"])
+            self.assertEqual(call.call_count,1)
+            other = document()
+            self.assertEqual(order(other,other.images),["last","first"])
+            tree.dom[runs[-1]["node"]][2]["fetchpriority"] = "low"
+            self.assertEqual(order(tree,resized),["new-first","new-last"])
+            self.assertEqual(call.call_count,3)
+
+    def test_resize_selects_new_bytes_without_restarting_priority_helper(self):
+        import subprocess
+        card = '<a href="/watch"><img fetchpriority="high" srcset="n.png 480w, w.png 1440w" sizes="100vw"></a>'
+        doc = Reply(card+'<img src="after.png">',ROOT,"text/html","","","")
+        def image(url,*args,**kwargs):
+            return Reply(url.encode(),url,"image/png","","","")
+        with patch("browser.fetch",return_value=doc), patch("assets.fetch",side_effect=image) as load, \
+                patch("media.subprocess.run",wraps=subprocess.run) as call, \
+                closing(Session(ROOT,"compatible",ENGINE,width=390,block_js=True)) as session:
+            for page,name in zip([session.render(),session.resize(1440),session.resize(390)],["n.png","w.png","n.png"]):
+                thumb = next(r for r in page["runs"] if r["kind"]=="image")
+                self.assertEqual((thumb["href"],thumb["image"]),(ROOT+"watch",name))
+                self.assertEqual(set(page["images"]),{name,"after.png"})
+            self.assertEqual(load.call_count,3)
+            self.assertEqual(sum(str(c.args[0][0]).endswith("hive-commands") for c in call.call_args_list),1)
+
+    def test_full_cache_keeps_only_an_available_variant_of_the_active_source(self):
+        srcset = 'srcset="n.png 480w, w.png 1440w" sizes="100vw"'
+        cases = [
+            (f'<img {srcset}>',390,1440,"n.png","n.png"),
+            (f'<img {srcset}>',1440,390,"w.png","w.png"),
+            (f'<picture><source {srcset}><img src="fallback.png"></picture>',390,1440,"n.png","n.png"),
+            ('<picture><source media="(max-width: 500px)" srcset="n.png 480w">'
+             '<img srcset="w.png 1440w" src="fallback.png"></picture>',390,1440,"n.png",""),
+        ]
+        for markup,first,second,old,expected in cases:
+            with self.subTest(markup=markup,width=first):
+                html = '<a href="/watch">'+markup+'</a>'+FILL
+                doc = Reply(html,ROOT,"text/html","","","")
+                def image(url,*args,**kwargs):
+                    return Reply(url.encode(),url,"image/png","","","")
+                with patch("browser.fetch",return_value=doc), patch("assets.fetch",side_effect=image) as load, \
+                        closing(Session(ROOT,"compatible",ENGINE,width=first,block_js=True)) as session:
+                    for page,name in [(session.render(),old),(session.resize(second),expected),(session.resize(first),old)]:
+                        thumb = next(r for r in page["runs"] if r["kind"]=="image")
+                        self.assertEqual((thumb["href"],thumb["image"]),(ROOT+"watch",name))
+                    self.assertEqual(load.call_count,20)
+
+    def test_denied_resolution_does_not_retry_or_reuse_an_old_variant(self):
+        doc = Reply('<img src="fallback.png" srcset="n.png 480w, w.png 1440w" sizes="100vw">',
+                    ROOT,"text/html","","","")
+        def image(url,*args,**kwargs):
+            if url == ROOT+"w.png":
+                raise ResponseRejected("status","Refused",status=403)
+            return Reply(url.encode(),url,"image/png","","","")
+        with patch("browser.fetch",return_value=doc), patch("assets.fetch",side_effect=image) as load, \
+                closing(Session(ROOT,"compatible",ENGINE,width=390,block_js=True)) as session:
+            self.assertEqual(set(session.render()["images"]),{"n.png"})
+            self.assertEqual(session.resize(1440)["images"],{})
+            self.assertEqual([c.args[0] for c in load.call_args_list],[ROOT+"n.png",ROOT+"w.png"])

@@ -11,7 +11,7 @@ private func mediaLength(_ value: String?, basis: CGFloat?, scale: CGFloat) -> C
     let percent = value.hasSuffix("%")
     guard percent || value.hasSuffix("px"),
           let n = Double(value.dropLast(percent ? 1 : 2)), n.isFinite, n >= 0, n <= 16384 else { return nil }
-    if n == 0 { return 0 }
+    // Even 0% needs a definite basis. An unresolved height behaves as auto.
     if percent { return basis.map { CGFloat(n) * ($0 / 100) } }
     return CGFloat(n) * scale
 }
