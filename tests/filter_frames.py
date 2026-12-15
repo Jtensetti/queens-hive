@@ -1,5 +1,6 @@
 """Generate offline frames for AppKit using the same bundled host and layout as a user."""
 from contextlib import closing
+from base64 import b64decode
 import json
 from pathlib import Path
 import sys
@@ -91,5 +92,15 @@ for markup in (stack,scripted):
     with patch("browser.fetch",return_value=Reply(markup,address,"text/html","","","")), \
             closing(Session(address,"compatible",bundle/"hive-page")) as session:
         frames.append(session.render())
+
+# Two distinct MP4 controls, with only the first carrying a 1px test image.
+clips = ('<div><video controls src="one.mp4" poster="test.png"></video></div>'
+         '<div><video controls src="two.mp4"></video></div>')
+pixel = b64decode("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=")
+with patch("browser.fetch",return_value=Reply(clips,address,"text/html","","","")), \
+        patch("assets.fetch",return_value=Reply(pixel,address+"test.png","image/png","","","")) as still, \
+        closing(Session(address,"compatible",bundle/"hive-page")) as session:
+    frames.append(session.render())
+    still.assert_called_once()
 
 print(json.dumps(frames))

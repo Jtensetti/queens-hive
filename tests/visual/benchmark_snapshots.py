@@ -24,13 +24,17 @@ SITES = {
     "hacker-news": "https://news.ycombinator.com/",
     "wikipedia": "https://www.wikipedia.org/",
     "mdn-video": MDN_MEDIA + "extra-video-features.html",
+    "youtube": "https://www.youtube.com/",
+    "vimeo": "https://vimeo.com/",
+    "hacker-news-stories": "https://news.ycombinator.com/news",
+    "municipal-results": "https://www.trelleborg.se/?s=bibliotek",
 }
 
 
 def snapshot(row, session, page):
     row.update(javascript=page["javascript"], script_errors=page["scriptErrors"],
                listener_errors=session.listener_errors)
-    if row["name"] in ("mdn-video", "video-thumbnails"):
+    if row["name"] in ("mdn-video", "video-thumbnails", "youtube", "vimeo"):
         videos = {i: attrs for i, (_, tag, attrs, _) in enumerate(session.tree.dom) if tag == "video"}
         images = [r for r in page["runs"] if r["kind"] == "image" and r["image"] in page["images"]]
         row.update(video_elements=len(videos), poster_attributes=sum("poster" in a for a in videos.values()),
@@ -43,8 +47,9 @@ def snapshot(row, session, page):
         row["iframes"] = sum(tag == "iframe" for _, tag, _, _ in session.tree.dom)
     if not any(r["kind"] == "image" and r["image"] or r["kind"] == "text" and r["data"].strip()
                for r in page["runs"]):
+        # Retain the actual canvas, even when a public site produced no
+        # visible runs. It is still a failure and never a benchmark pass.
         row["failure"] = "empty"
-        return
     # Snapshot.swift reads .build/visual relative to its working directory.
     # Keep all raw page state outside the uploaded folder.
     with TemporaryDirectory(dir=BUILD) as tmp:

@@ -112,11 +112,17 @@ final class Canvas: NSView, NSTextFieldDelegate {
 
     private func destination(_ run: Run) -> String {
         if let url = run.videoURL { return "video:" + url }
+        // The text button owns the only playback action. A decoded poster
+        // on the same DOM node also accepts a click, never a separate URL.
+        if run.visual == "poster", let node = run.node,
+           let button = source.first(where: { $0.node == node && $0.videoURL != nil }),
+           let url = button.videoURL { return "video:" + url }
         return run.target >= 0 ? "node:" + String(run.target) : run.href
     }
 
     #if QH_SMOKE
     var hasKeyboardFocusRegion: Bool { regions.indices.contains(focused) }
+    var posterBounds: CGRect? { linkSurfaces.first(where: { $0.0.hasPrefix("video:") })?.1 }
     private(set) var contentExtentHeight: CGFloat = 0
 
     // Use the same target and hit order as mouseDown, including scripted anchors.
@@ -602,7 +608,9 @@ final class Canvas: NSView, NSTextFieldDelegate {
                     let box = CGRect(x:margin, y:y, width:w, height:h)
                     pictureBoxes.append((picture,box))
                     let action = destination(r)
-                    if !action.isEmpty { regions.append((action,box)) }
+                    if r.visual == "poster", action.hasPrefix("video:") {
+                        linkSurfaces.append((action,box))
+                    } else if !action.isEmpty { regions.append((action,box)) }
                     plain += r.data + "\n"; y += h + 7 * scale
                 } else if !r.data.isEmpty {
                     paragraph.append(NSAttributedString(string:r.data, attributes:attributes(r)))

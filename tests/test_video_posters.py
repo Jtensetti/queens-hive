@@ -1,0 +1,132 @@
+"""Render video previews through Crownboard with only the network replaced."""
+import base64
+from contextlib import closing
+import os
+from pathlib import Path
+import sys
+import unittest
+from unittest.mock import patch
+
+ROOT = Path(__file__).resolve().parents[1]
+sys.path.insert(0,str(ROOT/"host"))
+from assets import IMAGES
+from browser import Session
+from media import LABEL
+from transport import Reply
+
+ENGINE = Path(os.environ.get("HIVE_ENGINE",ROOT/".build/hive-page"))
+BASE = "https://example.test/films/"
+STILL = BASE+"cover.png"
+CLIP = BASE+"movie.mp4"
+PNG = "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII="
+VIDEO = '<video controls src="movie.mp4" poster="cover.png">Fallback</video>'
+
+
+class VideoPosters(unittest.TestCase):
+    def render(self, markup, policies=(), *, fail=False, repeat=1):
+        document = Reply(markup,BASE,"text/html","","","",bool(policies),policies)
+        image = Reply(base64.b64decode(PNG),STILL,"image/png","","","")
+        with patch("browser.fetch",return_value=document) as navigate, \
+                patch("assets.fetch",return_value=image,side_effect=OSError if fail else None) as load, \
+                patch("media.fetch") as download, \
+                closing(Session(BASE,"compatible",ENGINE,block_js=True)) as session:
+            pages = [session.render() for _ in range(repeat)]
+            navigate.assert_called_once()
+            download.assert_not_called()
+            for request in load.call_args_list:
+                self.assertEqual(request.args[0],STILL)
+                self.assertEqual(request.kwargs["media_types"],IMAGES)
+                self.assertEqual(request.kwargs["within"],("example.test",443))
+            return pages,load
+
+    def play_control(self, page):
+        control, = [r for r in page["runs"] if "videoURL" in r]
+        self.assertEqual((control["kind"],control["data"],control["videoURL"]),("text",LABEL,CLIP))
+        self.assertFalse(any("Fallback" in r["data"] for r in page["runs"]))
+        return control
+
+    def test_poster_and_control_replace_fallback_only_for_paint(self):
+        markup = """<video controls poster="cover.png">
+            <source type="video/mp4" src="movie.mp4">Fallback text
+            <p><a href="/unused">Fallback link</a></p></video><p>After</p>"""
+        pages,load = self.render(markup,("img-src 'self'",),repeat=2)
+        load.assert_called_once()
+        allowed = load.call_args.kwargs["url_policy"]
+        self.assertTrue(allowed(STILL))
+        self.assertFalse(allowed("https://other.test/cover.png"))
+        for page in pages:
+            control = self.play_control(page)
+            poster, = [r for r in page["runs"] if r["kind"]=="image"]
+            self.assertEqual((poster["node"],poster["image"]),(control["node"],"cover.png"))
+            self.assertEqual(poster["visual"],"poster")
+            self.assertEqual(page["images"],{"cover.png":PNG})
+            self.assertFalse(any(r["href"] for r in page["runs"]))
+            self.assertIn("After",[r["data"] for r in page["runs"]])
+
+    def test_thumbnail_and_poster_share_one_image_request(self):
+        markup = '<a href="movie.mp4"><img src="cover.png" alt="Thumbnail"></a>'+VIDEO
+        (page,),load = self.render(markup)
+        load.assert_called_once()
+        control = self.play_control(page)
+        thumbnail,poster = [r for r in page["runs"] if r["kind"]=="image"]
+        self.assertEqual((thumbnail["href"],poster["href"]),(CLIP,""))
+        self.assertEqual((thumbnail["image"],poster["image"]),("cover.png","cover.png"))
+        self.assertEqual(poster["node"],control["node"])
+
+    def test_unavailable_poster_keeps_play_control(self):
+        for markup,policies,fail in (
+                (VIDEO.replace('poster="cover.png"',''),(),False),
+                (VIDEO,("img-src 'none'",),False),
+                (VIDEO.replace("cover.png","https://other.test/cover.png"),(),False),
+                (VIDEO,(),True)):
+            with self.subTest(markup=markup,policies=policies,fail=fail):
+                (page,),load = self.render(markup,policies,fail=fail)
+                self.assertEqual(load.call_count,int(fail))
+                self.assertEqual(page["images"],{})
+                self.play_control(page)
+
+    def test_poster_cannot_preload_the_clip(self):
+        for poster in ("movie.mp4",CLIP+"#t=0","https://EXAMPLE.test:443/films/movie.mp4"):
+            with self.subTest(poster=poster):
+                (page,),load = self.render(VIDEO.replace("cover.png",poster))
+                load.assert_not_called()
+                self.assertEqual(page["images"],{})
+                self.play_control(page)
+
+    def test_upgraded_poster_uses_image_policy_and_skips_clip(self):
+        policy = ("img-src 'self'; upgrade-insecure-requests",)
+        for filename,expected in (("movie.mp4",0),("cover.png",1)):
+            with self.subTest(filename=filename):
+                url = "http://example.test/films/"+filename
+                (page,),load = self.render(VIDEO.replace("cover.png",url),policy)
+                self.assertEqual(load.call_count,expected)
+                self.assertEqual(len(page["images"]),expected)
+                self.play_control(page)
+
+    def test_visible_poster_shares_the_image_budget_in_paint_order(self):
+        html = VIDEO+"".join(f'<img src="{i}.png">' for i in range(20))
+        document = Reply(html,BASE,"text/html","","","")
+        def image(url,*args,**kwargs):
+            return Reply(base64.b64decode(PNG),url,"image/png","","","")
+        with patch("browser.fetch",return_value=document), patch("assets.fetch",side_effect=image) as load, \
+                closing(Session(BASE,"compatible",ENGINE,block_js=True)) as session:
+            page = session.render()
+        self.assertEqual(load.call_count,20)
+        self.assertIn("cover.png",page["images"])
+        self.assertNotIn("19.png",page["images"])
+
+    def test_inactive_video_has_no_poster_request_or_play_control(self):
+        for wrapper in ("<template>{}</template>","<div inert>{}</div>","<div hidden>{}</div>"):
+            with self.subTest(wrapper=wrapper):
+                (page,),load = self.render(wrapper.format(VIDEO))
+                load.assert_not_called()
+                self.assertFalse(any("videoURL" in r for r in page["runs"]))
+
+    def test_unsupported_or_blocked_video_preserves_fallback(self):
+        for markup,policies in ((VIDEO.replace("movie.mp4","movie.webm"),()),
+                                (VIDEO,("media-src 'none'",))):
+            with self.subTest(markup=markup,policies=policies):
+                (page,),load = self.render(markup,policies)
+                load.assert_not_called()
+                self.assertFalse(any("videoURL" in r for r in page["runs"]))
+                self.assertIn("Fallback",[r["data"] for r in page["runs"]])

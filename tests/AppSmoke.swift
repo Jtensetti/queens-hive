@@ -253,7 +253,7 @@ final class Probe {
         let path = URL(fileURLWithPath:".build/filter-frames.json")
         guard let data = try? Data(contentsOf:path),
               let frames = try? JSONDecoder().decode([Page].self,from:data),
-              frames.count == 13 else { fail("Missing packaged search controls") }
+              frames.count == 14 else { fail("Missing packaged controls") }
         let scroll = NSScrollView(frame:NSRect(x:0,y:0,width:390,height:190))
         let preview = Canvas()
         scroll.documentView = preview
@@ -406,6 +406,18 @@ final class Probe {
             fail("Padding did not dispatch to the anchor or masked its child")
         }
         print("PASS link padding, sibling margin, one Tab stop, grid and nested click targets at 390 points")
+
+        var movies: [String] = []
+        preview.playVideo = { movies.append($0) }
+        preview.show(frames[13].runs,images:frames[13].images,scale:1)
+        guard let poster = preview.posterBounds else { fail("Missing poster click target") }
+        tap(poster.midX,poster.midY)
+        key(48); key(36); key(48); key(36)
+        let clip = "https://library.test/one.mp4"
+        guard movies == [clip,clip,"https://library.test/two.mp4"] else {
+            fail("Poster click or keyboard navigation picked the wrong clip")
+        }
+        print("PASS poster click and one Tab stop per video")
     }
 
     private func testProgressiveInput(in window: NSWindow) {

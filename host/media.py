@@ -40,12 +40,62 @@ def candidates(tree, address, policies):
 def insert_controls(model, videos):
     if not videos:
         return
+    # Keep source, track and fallback content in the DOM. Only the paint
+    # stream of a playable element is replaced, including nested fallback links.
+    fallback = set()
+    for i, node in enumerate(model["nodes"]):
+        if node["parent"] in videos or node["parent"] in fallback:
+            fallback.add(i)
     atoms = []
     for atom in model["atoms"]:
+        i = atom["node"]
+        if i in fallback or (i in videos and atom["kind"] == "text"):
+            continue
         atoms.append(atom)
-        if atom["kind"]=="open" and atom["node"] in videos:
-            atoms.append(dict(kind="text",node=atom["node"],data=LABEL))
+        if atom["kind"]=="open" and i in videos:
+            atoms.append(dict(kind="text",node=i,data=LABEL))
     model["atoms"] = atoms
+
+
+def _resource_key(url):
+    parts = urlsplit(url)
+    return origin(url), parts.path or "/", parts.query
+
+
+def insert_posters(tree, runs, refs, videos, policy):
+    """Use the ordinary image loader, limits and CSP for visible video stills."""
+    clips = {_resource_key(url) for url in videos.values()}
+    painted = []
+    for control in runs:
+        painted.append(control)
+        if not control.get("videoURL"):
+            continue
+        node = control["node"]
+        poster = tree.dom[node][2].get("poster", "").strip()
+        if policy:
+            poster = policy.image_reference(poster)
+        if not poster:
+            continue
+        try:
+            if _resource_key(urljoin(tree.base, poster)) in clips:
+                continue
+        except ValueError:
+            continue
+        key = f"poster:{node}"
+        refs[key] = poster
+        # A failed image leaves the one accessible play action intact.
+        image = dict(control, kind="image", visual="poster", image=key, data="")
+        del image["videoURL"]
+        painted[-1] = image
+        painted.append(control)
+    if len(painted) == len(runs):
+        return refs
+    runs[:] = painted
+    # A poster at the top must not lose the shared image budget to images
+    # further down the page merely because it was discovered last.
+    ordered = {r["image"]:refs[r["image"]] for r in runs if r.get("image") in refs}
+    ordered.update(refs)
+    return ordered
 
 
 def download(address, url, mode, cafile=None):

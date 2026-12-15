@@ -1606,7 +1606,7 @@ class Session:
                     r.update(kind="text",data=value or attrs.get("placeholder",""))
                 continue
             if r["node"] in videos and r["kind"]=="text" and r["data"]==media.LABEL:
-                r.update(videoURL=videos.pop(r["node"]),target=-1,href="")
+                r.update(videoURL=videos[r["node"]],target=-1,href="")
                 continue
             if r["href"]:
                 r["href"] = self.resolve(r["href"])
@@ -1685,6 +1685,8 @@ class Session:
             # Keep the DOM spelling intact. Cache, paint and fetch agree
             # on the upgraded URL even when both spellings occur together.
             refs = {k:self.nonce_policy.image_reference(v) for k,v in refs.items()}
+        if videos:
+            refs = media.insert_posters(tree,runs,refs,videos,self.nonce_policy)
         title = " ".join("".join(tree.titles).split())[:256]
         submit_targets = {}
         for node, button in self.form_buttons.items():
