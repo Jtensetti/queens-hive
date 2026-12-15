@@ -1,0 +1,138 @@
+{
+  "date": "2026-12-15",
+  "branch": "ux/first-navigation",
+  "candidate": "4b6ef5e7098624394dd048e5032dc385e7cdb239",
+  "local_equivalent_commit": "73e5ebd",
+  "parent": "25a97099ad6aa0f9b68b116b8082645d16e98b22",
+  "scope": "Make child meta-CSP activation monotonic and tamper-resistant, bind fetched CSS to its exact parser node, separate external, element and attribute style policy channels, and keep forbidden CSS out of JavaScript geometry",
+  "requirement_outcome": {
+    "Q5": "improved but open: adversarial snapshot, CSP-log, node-binding and geometry cases fail closed; an independent whole-product review is still missing",
+    "C2": "improved but underqualified: static external-only CSS can be admitted without granting inline element or attribute styles; scripted children remain deliberately unstyled and the fixed visual corpus remains a large loss",
+    "C3": "improved but underqualified: scripted mutation can no longer make blocked CSS affect getBoundingClientRect, but scripted child styling and full web-app APIs remain missing",
+    "C4": "improved but open: the host validates an insertion-only CSP prefix and exact stylesheet-node identity; broader resource support and process review remain missing",
+    "C6": "no browser-speed claim: the DOM-ID microbenchmark showed no regression, while the frame diagnostic retained a possible 0.402 ms startup cost",
+    "C7": "possible regression retained: the synthetic frame diagnostic added 40 KiB median Realm RSS; full-process PSS, energy and native-device measurements are missing",
+    "C8": "improved but open: 731 project tests, 88 focused tests, 115 locked URL cases and jQuery pass locally; full WPT, long-running and all-platform evidence is missing",
+    "overall": "All 19 ELVA requirements remain open or underqualified; no release candidate or 11/10 claim"
+  },
+  "implementation": {
+    "wire_snapshot": "records and arrays are constructed without user-controlled prototypes; captured intrinsics serialize the snapshot and tag identity is immutable",
+    "meta_csp_log": "connected meta elements under any head append exact raw policies to a private null-prototype list; order is stable, duplicates are suppressed and limits are 32 policies and 64 KiB UTF-8",
+    "host_validation": "the host accepts only the exact monotonic prefix with exact keys and types; mutation, truncation, overflow or malformed data permanently closes the relevant authority",
+    "frame_policy": "a transient frame-src none remains effective even if the element disappears before the final snapshot; unrelated style-src does not alter parent frame policy",
+    "style_channels": "external stylesheet URLs, style elements and style attributes are intersected independently across all active policies",
+    "node_binding": "a fetched stylesheet body is bound to the exact approved parser-node reference; a clone or replacement with the same href cannot borrow it",
+    "geometry_gate": "blocked style elements and style attributes are disabled before page code and cannot affect getBoundingClientRect",
+    "current_boundary": "scripted children remain fully unstyled until authority can be reconciled after every event turn and resource mutation"
+  },
+  "security_review": {
+    "fixed_before_publication": [
+      "Object or Array prototype toJSON and Array map poisoning could forge a DOM snapshot",
+      "an inherited numeric Array prototype setter could forge a wire array or CSP activation record",
+      "a cloned or replaced link could borrow CSS fetched for a different parser node with the same href",
+      "blocked CSS could still influence JavaScript geometry",
+      "localName and tagName could be changed by page code",
+      "meta-CSP in a later connected head was not recorded",
+      "template content could be misread as initially active CSP",
+      "a lone surrogate could crash policy parsing instead of failing closed",
+      "parent style-src could incorrectly block an otherwise allowed frame request"
+    ],
+    "review_result": "Two independent adversarial reviews and a final diff review found no remaining blocker in the changed boundary. Arbitrary page code may still crash its own Realm, but the result is fail-closed and grants no network or style authority."
+  },
+  "tests": {
+    "local_python_3_15": {"passed": 731, "failed": 0, "seconds": 54.910},
+    "focused_snapshot_csp_frame_style_geometry": {"passed": 88, "failed": 0},
+    "locked_url_wpt": {"passed": 115, "total": 115, "incomplete_files": 0},
+    "jquery_3_7_1": "passed",
+    "engine_build": "passed with the repository BVM",
+    "candidate_ci_142": {
+      "run_id": 49478329702,
+      "url": "https://github.com/Jtensetti/queens-hive/actions/runs/49478329702",
+      "status": "success",
+      "jobs": {
+        "engine": {"id": 152315322050, "status": "success"},
+        "mac_arm64": {"id": 152317641433, "status": "success"},
+        "mac_x86_64": {"id": 152317641446, "status": "success"},
+        "publish": "skipped as designed"
+      },
+      "engine": "success: 731/731 project tests in 46.016 seconds, history, 115/115 locked URL cases and jQuery 3.7.1",
+      "live_sites": {
+        "compatible_tls": "8/8",
+        "hybrid_tls": "6/8; both Trelleborg addresses failed the handshake",
+        "strict_tls": "0/8",
+        "municipal_five_step_flow": "3/5: Trelleborg, Helsingborg and Ystad passed; Malmo timed out and Lund exhausted the script-source budget before a verified article",
+        "providers": "DuckDuckGo opened and returned; Mojeek returned 403; Qwant and Google returned pages without a verified result"
+      },
+      "dom_id_lookup": {
+        "crownboard_median_ns": 264.3,
+        "chrome_158_median_ns": 62.3,
+        "ratio": 4.24,
+        "interpretation": "a narrow diagnostic, not a browser score"
+      },
+      "artifacts": {
+        "live_sites": {"id": 16851040649, "digest": "sha256:fe90ecacf480fec9d724bf8704850a2e04a0ef1ac501ba8b5a9e63eee4663198"},
+        "app_arm64": {"id": 16852070901, "digest": "sha256:627d85dce4076797f0866f319d02639ce9a7dd244867cb20bde1e6215d5a9689"},
+        "app_x86_64": {"id": 16852060463, "digest": "sha256:6d791b7af4704e4757e02ab164b812c3f8022ff3358a4b594c7a4659cc2387eb"},
+        "fullscreen_arm64": {"id": 16850481645, "digest": "sha256:441a288cbff6ab11401a3d54aeb21d32afffbb94bc590a609181ba19e85b93cb"},
+        "fullscreen_x86_64": {"id": 16850457174, "digest": "sha256:10e0225cadee2c00c2980b4882360a3d983c3f484b462fbb0653233c38aba284"}
+      }
+    },
+    "candidate_visual_52": {
+      "run_id": 49478329742,
+      "url": "https://github.com/Jtensetti/queens-hive/actions/runs/49478329742",
+      "status": "success",
+      "artifact": {"id": 16851195975, "digest": "sha256:54efca664e2e5397a44e8b340b600f3025b1415893aff227609b7691ca257e05"},
+      "addresses": 100,
+      "captured": {"crownboard": 85, "chrome": 92, "chromium": 85, "webkit": 95, "firefox": 92},
+      "crownboard_vs_chrome": {"pairs": 83, "median_percent": 3.41, "at_least_98_percent": 0},
+      "crownboard_vs_chromium": {"pairs": 78, "median_percent": 4.045, "at_least_98_percent": 0},
+      "crownboard_vs_firefox": {"pairs": 82, "median_percent": 3.385, "at_least_98_percent": 0},
+      "crownboard_vs_webkit": {"pairs": 84, "median_percent": 3.16, "at_least_98_percent": 0},
+      "trelleborg_vs_chrome_percent": 4.55,
+      "interpretation": "The workflow succeeded, but C2 remains a clear loss against every reference."
+    }
+  },
+  "dom_id_microbenchmark": {
+    "kind": "same-machine microbenchmark against exact parent; not a browser or BrowserBench score",
+    "samples_per_order": 31,
+    "order_a": {
+      "parent_median_ns": 352.1,
+      "candidate_median_ns": 342.9,
+      "change_percent": -2.61,
+      "parent_p95_ns": 404.5,
+      "candidate_p95_ns": 367.6
+    },
+    "order_b": {
+      "candidate_median_ns": 336.9,
+      "parent_median_ns": 366.0,
+      "change_percent": -7.95,
+      "candidate_p95_ns": 350.1,
+      "parent_p95_ns": 411.2
+    },
+    "reference_context": "The latest CI Chrome 158 value was 73.8 ns; the local Chromium installation was broken, so that reference could not be repeated in this series.",
+    "interpretation": "The captured WeakMap lookup initially caused a 32 to 42 percent regression. Binding the captured method once removed it. No hot-path regression remained, but Crownboard is still much slower than the latest Chrome reference."
+  },
+  "frame_context_diagnostic": {
+    "kind": "31-pair synthetic frame-context diagnostic; not a browser score",
+    "parent_ready_delta_median_ms": 19.499,
+    "candidate_ready_delta_median_ms": 19.901,
+    "candidate_change_ms": 0.402,
+    "candidate_change_percent": 2.1,
+    "candidate_realm_rss_change_kib_median": 40,
+    "interpretation": "Mixed p95 and paint results do not prove a regression, but the possible startup and RSS costs are retained for native and real-page follow-up."
+  },
+  "binary_size": {
+    "crownboard_js_change_bytes": 8192,
+    "crownboard_js_change_percent": 0.137,
+    "hive_page": "byte-identical to parent"
+  },
+  "known_losses": [
+    "scripted child documents remain fully unstyled",
+    "the complete municipal search journeys remain unverified",
+    "strict TLS previously passed 0 of 8 public pages and has not been repaired by this change",
+    "the fixed visual corpus remains far below the 98 percent target",
+    "full BrowserBench, Test262 and standard-group WPT results are missing",
+    "physical Windows, Linux GUI, iOS, Android, GrapheneOS and F-Droid evidence is missing"
+  ],
+  "next_step": "Reconcile CSP and exact resource identity after every scripted child event turn before selectively reopening unchanged style channels; then rerun the full Lund dependency chain and the fixed visual, performance and platform protocols."
+}
