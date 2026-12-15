@@ -1,8 +1,6 @@
 # Queen’s Hive och Crownboard • 15 december 2026
 
-[CI 150, bilder och mätningar](RESPONSIVE-MEDIA.md) · [Källkod 7a34574](https://github.com/Jtensetti/queens-hive/commit/7a34574ae4cfe31235f698ad9c0f631154ef9d49) · [Utvecklingsgren och nästa steg](MAL.md#15-december-2026--bildval-kommandon-och-två-bee-kandidater)
-
-På Apple Silicon och Intel visas alla 15 kommandon med kolon i adressfältet. På Hacker News minskade loggan från 600 till 18 px. Ny flik i vila gav samma bild som i CI 144. Bildvalet matchade tre referenser i 24 av 24 isolerade fall men bara 12 passerade ursprungskontrollen. YouTube förblev tomt, Vimeo saknade spelkontroll och Lund saknade verifierade träffar. Inga delkrav är slutverifierade.
+[Bildkort, kommandon och Mac-byggen](RESPONSIVE-MEDIA.md) · Prioritera sökning, miniatyrer, uppspelning och Bakåt på YouTube och Pornhub.
 
 [CI 144 och bildprov 54](results/video-posters-d6981f4.json) på [d6981f4](https://github.com/Jtensetti/queens-hive/commit/d6981f461f2f27fe2fff17068bfc5451a433c524), [CI 142 och bildprov 52](results/frame-csp-wire-4b6ef5e.json) på [4b6ef5e](https://github.com/Jtensetti/queens-hive/commit/4b6ef5e7098624394dd048e5032dc385e7cdb239) samt [föregående prestandaprov](results/frame-pipe-e8c2f30.json). **Ingen utgåvekandidat är verifierad.** Varje cell bedöms separat mot [kraven](ELVA.md). Ö betyder öppen. U betyder underkänd på ett känt delprov. En saknad jämförelse lämnas öppen även när ett enskilt funktionsprov lyckas. Äldre resultat gäller den angivna versionen och måste upprepas.
 
