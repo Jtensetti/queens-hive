@@ -50,6 +50,7 @@ private final class PaletteRow: NSButton {
     }
 
     func mark(_ active: Bool, tint: NSColor) {
+        setAccessibilitySelected(active)
         layer?.backgroundColor = (active ? tint.withAlphaComponent(0.38) : NSColor.clear).cgColor
         label.font = .systemFont(ofSize:14,weight:active ? .semibold : .regular)
         label.textColor = ink

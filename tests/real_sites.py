@@ -17,6 +17,7 @@ import traceback
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0,str(ROOT / "host"))
 from browser import Session
+import media
 from result_colors import hit_colors
 from forms import action as form_action, request as form_request
 from network_phase import network_phase
@@ -539,6 +540,45 @@ def source_counts(session, nodes):
     return counts
 
 
+def video_sources(session):
+    """Classify the final DOM without retaining addresses, attributes or media."""
+    tree=session.tree
+    def kind(attrs):
+        if "src" not in attrs:
+            return "absent"
+        src=attrs["src"].strip()
+        if not src:
+            return "empty"
+        if src[:5].lower() in ("blob:","data:"):
+            return src[:4].lower()
+        try:
+            url=urljoin(tree.base,src)
+            relation="same" if origin(url)==origin(session.address) else "cross"
+            path=urlsplit(url).path.lower()
+        except ValueError:
+            return "invalid"
+        mime=attrs.get("type","").split(";")[0].strip().lower()
+        if mime=="video/mp4" or (not mime and path.endswith(".mp4")):
+            return relation+"-mp4"
+        if path.endswith((".m3u8",".mpd")) or mime in ("application/vnd.apple.mpegurl",
+                "application/x-mpegurl","application/dash+xml"):
+            return relation+"-stream"
+        return relation+"-other"
+    direct,children=Counter(),Counter()
+    for i,(_,tag,attrs,_) in enumerate(tree.dom):
+        if tag!="video":
+            continue
+        direct[kind(attrs)]+=1
+        for j in tree.nodes[i]["children"]:
+            if tree.dom[j][1]=="source":
+                children[kind(tree.dom[j][2])]+=1
+    meta=[a.get("content","") for _,tag,a,_ in tree.dom if tag=="meta" and
+          a.get("http-equiv","").strip().lower()=="content-security-policy"]
+    videos=media.candidates(tree,session.address,session.media_policies+meta,session.width) if (
+        direct and not session.local and session.http_status<400) else {}
+    return dict(direct=dict(direct),children=dict(children),eligible=len(videos.keys()-tree.inactive))
+
+
 def first_card_probe(page, row):
     # Independent engine diagnostic. Only the Mac test exercises the actual hit.
     home="https://www.pornhub.com/"
@@ -556,7 +596,7 @@ def first_card_probe(page, row):
     if not re.fullmatch(re.escape(prefix)+r"viewkey=[A-Za-z0-9_-]{1,80}",link):
         return {"stop":"ineligible"}
     result=media_entry(link)
-    return {k:result[k] for k in ("http","redirected","videos","posters","controls","javascript",
+    return {k:result[k] for k in ("http","redirected","videos","video_sources","posters","controls","javascript",
             "errors","failures","script_requests","script_sources","first_script_limit","playback_verified")
             if k in result} if "error" not in result else {"stop":"navigation"}
 
@@ -608,7 +648,7 @@ def media_entry(url, *, sample=None, first_card=False):
                     distinct_loaded_destinations=len({r["href"] for r in images if r.get("href")}),
                     missing_linked_images=sum(r["kind"]=="image" and bool(r["href"])
                                               and r["image"] not in page["images"] for r in page["runs"]),
-                    videos=sum(t=="video" for _,t,_,_ in dom),
+                    videos=sum(t=="video" for _,t,_,_ in dom),video_sources=video_sources(session),
                     posters=sum(t=="video" and bool(a.get("poster")) for _,t,a,_ in dom),
                     controls=sum(bool(r.get("videoURL")) for r in page["runs"]),
                     playback_verified=False)

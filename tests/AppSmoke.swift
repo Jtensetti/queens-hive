@@ -1063,6 +1063,16 @@ final class Probe {
                     timestamp:ProcessInfo.processInfo.systemUptime, windowNumber:window.windowNumber, context:nil,
                     characters:key, charactersIgnoringModifiers:key, isARepeat:false, keyCode:code)!,atStart:false)
             }
+            // The timer can fire again before AppKit dispatches a queued arrow,
+            // especially after capturing a large window. Never resend the key.
+            let expected = step == 31 ? doc.subviews.count - 1 : 0
+            let selected = doc.subviews.filter { $0.isAccessibilitySelected() }
+            guard selected.count == 1, selected[0] === doc.subviews[expected] else {
+                if deadline.timeIntervalSinceNow < 35 {
+                    fail("Expected one selected command at row \(expected), got \(selected.map { $0.tag })")
+                }
+                return
+            }
             if step == 30 {
                 capture(root,"commands-start")
                 arrow(126)
@@ -1077,6 +1087,7 @@ final class Probe {
                 guard let first = doc.subviews.first, doc.visibleRect.contains(first.frame) else {
                     fail("First command outside \(doc.visibleRect)")
                 }
+                print("PASS command selection, accessibility and wraparound in both directions")
                 step = 0
                 palette.stringValue = "hive:keys"
                 _ = app.sendAction(submit,to:palette.target,from:palette)

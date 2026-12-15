@@ -440,3 +440,20 @@ class FirstCardDiagnostics(unittest.TestCase):
             row,count=self.probe(before+'<a href="/view_video.php?viewkey=test_private">two</a>')
             self.assertEqual(count,1)
             self.assertIn(row["stop"],("access","ineligible"))
+
+    def test_video_source_diagnostics_use_fixed_buckets_only(self):
+        from real_sites import media_entry
+        home="https://example.test/"
+        html="""<video></video><video src=""></video><video src="blob:private"></video>
+            <video><source src="https://private.test/private.mp4"><source type="video/mp4" src="/private"></video>
+            <video src="/private.m3u8"></video><video src="/private.mp4" hidden></video>"""
+        for policies in ((),("media-src 'none'",)):
+            reply=Reply(html,home,"text/html","","","",bool(policies),policies)
+            with patch("browser.fetch",return_value=reply),patch("media.fetch") as film:
+                row=media_entry(home)
+                film.assert_not_called()
+            self.assertNotIn("private",repr(row))
+            sources=row["video_sources"]
+            self.assertEqual(sources["direct"],{"absent":2,"empty":1,"blob":1,"same-stream":1,"same-mp4":1})
+            self.assertEqual(sources["children"],{"cross-mp4":1,"same-mp4":1})
+            self.assertEqual((sources["eligible"],row["controls"]),(0,0) if policies else (2,1))
