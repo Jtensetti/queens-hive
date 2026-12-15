@@ -1,0 +1,250 @@
+{
+  "date": "2026-12-15",
+  "branch": "ux/first-navigation",
+  "candidate": "993ae214a1d8421a633f74373ea0658c10b75f03",
+  "parent": "6015e84b16164b6e557db046c994c1640270be7f",
+  "baseline_host_commit": "6015e84b16164b6e557db046c994c1640270be7f",
+  "baseline_code_commit": "70c4d9d1bcc427733540b2a7b4a6eecfb540ea57",
+  "candidate_tree": "a99b04b5620a64edfc9a08fbc49deb7622b09c82",
+  "diff_sha256": "bda119aabc1548bfa1502ee4f1753d4655f4acb75d7ecb044fd7607494b70391",
+  "scope": "Overlap independent cold parent and child Bee layout without sharing DOM, Realm, CSP state or node namespaces",
+  "requirement_outcome": {
+    "C6": "improved but underqualified: cold child paint and incremental frame overhead improve in this synthetic diagnostic, but there is no complete BrowserBench or product comparison",
+    "C7": "open with a recorded regression: steady host plus Realm RSS is effectively unchanged, while overlapping two short-lived renderers raises sampled cold peak RSS",
+    "C8": "underqualified: local project, focused, WPT and jQuery tests pass; long-duration and all-platform coverage remain missing",
+    "overall": "All 19 ELVA requirements remain open or underqualified; no 11/10 claim"
+  },
+  "implementation": {
+    "parallel_work": "Only two cold, independent hive-page invocations overlap. Parent and child keep separate immutable models and OS processes.",
+    "atomic_publish": "A speculative child surface is not cached or exposed until the parent output contains the matching visible frame run.",
+    "hidden_frame_memo": "A SHA-256 fingerprint of the exact parent layout payload suppresses repeated speculative paint or timeout for a CSS-hidden child. Any parent input change retries the visibility decision.",
+    "failure_handling": "A visible child paint failure still closes the child and removes its surface. A hidden speculative failure and a parent layout failure retain the unexposed child context for a later valid render.",
+    "unchanged_boundaries": [
+      "one active depth-1 child",
+      "separate Realm process",
+      "existing CSP and frame budgets",
+      "inert child hit targets and fields",
+      "no cookies or WebStorage for the child",
+      "one MiB paint wire and 36000-run caps"
+    ]
+  },
+  "measurement": {
+    "kind": "Synthetic incremental child-context diagnostic; not a browser score",
+    "platform": "Linux 6.18.64 x86_64, Python 3.15.2",
+    "pairs_per_series": 31,
+    "order": "Plain and one-child cases alternate inside every series. Series A ran baseline then candidate; series B ran candidate then baseline.",
+    "latency_and_memory_separation": "Latency runs do not sample processes. Separate memory runs instrument renderer PIDs and sample Linux procfs every 0.1 ms because sampling perturbs latency.",
+    "benchmark_sha256": "a0d0f277f09cf8c46abd02a5dd11b0aed9c11a118951d9b33aa88b48960fc3d1",
+    "fixture_sha256": "5e833f48531f5b13b1413d66d5a731e3ba1559371f4f2078cc0ae9251c7be588",
+    "baseline_browser_sha256": "5c632196913db947a516238974bd7d77c148381881c5b61ada1dcf69a3142640",
+    "candidate_browser_sha256": "016645483f969920693332a60575cd072456258b5febd5694715a4455c122773",
+    "hive_page_sha256": "7d801a42f06f77a9fcf879d6fbbfaf6dfc3513b465f6d9922ab4660a9a11ad94",
+    "crownboard_js_sha256": "4a7daaac492a68fb1c1e56dbe48132a5beac0ba7913534a74055fa67e0ccd84b",
+    "plain_output_sha256": "bfd85705fb8d5d1297c533f5c5b1aa4149858f25a38a178d125f66caad25c891",
+    "one_child_output_sha256": "a440fe3d7239b3023eaae5c50e6cf2f4a5b5aca875a94316b67ea8027dc67ea3",
+    "raw_files": [
+      {
+        "path": "raw/frame-parallel-993ae21/frame-parallel-baseline-latency-a.json",
+        "sha256": "778b4410a663d5114abfaf904c78066b6fae7e85a7ea0e8e482c370929829e15"
+      },
+      {
+        "path": "raw/frame-parallel-993ae21/frame-parallel-candidate-latency-a.json",
+        "sha256": "fe7cd0ebd2c1f18163bf728d2ffad532caf357261449f1ac2bc1c1dc27010f7a"
+      },
+      {
+        "path": "raw/frame-parallel-993ae21/frame-parallel-candidate-latency-b.json",
+        "sha256": "078b9b0f9dac43b5d4545912ddcb55cdea9efe6321abcebe74f4b01c8f01b441"
+      },
+      {
+        "path": "raw/frame-parallel-993ae21/frame-parallel-baseline-latency-b.json",
+        "sha256": "93d6a9f1413a07c179e9be9dd5c0e8c28844ceb55dfeee7212b329aa426fcc77"
+      },
+      {
+        "path": "raw/frame-parallel-993ae21/frame-parallel-baseline-memory.json",
+        "sha256": "c26370a2a35994b5d86e6e5fc91dda8840310a03976d35045b5630a043989b83"
+      },
+      {
+        "path": "raw/frame-parallel-993ae21/frame-parallel-candidate-memory.json",
+        "sha256": "e19ce74c97ea564fc53cf63162119f6755f61b9634a1b409cac03657895a7cc2"
+      }
+    ]
+  },
+  "latency_ms": {
+    "series_a": {
+      "baseline": {
+        "plain_cold_median": 11.436229,
+        "one_child_cold_median": 22.984774,
+        "paired_child_overhead_median": 11.173684,
+        "paired_child_overhead_p95": 14.767293,
+        "paired_warm_overhead_median": 0.01338
+      },
+      "candidate": {
+        "plain_cold_median": 10.201975,
+        "one_child_cold_median": 12.341458,
+        "paired_child_overhead_median": 2.000859,
+        "paired_child_overhead_p95": 5.247126,
+        "paired_warm_overhead_median": 0.014732
+      },
+      "cold_child_time_reduction_percent": 46.3059,
+      "incremental_overhead_reduction_percent": 82.0931
+    },
+    "series_b": {
+      "baseline": {
+        "plain_cold_median": 10.450979,
+        "one_child_cold_median": 21.412639,
+        "paired_child_overhead_median": 10.330454,
+        "paired_child_overhead_p95": 18.06499,
+        "paired_warm_overhead_median": 0.015433
+      },
+      "candidate": {
+        "plain_cold_median": 10.329978,
+        "one_child_cold_median": 12.64399,
+        "paired_child_overhead_median": 2.453873,
+        "paired_child_overhead_p95": 4.814799,
+        "paired_warm_overhead_median": 0.017617
+      },
+      "cold_child_time_reduction_percent": 40.9508,
+      "incremental_overhead_reduction_percent": 76.2462
+    }
+  },
+  "memory_kib": {
+    "baseline": {
+      "plain_cold_peak_median": 39120,
+      "one_child_cold_peak_median": 42812,
+      "paired_cold_peak_delta_median": 3696,
+      "paired_cold_peak_delta_p95": 3808,
+      "paired_steady_delta_median": 3644,
+      "framed_max_concurrent_processes": 4,
+      "all_renderer_pids_observed": true
+    },
+    "candidate": {
+      "plain_cold_peak_median": 39208,
+      "one_child_cold_peak_median": 50164,
+      "paired_cold_peak_delta_median": 10980,
+      "paired_cold_peak_delta_p95": 11524,
+      "paired_steady_delta_median": 3656,
+      "framed_max_concurrent_processes": 5,
+      "all_renderer_pids_observed": true
+    },
+    "regression": {
+      "additional_paired_cold_peak_median": 7284,
+      "difference_between_series_paired_delta_p95": 7716,
+      "steady_delta_difference": 12,
+      "p95_interpretation": "The 7716 KiB value is a descriptive difference between separately sampled p95 deltas, not a paired candidate-versus-baseline estimate.",
+      "interpretation": "The extra short-lived hive-page overlap materially raises peak RSS. The 12 KiB steady difference is measurement noise, not proof of a memory win. C7 remains open."
+    }
+  },
+  "tests": {
+    "local_python_3_15": {
+      "passed": 686,
+      "failed": 0,
+      "seconds": 52.679
+    },
+    "focused_animation_frame_and_navigation": {
+      "passed": 37,
+      "failed": 0
+    },
+    "locked_url_wpt": {
+      "passed": 115,
+      "total": 115,
+      "incomplete_files": 0
+    },
+    "jquery_3_7_1": "passed",
+    "python_compile": "passed",
+    "diff_check": "passed",
+    "new_regression_tests": [
+      "parent and child cold layout start concurrently",
+      "hidden speculative paint failure remains unexposed and can later recover",
+      "static hidden frame does not repeat speculative child layout",
+      "parent layout failure never commits a speculative child surface"
+    ]
+  },
+  "ci_137": {
+    "run_id": 49453282733,
+    "url": "https://github.com/Jtensetti/queens-hive/actions/runs/49453282733",
+    "conclusion": "success",
+    "engine_linux": {
+      "conclusion": "success",
+      "project_tests": "686/686 passed in 51.736 s",
+      "locked_url_wpt": "115/115 passed, 0 incomplete files",
+      "jquery_3_7_1": "passed with restricted scripts, live filters and Content-Type JSON Ajax",
+      "live_site_profiles": {
+        "compatible": "8/8 basic pages passed",
+        "hybrid": "6/8; both Trelleborg host variants failed during TLS handshake",
+        "strict": "0/8 under the existing strict TLS profile"
+      },
+      "unmarked_municipal_flows": "Only Ystad opened two distinct articles with Back and a changed query. Trelleborg returned results but no verified article, Malmo timed out while connecting, Lund returned no result and Helsingborg did not verify an article.",
+      "narrow_dom_id_lookup": {
+        "crownboard_ns": 398.1,
+        "chrome_158_ns": 76.4,
+        "ratio_slower": 5.21,
+        "interpretation": "This narrow diagnostic is worse than the previous 4.87x observation and keeps C6 underqualified."
+      },
+      "artifact": {
+        "name": "Crownboard-live-sites",
+        "id": 16839161936,
+        "size_bytes": 8606,
+        "sha256": "d34a1a73a91ffa3e0f768fe6b3ee5d87a786e44bc5823502f91f1607234b8eb7"
+      }
+    },
+    "mac_arm64": {
+      "conclusion": "success",
+      "project_tests": "686/686 passed in 50.485 s",
+      "profile_keychain": "passed",
+      "video": "local and public MP4, fullscreen, pause, plus or minus 10 seconds, mute, Escape, failure and cleanup passed",
+      "native_frame": "80 by 40 clipping, inert behavior and bounded parent flow passed",
+      "public_dynamic_content": "MDN native text/list changes and asynchronous JSON paint passed",
+      "public_trelleborg": "bare hostname, full-width viewport, first article, Back, changed search and distinct second article passed",
+      "artifacts": [
+        {
+          "name": "Fullscreen-arm64",
+          "id": 16839877053,
+          "size_bytes": 2213785,
+          "sha256": "c331bfdc2d7b26e42d3323b77935f4a89522a43482938de7e1c7971f8f6d6f92"
+        },
+        {
+          "name": "QueensHive-mac-arm64",
+          "id": 16839772238,
+          "size_bytes": 35733334,
+          "sha256": "bbb3662539a83566da1479cc890914f0e5384d1072c98bf2f311bd9497466e19"
+        }
+      ]
+    },
+    "mac_intel": {
+      "conclusion": "success",
+      "project_tests": "686/686 passed in 117.897 s",
+      "profile_keychain": "passed",
+      "video": "local and public MP4, fullscreen, pause, plus or minus 10 seconds, mute, Escape, failure and cleanup passed",
+      "native_frame": "80 by 40 clipping, inert behavior and bounded parent flow passed",
+      "public_dynamic_content": "MDN native text/list changes and asynchronous JSON paint passed",
+      "public_trelleborg": "bare hostname, full-width viewport, first article, Back, changed search and distinct second article passed",
+      "artifacts": [
+        {
+          "name": "Fullscreen-x86_64",
+          "id": 16840401259,
+          "size_bytes": 4760692,
+          "sha256": "8d87f62780b6646e04c99dfb76d35c19ab87fa516ad96767d27fad78fe1600dc"
+        },
+        {
+          "name": "QueensHive-mac-x86_64",
+          "id": 16840156636,
+          "size_bytes": 36292486,
+          "sha256": "d16b7fcabf1c61342152b943b6fb50c2652a47167ff4490b323efd44541c7d6a"
+        }
+      ]
+    },
+    "manual_visual_review": {
+      "scope": "Raw ARM64 and Intel PNG artifacts: full-width Trelleborg home, search results, first article and distinct second article",
+      "result": "passed",
+      "note": "An apparent clipped initial glyph in the scaled ARM64 preview was ruled out by inspecting the raw 1024 by 768 PNG; the complete glyph and 12-pixel left margin are present."
+    }
+  },
+  "limitations": [
+    "The latency diagnostic excludes AppKit/native paint and is not a product comparison.",
+    "The procfs sampler observes process RSS, not unique set size, GPU memory or energy.",
+    "No confidence intervals were calculated. Candidate and baseline runs are not paired with each other; reversed execution order reduces but does not eliminate order effects or establish statistical certainty.",
+    "No complete Speedometer, JetStream, MotionMark or same-device browser comparison exists for this candidate.",
+    "Windows, Linux GUI, iOS, Android, F-Droid and physical-device verification remain open."
+  ],
+  "next_step": "Replace two overlapping one-shot hive-page processes with a coordinated batch or reusable renderer after the active engine performance branch lands, preserving the latency win while removing the approximately 7.3 MiB short peak regression."
+}

@@ -1,0 +1,191 @@
+{
+  "kind": "synthetic incremental child-context diagnostic; not a browser score",
+  "pairs": 31,
+  "platform": {
+    "system": "Linux",
+    "release": "6.18.64",
+    "machine": "x86_64",
+    "python": "3.15.2"
+  },
+  "host": {
+    "root": "/workspace/scratch/124803738b39/qh-base-6015",
+    "browser_sha256": "5c632196913db947a516238974bd7d77c148381881c5b61ada1dcf69a3142640"
+  },
+  "measurement_mode": "latency",
+  "peak_sampler": {
+    "enabled": false,
+    "platform": "linux-procfs",
+    "interval_ms": 0.1,
+    "note": "PID instrumentation and sampling perturb paint latency"
+  },
+  "fixture_sha256": "5e833f48531f5b13b1413d66d5a731e3ba1559371f4f2078cc0ae9251c7be588",
+  "binaries": {
+    "hive-page": "7d801a42f06f77a9fcf879d6fbbfaf6dfc3513b465f6d9922ab4660a9a11ad94",
+    "crownboard-js": "4a7daaac492a68fb1c1e56dbe48132a5beac0ba7913534a74055fa67e0ccd84b"
+  },
+  "plain": {
+    "ready_ms": {
+      "median": 19.378701,
+      "p95": 24.465658,
+      "min": 17.89224,
+      "max": 24.866379
+    },
+    "paint_ms": {
+      "median": 10.450979,
+      "p95": 18.110838,
+      "min": 9.167192,
+      "max": 30.142791
+    },
+    "warm_paint_ms": {
+      "median": 0.118949,
+      "p95": 0.213701,
+      "min": 0.101252,
+      "max": 0.248744
+    },
+    "close_ms": {
+      "median": 0.351127,
+      "p95": 0.516376,
+      "min": 0.258828,
+      "max": 0.536456
+    },
+    "realm_rss_kib": {
+      "median": 3628,
+      "p95": 3664,
+      "min": 3608,
+      "max": 3668
+    },
+    "host_rss_kib": {
+      "median": 27676,
+      "p95": 27712,
+      "min": 27232,
+      "max": 27712
+    },
+    "steady_rss_kib": {
+      "median": 31296,
+      "p95": 31352,
+      "min": 30864,
+      "max": 31352
+    },
+    "peak_samples": {
+      "median": 0,
+      "p95": 0,
+      "min": 0,
+      "max": 0
+    },
+    "peak_processes": {
+      "median": 0,
+      "p95": 0,
+      "min": 0,
+      "max": 0
+    },
+    "processes": [
+      1
+    ],
+    "rss_complete": true,
+    "peak_complete": false,
+    "renderer_overlap_observed": false,
+    "paint_sha256": [
+      "bfd85705fb8d5d1297c533f5c5b1aa4149858f25a38a178d125f66caad25c891"
+    ]
+  },
+  "one_child": {
+    "ready_ms": {
+      "median": 38.532994,
+      "p95": 49.503934,
+      "min": 36.253183,
+      "max": 61.808356
+    },
+    "paint_ms": {
+      "median": 21.412639,
+      "p95": 28.713905,
+      "min": 18.371458,
+      "max": 51.369325
+    },
+    "warm_paint_ms": {
+      "median": 0.13278,
+      "p95": 0.450657,
+      "min": 0.114953,
+      "max": 0.876966
+    },
+    "close_ms": {
+      "median": 0.609089,
+      "p95": 0.773706,
+      "min": 0.509755,
+      "max": 1.317227
+    },
+    "realm_rss_kib": {
+      "median": 7264,
+      "p95": 7312,
+      "min": 7216,
+      "max": 7324
+    },
+    "host_rss_kib": {
+      "median": 27684,
+      "p95": 27720,
+      "min": 27512,
+      "max": 27732
+    },
+    "steady_rss_kib": {
+      "median": 34940,
+      "p95": 35000,
+      "min": 34776,
+      "max": 35020
+    },
+    "peak_samples": {
+      "median": 0,
+      "p95": 0,
+      "min": 0,
+      "max": 0
+    },
+    "peak_processes": {
+      "median": 0,
+      "p95": 0,
+      "min": 0,
+      "max": 0
+    },
+    "processes": [
+      2
+    ],
+    "rss_complete": true,
+    "peak_complete": false,
+    "renderer_overlap_observed": false,
+    "paint_sha256": [
+      "a440fe3d7239b3023eaae5c50e6cf2f4a5b5aca875a94316b67ea8027dc67ea3"
+    ]
+  },
+  "paired_delta": {
+    "ready_ms_median": 19.31255,
+    "ready_ms_p95": 30.480866999999996,
+    "ready_ms_range": [
+      14.067336000000001,
+      41.27048500000001
+    ],
+    "paint_ms_median": 10.330454,
+    "paint_ms_p95": 18.06499,
+    "paint_ms_range": [
+      2.2951739999999994,
+      21.226534000000004
+    ],
+    "warm_paint_ms_median": 0.015433000000000002,
+    "warm_paint_ms_p95": 0.31502299999999994,
+    "warm_paint_ms_range": [
+      -0.11843899999999999,
+      0.754942
+    ],
+    "realm_rss_kib_median": 3636,
+    "realm_rss_kib_p95": 3668,
+    "realm_rss_kib_range": [
+      3568,
+      3712
+    ],
+    "steady_rss_kib_median": 3648,
+    "steady_rss_kib_p95": 3704,
+    "steady_rss_kib_range": [
+      3584,
+      3912
+    ],
+    "cold_peak_rss_kib_median": null,
+    "cold_peak_rss_kib_p95": null,
+    "cold_peak_rss_kib_range": null
+  }
+}
