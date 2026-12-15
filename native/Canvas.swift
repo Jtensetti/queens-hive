@@ -32,7 +32,9 @@ private func cssColor(_ value: String) -> NSColor? {
 
 final class Canvas: NSView, NSTextFieldDelegate {
     override var isFlipped: Bool { true }
-    override var acceptsFirstResponder: Bool { true }
+    private var inert = false
+    override var acceptsFirstResponder: Bool { !inert }
+    override func hitTest(_ point: NSPoint) -> NSView? { inert ? nil : super.hitTest(point) }
     var playVideo: (String) -> Void = { _ in }
     var follow: (String) -> Void = { _ in }
     var clickNode: (Int) -> Void = { _ in }
@@ -115,6 +117,7 @@ final class Canvas: NSView, NSTextFieldDelegate {
 
     #if QH_SMOKE
     var hasKeyboardFocusRegion: Bool { regions.indices.contains(focused) }
+    private(set) var contentExtentHeight: CGFloat = 0
 
     // Use the same target and hit order as mouseDown, including scripted anchors.
     func linkBounds(for run: Run, below y: CGFloat) -> CGRect? {
@@ -521,6 +524,7 @@ final class Canvas: NSView, NSTextFieldDelegate {
                 viewport.borderType = .noBorder
                 viewport.hasHorizontalScroller = false; viewport.hasVerticalScroller = false
                 let childCanvas = Canvas(frame:CGRect(origin:.zero, size:box.size))
+                childCanvas.inert = true
                 viewport.documentView = childCanvas
                 addSubview(viewport)
                 childCanvas.show(child.runs, images:child.images, scale:scale)
@@ -681,7 +685,11 @@ final class Canvas: NSView, NSTextFieldDelegate {
         }
         flush()
         _ = flow.move(to: [], y: &y, left: outer, width: contentWidth, scale: scale)
-        setFrameSize(NSSize(width: width, height: max(clip.bounds.height, y + 44)))
+        let contentHeight = max(clip.bounds.height, y + 44)
+        #if QH_SMOKE
+        contentExtentHeight = contentHeight
+        #endif
+        setFrameSize(NSSize(width: width, height: contentHeight))
         setAccessibilityElement(true); setAccessibilityRole(.staticText); setAccessibilityValue(plain)
         let actions: [NSAccessibilityCustomAction] = home ? source.compactMap { run in
             guard run.href.hasPrefix("hive:"), !run.data.isEmpty else { return nil }

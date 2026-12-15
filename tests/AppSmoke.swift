@@ -404,11 +404,17 @@ final class Probe {
         preview.show([run("text","PARENT BEFORE"),run("frame","",frame:"1:1"),
                       run("text","PARENT AFTER")],images:[:],frames:["1:1":child],scale:1)
         guard let viewport = preview.subviews.compactMap({$0 as? NSScrollView}).first,
-              abs(viewport.frame.width-80)<1, abs(viewport.frame.height-40)<1,
-              (viewport.documentView?.frame.height ?? 0)>viewport.frame.height,
+              let childCanvas = viewport.documentView as? Canvas else { fail("Missing isolated child frame surface") }
+        let visible = viewport.documentVisibleRect
+        guard abs(viewport.frame.width - 80) < 1, abs(viewport.frame.height - 40) < 1,
+              visible.width <= 80, visible.height <= 40,
+              childCanvas.contentExtentHeight > visible.height,
               viewport.hitTest(NSPoint(x:40,y:20)) == nil, !viewport.acceptsFirstResponder,
-              preview.find("PARENT AFTER"), let after=preview.matchBounds,
-              after.minY>=viewport.frame.maxY else { fail("Child frame is not clipped, inert or flow-bounded") }
+              childCanvas.hitTest(NSPoint(x:40,y:20)) == nil, !childCanvas.acceptsFirstResponder else {
+            fail("Child frame is not clipped or inert: viewport \(viewport.frame.size), visible \(visible.size), content \(childCanvas.contentExtentHeight)")
+        }
+        guard preview.find("PARENT AFTER"), let after=preview.matchBounds,
+              after.minY >= viewport.frame.maxY else { fail("Child frame does not bound parent flow") }
         print("PASS child frame is clipped to 80×40, inert and bounded in parent flow")
     }
 
