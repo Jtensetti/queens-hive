@@ -42,9 +42,9 @@ import Foundation
     }
 
     static func main() throws {
-        func link(_ kind:String = "image", _ text:String = "", href:String = "https://library.test/news") throws -> Run {
+        func link(_ kind:String = "image", _ text:String = "", href:String = "https://library.test/news", target:Int = -1) throws -> Run {
             let item: [String:Any] = ["kind":kind,"data":text,"href":href,"image":"cover.png",
-                "target":-1,"tracks":[],"color":"","size":"","anchor":"","align":"","family":"",
+                "target":target,"tracks":[],"color":"","size":"","anchor":"","align":"","family":"",
                 "indent":0,"bold":false,"italic":false,"mono":false,"pre":false]
             return try JSONDecoder().decode(Run.self,from:JSONSerialization.data(withJSONObject:item))
         }
@@ -54,6 +54,12 @@ import Foundation
         precondition(Run.missingImageLinks([missing,text]) { _ in false }.isEmpty)
         precondition(Run.missingImageLinks([labelled,missing]) { _ in false }.isEmpty)
         precondition(Run.missingImageLinks([other]) { $0 == "cover.png" }.isEmpty)
+        let poster = try link(target:7), caption = try link("text","Film",target:8)
+        let same = try link("text","Film",target:7)
+        precondition(Run.missingImageLinks([poster,caption]) { _ in false } == [0])
+        precondition(Run.missingImageLinks([poster,poster,same]) { _ in false }.isEmpty)
+        precondition(Run.missingImageLinks([text,poster,missing]) { _ in false } == [1])
+        precondition(Run.missingImageLinks([poster,caption]) { _ in true }.isEmpty)
         print("PASS unnamed image link fallback without duplicate or decorative links")
 
         let address = "https://library.test/search?q=books"

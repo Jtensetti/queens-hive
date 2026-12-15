@@ -422,7 +422,7 @@ final class Probe {
         let path = URL(fileURLWithPath:".build/filter-frames.json")
         guard let data = try? Data(contentsOf:path),
               let frames = try? JSONDecoder().decode([Page].self,from:data),
-              frames.count == 16 else { fail("Missing packaged controls") }
+              frames.count == 17 else { fail("Missing packaged controls") }
         let scroll = NSScrollView(frame:NSRect(x:0,y:0,width:390,height:190))
         let preview = Canvas()
         scroll.documentView = preview
@@ -455,9 +455,9 @@ final class Probe {
 
         // Replay Space on the same filter after the next frame, then reuse
         // the identical node IDs on a fresh page without transferring focus.
-        func key(_ code: UInt16) {
+        func key(_ code: UInt16, shift: Bool = false) {
             let text = code == 48 ? "\t" : " "
-            guard let event = NSEvent.keyEvent(with:.keyDown, location:.zero, modifierFlags:[],
+            guard let event = NSEvent.keyEvent(with:.keyDown, location:.zero, modifierFlags:shift ? [.shift] : [],
                 timestamp:0, windowNumber:window.windowNumber, context:nil, characters:text,
                 charactersIgnoringModifiers:text, isARepeat:false, keyCode:code) else { fail("Missing key event") }
             preview.keyDown(with:event)
@@ -569,6 +569,10 @@ final class Probe {
               preview.find("Two"), let secondCell = preview.matchBounds,
               abs(firstCell.minY-secondCell.minY)<1,
               abs(secondCell.minX-preview.bounds.midX)<1 else { fail("Padded grid lost its track bounds") }
+        guard let padded = preview.linkBounds(for:link,below:0) else { fail("Anchor padding is unreachable") }
+        tap(padded.midX,padded.midY)
+        guard clicks == [link.target] else { fail("Link hit landed on a child") }
+        clicks.removeAll()
         tap(firstCell.minX-10,firstCell.minY-10)
         tap(secondCell.midX,secondCell.midY)
         guard clicks == [link.target,child.target], followed.count == 4 else {
@@ -605,6 +609,20 @@ final class Probe {
         preview.show(thumbnail,images:frames[15].images,scale:1)
         guard !openLink(), preview.linkBounds(for:image,below:0)?.height == 180 else { fail("Stale missing image") }
         print("PASS missing thumbnail, keyboard, accessibility and bitmap replacement")
+        let separate = frames[16].runs
+        preview.show(separate,images:[:],scale:1)
+        guard let still = separate.first(where:{ $0.kind=="image" }),
+              let detail = separate.first(where:{ $0.data=="Mer om klippet" }),
+              still.href == detail.href, still.target >= 0, detail.target >= 0, still.target != detail.target,
+              let area = preview.linkBounds(for:still,below:0),
+              let caption = preview.linkBounds(for:detail,below:0) else { fail("Missing separate thumbnail action") }
+        clicks.removeAll()
+        key(48,shift:true); key(36); key(48); key(36)
+        tap(area.midX,area.midY)
+        tap(caption.midX,caption.midY)
+        guard clicks == [detail.target,still.target,still.target,detail.target] else { fail("Image and caption targets merged") }
+        capture(preview,"local-thumbnail-actions")
+        print("PASS separate image and caption actions, reverse Tab and pointer")
         let destination = "https://library.test/#content"
         func jump(_ label: String) -> Run {
             Run(node:123,videoURL:nil,banner:nil,visual:nil,accent:nil,menu:nil,target:-1,
@@ -1350,10 +1368,14 @@ final class Probe {
                   page.refusal == nil, !hasAccessPrompt(text) else { exit(21) }
             // Only a real same-site video link with a single opaque identifier.
             // No consent actions, retries, redirects or alternative destinations.
-            guard let card = page.runs.first(where: { $0.href.hasPrefix("https://www.pornhub.com/view_video.php?") }),
-                  card.href.range(of:#"^https://www\.pornhub\.com/view_video\.php\?viewkey=[A-Za-z0-9_-]{1,80}$"#,
-                                  options:.regularExpression) != nil,
-                  let rect = canvas.linkBounds(for:card,below:0) else { exit(22) }
+            guard let card = page.runs.first(where: { $0.href.hasPrefix("https://www.pornhub.com/view_video.php?") })
+                  else { exit(22) }
+            guard card.href.range(of:#"^https://www\.pornhub\.com/view_video\.php\?viewkey=[A-Za-z0-9_-]{1,80}$"#,
+                                  options:.regularExpression) != nil else { exit(29) }
+            // Only another fragment of the same destination may supply the
+            // hit box, never a later card or an unverified synthetic URL.
+            let parts = page.runs.lazy.filter { $0.href == card.href }.prefix(16)
+            guard let rect = parts.lazy.compactMap({ canvas.linkBounds(for:$0,below:0) }).first else { exit(30) }
             watchAddress = card.href
             canvas.scrollToVisible(rect)
             hit(rect)

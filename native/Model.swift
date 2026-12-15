@@ -43,14 +43,17 @@ struct Run: Decodable {
     // A final bitmap can fail both in transit and at native decode time.
     // Keep an otherwise unnamed link reachable without duplicating its caption.
     static func missingImageLinks(_ runs: [Run], decoded: (String) -> Bool) -> Set<Int> {
-        var named = Set<String>(), missing = [String:Int]()
+        // Scripted elements may share a URL but dispatch to different nodes.
+        struct Action: Hashable { let href: String; let target: Int }
+        var named = Set<Action>(), missing = [Action:Int]()
         for (i, run) in runs.enumerated() where !run.href.isEmpty {
             guard run.kind == "image" || run.kind == "text" else { continue }
+            let action = Action(href:run.href, target:run.target)
             if !run.data.trimmingCharacters(in:.whitespacesAndNewlines).isEmpty ||
                (run.kind == "image" && decoded(run.image)) {
-                named.insert(run.href)
-            } else if run.canShowImageLink, missing[run.href] == nil {
-                missing[run.href] = i
+                named.insert(action)
+            } else if run.canShowImageLink, missing[action] == nil {
+                missing[action] = i
             }
         }
         return Set(missing.compactMap { named.contains($0.key) ? nil : $0.value })

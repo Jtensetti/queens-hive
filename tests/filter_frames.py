@@ -114,4 +114,22 @@ for lead in ('<a class="lead" href="/cover" style="display:block;background-imag
             closing(Session(address,"compatible",bundle/"hive-page")) as session:
         frames.append(session.render())
 
+# Two different handlers for one destination. The caption cannot replace
+# a missing image whose handler starts playback rather than opening details.
+separate = """<a href="/detail"><img src="absent.png" width="160" alt=""></a>
+    <a href="/detail">Mer om klippet</a><script>
+    const [image,caption]=document.querySelectorAll("a");
+    image.addEventListener("click", e=>{ e.preventDefault(); image.textContent="Film"; });
+    caption.addEventListener("click", e=>{ e.preventDefault(); caption.textContent="Detaljer"; });
+    </script>"""
+with patch("browser.fetch",return_value=Reply(separate,address,"text/html","","","")), \
+        patch("assets.fetch",side_effect=OSError), \
+        closing(Session(address,"compatible",bundle/"hive-page")) as session:
+    page = session.render()
+    frames.append(page)
+    for kind,expected in (("image","Film"),("text","Detaljer")):
+        hit, = [r for r in frames[-1]["runs"] if r["kind"]==kind and r["href"]]
+        page = session.click(hit["target"])
+        assert expected in [r["data"] for r in page["runs"]]
+
 print(json.dumps(frames))

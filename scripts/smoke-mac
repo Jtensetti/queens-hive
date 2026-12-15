@@ -32,9 +32,10 @@ if (os.environ.get("QH_SMOKE_LIVE")=="1" and
         message = (json.load(f).get("head_commit") or {}).get("message","")
     if "[media-first]" in message and "[media-probe]" in message:
         # A fresh guest process. Only fixed outcome names may reach CI logs.
-        outcomes = {20:"navigation-unavailable",21:"access-stop",22:"no-eligible-card",
+        outcomes = {20:"navigation-unavailable",21:"access-stop",22:"no-video-link",
                     23:"destination-changed",24:"no-single-player",25:"no-advancing-frame",
-                    26:"timeout",27:"controls-unavailable",28:"playing-controls-captured"}
+                    26:"timeout",27:"controls-unavailable",28:"playing-controls-captured",
+                    29:"ineligible-address",30:"no-clickable-fragment"}
         try:
             status = subprocess.run([sys.argv[1]], env=dict(os.environ,QH_MEDIA_FIRST="1"),
                                     stdout=subprocess.DEVNULL,stderr=subprocess.DEVNULL,timeout=140).returncode

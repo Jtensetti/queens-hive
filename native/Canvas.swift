@@ -121,6 +121,12 @@ final class Canvas: NSView, NSTextFieldDelegate {
         return run.target >= 0 ? "node:" + String(run.target) : run.href
     }
 
+    private func action(at point: CGPoint) -> String? {
+        if let (_,box) = focusedLink, box.contains(point) { return regions[focused].0 }
+        return regions.last(where: { $0.1.contains(point) })?.0
+            ?? linkSurfaces.last(where: { $0.1.contains(point) })?.0
+    }
+
     #if QH_SMOKE
     var focusedLinkTitle: String? { focusedLink?.0 }
     var hasKeyboardFocusRegion: Bool { regions.indices.contains(focused) }
@@ -129,10 +135,22 @@ final class Canvas: NSView, NSTextFieldDelegate {
 
     // Use the same target and hit order as mouseDown, including scripted anchors.
     func linkBounds(for run: Run, below y: CGFloat) -> CGRect? {
-        let action = destination(run)
-        guard !run.href.isEmpty, let box = regions.first(where: { $0.0 == action && $0.1.minY >= y && !$0.1.isEmpty })?.1,
-              regions.last(where: { $0.1.contains(CGPoint(x:box.midX,y:box.midY)) })?.0 == action else { return nil }
-        return box
+        guard !run.href.isEmpty else { return nil }
+        let target = destination(run)
+        // The text or image can be a scripted child with its own handler.
+        // Verify each proposed point in normal paint order, including padding.
+        for group in [regions,linkSurfaces] {
+            for (_,box) in group.lazy.filter({ $0.0 == target && !$0.1.isEmpty && $0.1.minY >= y }).prefix(16) {
+                if action(at:CGPoint(x:box.midX,y:box.midY)) == target { return box }
+                guard min(box.width,box.height) > 8 else { continue }
+                for x in [box.minX + 4,box.maxX - 4] {
+                    for y in [box.minY + 4,box.maxY - 4] where action(at:CGPoint(x:x,y:y)) == target {
+                        return CGRect(x:x-1,y:y-1,width:2,height:2)
+                    }
+                }
+            }
+        }
+        return nil
     }
     #endif
 
@@ -704,7 +722,7 @@ final class Canvas: NSView, NSTextFieldDelegate {
                     let name = "Öppna bildlänk \(unavailable.count+1), \(host)"
                     unavailable.append(NSAccessibilityCustomAction(name:name) { [weak self, weak scope = actionScope] in
                         guard let self, let scope, scope === self.actionScope, !self.inert,
-                              self.regions.last(where: { $0.1.contains(CGPoint(x:box.midX,y:box.midY)) })?.0 == action
+                              self.action(at:CGPoint(x:box.midX,y:box.midY)) == action
                         else { return false }
                         self.scrollToVisible(box)
                         self.activate(action)
@@ -968,17 +986,13 @@ final class Canvas: NSView, NSTextFieldDelegate {
     override func mouseDown(with event: NSEvent) {
         window?.makeFirstResponder(self)
         let p = convert(event.locationInWindow, from: nil)
-        if let (_,box) = focusedLink, box.contains(p) {
-            activate(regions[focused].0)
-            return
-        }
-        if let link = regions.last(where: { $0.1.contains(p) }) ?? linkSurfaces.last(where: { $0.1.contains(p) }) {
-            activate(link.0)
-        }
+        if let hit = action(at:p) { activate(hit) }
     }
     override func keyDown(with event: NSEvent) {
         if event.keyCode == 48 && !regions.isEmpty {
-            focused = (focused + (event.modifierFlags.contains(.shift) ? regions.count - 1 : 1) + regions.count) % regions.count
+            let backward = event.modifierFlags.contains(.shift)
+            if !regions.indices.contains(focused) { focused = backward ? regions.count - 1 : 0 }
+            else { focused = (focused + (backward ? regions.count - 1 : 1)) % regions.count }
             if focusLinks[focused] == nil { scrollToVisible(regions[focused].1) }
             needsDisplay = true
         } else if regions.indices.contains(focused) &&
