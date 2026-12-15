@@ -377,6 +377,10 @@ class Session:
         self.offer_allowed = not self.has_csp or (bool(policies) and allows_link_offer(policies)
                               and not (policy and not reply.policies))
         self.nonce_policy = NoncePolicy.from_headers(policies,self.tree) if self.has_csp else None
+        locked_policy = None
+        if (self.has_csp and self.nonce_policy is None and not block_js and self.http_status==200
+                and not self.local and reply.policies and not self.tree.csp):
+            locked_policy = NoncePolicy.from_headers(policies,self.tree,locked_sinks=True)
         self.blocked = (self.has_csp and self.nonce_policy is None) or (block_js and not self.local)
         self.links = {}
         self.fields = set()
@@ -396,10 +400,10 @@ class Session:
             self.offer_allowed = self.forms_allowed = False
             self.status = "blocked-http"
             return
-        if self.blocked:
+        if self.blocked and locked_policy is None:
             self.status = "blocked-profile" if block_js and not self.local else "blocked-csp"
             return
-        sources, handlers = scripts(self.tree, address, mode, cafile, jar=jar, policy=self.nonce_policy,
+        sources, handlers = scripts(self.tree, address, mode, cafile, jar=jar, policy=locked_policy or self.nonce_policy,
                                     observations=self.script_loads,startup=startup,engine=engine)
         self.script_source_limit = sources.source_limit
         if self.has_csp and not sources:
@@ -411,6 +415,9 @@ class Session:
                 self.realm = Realm(engine, address, self.tree, sources,self.width,restricted=self.has_csp,
                                    height=self.height,storage=self.storage_seed(),defer_ready=True,
                                    navigation_start=self.navigation_start)
+                if locked_policy:
+                    self.nonce_policy = locked_policy
+                    self.blocked = False
                 self._prepare_ready_styles(startup)
                 startup.close()
                 # DOMContentLoaded may create frames, while the top-level load

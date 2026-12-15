@@ -9,7 +9,7 @@ record Rule { keys: List[Text], selectors: List[Selector], props: Dict[Text, Tex
 record Match { rank: Int, props: Dict[Text, Text] }
 record Track { owner: Int, child: Int, row: Int, column: Int, cols: Int, offset: Int, weight: Int, units: Int, beforePixels: Int, pixels: Int, totalPixels: Int, beforePercent: Int, percent: Int, totalPercent: Int, gap: Text, rowgap: Text }
 record Tracks { order: Dict[Text, Int], fractionEnds: List[Int], pixelEnds: List[Int], percentEnds: List[Int], gap: Text, rowgap: Text }
-record Style { mediaWidth: Text, padding: Text, marker: Text, editable: Bool, tag: Text, display: Text, background: Text, color: Text, weight: Text, slant: Text, lines: Int, size: Text, href: Text, family: Text, whitespace: Text, align: Text, ordinal: Int, hidden: Bool, ident: Text, ref: Int, listener: Bool, columns: Text, direction: Text, gap: Text, rowgap: Text, grow: Text }
+record Style { visibility: Text, mediaWidth: Text, padding: Text, marker: Text, editable: Bool, tag: Text, display: Text, background: Text, color: Text, weight: Text, slant: Text, lines: Int, size: Text, href: Text, family: Text, whitespace: Text, align: Text, ordinal: Int, hidden: Bool, ident: Text, ref: Int, listener: Bool, columns: Text, direction: Text, gap: Text, rowgap: Text, grow: Text }
 record Run { mediaWidth: Text, linkBox: Text, node: Int, background: Text, backgroundEnd: Bool, kind: Text, data: Text, href: Text, color: Text, size: Text, bold: Bool, medium: Bool, italic: Bool, textLines: Int, mono: Bool, pre: Bool, anchor: Text, indent: Int, align: Text, family: Text, image: Text, target: Int, tracks: List[Track] }
 
 fn prop_name(d: Text) -> Text =
@@ -147,7 +147,7 @@ fn media_width(tag: Text, inline: Dict[Text, Text], ms: List[Match]) -> Text =
 
 fn styled(e: Element, ms: List[Match], inline: Dict[Text, Text]) -> Style =
     let declared = inline["display"] ?? property(ms, "display", inline["-qh-display"] ?? (if block(e.tag) then "block" else "inline"))
-    let visibility = quiet(inline["visibility"] ?? property(ms, "visibility", "visible"))
+    let visibility = quiet(inline["visibility"] ?? property(ms, "visibility", ""))
     let wrap = if declared == "flex" then inline["flex-wrap"] ?? property(ms, "flex-wrap", "nowrap") else "nowrap"
     let display = if wrap == "wrap" and (inline["-qh-columns"] ?? "") != "" then "grid" else declared
     let size = inline["font-size"] ?? property(ms, "font-size", heading_size(e.tag))
@@ -168,9 +168,9 @@ fn styled(e: Element, ms: List[Match], inline: Dict[Text, Text]) -> Style =
     let colgap = inline["column-gap"] ?? property(ms, "column-gap", gaps[1] ?? (gaps[0] ?? "0"))
     let grow = inline["flex-grow"] ?? (inline["flex"] ?? property(ms, "flex-grow", property(ms, "flex", "1")))
     let padding = if e.tag in ["a","ul","ol"] then inline["padding"] ?? property(ms, "padding", "") else ""
-    Style(mediaWidth: media_width(e.tag, inline, ms), padding: padding, marker: marker, editable: e.editable, tag: e.tag, display: quiet(display), background: background, color: color, weight: quiet(weight), slant: quiet(slant), lines: lines, size: quiet(size), href: if e.tag == "a" then e.href else "", family: quiet(family), whitespace: quiet(space), align: quiet(align), ordinal: e.ordinal, hidden: e.hidden or invisible(e.tag) or quiet(display) == "none" or visibility in ["hidden","collapse"], ident: e.ident, ref: e.ref, listener: e.listener, columns: columns, direction: direction, gap: colgap, rowgap: rowgap, grow: grow)
+    Style(visibility: visibility, mediaWidth: media_width(e.tag, inline, ms), padding: padding, marker: marker, editable: e.editable, tag: e.tag, display: quiet(display), background: background, color: color, weight: quiet(weight), slant: quiet(slant), lines: lines, size: quiet(size), href: if e.tag == "a" then e.href else "", family: quiet(family), whitespace: quiet(space), align: quiet(align), ordinal: e.ordinal, hidden: e.hidden or invisible(e.tag) or quiet(display) == "none" or visibility == "collapse", ident: e.ident, ref: e.ref, listener: e.listener, columns: columns, direction: direction, gap: colgap, rowgap: rowgap, grow: grow)
 
-fn empty_style() -> Style = Style(mediaWidth: "", padding: "", marker: "", editable: false, tag: "", display: "inline", background: "", color: "", weight: "", slant: "", lines: 0, size: "", href: "", family: "", whitespace: "", align: "", ordinal: 0, hidden: false, ident: "", ref: -1, listener: false, columns: "", direction: "", gap: "0", rowgap: "0", grow: "1")
+fn empty_style() -> Style = Style(visibility: "", mediaWidth: "", padding: "", marker: "", editable: false, tag: "", display: "inline", background: "", color: "", weight: "", slant: "", lines: 0, size: "", href: "", family: "", whitespace: "", align: "", ordinal: 0, hidden: false, ident: "", ref: -1, listener: false, columns: "", direction: "", gap: "0", rowgap: "0", grow: "1")
 
 let empty = empty_style()
 let plain = Element(editable: false, tag:"", ident:"", classes:[], style:"", href:"", hidden:false, ordinal:0, ref:0, listener:false, parent:-1, children:[], path:[])
@@ -223,6 +223,7 @@ fn kind(a: Atom, current: Style) -> Text =
 let styles = [compute(node) for node in doc.nodes]
 let has_listeners = true in [node.listener for node in doc.nodes]
 let has_hidden = true in [s.hidden for s in styles]
+let has_visibility = true in [true for s in styles where s.visibility == "hidden"]
 let inactive = Tracks(order: {}, fractionEnds: [], pixelEnds: [], percentEnds: [], gap: "0", rowgap: "0")
 let blank = Track(owner: -1, child: -1, row: 0, column: 0, cols: 1, offset: 0, weight: 1, units: 1, beforePixels: 0, pixels: 0, totalPixels: 0, beforePercent: 0, percent: 0, totalPercent: 0, gap: "0", rowgap: "0")
 let first_node = doc.nodes[0] ?? plain
@@ -275,8 +276,9 @@ fn paint(idx: Int) -> Run =
     let slotpath = if has_frames then [slots[i] ?? blank for i in path] else []
     let branch = [styles[i] ?? empty for i in path]
     let current = styles[idx] ?? empty
-    let visible = not has_hidden or tally([true for s in branch where s.hidden]) == 0
-    let k = if visible then "visible" else "skip"
+    let present = not has_hidden or tally([true for s in branch where s.hidden]) == 0
+    let visible = not has_visibility or last([s.visibility for s in branch where s.visibility != ""], "visible") == "visible"
+    let k = if present and visible then "visible" else "skip"
     let w = last([s.weight for s in branch where s.weight != ""], "normal")
     let slant = last([s.slant for s in branch where s.slant != ""], "normal")
     let family = last([s.family for s in branch where s.family != ""], "")

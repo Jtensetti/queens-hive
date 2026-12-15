@@ -247,6 +247,9 @@ def scripts(tree, address, mode, cafile, jar=None, *, policy=None, observations=
         if policy is not None:
             if tag!="script" or ref in tree.ineligible_nonces:
                 continue
+            if policy.locked_sinks and ("src" in attrs or not policy.grants(attrs.get("nonce"))
+                    or attrs.get("type","").strip().lower() not in ("",*JS_MEDIA)):
+                continue
             if attrs.get("src") and attrs["src"].strip()==attrs["src"]:
                 try:
                     resolved = urljoin(tree.base,attrs["src"])
@@ -449,6 +452,7 @@ def scripts(tree, address, mode, cafile, jar=None, *, policy=None, observations=
                      jar=jar, raw_keys=integrity.keys(), observations=observations, startup=startup, **options) if refs else {}
     immediate, deferred = [], []
     plan = ScriptPlan()
+    plan.locked_sinks = policy is not None and policy.locked_sinks
     # Parser-blocking/async classics use a transient pool; deferred classics
     # and all modules use a retained pool. Bound them independently. Classic
     # sources are evaluated one command at a time by the isolated runtime,
@@ -591,10 +595,14 @@ class Realm:
         self.process = subprocess.Popen(command, stdin=subprocess.PIPE,
                                         stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, env={})
         self.errors = 0
+        self.source_count = len(sources)
         self.failed_sources = []
         self.last_snapshot = None
         parts = urlsplit(address)
         try:
+            locked_sinks = getattr(sources,"locked_sinks",False)
+            if locked_sinks and (not restricted or framed):
+                raise ValueError("Trusted Types requires a restricted top-level realm.")
             if restricted:
                 if self.command({"op":"codegenLocked"}) is not True:
                     raise ValueError("Script process cannot enforce the document policy.")
@@ -603,7 +611,8 @@ class Realm:
             initial = {}
             if parts.scheme=="https" and parts.hostname and storage is not False:
                 initial["webStorage"] = storage or {"local":[], "session":[]}
-            self.command({**initial,"op":"init","width":width,"height":height,"restricted":restricted,
+            ready = self.command({**initial,"op":"init","width":width,"height":height,"restricted":restricted,
+                          "lockSinks":locked_sinks,
                           "framed":framed is True,
                           "styleElements":style_elements is True,
                           "styleAttributes":style_attributes is True,
@@ -614,6 +623,8 @@ class Realm:
                                       "hash":"#"+parts.fragment if parts.fragment else "",
                                       "port":str(parts.port) if parts.port and parts.port != 443 else "",
                                       "origin":parts.scheme + "://" + parts.netloc if parts.netloc else "null"}})
+            if locked_sinks and ready!="locked-sinks-v1":
+                raise ValueError("The DOM process cannot enforce Trusted Types.")
             if navigation_start is not None:
                 # Sample after DOM transfer and before the first script. Only
                 # share an epoch and a coarse age, never the host clock value.

@@ -26,7 +26,7 @@ def document_policies(headers, tree):
         attrs.get("http-equiv","").strip().lower()=="content-security-policy"]
 
 
-def _parse(policy):
+def _parse(policy, *, locked_sinks=False):
     if not policy or not policy.isascii() or re.search(r"[^\t -~]",policy):
         return None
     directives = {}
@@ -35,9 +35,9 @@ def _parse(policy):
         if not words:
             continue
         name = words[0].lower()
-        # Sandbox, Trusted Types and any other unsupported restriction keep
-        # the previous deny-all script behaviour. Reject ambiguous duplicates.
-        if name not in _KNOWN or name in directives:
+        # Only the top-level, locked DOM process can enforce this exact group.
+        required = locked_sinks and name=="require-trusted-types-for" and words[1:]==["'script'"]
+        if (name not in _KNOWN and not required) or name in directives:
             return None
         directives[name] = words[1:]
     return directives
@@ -118,6 +118,7 @@ def _matches_source(token, document, target):
 class NoncePolicy:
     def __init__(self, policies):
         self.policies = policies
+        self.locked_sinks = any("require-trusted-types-for" in p for p in policies)
         self.upgrade_images = any(p.get("upgrade-insecure-requests")==[] for p in policies)
 
     def image_reference(self, ref):
@@ -139,12 +140,12 @@ class NoncePolicy:
         return upgraded if _url_parts(upgraded) else ""
 
     @classmethod
-    def from_headers(cls, headers, tree, *, require_inline_styles=True):
+    def from_headers(cls, headers, tree, *, require_inline_styles=True, locked_sinks=False):
         if not headers:
             return None
         policies = []
         for raw in headers:
-            policy = _parse(raw)
+            policy = _parse(raw,locked_sinks=locked_sinks)
             if not policy:
                 return None
             if tree.has_base and "base-uri" in policy:
@@ -162,6 +163,10 @@ class NoncePolicy:
         # A valid CSP can restrict images, forms or connections without
         # restricting scripts. Keep that policy so the other directives are
         # still enforced, but don't invent a script-src 'none' fallback.
+        if any("require-trusted-types-for" in p for p in policies):
+            if not any(_sources(p,"script-src-elem","script-src","default-src") is not None
+                       for p in policies):
+                return None
         return cls(policies)
 
     def grants(self, nonce):

@@ -20,6 +20,29 @@ CARD = ('<a href="/watch"><img width="160" src="placeholder.png" '
 
 
 class ResponsiveMedia(unittest.TestCase):
+    def test_visibility_keeps_the_grid_slot_and_can_be_overridden_by_a_child(self):
+        markup = """<style>main{display:grid;grid-template-columns:1fr 1fr 1fr}
+            .waiting{visibility:hidden}.ready{visibility:visible}</style>
+            <main><img class="waiting" src="waiting.png">
+            <a class="waiting" href="/watch">loading<img class="ready" src="ready.png"></a>
+            <img src="next.png"></main>"""
+        for width in (390,1024,1440):
+            page, = self.render(markup,[width])
+            self.assertCountEqual(self.requests,[BASE+"ready.png",BASE+"next.png"])
+            self.assertNotIn("loading",[r["data"] for r in page["runs"]])
+            self.assertEqual([(r["image"],r["href"],r["tracks"][-1]["column"])
+                              for r in page["runs"] if r["kind"]=="image"],
+                             [("ready.png",BASE+"watch",1),("next.png","",2)])
+
+    def test_visible_child_does_not_override_an_absent_box(self):
+        for wrapper in ('<div hidden>{}</div>', '<div style="display:none">{}</div>',
+                        '<template>{}</template>', '<div style="visibility:hidden">{}</div>'):
+            child = ('<img src="never.png">' if 'visibility' in wrapper else
+                     '<img src="never.png" style="visibility:visible">')
+            page, = self.render(wrapper.format(child))
+            self.assertEqual(self.requests,[])
+            self.assertFalse(any(r["kind"]=="image" for r in page["runs"]))
+
     def render(self, html, widths=(1024,), policies=()):
         doc = Reply(html,BASE,"text/html","","","",bool(policies),policies)
         def image(url,*args,**kwargs):

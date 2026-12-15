@@ -33,6 +33,11 @@
     let metaCSPBytes=0, metaCSPOverflow=false;
     let nextId = 1, document, loadURL, historyURL, listenerErrors = 0;
     let restrictedScripts = false;
+    let lockedSinks = false, lockParserSinks = false;
+    const SinkError=TypeError;
+    function rejectString() {
+        throw new SinkError("This document requires a Trusted Type");
+    }
     let viewport=1280, viewportHeight=800;
     const geometry=globalThis.__qhGeometry({state:n=>state(n),root:()=>document,
         compileSelector,tester,matchesWidth,width:()=>viewport,height:()=>viewportHeight});
@@ -1101,7 +1106,10 @@
         get lastChild() { return children(this).at(-1) ?? null; }
         get ownerDocument() { return this.nodeType===9 ? null : state(this).owner; }
         get textContent() { return children(this).map(x => x.textContent).join(""); }
-        set textContent(value) { this.replaceChildren(...(value == null || value === "" ? [] : [String(value)])); }
+        set textContent(value) {
+            if (lockedSinks && state(this).tag==="script") rejectString();
+            this.replaceChildren(...(value == null || value === "" ? [] : [String(value)]));
+        }
         appendChild(node) { return this.insertBefore(node,null); }
         insertBefore(node, ref) {
             if (!(node instanceof Node) || node.nodeType === 9 || node===this ||
@@ -1386,6 +1394,12 @@
     // notify the same indexes, listeners and observers, even on clones.
     function writeAttribute(node,k,v) {
         const s=state(node);
+        if (lockedSinks) {
+            const name=lower(k);
+            if (primordialApply(primordialSlice,name,[0,2])==="on" ||
+                (s.tag==="script" && (name==="src" || name==="href")) ||
+                (s.tag==="iframe" && name==="srcdoc")) rejectString();
+        }
         if (k==="id" && s.connected) { indexId(node,s.attrs.id,false); indexId(node,v,true); }
         const old=s.attrs[k] ?? null;
         s.attrs[k]=v;
@@ -1465,9 +1479,13 @@
             }
         }
         get innerText() { return fragmentText(this,false); }
-        set innerText(value) { this.replaceChildren(textFragment(String(value).replace(/\r\n?/g,"\n"),false)); }
+        set innerText(value) {
+            if (lockedSinks && state(this).tag==="script") rejectString();
+            this.replaceChildren(textFragment(String(value).replace(/\r\n?/g,"\n"),false));
+        }
         get innerHTML() { return fragmentText(state(this).content ?? this,true); }
         set innerHTML(value) {
+            if (lockedSinks) rejectString();
             const target=state(this).content ?? this;
             target.replaceChildren(textFragment(value===null ? "" : String(value),true,
                 state(this).owner!==document,this.localName));
@@ -1962,8 +1980,15 @@
         get open() { return this.hasAttribute("open"); }
         set open(v) { if (v) this.setAttribute("open",""); else this.removeAttribute("open"); }
     }
+    class LockedScriptElement extends Element {
+        get src() { return mediaURL(this,"src"); }
+        set src(_) { rejectString(); }
+        get text() { return this.textContent; }
+        set text(_) { rejectString(); }
+    }
     function makeElement(tag,id,validate=false) {
         tag=tagInfo(String(tag),validate).local;
+        if (tag==="script" && lockParserSinks) return new LockedScriptElement(tag,id);
         if (tag==="video") return new HTMLVideoElement(inputToken,id);
         if (tag==="source") return new HTMLSourceElement(inputToken,id);
         if (tag==="img") return new HTMLImageElement(inputToken,id);
@@ -2187,6 +2212,7 @@
     class DOMParser {
         constructor() { parsers.add(this); }
         parseFromString(input,type) {
+            if (lockedSinks) rejectString();
             if (!parsers.has(this)) throw new TypeError("Invalid DOMParser receiver");
             if (arguments.length<2) throw new TypeError("Expected markup and content type");
             const source=tokenString(input);
@@ -3313,7 +3339,10 @@
             originTime=clock()-message.age;
             return true;
         case "init": {
+            if (!initializing) throw new TypeError("Already initialized");
             restrictedScripts=message.restricted===true;
+            lockParserSinks=message.lockSinks===true;
+            if (lockParserSinks && (!restrictedScripts || message.framed)) rejectString();
             document = new Document(); globalThis.document=document;
             // Host policy is installed before parser nodes or page code can
             // ask geometry questions. The gate is monotonic for this realm.
@@ -3359,7 +3388,8 @@
             initialFrames.clear();
             initializing=false;
             if (hasRadios) initialRadios();
-            return true;
+            lockedSinks=lockParserSinks;
+            return lockedSinks ? "locked-sinks-v1" : true;
         }
         case "storage":
             if (!storageChanged) return null;
