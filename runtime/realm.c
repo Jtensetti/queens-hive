@@ -450,16 +450,88 @@ static JSValue run_module(JSContext *ctx, Registry *table, JSValueConst arg) {
     return result;
 }
 
+/* document.currentScript is selected only through the private DOM driver and
+   only from parser nodes admitted by the host during init. The page never
+   receives the driver or gains a way to approve a dynamic node. */
+static JSValue select_current_script(JSContext *ctx, JSValueConst driver,
+                                     JSValueConst node) {
+    JSValue command = JS_NewObject(ctx);
+    if (JS_IsException(command)) return command;
+    if (JS_SetPropertyStr(ctx,command,"op",JS_NewString(ctx,"currentScript")) < 0 ||
+        JS_SetPropertyStr(ctx,command,"node",JS_DupValue(ctx,node)) < 0) {
+        JS_FreeValue(ctx,command);
+        return JS_EXCEPTION;
+    }
+    JSValue result = JS_Call(ctx,driver,JS_UNDEFINED,1,&command);
+    JS_FreeValue(ctx,command);
+    if (JS_IsException(result)) return result;
+    int accepted = JS_ToBool(ctx,result);
+    JS_FreeValue(ctx,result);
+    if (accepted < 0) return JS_EXCEPTION;
+    if (!accepted) return JS_ThrowTypeError(ctx,"Unknown parser script");
+    return JS_TRUE;
+}
+
+/* Set the approved parser script for synchronous classic evaluation, then
+   clear it before the shared Promise-job checkpoint in respond(). Preserve a
+   page exception across the private clear operation without exposing it. */
+static JSValue run_classic(JSContext *ctx, JSValueConst driver, JSValueConst arg,
+                           int *fatal) {
+    if (!JS_IsObject(arg) || JS_IsArray(ctx,arg))
+        return JS_ThrowTypeError(ctx,"Invalid classic script command");
+    JSValue node = JS_GetPropertyStr(ctx,arg,"node");
+    JSValue source = JS_GetPropertyStr(ctx,arg,"source");
+    if (JS_IsException(node) || JS_IsException(source) || !JS_IsNumber(node) ||
+        !JS_IsString(source)) {
+        JS_FreeValue(ctx,node);
+        JS_FreeValue(ctx,source);
+        return JS_ThrowTypeError(ctx,"Invalid classic script command");
+    }
+    size_t size = 0;
+    const char *text = JS_ToCStringLen(ctx,&size,source);
+    JS_FreeValue(ctx,source);
+    if (!text) { JS_FreeValue(ctx,node); return JS_EXCEPTION; }
+    JSValue selected = select_current_script(ctx,driver,node);
+    JS_FreeValue(ctx,node);
+    if (JS_IsException(selected)) {
+        JS_FreeCString(ctx,text);
+        return selected;
+    }
+    JS_FreeValue(ctx,selected);
+    JSValue result = JS_Eval(ctx,text,size,"<page>",JS_EVAL_TYPE_GLOBAL);
+    JS_FreeCString(ctx,text);
+    JSValue saved = JS_UNDEFINED;
+    if (JS_IsException(result)) saved = JS_GetException(ctx);
+    JSValue cleared = select_current_script(ctx,driver,JS_NULL);
+    if (JS_IsException(cleared)) {
+        /* The identity state is now unknown. Do not recover this realm or run
+           a later command with a possibly stale currentScript. */
+        *fatal = 1;
+        if (!JS_IsUndefined(saved)) JS_FreeValue(ctx,saved);
+        if (!JS_IsException(result)) JS_FreeValue(ctx,result);
+        return cleared;
+    }
+    JS_FreeValue(ctx,cleared);
+    if (!JS_IsUndefined(saved)) return JS_Throw(ctx,saved);
+    return result;
+}
+
 static int respond(JSContext *ctx, JSRuntime *rt, Registry *table, JSValue driver, char *line, size_t length) {
     JSValue arg = JS_ParseJSON(ctx, line+1, length-1, "<host>");
     JSValue answer = JS_UNDEFINED;
     JSValue module = JS_UNDEFINED;
+    int fatal = 0;
     if (JS_IsException(arg)) return -1;
     if (line[0] == 'r') {
         answer = register_module(ctx, table, arg);
     } else if (line[0] == 'x') {
         module = run_module(ctx, table, arg);
         answer = JS_IsException(module) ? JS_EXCEPTION : JS_TRUE;
+    } else if (line[0] == 'c') {
+        answer = run_classic(ctx,driver,arg,&fatal);
+        if (fatal) { JS_FreeValue(ctx,arg); return -1; }
+        /* Script return values are private to the realm and never serialized. */
+        if (!JS_IsException(answer)) { JS_FreeValue(ctx,answer); answer = JS_TRUE; }
     } else if (line[0] == 's' || line[0] == 'm') {
         size_t n;
         const char *src = JS_ToCStringLen(ctx,&n,arg);
@@ -548,7 +620,8 @@ int main(int argc, char **argv) {
     while ((n=getline(&line,&capacity,stdin))>0) {
         if (n<2 || n>4*1024*1024) return 4;
         double started = now();
-        int page_script = line[0]=='s' || line[0]=='m' || line[0]=='x' || line[0]=='j';
+        int page_script = line[0]=='s' || line[0]=='m' || line[0]=='x' ||
+                          line[0]=='j' || line[0]=='c';
         /* Never start page code without its full per-command allowance. This
            preserves the realm after the aggregate budget is spent instead of
            interrupting a partially executed script with a tiny deadline. */

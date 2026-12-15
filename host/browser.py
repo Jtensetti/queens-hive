@@ -73,7 +73,7 @@ def filter_target(tree, index, targets):
     return None
 
 
-_FetchPlan = namedtuple("_FetchPlan", "ref url options observation")
+_FetchPlan = namedtuple("_FetchPlan", "ref url options observation shape")
 _FETCH_LIMIT = 256 * 1024
 _DOCUMENT_LIMIT = 1024 * 1024
 _SEARCH_WAIT_MS = 350
@@ -278,6 +278,21 @@ def _response_content_type(value):
         return ""
     value = value.lower()
     return value if re.fullmatch(_MIME_TOKEN+r"/"+_MIME_TOKEN,value) else ""
+
+
+def _diagnostic_request_headers(headers):
+    """Return fixed categories, never a site-chosen API header name."""
+    return sorted({name if name in ("accept","authorization","content-type") else "api-key"
+                   for name in headers})
+
+
+def _diagnostic_response_size(size):
+    """Keep response content private while locating a broad budget boundary."""
+    for ceiling,label in ((0,"0"),(1024,"1-1024"),(16*1024,"1025-16384"),
+                          (64*1024,"16385-65536"),(256*1024,"65537-262144")):
+        if size <= ceiling:
+            return label
+    return "over-limit"
 
 
 def _viewport_height(value):
@@ -543,6 +558,7 @@ class Session:
             raise ValueError("Invalid script resource request.")
         self.fetch_count += 1
         observation = {"id":self.fetch_count}
+        shape = None
         try:
             site = origin(self.address)
             target = origin(request["url"])
@@ -555,6 +571,15 @@ class Session:
                 raise ValueError("Document disallows connections.")
             body,headers = self.fetch_request(request)
             omit = cross_origin or request["credentials"]=="omit"
+            # Keep enough non-content telemetry to distinguish a configuration
+            # request from a result request. Values, URLs, response data and
+            # credentials remain private to the document and transport.
+            shape = {
+                "method":request["method"],
+                "origin_relation":"cross-origin" if cross_origin else "same-origin",
+                "request_headers":_diagnostic_request_headers(headers),
+                "has_body":body is not None,
+            }
             def admitted(url):
                 try:
                     return (origin(url)==target and (not self.nonce_policy or
@@ -570,10 +595,10 @@ class Session:
         except (ValueError,OSError,HTTPException) as exc:
             observation.update(error=type(exc).__name__,network_phase=network_phase(exc))
             options = None
-        return _FetchPlan(request["id"],request["url"],options,observation)
+        return _FetchPlan(request["id"],request["url"],options,observation,shape)
 
     def _read_fetch(self, plan):
-        ref, url, options, observation = plan
+        ref, url, options, observation, shape = plan
         reply = {"op":"response","id":ref,"error":True}
         start = monotonic()
         used = 0
@@ -590,6 +615,12 @@ class Session:
                 if content_type:
                     reply["contentType"] = content_type
                 observation["status"] = result.status
+                media = (content_type or "").lower()
+                response_type = ("json" if media=="application/json" or media.endswith("+json")
+                                 else "text" if media.startswith("text/") else "other")
+                observation.update(shape or {},response_type=response_type,
+                                   response_size=_diagnostic_response_size(used),
+                                   redirected=result.address!=url)
             except (ValueError,OSError,HTTPException) as exc:
                 observation.update(error=type(exc).__name__,network_phase=network_phase(exc))
         observation["ms"] = round((monotonic()-start)*1000,1)
@@ -1880,11 +1911,17 @@ class Session:
         button = self.form_buttons.get(node)
         button_ref = self.tree.dom[button][0] if button is not None else None
         allowed = button is not None
+        navigation = None
         if self.realm and node in self.links:
             try:
                 self._sync_layout_styles()
                 allowed = self.realm.command({"op":"click","node":node,"edits":values}) is True
-                if allowed and button_ref is not None:
+                proposal = self.realm.command({"op":"takeClickNavigation"})
+                if proposal is not None:
+                    if not isinstance(proposal,str):
+                        raise ValueError("Invalid script navigation proposal.")
+                    navigation = self.resolve(proposal) or None
+                if allowed and navigation is None and button_ref is not None:
                     # Check the live owner before default activation, without
                     # running timers, animation frames or fetch responses
                     # between click and submit. Even cancellation settles once.
@@ -1898,8 +1935,11 @@ class Session:
                 self.update()
             except (OSError, ValueError, RecursionError):
                 allowed = False
+                navigation = None
                 self.close()
                 self.status = "stopped"
+        if navigation is not None:
+            return self._navigate_form(navigation,None,restrict=False)
         if allowed and button_ref is not None:
             i,form = self._submit_target(button_ref)
             if form is not None:

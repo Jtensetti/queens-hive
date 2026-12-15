@@ -8,12 +8,23 @@ from unittest.mock import Mock, patch
 from urllib.parse import urlsplit, parse_qs
 
 sys.path.insert(0,str(Path(__file__).parent))
-from real_sites import probe, search_probe
+from real_sites import address_has_query, probe, search_probe
 from browser import navigation_error
 from transport import Reply
 
 
 class SearchObserver(unittest.TestCase):
+    def test_fragment_query_requires_one_exact_decoded_value(self):
+        self.assertTrue(address_has_query(
+            "https://example.org/results#?renamed=bibliotek", "original", "bibliotek",
+            allow_rewritten_name=True))
+        self.assertFalse(address_has_query(
+            "https://example.org/results#?renamed=mitt-bibliotek", "original", "bibliotek",
+            allow_rewritten_name=True))
+        self.assertFalse(address_has_query(
+            "https://example.org/results#?renamed=bibliotek&renamed=bibliotek",
+            "original", "bibliotek", allow_rewritten_name=True))
+
     def simulate(self, results, timeout=None, deny_at=None):
         def reply(url,*args,**kwargs):
             parts=urlsplit(url)
@@ -95,6 +106,33 @@ class SearchObserver(unittest.TestCase):
         self.assertEqual([urlsplit(c.args[0]).path for c in network.call_args_list],
                          ["/","/search","/bibliotek","/search","/search","/bygglov"])
 
+    def test_submit_accepts_exact_query_in_a_script_rewritten_fragment(self):
+        home = "https://example.org/"
+        destination = "https://example.org/results#?cludoquery=bibliotek"
+
+        def reply(url, *args, **kwargs):
+            if url == home:
+                return Reply("""
+                    <form action=/fallback><input type=search name=searchrequest>
+                      <button>Sök</button></form>
+                    <script>
+                    const input=document.querySelector('input');
+                    document.querySelector('button').addEventListener('click',event=>{
+                      location.href='/results#?cludoquery='+encodeURIComponent(input.value);
+                      event.preventDefault();
+                    });
+                    </script>
+                """, url, "text/html", "", "", "")
+            self.assertEqual(url, destination)
+            return Reply("<h1>117 resultat</h1>", url, "text/html", "", "", "")
+
+        with patch("browser.fetch", side_effect=reply) as network:
+            result = search_probe(home)
+
+        self.assertTrue(result["address_updated"], result)
+        self.assertFalse(result["opened"])
+        self.assertEqual([call.args[0] for call in network.call_args_list], [home, destination])
+
     def test_fetch_observations_follow_query_without_repeating_back(self):
         def reply(url,*args,**kwargs):
             parts=urlsplit(url)
@@ -129,6 +167,14 @@ class SearchObserver(unittest.TestCase):
                 self.assertTrue(result["restored"] and result["second"]["distinct"])
                 self.assertEqual([r["status"] for r in result["fetch_observations"]],[200])
                 self.assertEqual([r["status"] for r in result["second"]["fetch_observations"]],[202])
+                first=result["fetch_observations"][0]
+                self.assertEqual({key:first[key] for key in (
+                    "method","origin_relation","request_headers","has_body",
+                    "response_type","response_size","redirected")},{
+                        "method":"GET","origin_relation":"same-origin","request_headers":[],
+                        "has_body":False,"response_type":"text","response_size":"1-1024",
+                        "redirected":False,
+                    })
                 self.assertNotIn("private",repr(result))
 
     def test_no_post_to_search_like_forms(self):
@@ -222,7 +268,7 @@ class FailureReport(unittest.TestCase):
 
     def test_script_failures_counted_by_execution_order(self):
         from document import Document
-        from script import Realm
+        from script import Realm, ScriptPlan
         from real_sites import ROOT
         import os
         engine=Path(os.environ.get("HIVE_ENGINE",ROOT/".build/hive-page"))
@@ -230,10 +276,23 @@ class FailureReport(unittest.TestCase):
         tree=Document(url)
         tree.feed("<p>Test</p>")
         tree.close()
-        realm=Realm(engine,url,tree,[("s","throw Error('private data')"),("s","1+1"),("s","throw 42")])
+        sources=ScriptPlan()
+        sources.extend([("s","throw Error('private data')"),("s","1+1"),("s","throw 42")])
+        sources.execution={
+            1:{"candidate":7,"kind":"s","external":True,"phase":"retained"},
+            3:{"candidate":9,"kind":"s","external":False,"phase":"transient"},
+        }
+        realm=Realm(engine,url,tree,sources)
         self.addCleanup(realm.close)
         self.assertEqual(realm.errors,2)
         self.assertEqual(realm.failed_sources,[1,3])
+        self.assertEqual(realm.failed_source_details,[
+            {"source":1,"kind":"s","failure":"exception","candidate":7,
+             "external":True,"phase":"retained"},
+            {"source":3,"kind":"s","failure":"exception","candidate":9,
+             "external":False,"phase":"transient"},
+        ])
+        self.assertNotIn("private data",repr(realm.failed_source_details))
 
 
 class MediaEntry(unittest.TestCase):

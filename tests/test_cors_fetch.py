@@ -90,7 +90,7 @@ class Document(BaseHTTPRequestHandler):
         api=self.server.api+"/api/search"
         phase_sources={
             "/phase-init.js":('window.term="bibliotek";',772819),
-            "/phase-search.js":('window.searchReady=window.term==="bibliotek";',253268),
+            "/phase-search.js":('window.searchReady=window.term==="bibliotek";',342171),
             "/phase-results.js":(f'''document.querySelector("button").addEventListener("click",async()=>{{
               const paragraph=document.querySelector("p");
               try {{
@@ -286,6 +286,17 @@ class CorsFetch(unittest.TestCase):
                          ("SiteKey public","application/json;charset=UTF-8",b'{"q":"bibliotek"}'))
         self.assertIn(("Bibliotek",doc_url+"/library"),
                       [(run["data"],run["href"]) for run in after["runs"] if run["href"]])
+        observation,=session.fetch_observations
+        self.assertEqual({key:observation[key] for key in (
+            "status","method","origin_relation","request_headers","has_body",
+            "response_type","response_size","redirected")},{
+                "status":200,"method":"POST","origin_relation":"cross-origin",
+                "request_headers":["accept","authorization","content-type"],
+                "has_body":True,"response_type":"json","response_size":"1-1024",
+                "redirected":False,
+            })
+        self.assertNotIn("SiteKey",repr(observation))
+        self.assertNotIn(api.calls[1]["path"],repr(observation))
 
     def test_lund_sized_script_phases_cannot_bypass_a_refused_preflight(self):
         api,_,_,doc_url=self.servers()
@@ -329,6 +340,9 @@ class CorsFetch(unittest.TestCase):
                 self.assertTrue(all(c["cookie"] is None for c in api.calls))
                 if expected=="Bibliotek":
                     self.assertEqual(api.calls[1]["search_key"],"sample")
+                    observation,=session.fetch_observations
+                    self.assertEqual(observation["request_headers"],["accept","api-key"])
+                    self.assertNotIn("search",repr(observation))
                 self.assertNotIn("sample",json.dumps(session.fetch_observations))
 
     def test_api_key_header_grammar_and_redirect_boundaries(self):

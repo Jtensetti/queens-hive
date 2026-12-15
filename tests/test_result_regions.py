@@ -9,7 +9,8 @@ from unittest.mock import patch
 from urllib.parse import parse_qs, urlsplit
 
 sys.path.insert(0, str(Path(__file__).parent))
-from real_sites import ROOT, Session, complete_search, open_hit, search_probe
+from real_sites import (ROOT, Session, change_scripted_query, complete_search,
+                        open_hit, search_probe)
 from transport import Reply
 
 ENGINE = Path(os.environ.get("HIVE_ENGINE", ROOT / ".build/hive-page"))
@@ -77,6 +78,26 @@ class ResultRegions(unittest.TestCase):
         self.assertFalse(complete_search(result))
         self.assertFalse(result["second"]["address_updated"])
         self.assertNotIn("/bygglov/", visits)
+
+    def test_scripted_second_query_updates_a_query_like_fragment(self):
+        address = BASE + "#?cludoquery=bibliotek"
+        html = """
+            <input type=search value=bibliotek>
+            <script>
+            const input=document.querySelector('input');
+            input.addEventListener('input',()=>history.replaceState(
+              null,'','#?cludoquery='+encodeURIComponent(input.value)));
+            </script>
+        """
+        with patch("browser.fetch", return_value=Reply(
+                html, address, "text/html", "", "", "")), \
+                closing(Session(address, "compatible", ENGINE)) as session:
+            page = session.render()
+            result = {"query": "bygglov"}
+            updated = change_scripted_query(session, page, "bibliotek", result)
+
+        self.assertTrue(result["address_updated"], result)
+        self.assertEqual(updated["address"], BASE + "#?cludoquery=bygglov")
 
     def test_recorded_shapes_render_click_and_open_even_when_not_counted(self):
         controls = json.loads((ROOT / "docs/results/observer-b8102d7.json").read_text())
