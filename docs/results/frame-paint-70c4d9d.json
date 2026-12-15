@@ -1,0 +1,307 @@
+{
+  "date": "2026-12-15",
+  "branch": "ux/first-navigation",
+  "candidate": "70c4d9d1bcc427733540b2a7b4a6eecfb540ea57",
+  "feature_commit": "8b0d0b265baca4429805a58a5843a841dac5a40e",
+  "locally_tested_equivalent_feature_commit": "c016e19381c749201a416c4664a5522cc7861459",
+  "parent": "c7820e08b2299d3b7b030b72e5a660d6c555fe4e",
+  "baseline": "293d2bff1bbd5909dbbef71f3677916db86c18e3",
+  "tree": "147fc5083ef6d4ebdd110ffaf16f734ae8dc2a1b",
+  "diff_sha256": "2f5e4e9e9f69d7af5a5cb24f3bcae40756dbd758855f42dfde1eff75f2a6576d",
+  "scope": "Paint one bounded same-origin child document in a separate clipped and inert native surface, and order child lifecycle before the parent load event",
+  "requirement_outcome": {
+    "C2": "underqualified: a child frame is now painted and clipped, but visual CI 50 reaches the 98 percent threshold on zero comparable pages against every reference engine",
+    "C3": "open: the child DOM, inline JavaScript and initial paint execute, but child interaction, external resources and same-origin browsing-context APIs are missing",
+    "C4": "open: child policy failures are fail-closed and the surface is inert, but the implementation is deliberately limited and lacks independent audit",
+    "C6": "underqualified: the frozen child diagnostic regressed cold time and summed RSS, and there is no completed Speedometer workload or score",
+    "C8": "underqualified: local project, focused, WPT and jQuery tests pass; long-duration and all-platform coverage are missing",
+    "overall": "All 19 ELVA requirements remain open or underqualified; no 11/10 claim"
+  },
+  "frame_paint": {
+    "composition": "the child keeps a separate node namespace, Bee layout and native Canvas inside a fixed clipped viewport; parent and child DOM trees are never flattened",
+    "native_surface": "borderless nested scroll view containing an InertFrameView; hit testing returns nil and first responder is disabled",
+    "fallback_content": "iframe fallback descendants are excluded from the parent paint tree",
+    "frame_box": "initial HTML width and height determine the viewport; later width and height mutations resize the child realm and invalidate the paint cache",
+    "layout_participation": "a frame counts as content in parent grid and flex layout",
+    "lifecycle": "DOMContentLoaded is followed by bounded frame generations; the child load event precedes the parent load event; one normal update turn then preserves requestAnimationFrame cadence",
+    "generation_settling": "frame navigations initiated by load listeners are processed within the existing request, byte and deadline caps",
+    "paint_cache": "the child surface is reused until its generation, dimensions or snapshot changes",
+    "sensitive_fields": "password values are blanked before child paint serialization",
+    "interaction": "disabled in this candidate; targets, forms, menus, video controls and links are removed from the child paint payload",
+    "external_child_resources": "disabled; child images are not loaded through the parent and external scripts remain blocked",
+    "paint_failure": "invalid or oversized output closes the child context, removes the stale surface and logs paint_error",
+    "resize_failure": "snapshot, resize or document failures close the child context and remove the stale surface",
+    "child_style_policy": "unsupported or restrictive child CSP style policy strips child CSS, palette and per-node styles rather than leaking blocked styles",
+    "limits": {
+      "active_child_limit": 1,
+      "depth_limit": 1,
+      "paint_wire_bytes": 1048576,
+      "paint_runs": 36000,
+      "document_requests": 16,
+      "response_bytes": 262144,
+      "document_bytes": 1048576,
+      "deadline_seconds_from_first_proposal": 2
+    }
+  },
+  "tests": {
+    "local_python_3_15": {
+      "passed": 682,
+      "failed": 0,
+      "seconds": 52.102
+    },
+    "focused_animation_frame_and_navigation": {
+      "passed": 33,
+      "failed": 0
+    },
+    "locked_url_wpt": {
+      "passed": 115,
+      "total": 115,
+      "incomplete_files": 0
+    },
+    "jquery_3_7_1": "passed",
+    "python_compile": "passed",
+    "node_syntax": "passed",
+    "engine_build": "passed with the repository's pinned Bee VM",
+    "diff_check": "passed",
+    "mac_native_app_smoke": "passed on Apple Silicon and Intel in CI 136: exact 80 by 40 viewport, 2063-point child extent behind the clip, inert frame and child Canvas, and bounded parent flow"
+  },
+  "binaries": {
+    "bee_vm_sha256": "032c4269c722b7bd5307ba75466742cc300c484e9454497d1393e2742f32bd52",
+    "hive_page_sha256": "7d801a42f06f77a9fcf879d6fbbfaf6dfc3513b465f6d9922ab4660a9a11ad94",
+    "crownboard_js_sha256": "4a7daaac492a68fb1c1e56dbe48132a5beac0ba7913534a74055fa67e0ccd84b"
+  },
+  "api_diagnostic": {
+    "probe_sha256": "24a00039054bca052ed001aeabfa12df4e13fba0ed596115f9513163fcae1c23",
+    "passed": 6,
+    "total": 12,
+    "present": [
+      "requestAnimationFrame",
+      "performance.now",
+      "DOMParser",
+      "CSS.escape",
+      "querySelector",
+      "fetch"
+    ],
+    "missing": [
+      "frame.document",
+      "canvas.fillRect",
+      "WebAssembly empty module",
+      "MediaSource",
+      "HTMLVideoElement",
+      "Worker"
+    ],
+    "score": null,
+    "interpretation": "This offline presence probe is a diagnostic only and does not replace Web Platform Tests, Test262 or BrowserBench."
+  },
+  "synthetic_child_paint_diagnostic": {
+    "kind": "31 alternating pairs on the feature tree; host and Bee render pipeline only, without AppKit paint timing; not a browser benchmark or Speedometer score",
+    "fixture_sha256": "2b538509b4acac3b6d6d0b36c46510e846e61593f26390d64c75f3623f08bc45",
+    "baseline_commit": "293d2bff1bbd5909dbbef71f3677916db86c18e3",
+    "measured_feature_tree": "42ec1d7c9576ba71255965cd52d725a7d6cb4c1e",
+    "candidate_difference": "The final candidate adds only native Swift fixes for compilation, inert child focus/hit testing, exact author dimensions and a visible-clipping smoke assertion; host, Bee and JavaScript sources used by this diagnostic are byte-identical.",
+    "pairs": 31,
+    "plain": {
+      "ready_ms": {
+        "median": 21.164251,
+        "p95": 33.951174,
+        "range": [18.353693, 54.463104]
+      },
+      "cold_render_ms": {
+        "median": 12.542227,
+        "p95": 17.966519,
+        "range": [9.264974, 19.188208]
+      },
+      "warm_render_ms": {
+        "median": 0.144947,
+        "p95": 0.228082,
+        "range": [0.126399, 0.266019]
+      },
+      "summed_process_rss_kib": {
+        "median": 3636,
+        "p95": 3680,
+        "range": [3604, 3684]
+      },
+      "wire_bytes": 3440
+    },
+    "one_child": {
+      "ready_ms": {
+        "median": 51.911905,
+        "p95": 68.638648,
+        "range": [41.167752, 71.220567]
+      },
+      "cold_render_ms": {
+        "median": 37.846006,
+        "p95": 66.435169,
+        "range": [26.590234, 68.751321]
+      },
+      "warm_render_ms": {
+        "median": 0.183135,
+        "p95": 0.390466,
+        "range": [0.142684, 0.49306]
+      },
+      "summed_process_rss_kib": {
+        "median": 7348,
+        "p95": 7396,
+        "range": [7280, 7400]
+      },
+      "wire_bytes": 61729
+    },
+    "paired_delta": {
+      "ready_ms": {
+        "median": 29.696805,
+        "p95": 40.054643,
+        "range": [-9.512615, 48.127462]
+      },
+      "cold_render_ms": {
+        "median": 24.99795,
+        "p95": 53.892942,
+        "range": [17.32526, 54.29649]
+      },
+      "warm_render_ms": {
+        "median": 0.03968,
+        "p95": 0.237666,
+        "range": [-0.101192, 0.355964]
+      },
+      "summed_process_rss_kib": {
+        "median": 3700,
+        "p95": 3780,
+        "range": [3616, 3784],
+        "warning": "This sums processes and can double-count shared pages; it is not unique memory."
+      },
+      "wire_bytes": 58289
+    },
+    "observed_shape": {
+      "plain_parent_runs": 13,
+      "child_parent_runs": 14,
+      "child_runs": 207
+    },
+    "processes_after_close": 0,
+    "interpretation": "The child is now rendered and cached, but first construction has a material time and memory cost. Warm cached render is close to the parent-only path. Process launch tails and the shared host make this a regression diagnostic, not a product comparison."
+  },
+  "ci_136": {
+    "run_id": 49441719504,
+    "url": "https://github.com/Jtensetti/queens-hive/actions/runs/49441719504",
+    "conclusion": "success",
+    "engine": {
+      "python_tests": "682/682 in 42.249 seconds",
+      "locked_url_wpt": "115/115 with zero incomplete files",
+      "jquery_3_7_1": "passed",
+      "artifact_id": 16832969551,
+      "artifact_sha256": "7339bb63edceb1f7de9bb8ec3063986e06080f673602c6799c3661781b4d2908"
+    },
+    "mac_arm64": {
+      "python_tests": "682/682 in 58.435 seconds",
+      "native_child_frame": "passed",
+      "profile_and_keychain": "passed",
+      "local_video_and_fullscreen_seek": "passed",
+      "app_artifact_id": 16834251461,
+      "app_artifact_sha256": "617e67c70c1afe232f1b9e84b527c4f92b8df6524bdd9903352c5e2e1a4d5554",
+      "screens_artifact_id": 16833802141,
+      "screens_artifact_sha256": "2bc0b4b0823d14abc88a1f9a9e7a35eb8f37f8ee23f4d570c61623af75b48adc"
+    },
+    "mac_x86_64": {
+      "python_tests": "682/682 in 86.299 seconds",
+      "native_child_frame": "passed",
+      "profile_and_keychain": "passed",
+      "local_video_and_fullscreen_seek": "passed",
+      "app_artifact_id": 16834262257,
+      "app_artifact_sha256": "3e8624017d13abbe43aff722a939fd54f2ef8e340ec953b1a3849ebb67e06065",
+      "screens_artifact_id": 16834602527,
+      "screens_artifact_sha256": "2105a4c5a007577ad018854a004be99871c18301adeb527e9867963102cdca9d"
+    },
+    "live_sites": {
+      "compatible": "8/8",
+      "hybrid": "6/8; both Trelleborg addresses failed TLS negotiation",
+      "strict": "0/8",
+      "trelleborg_basic_page": "passed at both addresses with 1251 runs, 47 links and zero script errors; 7.32 and 6.21 seconds",
+      "municipal_form_flows": "0/5 opened an article in this unmarked run: Trelleborg and Helsingborg reached results without a verified article; Malmö, Lund and Ystad timed out",
+      "comparability": "The commit did not carry the search-probe or tab-probe marker, so the five-step tab and provider series did not run. Do not compare 0/5 directly with CI 132's marked 3/5 tab series."
+    },
+    "narrow_dom_lookup": {
+      "crownboard_ns": 235.4,
+      "chrome_158_ns": 48.3,
+      "ratio_slower": 4.87,
+      "interpretation": "Crownboard remains materially slower in this narrow lookup diagnostic; it is not a browser score."
+    }
+  },
+  "visual_ci_50": {
+    "run_id": 49441719540,
+    "url": "https://github.com/Jtensetti/queens-hive/actions/runs/49441719540",
+    "conclusion": "success",
+    "artifact_id": 16835072868,
+    "artifact_sha256": "e16dc9ee66f903ca959e8eb6c31f84a338b62e929a3d9de5177becba1e8bbd1d",
+    "addresses": 100,
+    "versions": {
+      "chrome": "158.0.8127.108",
+      "chromium": "141.0.7390.37",
+      "webkit": "26.0",
+      "firefox": "142.0.1"
+    },
+    "captured": {
+      "crownboard": 84,
+      "chrome": 91,
+      "chromium": 86,
+      "webkit": 93,
+      "firefox": 92
+    },
+    "pairs": {
+      "crownboard_vs_chrome": {
+        "count": 81,
+        "median_pixel_similarity_percent": 3.41,
+        "at_least_98_percent": 0
+      },
+      "crownboard_vs_chromium": {
+        "count": 78,
+        "median_pixel_similarity_percent": 3.695,
+        "at_least_98_percent": 0
+      },
+      "crownboard_vs_firefox": {
+        "count": 80,
+        "median_pixel_similarity_percent": 3.445,
+        "at_least_98_percent": 0
+      },
+      "crownboard_vs_webkit": {
+        "count": 82,
+        "median_pixel_similarity_percent": 3.21,
+        "at_least_98_percent": 0
+      },
+      "chromium_vs_chrome": {
+        "count": 85,
+        "median_pixel_similarity_percent": 99.83,
+        "at_least_98_percent": 70
+      },
+      "firefox_vs_chrome": {
+        "count": 89,
+        "median_pixel_similarity_percent": 92.44,
+        "at_least_98_percent": 10
+      },
+      "webkit_vs_chrome": {
+        "count": 89,
+        "median_pixel_similarity_percent": 90.49,
+        "at_least_98_percent": 4
+      }
+    },
+    "trelleborg": {
+      "addresses": [
+        "https://trelleborg.se",
+        "https://www.trelleborg.se"
+      ],
+      "status": "all five engines captured both addresses",
+      "crownboard_vs_chrome_percent": 4.55,
+      "crownboard_vs_chromium_percent": 4.53,
+      "crownboard_vs_webkit_percent": 4.59,
+      "crownboard_vs_firefox_percent": 4.46
+    },
+    "interpretation": "The fixed corpus run completed, but Crownboard has a large visual compatibility deficit. No reference pair reached the requirement on Crownboard, so C2 remains underqualified."
+  },
+  "known_gaps": [
+    "the locked Speedometer capture omits the TodoMVC child document, so no complete workload or score exists",
+    "child event routing, focus, selection, forms and links are intentionally inert",
+    "external child CSS, scripts, images, fetches, timers and media are not driven",
+    "only one depth-one same-origin child can be instantiated",
+    "CSS-computed iframe dimensions are not yet propagated; only HTML width and height mutations are handled",
+    "native paint time and view-allocation reuse have not been measured",
+    "Windows, Linux desktop package, iOS, Android and F-Droid builds remain unverified",
+    "no three complete release candidates or physical cross-platform reference comparison exists"
+  ]
+}
