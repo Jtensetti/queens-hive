@@ -454,14 +454,54 @@ def scripts(tree, address, mode, cafile, jar=None, *, policy=None, observations=
     # sources are evaluated one command at a time by the isolated runtime,
     # while modules and their dependencies remain registered. Scheduling is
     # kept separate below so async modules preserve their existing order.
+    # Reserve only the other phase's actual valid demand, up to its original
+    # 1 MiB guarantee. When both phases participate, retained classics can
+    # borrow the unused part without raising the hard 2 MiB aggregate ceiling.
+    # A single-phase page keeps the old 1 MiB ceiling. Decode once so an
+    # integrity check cannot disagree between reservation and admission.
+    decoded = []
+    decoded_integrity = {}
+    transient_demand = 0
+    for ref,kind,attrs,kids in planned:
+        retained = kind == "m" or ("defer" in attrs and "src" in attrs and "async" not in attrs)
+        value = fetched.get(ref, "") if "src" in attrs else "".join(x for x in kids if isinstance(x,str))
+        cache_key = None
+        if ref in integrity and isinstance(value,bytes):
+            algorithm,accepted = integrity[ref]
+            cache_key = (id(value),algorithm,frozenset(accepted))
+        if cache_key is not None and cache_key in decoded_integrity:
+            source = decoded_integrity[cache_key]
+        else:
+            source = _decoded_source(ref,value,integrity)
+            if cache_key is not None:
+                decoded_integrity[cache_key] = source
+        try:
+            size = len(source.encode("utf-8")) if source is not None else None
+        except UnicodeEncodeError:
+            source = size = None
+        decoded.append((ref,kind,attrs,source,size,retained))
+        # A single source never borrows past the unchanged per-file/source
+        # ceiling, so an oversized candidate creates no executable demand.
+        if not retained and size is not None and size <= MAX_SCRIPT_BYTES:
+            transient_demand = min(MAX_SCRIPT_BYTES,transient_demand+size)
+    # Transient classics retain their original 1 MiB ceiling. Retained code
+    # may use only the part of the 2 MiB aggregate that valid transient code
+    # does not need. This is deliberately one-way: an ordinary page cannot
+    # gain additional immediate execution authority merely by omitting defer.
+    # Borrowing is continuous: one transient byte can unlock at most one
+    # retained byte, and admitted bytes can still never cross the aggregate.
+    shared = min(transient_demand,MAX_SCRIPT_BYTES-transient_demand)
+    phase_limit = {False:MAX_SCRIPT_BYTES, True:MAX_SCRIPT_BYTES+shared}
     source_bytes = {False:0, True:0}
+    module_bytes = 0
     limited = {False:False, True:False}
     reserved = 0
     admitted_modules = {}
     freeze_aliases = False
-    for position,(ref, kind, attrs, kids) in enumerate(planned,1):
-        retained = kind == "m" or ("defer" in attrs and "src" in attrs and "async" not in attrs)
-        remaining = MAX_SCRIPT_BYTES-source_bytes[retained]-(reserved if retained else 0)
+    for position,(ref,kind,attrs,source,size,retained) in enumerate(decoded,1):
+        phase_remaining = phase_limit[retained]-source_bytes[retained]-(reserved if retained else 0)
+        module_remaining = MAX_SCRIPT_BYTES-module_bytes-reserved if kind=="m" else phase_remaining
+        remaining = min(phase_remaining,module_remaining)
         # Recovery in either pool must not reorder a later source ahead of an
         # already admitted command and thereby evict it at the global command
         # ceiling. Before a source miss, final selection still follows normal
@@ -475,28 +515,24 @@ def scripts(tree, address, mode, cafile, jar=None, *, policy=None, observations=
             # admitted path through an alias, even when its bytes fit.
             if kind!="s":
                 continue
-        value = fetched.get(ref, "") if "src" in attrs else "".join(x for x in kids if isinstance(x,str))
-        # Repeated SRI tags can share one large body. UTF-8 decoding may
-        # remove a leading BOM, but cannot save more than its three bytes.
-        if limited[retained] and isinstance(value,bytes) and len(value)>remaining+3:
-            continue
-        source = _decoded_source(ref,value,integrity)
         if source is None:
             continue
         # A skipped script uses no execution bytes. Later, smaller scripts
         # still have to fit in the original remainder, in document order.
-        if limited[retained] and len(source)>remaining:
+        if limited[retained] and (size > MAX_SCRIPT_BYTES or size>remaining):
             continue
-        size = len(source.encode("utf-8"))
-        if size > remaining:
+        if size > MAX_SCRIPT_BYTES or size > remaining:
             limited[retained] = True
             freeze_aliases = True
             if plan.source_limit is None:
                 # Only the first miss. Never retain URLs, nonces or code.
+                module_limited = kind=="m" and module_remaining<=phase_remaining
                 plan.source_limit = dict(candidate=position,kind=kind,external="src" in attrs,
                                          phase="retained" if retained else "transient",
-                                         used_bytes=source_bytes[retained],needed_bytes=size,
-                                         max_bytes=MAX_SCRIPT_BYTES)
+                                         used_bytes=(module_bytes if module_limited else source_bytes[retained]),
+                                         needed_bytes=size,
+                                         max_bytes=(MAX_SCRIPT_BYTES if size>MAX_SCRIPT_BYTES
+                                                    or module_limited else phase_limit[retained]))
             # Import bodies are charged below, after entry points have been
             # selected. Do not spend their retained-pool space on another
             # script. This must also happen when an earlier immediate miss is
@@ -520,6 +556,8 @@ def scripts(tree, address, mode, cafile, jar=None, *, policy=None, observations=
             # remain eligible in their own phase.
             continue
         source_bytes[retained] += size
+        if kind=="m":
+            module_bytes += size
         if module_path is not None:
             admitted_modules.setdefault(module_path,source)
         if source.strip():
@@ -528,6 +566,7 @@ def scripts(tree, address, mode, cafile, jar=None, *, policy=None, observations=
             defer_run = retained and "async" not in attrs
             (deferred if defer_run else immediate).append((kind, source, ref))
     bindings = {}
+    retained_bytes = 0
     registered_bytes = 0
     immediate_count = len(immediate)
     for execution_position,(kind,source,ref) in enumerate(immediate + deferred):
@@ -542,6 +581,8 @@ def scripts(tree, address, mode, cafile, jar=None, *, policy=None, observations=
         # never registered or evaluated and must not starve a dependency of
         # an earlier admitted module.
         if execution_position >= immediate_count or kind=="m":
+            retained_bytes += len(source.encode("utf-8"))
+        if kind=="m":
             registered_bytes += len(source.encode("utf-8"))
         if kind=="j":
             plan.data[len(plan)] = data[ref]
@@ -565,8 +606,9 @@ def scripts(tree, address, mode, cafile, jar=None, *, policy=None, observations=
                 reachable.add(dependency)
                 queue.append(dependency)
     plan.module_sources = [(path,root_sources[path]) for path in roots]
-    # Module sources and admitted deferred classics share the retained pool.
-    # Immediate classics use the transient pool; async modules are retained.
+    # Module roots and dependencies retain their original private 1 MiB
+    # registry. They also count against the aggregate retained phase. Deferred
+    # classics may borrow unused transient capacity but never module authority.
     for path in closure_order:
         if path in root_sources or path not in reachable or path in invalid_paths:
             continue
@@ -574,8 +616,10 @@ def scripts(tree, address, mode, cafile, jar=None, *, policy=None, observations=
         if record is None:
             continue
         source = record[1]
+        retained_bytes += len(source.encode("utf-8"))
         registered_bytes += len(source.encode("utf-8"))
-        if registered_bytes>MAX_SCRIPT_BYTES or len(plan.module_sources)==MAX_MODULE_PATHS:
+        if (retained_bytes>phase_limit[True] or registered_bytes>MAX_SCRIPT_BYTES or
+                len(plan.module_sources)==MAX_MODULE_PATHS):
             break
         plan.module_sources.append((path,source))
     return plan, handlers

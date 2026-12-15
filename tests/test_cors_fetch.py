@@ -90,7 +90,7 @@ class Document(BaseHTTPRequestHandler):
         api=self.server.api+"/api/search"
         phase_sources={
             "/phase-init.js":('window.term="bibliotek";',772819),
-            "/phase-search.js":('window.searchReady=window.term==="bibliotek";',253268),
+            "/phase-search.js":('window.searchReady=window.term==="bibliotek";',342171),
             "/phase-results.js":(f'''document.querySelector("button").addEventListener("click",async()=>{{
               const paragraph=document.querySelector("p");
               try {{

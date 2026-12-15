@@ -57,7 +57,7 @@ class ScriptBatch(unittest.TestCase):
     def test_lund_sized_immediate_and_deferred_sources_have_independent_budgets(self):
         bodies = {
             "/site.js":'window.site="ready";'.ljust(772819),
-            "/search.js":'window.search="ready";'.ljust(253268),
+            "/search.js":'window.search="ready";'.ljust(342171),
             "/results.js":'window.results="ready";'.ljust(757896),
         }
         tree = Document(SITE)
@@ -70,8 +70,87 @@ class ScriptBatch(unittest.TestCase):
         with patch("script.assets",side_effect=loaded):
             plan,_ = scripts(tree,SITE,"compatible",None)
         self.assertEqual([len(source.encode()) for _,source in plan],
-                         [772819,253268,757896])
+                         [772819,342171,757896])
         self.assertIsNone(plan.source_limit)
+
+    def test_retained_phase_borrows_only_unused_transient_capacity(self):
+        tree = Document(SITE)
+        tree.feed('''<script src="/immediate"></script>
+                     <script defer src="/first"></script>
+                     <script defer src="/second"></script>
+                     <script defer src="/over"></script>''')
+        tree.close()
+        bodies = {"/immediate":"i"*6,"/first":"a"*5,"/second":"b"*5,"/over":"c"}
+        def loaded(refs,*args,**kwargs):
+            return {key:bodies[href] for key,href in refs}
+        with patch("script.MAX_SCRIPT_BYTES",8),patch("script.assets",side_effect=loaded):
+            plan,_ = scripts(tree,SITE,"compatible",None)
+        # 16 bytes remain the hard aggregate: 6 transient + 10 retained.
+        self.assertEqual(plan,[("s","i"*6),("s","a"*5),("s","b"*5)])
+        self.assertEqual(plan.source_limit,{"candidate":4,"kind":"s","external":True,
+                                           "phase":"retained","used_bytes":10,
+                                           "needed_bytes":1,"max_bytes":10})
+
+    def test_one_retained_source_cannot_borrow_past_the_file_ceiling(self):
+        tree = Document(SITE)
+        tree.feed('<script defer src="/too"></script><script defer src="/fits"></script>')
+        tree.close()
+        def loaded(refs,*args,**kwargs):
+            bodies={"/too":"x"*5,"/fits":"y"*4}
+            return {key:bodies[href] for key,href in refs}
+        with patch("script.MAX_SCRIPT_BYTES",4),patch("script.assets",side_effect=loaded):
+            plan,_ = scripts(tree,SITE,"compatible",None)
+        self.assertEqual(plan,[("s","y"*4)])
+        self.assertEqual(plan.source_limit,{"candidate":1,"kind":"s","external":True,
+                                           "phase":"retained","used_bytes":0,
+                                           "needed_bytes":5,"max_bytes":4})
+
+    def test_retained_only_document_keeps_the_original_phase_ceiling(self):
+        tree = Document(SITE)
+        tree.feed('<script defer src="/first"></script><script defer src="/second"></script>')
+        tree.close()
+        def loaded(refs,*args,**kwargs):
+            bodies={"/first":"x"*3,"/second":"y"*2}
+            return {key:bodies[href] for key,href in refs}
+        with patch("script.MAX_SCRIPT_BYTES",4),patch("script.assets",side_effect=loaded):
+            plan,_ = scripts(tree,SITE,"compatible",None)
+        self.assertEqual(plan,[("s","x"*3)])
+        self.assertEqual(plan.source_limit,{"candidate":2,"kind":"s","external":True,
+                                           "phase":"retained","used_bytes":3,
+                                           "needed_bytes":2,"max_bytes":4})
+
+    def test_one_transient_byte_cannot_expand_the_module_registry(self):
+        tree = Document(SITE)
+        tree.feed('''<script>x</script>
+                     <script type="module" src="/first"></script>
+                     <script type="module" src="/second"></script>''')
+        tree.close()
+        def loaded(refs,*args,**kwargs):
+            bodies={"/first":"a"*4,"/second":"b"}
+            return {key:bodies[href] for key,href in refs}
+        with patch("script.MAX_SCRIPT_BYTES",4),patch("script.assets",side_effect=loaded):
+            plan,_ = scripts(tree,SITE,"compatible",None,engine="/unused")
+        self.assertEqual(plan,[("s","x"),("m","a"*4)])
+        self.assertEqual(plan.source_limit,{"candidate":3,"kind":"m","external":True,
+                                           "phase":"retained","used_bytes":4,
+                                           "needed_bytes":1,"max_bytes":4})
+
+    def test_one_transient_byte_unlocks_at_most_one_deferred_byte(self):
+        tree = Document(SITE)
+        tree.feed('''<script>x</script>
+                     <script defer src="/first"></script>
+                     <script defer src="/borrowed"></script>
+                     <script defer src="/over"></script>''')
+        tree.close()
+        def loaded(refs,*args,**kwargs):
+            bodies={"/first":"a"*4,"/borrowed":"b","/over":"c"}
+            return {key:bodies[href] for key,href in refs}
+        with patch("script.MAX_SCRIPT_BYTES",4),patch("script.assets",side_effect=loaded):
+            plan,_ = scripts(tree,SITE,"compatible",None)
+        self.assertEqual(plan,[("s","x"),("s","a"*4),("s","b")])
+        self.assertEqual(plan.source_limit,{"candidate":4,"kind":"s","external":True,
+                                           "phase":"retained","used_bytes":5,
+                                           "needed_bytes":1,"max_bytes":5})
 
     def test_script_phase_boundaries_and_recovery_are_independent(self):
         def plan(bodies):
