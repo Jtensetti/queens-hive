@@ -23,6 +23,9 @@ MAX_SCRIPT_BYTES = 1024 * 1024
 SCRIPT_SHARE_BYTES = 128 * 1024
 SCRIPT_VERIFIED_BYTES = 384 * 1024
 SCRIPT_FILE_BYTES = MAX_SCRIPT_BYTES
+# Only ECMAScript whitespace and line terminators already ignored by str.strip().
+# Python also strips U+001C–001F and U+0085, which are not JS whitespace.
+_BLANK_CLASSIC = re.compile(r"[\t-\r \u00a0\u1680\u2000-\u200a\u2028\u2029\u202f\u205f\u3000]*")
 
 
 class ScriptPlan(list):
@@ -507,6 +510,10 @@ def scripts(tree, address, mode, cafile, jar=None, *, policy=None, observations=
         try:
             size = len(source.encode("utf-8")) if source is not None else None
         except UnicodeEncodeError:
+            source = size = None
+        # A skipped classic neither spends execution bytes nor unlocks deferred
+        # borrowing. Keep the candidate position and oversized-file diagnostics.
+        if kind=="s" and size is not None and size<=MAX_SCRIPT_BYTES and _BLANK_CLASSIC.fullmatch(source):
             source = size = None
         decoded.append((ref,kind,attrs,source,size,retained))
         # A single source never borrows past the unchanged per-file/source

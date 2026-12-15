@@ -550,6 +550,8 @@ def media_entry(url):
         page = session.render(preview=lambda _: None,image_observations=requests)
         failures = Counter("timeout" if r["error"]=="TimeoutError" else r["network_phase"]
                            for r in requests if "error" in r)
+        denied = Counter(str(r["status"]) for r in requests
+                         if r.get("network_phase")=="status" and "status" in r)
         dom = session.tree.dom
         scripts = [a for _,tag,a,_ in dom if tag=="script"]
         nodes = [a for _,tag,a,_ in dom if tag=="img"]
@@ -574,7 +576,7 @@ def media_entry(url):
                     image_nodes=len(nodes), image_sources=source_counts(session,nodes),
                     image_fetch=dict(progressive=True,requests=len(requests),
                                      http_200=sum(r.get("status")==200 for r in requests),
-                                     failures=dict(failures)),
+                                     failures=dict(failures),denied_statuses=dict(denied)),
                     srcsets=sum(bool(a.get("srcset")) for a in nodes),
                     image_runs=sum(r["kind"]=="image" for r in page["runs"]),
                     cached_images=len(session.pictures), loaded_images=len(images),

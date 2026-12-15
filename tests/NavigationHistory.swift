@@ -64,6 +64,15 @@ import Foundation
             failed["scriptErrors"] = 1
             let loaded = try JSONDecoder().decode(Page.self,from:JSONSerialization.data(withJSONObject:failed))
             precondition((loaded.emptyNotice?.contains("misslyckades") == true) == showsPolicy)
+            for (limit, phrase) in [("file","större"),("total","sammanlagda"),("both","tillsammans")] {
+                var limited = failed
+                limited["scriptSizeLimit"] = limit
+                limited["scriptErrors"] = 0
+                let result = try JSONDecoder().decode(Page.self,from:JSONSerialization.data(withJSONObject:limited))
+                precondition((result.emptyNotice?.contains(phrase) == true) == showsPolicy)
+                precondition((result.scriptSizeNotice != nil) == (status == 200 && !provisional))
+                if !showsPolicy { precondition(result.emptyNotice == result.accessNotice) }
+            }
         }
         print("PASS restricted script notice only on empty final documents")
         let split = [row("Veri"), row("fy you\n"), row("are\u{00a0}human")]

@@ -8,6 +8,27 @@ from browser import Session
 
 
 class ScriptErrors(unittest.TestCase):
+    def test_limit_flags_are_private_and_do_not_count_as_exceptions(self):
+        from transport import ResponseRejected
+        inline = f'<script nonce="{TOKEN}">1;</script>'
+        external = f'<script nonce="{TOKEN}" src="/private.js"></script>'
+        for html,phase,expected in [
+                (inline,None,None),
+                (inline+external,"status",None),
+                (inline+external,"file-limit","file"),
+                (inline+external,"shared-limit","total"),
+                (inline*3,None,"total"),
+                (inline*3+external,"file-limit","both"),
+                (inline.replace("1;","12345;"),None,"file")]:
+            with self.subTest(phase=phase,expected=expected), patch("script.MAX_SCRIPT_BYTES",4), \
+                    patch("browser.fetch",return_value=reply(html)), \
+                    patch("assets.fetch",side_effect=ResponseRejected(phase,"private")), \
+                    closing(Session(SITE,"compatible",ENGINE)) as session:
+                page=session.render()
+                self.assertEqual(page.get("scriptSizeLimit"),expected)
+                self.assertEqual(page["scriptErrors"],0)
+                self.assertNotIn("private",repr(page))
+
     def test_native_cause_is_private_and_never_guessed_for_locked_dom(self):
         from test_locked_classics import POLICY
         from real_sites import media_entry

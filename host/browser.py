@@ -1797,6 +1797,13 @@ class Session:
         if not filters and not self.local and self.offer_allowed and not tree.csp:
             destination = continuation.offer(tree,self.document_url,runs,self.replacement,self.blocked)
 
+        limits = {r.get("network_phase") for r in self.script_loads}
+        if limit := self.script_source_limit:
+            limits.add("file-limit" if limit["needed_bytes"] > limit["max_bytes"] else "shared-limit")
+        file_limit, total_limit = "file-limit" in limits, "shared-limit" in limits
+        size_limit = ("both" if file_limit and total_limit else "file" if file_limit
+                      else "total" if total_limit else None)
+
         def frame(pictures, provisional=False):
             # Image keys are replaced during encoding. Preserve them for the final
             # render and drain the cookie jar only after all workers have finished.
@@ -1815,6 +1822,7 @@ class Session:
                         responsive=tree.responsive or self.realm is not None,submitTargets=submit_targets,address=self.document_url,title=title or urlsplit(self.address).hostname or self.address,
                         security=self.security,runs=painted,images=images,frames=frame_surfaces,interactive=self.realm is not None or bool(self.form_buttons or self.toggle_targets or self.popover_buttons or self.implicit_searches), controls=controls,
                         cookies=self.jar.drain() if self.jar and not provisional else [],
+                        scriptSizeLimit=size_limit,
                         javascript=self.status,scriptErrors=(self.realm.errors if self.realm else 0) + self.listener_errors)
 
         def publish(ready):

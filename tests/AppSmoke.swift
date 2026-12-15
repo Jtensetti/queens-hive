@@ -172,6 +172,19 @@ final class Probe {
                 fail("Back did not clear the recovery controls")
             }
         }
+        var limited = empty
+        limited["javascript"] = "active"
+        limited["scriptSizeLimit"] = "both"
+        guard let limitData = try? JSONSerialization.data(withJSONObject:limited),
+              let capped = try? JSONDecoder().decode(Page.self,from:limitData) else { fail("Invalid size limit") }
+        browser.withTestPage(capped) { sample in
+            guard !panel.isHidden, root.bounds.contains(panel.frame), undo.isEnabled, edit.isEnabled,
+                  descendants(panel).contains(where: { ($0 as? NSTextField)?.stringValue.contains("tillsammans") == true })
+                else { fail("Missing script size limit") }
+            capture(root,"empty-script-size")
+            undo.performClick(nil)
+            guard sample.address == "hive:home", panel.isHidden else { fail("Size notice survived Back") }
+        }
         var failed = empty
         failed["javascript"] = "active"
         failed["scriptErrors"] = 1

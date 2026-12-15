@@ -58,6 +58,25 @@ class AttributeNS(unittest.TestCase):
             check(child.ownerSVGElement===root && child.matches(".a"));
         """)
 
+    def test_dynamic_svg_shapes_keep_owners_without_becoming_html_controls(self):
+        self.execute("""
+            const ns="http://www.w3.org/2000/svg";
+            const other=document.implementation.createHTMLDocument();
+            const group=other.createElementNS(ns,"g"), icon=document.querySelector("svg");
+            check(group.ownerDocument===other && group.namespaceURI===ns);
+            for (const tag of ["path","rect","circle","polygon","ellipse","polyline","line"])
+                group.appendChild(other.createElementNS(ns,tag));
+            icon.appendChild(group);
+            const path=icon.querySelector("g > path");
+            check(path instanceof SVGElement && path.ownerDocument===document && path.ownerSVGElement===icon);
+            check(group.querySelectorAll("g circle").length===1 && path.cloneNode().namespaceURI===ns);
+            for (const tag of ["script","iframe","input","a","foreignObject","image"]) {
+                let denied=false;
+                try { document.createElementNS(ns,tag); } catch (e) { denied=e.name==="NotSupportedError"; }
+                check(denied);
+            }
+        """)
+
     def test_exact_case_empty_namespace_clone_and_dataset(self):
         self.execute("""
             box.setAttributeNS("","CLASS","other");

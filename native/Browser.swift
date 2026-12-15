@@ -598,6 +598,7 @@ final class Browser: NSObject, NSApplicationDelegate, NSWindowDelegate, NSTextFi
             if page.javascript == "blocked-csp" { status.toolTip = status.stringValue + " · Sidans CSP begränsar skript" }
             if page.javascript == "stopped" { status.toolTip = status.stringValue + " · Sidskript stoppades" }
             if page.scriptErrors > 0 { status.toolTip = status.stringValue + " · Skriptfel: " + String(page.scriptErrors) }
+            if let limit = page.scriptSizeNotice { status.toolTip = (status.toolTip ?? status.stringValue) + " · " + limit }
         }
         for item in policyMenu.items { item.state = (item.representedObject as? String) == tab.mode.rawValue ? .on : .off }
         window.title = (tab.address.hasPrefix("hive:") ? "Queen’s Hive" : origin.stringValue) + "   ·   " + spaces.active.name

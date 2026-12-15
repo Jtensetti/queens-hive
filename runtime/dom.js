@@ -1795,6 +1795,7 @@
     const validElementName=/^(?:[A-Za-z][^\0\t\n\f\r />]*|[:_\u0080-\u{10ffff}][A-Za-z0-9._:\u0080-\u{10ffff}-]*)$/u;
     const tagNames=new Map(), htmlNamespace="http://www.w3.org/1999/xhtml";
     const svgNamespace="http://www.w3.org/2000/svg", mathNamespace="http://www.w3.org/1998/Math/MathML";
+    const svgGeometry=new Set(["svg","g","path","rect","circle","ellipse","line","polyline","polygon"]);
     function tagInfo(name,validate=false) {
         const known=tagNames.get(name);
         if (known) return known;
@@ -2683,6 +2684,11 @@
             if ((prefix && !ns) || (prefix==="xml" && ns!=="http://www.w3.org/XML/1998/namespace") ||
                     ((name==="xmlns" || prefix==="xmlns") !== (ns==="http://www.w3.org/2000/xmlns/")))
                 throw new DOMException("Invalid namespace","NamespaceError");
+            if (ns===svgNamespace && primordialApply(primordialSetHas,svgGeometry,[name])) {
+                const n=new SVGElement(inputToken,name);
+                state(n).owner=this;
+                return n;
+            }
             // The snapshot transports unqualified, ASCII-folded HTML names.
             // Never project a foreign or case-sensitive name onto an active HTML tag.
             if (ns!==htmlNamespace || prefix || /[A-Z]/.test(name))

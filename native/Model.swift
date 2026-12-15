@@ -133,6 +133,16 @@ struct Page: Decodable {
         }
     }
 
+    var scriptSizeNotice: String? {
+        guard httpStatus == 200, provisional != true, refusal == nil, javascript != "blocked-profile" else { return nil }
+        switch scriptSizeLimit {
+        case "file": return "Ett skript var större än Queen’s Hive tillåter."
+        case "total": return "Sidans skript överskred den sammanlagda storleksgränsen."
+        case "both": return "Sidan överskred gränsen både för ett enskilt skript och för skripten tillsammans."
+        default: return nil
+        }
+    }
+
     var emptyNotice: String? {
         guard provisional != true, (frames?.isEmpty ?? true), !runs.contains(where: { run in
             if run.kind == "input" || run.kind == "toggle" { return true }
@@ -141,6 +151,7 @@ struct Page: Decodable {
                 !run.data.trimmingCharacters(in:.whitespacesAndNewlines).isEmpty
         }) else { return nil }
         if let refusal { return refusal }
+        if let scriptSizeNotice { return scriptSizeNotice }
         if httpStatus == 200 && javascript == "blocked-csp" {
             return "Queen’s Hive kunde inte köra skripten med sidans säkerhetsregler."
         }
@@ -182,6 +193,7 @@ struct Page: Decodable {
     let continuation: String?
     let interactive: Bool
     let javascript: String
+    let scriptSizeLimit: String?
     let scriptErrors: Int
 }
 

@@ -20,9 +20,10 @@ GROUPS = {
 
 class ResponseRejected(ValueError):
     """Fixed rejection phase for diagnostics, independent of server text."""
-    def __init__(self, phase, message):
+    def __init__(self, phase, message, *, status=None):
         super().__init__(message)
         self.phase = phase
+        self.status = status if phase=="status" and type(status) is int and 400<=status<=599 else None
 
 
 class RedirectError(ValueError):
@@ -390,7 +391,7 @@ def fetch(address, mode, cafile=None, *, media_types=("text/html", "text/plain")
             if cors_cross and not _cors_origin_allowed(selected,document):
                 raise ValueError("CORS response was refused.")
             if response.status >= 400 and not fetch_api and not (show_denial and response.status in (403,429)):
-                raise ResponseRejected("status", f"Server returned HTTP {response.status}.")
+                raise ResponseRejected("status", f"Server returned HTTP {response.status}.",status=response.status)
             if resource_origin is not None and origin(address)!=resource_origin:
                 policies = response.headers.get_all("Cross-Origin-Resource-Policy", [])
                 if policies and (len(policies)!=1 or policies[0].strip().lower()!="cross-origin"):

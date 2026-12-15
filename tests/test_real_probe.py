@@ -296,6 +296,20 @@ class FailureReport(unittest.TestCase):
 
 
 class MediaEntry(unittest.TestCase):
+    def test_denied_image_responses_are_counted_without_recording_the_request(self):
+        from real_sites import media_entry
+        from test_script_integrity import response
+        url="https://example.test/"
+        html='<img src="private.png"><img src="private.png"><img src="second.png">'
+        with patch("browser.fetch",return_value=Reply(html,url,"text/html","","","")), \
+                patch("transport._exchange",side_effect=[response(b"private",status=s) for s in (403,404)]) as send:
+            row=media_entry(url)
+        self.assertEqual(send.call_count,2)
+        self.assertEqual(row["image_fetch"]["denied_statuses"],{"403":1,"404":1})
+        self.assertEqual(row["image_fetch"]["failures"],{"status":2})
+        self.assertEqual(row["loaded_images"],0)
+        self.assertNotIn("private",repr(row))
+
     def test_progressive_image_requests_only_report_fixed_outcomes(self):
         from real_sites import media_entry
         from transport import ResponseRejected
@@ -315,7 +329,7 @@ class MediaEntry(unittest.TestCase):
             row=media_entry(url)
         self.assertEqual(download.call_count,4)
         self.assertTrue(all(call.kwargs["deadline"]==18 for call in download.call_args_list))
-        self.assertEqual(row["image_fetch"],{"requests":4,"http_200":1,"progressive":True,
+        self.assertEqual(row["image_fetch"],{"requests":4,"http_200":1,"progressive":True,"denied_statuses":{},
                                              "failures":{"timeout":1,"media-type":2}})
         self.assertEqual((row["cached_images"],row["loaded_images"]),(1,2))
         for secret in ("private","first.png","example.test","secret.png"):
