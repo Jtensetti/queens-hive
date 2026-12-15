@@ -73,6 +73,42 @@ class VideoPosters(unittest.TestCase):
         self.assertEqual((thumbnail["image"],poster["image"]),("cover.png","cover.png"))
         self.assertEqual(poster["node"],control["node"])
 
+    def test_reserved_surface_is_independent_of_poster_availability(self):
+        sized = VIDEO.replace("<video",'<video width="640" height="360"')
+        for html,fail in ((sized,False),(sized,True),(sized.replace('poster="cover.png"',''),False)):
+            (page,),_ = self.render(html,fail=fail)
+            control = self.play_control(page)
+            self.assertEqual(control["data"],"Spela video")
+            for r in page["runs"]:
+                if r.get("visual")=="poster" or r is control:
+                    self.assertEqual((r["mediaWidth"],r["mediaHeight"],r["mediaAspect"]),
+                                     ("640px","360px","640/360"))
+
+    def test_video_cascade_does_not_size_other_images(self):
+        html = ('<style>video,img {width:75%;height:90px;aspect-ratio: 4 / 3}</style>'
+                '<video width="640" height="360" style="height:auto" controls src="movie.mp4"></video>'
+                '<img src="cover.png">')
+        (page,),_ = self.render(html)
+        control = self.play_control(page)
+        self.assertEqual((control["mediaWidth"],control["mediaAspect"]),("75%","4/3"))
+        self.assertNotIn("mediaHeight",control)
+        image, = [r for r in page["runs"] if r["kind"]=="image"]
+        self.assertNotIn("mediaAspect",image)
+        self.assertNotIn("mediaHeight",image)
+
+    def test_video_height_and_ratio_fallback(self):
+        html = ('<style>video {height:112px}</style>'
+                '<video width="256" height="144" controls src="movie.mp4"></video>')
+        (page,),_ = self.render(html)
+        control = self.play_control(page)
+        self.assertEqual((control["mediaHeight"],control["mediaAspect"]),("112px","256/144"))
+        (page,),_ = self.render('<video height="9999999" width="bad" src="movie.mp4"></video>')
+        control = self.play_control(page)
+        self.assertTrue(control.keys().isdisjoint(("mediaWidth","mediaHeight","mediaAspect")))
+        (page,),_ = self.render('<video width="0" height="0" src="movie.mp4"></video>')
+        control = self.play_control(page)
+        self.assertEqual((control["mediaWidth"],control["mediaHeight"]),("0px","0px"))
+
     def test_unavailable_poster_keeps_play_control(self):
         for markup,policies,fail in (
                 (VIDEO.replace('poster="cover.png"',''),(),False),

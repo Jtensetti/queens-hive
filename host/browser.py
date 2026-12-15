@@ -1657,8 +1657,13 @@ class Session:
                     value = "" if attrs.get("type","").lower()=="password" else r["data"]
                     r.update(kind="text",data=value or attrs.get("placeholder",""))
                 continue
-            if r["node"] in videos and r["kind"]=="text" and r["data"]==media.LABEL:
-                r.update(videoURL=videos[r["node"]],target=-1,href="")
+            if r["node"] in videos and r["kind"]=="video":
+                box = json.loads(r["data"])
+                r.update(kind="text",data=media.LABEL,videoURL=videos[r["node"]],target=-1,href="")
+                if box["height"]:
+                    r["mediaHeight"] = box["height"]
+                if box["aspect"]:
+                    r["mediaAspect"] = box["aspect"]
                 continue
             if r["href"]:
                 r["href"] = self.resolve(r["href"])

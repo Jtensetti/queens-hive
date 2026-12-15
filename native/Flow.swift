@@ -2,13 +2,41 @@ import Foundation
 
 // Bee resolves the cascade. The final track width and zoom are known only at reflow.
 func mediaWidth(_ value: String?, intrinsic: CGFloat, available: CGFloat, scale: CGFloat) -> CGFloat {
-    let natural = min(available, intrinsic * scale)
-    guard let value else { return natural }
+    min(available, mediaLength(value, basis: available, scale: scale) ?? intrinsic * scale)
+}
+
+private func mediaLength(_ value: String?, basis: CGFloat?, scale: CGFloat) -> CGFloat? {
+    guard let value else { return nil }
     if value == "0" { return 0 }
     let percent = value.hasSuffix("%")
     guard percent || value.hasSuffix("px"),
-          let n = Double(value.dropLast(percent ? 1 : 2)), n.isFinite, n >= 0, n <= 16384 else { return natural }
-    return min(available, CGFloat(n) * (percent ? available / 100 : scale))
+          let n = Double(value.dropLast(percent ? 1 : 2)), n.isFinite, n >= 0, n <= 16384 else { return nil }
+    if n == 0 { return 0 }
+    if percent { return basis.map { CGFloat(n) * ($0 / 100) } }
+    return CGFloat(n) * scale
+}
+
+private func videoAspect(_ value: String?) -> CGFloat? {
+    guard let value, value.utf8.count <= 32 else { return nil }
+    let parts = value.split(separator: "/", omittingEmptySubsequences: false)
+    guard (1...2).contains(parts.count), let w = Double(parts[0]), w > 0, w <= 16384,
+          let h = Double(parts.count == 2 ? parts[1] : "1"), h > 0, h <= 16384,
+          (w / h).isFinite else { return nil }
+    return CGFloat(w / h)
+}
+
+func videoSize(_ run: Run, poster: CGSize?, available: CGFloat, scale: CGFloat) -> CGSize {
+    guard available > 0, scale > 0 else { return .zero }
+    let width = mediaLength(run.mediaWidth, basis: available, scale: scale)
+    let height = mediaLength(run.mediaHeight, basis: nil, scale: scale)
+    if width == 0 || height == 0 { return .zero }
+    let natural = poster.flatMap { $0.width > 0 && $0.height > 0 ? $0 : nil }
+    let ratio = videoAspect(run.mediaAspect) ?? natural.map { $0.width / $0.height }
+    let w = width ?? height.flatMap { h in ratio.map { h * $0 } } ?? (natural?.width ?? 300) * scale
+    let h = height ?? ratio.map { w / $0 } ?? 150 * scale
+    guard w.isFinite, h.isFinite, w > 0, h > 0 else { return .zero }
+    let fit = min(1, available / w, 16384 * scale / h)
+    return CGSize(width: w * fit, height: h * fit)
 }
 
 // Bee assigns each item to tracks. Core Text supplies its measured height at the current width.

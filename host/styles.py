@@ -6,7 +6,7 @@ from sibling_spacing import SiblingSpacing
 PROPERTIES = set("""display visibility grid-template-columns gap row-gap column-gap grid-gap grid-column-gap
 grid-row-gap flex-direction flex-wrap flex flex-grow font-family font-weight font-style font-size
 white-space text-align text-decoration text-decoration-line list-style list-style-type color
-background background-color padding width""".split())
+background background-color padding width height aspect-ratio""".split())
 NUM = r"(?:\d{1,5}(?:\.\d{1,4})?|\.\d{1,4})"
 LENGTH = re.compile(rf"({NUM})(px|rem|em)")
 FONT_LENGTH = re.compile(rf"({NUM})(px|rem|vw)",re.ASCII)
@@ -370,7 +370,11 @@ def properties(text, variables, width, resolved=None, paint=None):
             val = val.strip().lower()
             if val not in ("visible","hidden","collapse"):
                 continue
-        if key=="width":
+        if key=="aspect-ratio":
+            val = val.lower()
+            if not re.fullmatch(rf"(?:auto|{NUM}(?:\s*/\s*{NUM})?)",val,re.ASCII):
+                continue
+        if key in ("width","height"):
             val = val.lower()
             if not re.fullmatch(rf"(?:auto|0|{NUM}(?:px|%))",val,re.ASCII):
                 continue
@@ -848,7 +852,7 @@ def prepare(css, nodes, width, palette=None, margins=None, columns=None, *, root
     tags = {node["tag"] for node in nodes}
     ids = {node["ident"] for node in nodes}
     variables, merged, backgrounds, padding = {}, {}, {}, {}
-    media_widths = {}
+    media_widths, video_heights, video_ratios = {}, {}, {}
     has_media = bool(tags & {"img","video"})
     positions = {}
     spacing = SiblingSpacing() if margins is not None else None
@@ -928,6 +932,8 @@ def prepare(css, nodes, width, palette=None, margins=None, columns=None, *, root
         background = props.pop("background-color","")
         inset = props.pop("padding","")
         media_width = props.pop("width","")
+        height = props.pop("height","")
+        ratio = props.pop("aspect-ratio","")
         for sel in admitted if admitted is not None else selectors(header):
             # A background-only rule must not reorder a previous layout rule
             # with the same selector, or vice versa.
@@ -947,6 +953,12 @@ def prepare(css, nodes, width, palette=None, margins=None, columns=None, *, root
             if media_width and has_media:
                 media_widths.pop(sel,None)
                 media_widths[sel] = index,media_width
+            if height and "video" in tags:
+                video_heights.pop(sel,None)
+                video_heights[sel] = index,height
+            if ratio and "video" in tags:
+                video_ratios.pop(sel,None)
+                video_ratios[sel] = index,ratio
             if inset:
                 padding.pop(sel,None)
                 padding[sel] = index,inset
@@ -974,7 +986,8 @@ def prepare(css, nodes, width, palette=None, margins=None, columns=None, *, root
             budget -= size
     # Reserve both selector slots and bytes for every previously admitted rule.
     # Combine declarations only when they occurred in the same source block.
-    for key,extra in (("background-color",backgrounds),("padding",padding),("width",media_widths)):
+    for key,extra in (("background-color",backgrounds),("padding",padding),("width",media_widths),
+                      ("height",video_heights),("aspect-ratio",video_ratios)):
         for sel,(index,value) in extra.items():
             original = out.get((index,sel))
             if not original and len(out)>=cap:

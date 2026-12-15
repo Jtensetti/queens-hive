@@ -424,9 +424,11 @@ class Document(HTMLParser):
                 nodes[i] = dict(nodes[i],style=f"-qh-columns:repeat({wrapping[i]},1fr);"+node["style"])
             if node["tag"] in ("img","video"):
                 # HTML dimensions are presentational hints, below author CSS.
-                hint = attrs.get("width","").strip()
-                if re.fullmatch(r"[0-9]{1,5}",hint) and 0 < int(hint) <= 16384:
-                    nodes[i] = dict(nodes[i],style=f"-qh-media-width:{int(hint)}px;"+nodes[i]["style"])
+                video = node["tag"]=="video"
+                for dimension in (("width","height") if video else ("width",)):
+                    hint = attrs.get(dimension,"").strip()
+                    if re.fullmatch(r"[0-9]{1,5}",hint) and (0 if video else 1) <= int(hint) <= 16384:
+                        nodes[i] = dict(nodes[i],style=f"-qh-media-{dimension}:{int(hint)}px;"+nodes[i]["style"])
             if nodes[i]["style"]:
                 style, fluid = inline_font_sizes(nodes[i]["style"],width)
                 self.responsive |= fluid

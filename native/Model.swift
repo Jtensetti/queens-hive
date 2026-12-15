@@ -43,6 +43,8 @@ struct Run: Decodable {
     var backgroundEnd: Bool? = nil
     var linkBox: String? = nil
     var mediaWidth: String? = nil
+    var mediaHeight: String? = nil
+    var mediaAspect: String? = nil
     var marginTop: CGFloat? = nil
     var controlLabel: String? = nil
     var submitTarget: Int? = nil

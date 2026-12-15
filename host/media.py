@@ -8,7 +8,7 @@ from styles import screen
 from transport import fetch, origin
 
 MAX_VIDEO = 32 * 1024 * 1024
-LABEL = "Spela video i helskärm"
+LABEL = "Spela video"
 
 
 def candidates(tree, address, policies, width=1280):
@@ -90,7 +90,7 @@ def insert_controls(model, videos):
             continue
         atoms.append(atom)
         if atom["kind"]=="open" and i in videos:
-            atoms.append(dict(kind="text",node=i,data=LABEL))
+            atoms.append(dict(kind="video",node=i,data=""))
     model["atoms"] = atoms
 
 
