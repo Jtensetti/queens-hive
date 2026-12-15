@@ -469,6 +469,36 @@ def tab_probe(job, *, structured=False):
     return search_probe(home,tab=True,structured=structured)
 
 
+def media_entry(url):
+    """Count only. Never persist URLs, titles, DOM, media bytes or account data."""
+    session = None
+    try:
+        engine = Path(os.environ.get("HIVE_ENGINE",ROOT / ".build/hive-page"))
+        session = Session(url,"compatible",engine,width=1280,height=800)
+        page = session.render()
+        dom = session.tree.dom
+        scripts = [a for _,tag,a,_ in dom if tag=="script"]
+        images = [r for r in page["runs"] if r["kind"]=="image" and r["image"] in page["images"]]
+        return dict(http=session.http_status, redirected=session.document_url!=url,
+                    csp=session.has_csp, policy_supported=session.nonce_policy is not None,
+                    javascript=page["javascript"], errors=page["scriptErrors"],
+                    scripts=len(scripts), nonce_scripts=sum(bool(a.get("nonce")) for a in scripts),
+                    script_requests=len(session.script_loads), script_limit=bool(session.script_source_limit),
+                    titles_or_text=any(r["kind"]=="text" and r["data"].strip() for r in page["runs"]),
+                    search_inputs=sum(c["kind"]=="search" for c in page["controls"].values()),
+                    image_nodes=sum(t=="img" for _,t,_,_ in dom), loaded_images=len(images),
+                    linked_images=sum(bool(r.get("href")) for r in images),
+                    videos=sum(t=="video" for _,t,_,_ in dom),
+                    posters=sum(t=="video" and bool(a.get("poster")) for _,t,a,_ in dom),
+                    controls=sum(bool(r.get("videoURL")) for r in page["runs"]),
+                    playback_verified=False)
+    except Exception as exc:
+        return dict(error=type(exc).__name__,playback_verified=False)
+    finally:
+        if session is not None:
+            session.close()
+
+
 def probe_sites(sites):
     """Preserve the case list and report order without racing one HTTPS origin."""
     by_origin = {}
@@ -489,6 +519,7 @@ if __name__=="__main__":
     parser.add_argument("--report",type=Path)
     parser.add_argument("--tab-flows",action="store_true",
                         help="Also verify scripted heading links and test from home with a fresh cookie jar per town")
+    parser.add_argument("--media-entry",action="store_true",help="Check video service entry pages without clicking")
     args = parser.parse_args()
     results = probe_sites(SITES)
     observe = partial(search_probe, structured=args.tab_flows)
@@ -508,6 +539,11 @@ if __name__=="__main__":
             report["municipal_tabs"] = tabs = dict(zip(inputs,pool.map(partial(tab_probe,structured=True),inputs.items())))
         print("Homepage, search, article, Back, second search and distinct article:",
               sum(map(complete_search,tabs.values())), "of", len(tabs))
+    event = os.environ.get("GITHUB_EVENT_PATH") if os.environ.get("GITHUB_EVENT_NAME")=="push" else None
+    if args.media_entry or (event and "[media-probe]" in (json.loads(Path(event).read_text()).get("head_commit") or {}).get("message","")):
+        report["media_entry"] = {name:media_entry(url) for name,url in
+                                 (("youtube","https://www.youtube.com/"),("pornhub","https://www.pornhub.com/"))}
+        print("Video entry counts",report["media_entry"],flush=True)
     if args.report:
         args.report.write_text(json.dumps(report,indent=2,ensure_ascii=False)+"\n")
     for row in results:

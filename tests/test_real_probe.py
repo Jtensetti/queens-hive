@@ -234,3 +234,17 @@ class FailureReport(unittest.TestCase):
         self.addCleanup(realm.close)
         self.assertEqual(realm.errors,2)
         self.assertEqual(realm.failed_sources,[1,3])
+
+
+class MediaEntry(unittest.TestCase):
+    def test_only_aggregate_data_survives(self):
+        from real_sites import media_entry
+        url="https://example.test/"
+        body='<title>private</title><p>private</p><video src="private.mp4"></video>'
+        with patch("browser.fetch",return_value=Reply(body,url,"text/html","","","")), patch("media.fetch") as film:
+            row=media_entry(url)
+            self.assertEqual((row["videos"],row["controls"],row["playback_verified"]),(1,1,False))
+            self.assertNotIn("private",str(row))
+            film.assert_not_called()
+        with patch("browser.fetch",side_effect=TimeoutError("private")):
+            self.assertEqual(media_entry(url),{"error":"TimeoutError","playback_verified":False})

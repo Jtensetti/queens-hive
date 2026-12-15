@@ -37,6 +37,38 @@ def candidates(tree, address, policies):
     return urls
 
 
+def pending_posters(tree, model, videos, policy):
+    """A player may supply its source only after the user activates it."""
+    posters = {}
+    clips = {_resource_key(url) for url in videos.values()}
+    for i, (_, tag, attrs, _) in enumerate(tree.dom):
+        if tag != "video" or "src" in attrs or i in tree.inactive or i in tree.template_content:
+            continue
+        if not (poster := attrs.get("poster", "").strip()) or tree.nodes[i]["children"]:
+            continue
+        if policy:
+            poster = policy.image_reference(poster)
+        try:
+            url = urljoin(tree.base, poster)
+            if not urlsplit(url).path.lower().endswith((".jpg",".jpeg",".png",".webp",".avif")):
+                continue
+            if _resource_key(url) in clips:
+                continue
+        except ValueError:
+            continue
+        posters[str(i)] = poster
+        if len(posters) == 16:
+            break
+    if posters:
+        atoms = []
+        for atom in model["atoms"]:
+            atoms.append(atom)
+            if atom["kind"] == "open" and str(atom["node"]) in posters:
+                atoms.append(dict(kind="poster",node=atom["node"],data=""))
+        model["atoms"] = atoms
+    return posters
+
+
 def insert_controls(model, videos):
     if not videos:
         return

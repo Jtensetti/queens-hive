@@ -214,6 +214,7 @@ fn kind(a: Atom, current: Style) -> Text =
     else if a.kind == "open" and current.tag == "hr" then "rule"
     else if a.kind == "open" and current.editable then "input"
     else if a.kind == "open" and current.tag == "img" then "image"
+    else if a.kind == "poster" and current.tag == "video" then "image"
     else if a.kind == "open" and current.display == "block" and current.tag == "li" then "item"
     else if current.display in ["block","grid","flex"] then "block"
     else if a.kind == "close" and current.tag in ["td","th"] then "space"
@@ -296,7 +297,7 @@ fn paint_atom(a: Atom, k: Text) -> Run =
     let base = paints[a.node] ?? fallback_paint
     let box = base.background != "" and (k == "block" or k == "item")
     let link = if k == "block" and base.linkBox != "" then (if a.kind == "open" then base.linkBox else "end") else ""
-    base with {linkBox: link, background: if box and a.kind == "open" then base.background else "", backgroundEnd: box and a.kind == "close", kind: if k == "item" and base.data == "" then "block" else k, data: if k == "item" then base.data else a.data, anchor: if a.kind == "open" then base.anchor else "", image: if k == "image" then base.image else ""}
+    base with {linkBox: link, background: if box and a.kind == "open" then base.background else "", backgroundEnd: box and a.kind == "close", kind: if k == "item" and base.data == "" then "block" else k, data: if k == "item" then base.data else a.data, anchor: if a.kind == "open" then base.anchor else "", image: if k == "image" and a.kind == "poster" then spell_value(a.node) else if k == "image" then base.image else ""}
 
 fn inside_frame(i: Int) -> Bool =
     true in [true for parent in (doc.nodes[i] ?? first_node).path where parent != i and (doc.nodes[parent] ?? first_node).tag == "iframe"]

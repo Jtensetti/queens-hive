@@ -130,3 +130,25 @@ class VideoPosters(unittest.TestCase):
                 load.assert_not_called()
                 self.assertFalse(any("videoURL" in r for r in page["runs"]))
                 self.assertIn("Fallback",[r["data"] for r in page["runs"]])
+
+    def test_poster_before_player_attaches_a_source(self):
+        card = '<video poster="cover.png" width="160"></video>'
+        (page,again),load = self.render(card,repeat=2)
+        load.assert_called_once()
+        for result in (page,again):
+            image, = [r for r in result["runs"] if r["kind"]=="image"]
+            self.assertEqual((image["image"],image["mediaWidth"]),("cover.png","160px"))
+            self.assertFalse(any("videoURL" in r for r in result["runs"]))
+
+    def test_poster_only_obeys_visibility_and_image_policy(self):
+        card = '<video poster="cover.png"></video>'
+        for markup,policies in [(card,("img-src 'none'",)),(f"<div hidden>{card}</div>",()),
+                               (f"<div inert>{card}</div>",()),(f"<template>{card}</template>",()),
+                               (card.replace("cover.png","https://other.test/x.png"),()),
+                               (card.replace("cover.png","movie.mp4"),()),
+                               (card.replace("</video>",'<source src="movie.webm"></video>'),())]:
+            with self.subTest(markup=markup,policies=policies):
+                (page,),load = self.render(markup,policies)
+                load.assert_not_called()
+                self.assertEqual(page["images"],{})
+                self.assertFalse(any("videoURL" in r for r in page["runs"]))

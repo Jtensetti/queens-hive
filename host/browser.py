@@ -1442,6 +1442,7 @@ class Session:
         for i in tree.inactive:
             videos.pop(i,None)
         media.insert_controls(model,videos)
+        posters = media.pending_posters(tree,model,videos,self.nonce_policy) if not self.local and self.http_status<400 else {}
         if self.realm is None:
             inactive_search(tree,model)
         model["css"] += custom_css
@@ -1683,6 +1684,7 @@ class Session:
                     r["controlLabel"] = names[i]
         visible = {r["image"] for r in runs if r["kind"]=="image"}
         refs.update({k:v for k,v in tree.images.items() if k in visible})
+        refs.update({k:v for k,v in posters.items() if k in visible})
         # Select before CSP/transport and only for a visible img. Keep the
         # original DOM and src intact so a resize can select a different file.
         for r in runs:
