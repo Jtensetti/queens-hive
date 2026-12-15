@@ -38,6 +38,7 @@ class ScriptPlan(list):
         self.nodes = {}
         self.source_limit = None
         self.execution = {}
+        self.resource_events = {}
 
 
 _DATA_VAR = re.compile(r"[ \t\r\n]*var[ \t\r\n]+([a-zA-Z_$][a-zA-Z0-9_$]{0,127})[ \t\r\n]*=[ \t\r\n]*")
@@ -516,6 +517,7 @@ def scripts(tree, address, mode, cafile, jar=None, *, policy=None, observations=
     # integrity check cannot disagree between reservation and admission.
     decoded = []
     decoded_integrity = {}
+    empty_responses = set()
     execution_metadata = {}
     transient_demand = 0
     for position,(ref,kind,attrs,kids) in enumerate(planned,1):
@@ -543,6 +545,8 @@ def scripts(tree, address, mode, cafile, jar=None, *, policy=None, observations=
         # A skipped classic neither spends execution bytes nor unlocks deferred
         # borrowing. Keep the candidate position and oversized-file diagnostics.
         if kind=="s" and size is not None and size<=MAX_SCRIPT_BYTES and _BLANK_CLASSIC.fullmatch(source):
+            if ref in fetched:
+                empty_responses.add(ref)
             source = size = None
         decoded.append((ref,kind,attrs,source,size,retained))
         # A single source never borrows past the unchanged per-file/source
@@ -661,6 +665,24 @@ def scripts(tree, address, mode, cafile, jar=None, *, policy=None, observations=
                 bindings[path] = None
         if len(plan) == MAX_SCRIPT_COMMANDS:
             break
+    # Load/error belongs to the parser element, not the URL. A failed
+    # script gets no executable identity. Retain the actual execution order
+    # even when an intervening script was not admitted.
+    if refs:
+        executed = {meta["candidate"]:i for i,meta in plan.execution.items()}
+        slots = min(MAX_EXTERNAL_SCRIPTS, MAX_SCRIPT_COMMANDS-len(plan))
+        boundary = 0
+        for defer in (False,True):
+            for candidate,(ref,kind,attrs,_,_,retained) in enumerate(decoded,1):
+                if not slots:
+                    break
+                if (retained and "async" not in attrs) != defer:
+                    continue
+                boundary = executed.get(candidate,boundary)
+                if kind=="s" and "src" in attrs:
+                    loaded = candidate in executed or ref in empty_responses
+                    plan.resource_events.setdefault(boundary,[]).append((ref,loaded))
+                    slots -= 1
     plan.module_paths = {i:path for i,path in plan.module_paths.items() if bindings[path] is not None}
     root_sources = {}
     for index,path in plan.module_paths.items():
@@ -705,6 +727,7 @@ class Realm:
                                         stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, env={})
         self.errors = 0
         self.source_count = len(sources)
+        self.resource_events = {"load":0,"error":0}
         self.nonce_count = sum(bool(a.get("nonce")) for _,tag,a,_ in tree.dom if tag=="script")
         self.failed_sources = []
         self.failed_source_details = []
@@ -722,11 +745,13 @@ class Realm:
             initial = {}
             if parts.scheme=="https" and parts.hostname and storage is not False:
                 initial["webStorage"] = storage or {"local":[], "session":[]}
+            events = getattr(sources,"resource_events",{})
             ready = self.command({**initial,"op":"init","width":width,"height":height,"restricted":restricted,
                           "lockSinks":locked_sinks,
                           "framed":framed is True,
                           "styleElements":style_elements is True,
                           "styleAttributes":style_attributes is True,
+                          "resourceNodes":[node for group in events.values() for node,_ in group],
                           "scriptNodes":list(dict.fromkeys(getattr(sources,"nodes",{}).values())),
                           "tree":tree.dom[0][3], "base":tree.base,
                           "location":{"href":address, "protocol":parts.scheme + ":", "host":parts.netloc,
@@ -758,6 +783,12 @@ class Realm:
                     if self.command({"path":path,"source":source},"r") is not True:
                         raise ValueError("Script process rejected a document module.")
                     registered.add(path)
+            def notify(boundary):
+                for node,loaded in events.get(boundary,()):
+                    if self.command({"op":"scriptEvent","node":node,"loaded":loaded},"e") is True:
+                        self.resource_events["load" if loaded else "error"] += 1
+
+            notify(0)
             # Numeric positions in execution order only. Exception strings, source
             # text and request URLs may contain private document data.
             for index, (kind, source) in enumerate(sources, start=1):
@@ -785,6 +816,7 @@ class Realm:
                     detail.update({key:metadata[key] for key in
                                    ("candidate","external","phase") if key in metadata})
                     self.failed_source_details.append(detail)
+                notify(index)
             if not defer_ready:
                 self.command({"op":"ready"})
         except BaseException:

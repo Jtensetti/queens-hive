@@ -32,7 +32,7 @@
     const mapClear=table=>primordialApply(primordialMapClear,table,[]);
     const lower=value=>primordialApply(primordialLower,value,[]);
     const nodes = new WeakMap(), byId = new Map(), listeners = new WeakMap();
-    const parserScripts = new Map(), executableScripts = new Map();
+    const parserScripts = new Map(), executableScripts = new Map(), resourceScripts = new Map();
     const pendingFrames = new Map(), initialFrames = new Set(), MAX_FRAME_REQUESTS = 16;
     const metaCSPPolicies=wireArray(), metaCSPSeen=new Set();
     let metaCSPBytes=0, metaCSPOverflow=false;
@@ -861,6 +861,7 @@
             }
         }
     }
+    const dispatchResource = EventTarget.prototype.dispatchEvent;
     // Transport cancellation is private state, never a public "abort" listener.
     // Synthetic events and stopImmediatePropagation cannot change a fetch.
     const signals=new WeakMap(), signalKey={}, AbortException=DOMException;
@@ -4049,6 +4050,13 @@
             legacyValues.responseEnd=epoch+message.responseEnd;
             legacyValues.domLoading=epoch+message.age;
             return true;
+        case "scriptEvent": {
+            const node=mapGet(resourceScripts,message.node);
+            if (!node || activeScript || typeof message.loaded!=="boolean") return false;
+            mapSet(resourceScripts,message.node,null);
+            primordialApply(dispatchResource,node,[new Event(message.loaded ? "load" : "error")]);
+            return true;
+        }
         case "currentScript": {
             if (message.node===null) { activeScript=null; return true; }
             if (!Number.isInteger(message.node) || message.node<=0 || message.node>0x7fffffff ||
@@ -4097,6 +4105,13 @@
                     !mapHas(parserScripts,id)) return false;
                 seen.add(id);
                 mapSet(executableScripts,id,mapGet(parserScripts,id));
+            }
+            const resources=message.resourceNodes ?? [];
+            if (!Array.isArray(resources) || resources.length>24) return false;
+            for (const id of resources) {
+                const node=mapGet(parserScripts,id);
+                if (!node || state(node).attrs.src===undefined || mapHas(resourceScripts,id)) return false;
+                mapSet(resourceScripts,id,node);
             }
             mapClear(parserScripts);
             initHistory(message.location,message.base);

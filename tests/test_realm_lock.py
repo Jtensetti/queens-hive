@@ -82,6 +82,14 @@ class RealmLock(unittest.TestCase):
         self.assertEqual(answers[1],{"error":"JavaScript exception"})
         self.assertEqual(answers[2:], [True,True])
 
+    def test_resource_failure_cannot_grant_execution_or_be_replayed(self):
+        tree=[[1,"html",{},[[2,"script",{"src":"/missing"},[]]]]]
+        init=("d",{"op":"init","base":"https://example.test/","location":{},
+                   "tree":tree,"scriptNodes":[],"resourceNodes":[2]})
+        event=("e",{"op":"scriptEvent","node":2,"loaded":False})
+        answers=self.exchange([init,("c",{"node":2,"source":"1"}),event,event])
+        self.assertEqual(answers,[True,{"error":"JavaScript exception"},True,False])
+
     def test_current_script_init_rejects_duplicate_unknown_and_oversized_tables(self):
         scripts=[[n,"script",{},[]] for n in range(3,68)]
         tree=[[1,"html",{},[[2,"body",{},scripts]]]]
