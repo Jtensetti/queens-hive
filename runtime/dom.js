@@ -2352,6 +2352,11 @@
         set srcset(value) { invoke(setAttribute,this,["srcset",tokenString(value)]); }
         get sizes() { return state(this).attrs.sizes ?? ""; }
         set sizes(value) { invoke(setAttribute,this,["sizes",tokenString(value)]); }
+        get fetchPriority() {
+            const hint=(state(this).attrs.fetchpriority ?? "").toLowerCase();
+            return hint==="high" || hint==="low" ? hint : "auto";
+        }
+        set fetchPriority(value) { invoke(setAttribute,this,["fetchpriority",tokenString(value)]); }
         get alt() { return state(this).attrs.alt ?? ""; }
         set alt(value) { invoke(setAttribute,this,["alt",tokenString(value)]); }
         get width() { return imageDimension(state(this).attrs.width); }

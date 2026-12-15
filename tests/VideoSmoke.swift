@@ -154,7 +154,9 @@ struct VideoSmoke {
         controller.present(file: file, from: source)
         guard let panel = controller.window, let root = panel.contentView, let screen = panel.screen,
               let controls = root.subviews.first(where: { $0 is NSStackView }) as? NSStackView,
-              let timeline = controls.arrangedSubviews.compactMap({$0 as? NSSlider}).first else {
+              let timeline = controls.arrangedSubviews.first(where: { $0.identifier?.rawValue == "QueenHiveTimeline" }) as? NSSlider,
+              let volume = controls.arrangedSubviews.first(where: { $0.identifier?.rawValue == "QueenHiveVolume" }) as? NSSlider,
+              let slide = volume.action else {
             fatalError("Missing video player controls (screen available: \(source.screen != nil))")
         }
         precondition(panel.frame == screen.frame, "Video frame \(panel.frame) does not match screen \(screen.frame)")
@@ -269,6 +271,13 @@ struct VideoSmoke {
             precondition(surface.bounds.contains(controls.frame) && timeline.frame.width >= minSeekWidth,
                          "Player \(surface.bounds), strip \(controls.frame), seek \(timeline.frame)")
             precondition(buttons.count == 4 && buttons.allSatisfy { !$0.isHidden && $0.frame.width >= 28 })
+            precondition(volume.isHidden == (surface.bounds.width < 544))
+            if !volume.isHidden {
+                let point = surface.convert(NSPoint(x: volume.bounds.midX, y: volume.bounds.midY), from: volume)
+                let target = controls.hitTest(point)
+                precondition(target === volume || target?.isDescendant(of: volume) == true)
+                precondition(volume.frame.width >= 84 && !volume.frame.intersects(timeline.frame))
+            }
             guard let clock = surface.subviews.first(where: { $0.identifier?.rawValue == "QueenHiveCompactClock" }) as? NSStackView,
                   let label = clock.arrangedSubviews.first as? NSTextField else {
                 fatalError("Missing video time")
@@ -309,7 +318,7 @@ struct VideoSmoke {
         precondition(abs(player.volume - 0.9) < 0.001 && player.rate == 0 && player.isMuted == muted)
         guard let badge = surface.subviews.first(where: { $0.identifier?.rawValue == "QueenHiveCompactClock" }) as? NSStackView,
               let label = badge.arrangedSubviews.first as? NSTextField,
-              let audio = controls.arrangedSubviews.last as? NSButton else { fatalError("Missing volume controls") }
+              let audio = controls.arrangedSubviews.compactMap({ $0 as? NSButton }).last else { fatalError("Missing volume controls") }
         precondition(!badge.isHidden && label.stringValue.contains("90 %"))
         precondition(audio.accessibilityValueDescription()?.contains("90 %") == true)
         try captureControls("inline-volume")
@@ -333,11 +342,27 @@ struct VideoSmoke {
         precondition(fullscreenButtons.allSatisfy { abs($0.frame.width - 44) < 0.01 },
                      "Fullscreen button frames \(fullscreenButtons.map { $0.frame.width }); " +
                      "alignment insets \(fullscreenButtons.map { $0.alignmentRectInsets })")
+        precondition(volume.isContinuous && volume.doubleValue == 90 && volume.accessibilityLabel() == "Videons volym")
+        volume.doubleValue = 37
+        precondition(volume.sendAction(slide, to: volume.target))
+        precondition(abs(player.volume - 0.37) < 0.001 && player.rate == 0 && player.isMuted == muted)
+        precondition(volume.accessibilityValueDescription()?.contains("37 %") == true)
+        try captureControls("fullscreen-volume")
+        volume.doubleValue = 90
+        precondition(volume.sendAction(slide, to: volume.target))
         again.sendEvent(event(125,in:again))
-        precondition(abs(player.volume - 0.8) < 0.001 && !badge.isHidden && label.stringValue.contains("80 %"))
+        precondition(volume.doubleValue == 80 && abs(player.volume - 0.8) < 0.001 && !badge.isHidden && label.stringValue.contains("80 %"))
         again.sendEvent(event(3,in:again))
         precondition(controller.isInline && surface.superview === host && player.currentItem === item)
         precondition(abs(player.volume - 0.8) < 0.001 && player.isMuted == muted && player.rate == 0)
+        guard volume.isHidden, let menu = audio.menu, let half = menu.items.firstIndex(where: { $0.tag == 50 }),
+              let louder = audio.accessibilityCustomActions()?.first(where: { $0.name == "Höj volymen" })?.handler else {
+            fatalError("Missing compact volume menu or accessibility action")
+        }
+        menu.performActionForItem(at: half)
+        precondition(player.volume == 0.5 && menu.items[half].state == .on && player.isMuted == muted)
+        precondition(louder() && abs(player.volume - 0.6) < 0.001 && menu.items[half].state == .off)
+        precondition(player.rate == 0 && player.currentTime().seconds < 0.1)
         for _ in 0..<9 { precondition(controller.handleInlineKey(event(125,in:source))) }
         precondition(player.volume == 0 && audio.toolTip == "Slå på ljud")
         audio.performClick(nil)
@@ -345,6 +370,8 @@ struct VideoSmoke {
         print("PASS volume bounds, focus, accessible feedback and inline/fullscreen round trip")
         precondition(controller.handleInlineKey(event(53,in:source)))
         precondition(!controller.isInline && surface.superview == nil && !fm.fileExists(atPath:file.path))
+        precondition(!louder())
+        print("PASS volume slider, compact speaker menu, accessibility action and playback position")
         print("PASS embedded player, focus, seek, fullscreen round trips and file lifetime")
     }
 }

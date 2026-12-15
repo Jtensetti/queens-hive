@@ -108,6 +108,7 @@ final class VideoPlayerController: NSObject, NSWindowDelegate {
     private let compactClock = NSStackView()
     private let compactStamp = NSTextField(labelWithString: "")
     private lazy var timeline = NSSlider(value: 0, minValue: 0, maxValue: 1, target: self, action: #selector(scrub))
+    private lazy var volume = NSSlider(value: 100, minValue: 0, maxValue: 100, target: self, action: #selector(slideVolume))
     private lazy var play = button("play.fill", "Spela", #selector(toggle))
     private lazy var audio = button("speaker.wave.2.fill", "Stäng av ljud", #selector(mute))
     private lazy var exit = button("xmark", "Stäng videon", #selector(close), fixed: true)
@@ -158,12 +159,32 @@ final class VideoPlayerController: NSObject, NSWindowDelegate {
         bar.alignment = .centerY
         bar.spacing = 2
         bar.edgeInsets = NSEdgeInsets(top: 4, left: 5, bottom: 4, right: 5)
+        timeline.identifier = NSUserInterfaceItemIdentifier("QueenHiveTimeline")
         timeline.isContinuous = false
         timeline.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
         timeline.setAccessibilityLabel("Spola i videon")
         timeline.toolTip = "Spola med ← och →. Tryck 0–9 för att gå till 0–90 %."
         timeline.setAccessibilityHelp(timeline.toolTip)
-        audio.setAccessibilityHelp("Ändra volymen med ↑ och ↓. Slå av eller på ljudet med M.")
+        volume.identifier = NSUserInterfaceItemIdentifier("QueenHiveVolume")
+        volume.isContinuous = true
+        volume.widthAnchor.constraint(equalToConstant: 92).isActive = true
+        volume.toolTip = "Videons volym"
+        volume.setAccessibilityLabel("Videons volym")
+        volume.setAccessibilityHelp("Ändrar endast videons ljudnivå. M slår på eller av ljudet.")
+        audio.setAccessibilityHelp("Ändra volymen med ↑ och ↓ eller högerklicka för att välja nivå.")
+        audio.setAccessibilityCustomActions([-10, 10].map { step in
+            NSAccessibilityCustomAction(name: step < 0 ? "Sänk volymen" : "Höj volymen") { [weak self] in
+                guard let self else { return false }
+                return self.setVolume(self.volumePercent + step)
+            }
+        })
+        let levels = NSMenu(title: "Videons volym")
+        for level in [0, 25, 50, 75, 100] {
+            let item = levels.addItem(withTitle: "Volym \(level) %", action: #selector(pickVolume(_:)), keyEquivalent: "")
+            item.target = self
+            item.tag = level
+        }
+        audio.menu = levels
         stamp.font = .monospacedDigitSystemFont(ofSize: 13, weight: .medium)
         stamp.textColor = .white
         stamp.setContentHuggingPriority(.required, for: .horizontal)
@@ -180,6 +201,7 @@ final class VideoPlayerController: NSObject, NSWindowDelegate {
         bar.addArrangedSubview(timeline)
         bar.addArrangedSubview(stamp)
         bar.addArrangedSubview(audio)
+        bar.addArrangedSubview(volume)
         for view in [bar, exit, expand, compactClock] as [NSView] {
             view.wantsLayer = true
             view.layer?.backgroundColor = NSColor(white: 0.09, alpha: 0.87).cgColor
@@ -227,6 +249,10 @@ final class VideoPlayerController: NSObject, NSWindowDelegate {
         let scale = max(1, 196 / frame.width, 112 / frame.height)
         guard scale.isFinite else { close(); return }
         stamp.isHidden = frame.width < 416
+        if frame.width < 544, surface.window?.firstResponder === volume {
+            surface.window?.makeFirstResponder(surface)
+        }
+        volume.isHidden = frame.width < 544
         // Reserve 48 pt for seeking, 16 for margins, 10 for padding and 8 for spacing.
         let buttonWidth = max(28, min(44, floor((frame.width - 82) / 4)))
         for width in transportWidths { width.constant = buttonWidth }
@@ -270,6 +296,7 @@ final class VideoPlayerController: NSObject, NSWindowDelegate {
         controlsBottom.constant = -40
         for width in transportWidths { width.constant = 44 }
         stamp.isHidden = false
+        volume.isHidden = false
         icon(expand, "arrow.down.right.and.arrow.up.left", "Lämna helskärm")
         panel.contentView = surface
         panel.setFrame(screen.frame, display: false)
@@ -459,14 +486,11 @@ final class VideoPlayerController: NSObject, NSWindowDelegate {
             if !event.isARepeat { toggleScreen() }
         case 49 where !(surface.window?.firstResponder is NSButton):
             if !event.isARepeat { toggle() }
-        case 123: back()
-        case 124: forwardTen()
+        case 123, 124:
+            if surface.window?.firstResponder === volume { return false }
+            if event.keyCode == 123 { back() } else { forwardTen() }
         case 125, 126:
-            guard player.currentItem?.status == .readyToPlay else { return false }
-            let level = volumePercent + (event.keyCode == 125 ? -10 : 10)
-            player.volume = Float(min(100, max(0, level))) / 100
-            volumeUntil = ProcessInfo.processInfo.systemUptime + 1.4
-            updateAudio()
+            return setVolume(volumePercent + (event.keyCode == 125 ? -10 : 10))
         case 46: if !event.isARepeat { mute() }
         default: return false
         }
@@ -483,14 +507,32 @@ final class VideoPlayerController: NSObject, NSWindowDelegate {
         }
     }
 
+    @objc private func slideVolume() { setVolume(Int(volume.doubleValue.rounded())) }
+    @objc private func pickVolume(_ item: NSMenuItem) { setVolume(item.tag) }
+
+    @discardableResult private func setVolume(_ level: Int) -> Bool {
+        guard player.currentItem?.status == .readyToPlay else { return false }
+        player.volume = Float(min(100, max(0, level))) / 100
+        reveal()
+        volumeUntil = lastInput + 1.4
+        updateAudio()
+        return true
+    }
+
     private func updateAudio(notify: Bool = true) {
         let silent = player.isMuted || player.volume == 0
         icon(audio, silent ? "speaker.slash.fill" : "speaker.wave.2.fill",
              silent ? "Slå på ljud" : "Stäng av ljud")
-        audio.setAccessibilityValueDescription("Volym \(volumePercent) %" + (player.isMuted ? ", avstängt" : ""))
+        let percent = volumePercent
+        let value = "\(percent) %" + (player.isMuted ? ", avstängt" : "")
+        audio.setAccessibilityValueDescription("Volym " + value)
+        volume.doubleValue = Double(percent)
+        volume.setAccessibilityValueDescription(value)
+        for item in audio.menu?.items ?? [] { item.state = item.tag == percent ? .on : .off }
         if notify {
             updateClock()
             NSAccessibility.post(element: audio, notification: .valueChanged)
+            if !volume.isHidden { NSAccessibility.post(element: volume, notification: .valueChanged) }
         }
     }
 

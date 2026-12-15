@@ -283,6 +283,31 @@ def capture_pictures(Session, rows, url, png):
                     film.assert_not_called()
                     if not all(row[k] for k in ("same_png","selected","click","back","requests_match")):
                         row["failure"] = "picture mismatch"
+                # The same pixels and target must survive 20 later images
+                # even when the first link has no src and only a density set.
+                tail = "".join(f'<img width="16" src="{n}.png" alt="">' for n in range(20))
+                direct_card = f'<img src="{name}" width="{size}" alt="Play">'
+                responsive = f'<img srcset="{name} 1x, retina.png 2x" width="{size}" alt="Play">'
+                for suffix,card_html in (("-queue-direct",direct_card),("-queue",responsive)):
+                    load.reset_mock()
+                    fetch.return_value = Reply(markup % card_html + tail,url,"text/html","","","")
+                    with closing(Session(url,"compatible",BUNDLE/"hive-page",width=width,height=800)) as queued:
+                        page = queued.render(preview=lambda _:None)
+                        target = next(r for r in page["runs"] if r["kind"]=="image")
+                        frame = capture_stage(suffix,queued,page)
+                        if (load.call_count!=20 or target["image"]!=name or target["href"]!=url+"watch"
+                                or "19.png" in page["images"] or "retina.png" in page["images"]):
+                            raise ValueError("Thumbnail not admitted in paint order")
+                        if suffix=="-queue-direct":
+                            control = frame
+                        else:
+                            row["queue_same_png"] = frame == control
+                            watch = queued.click(target["target"])
+                            row["queue_click"] = watch["address"]==url+"watch" and any(
+                                r.get("videoURL")==url+"movie.mp4" for r in watch["runs"])
+                            if not row["queue_same_png"] or not row["queue_click"]:
+                                row["failure"] = "thumbnail queue mismatch"
+                film.assert_not_called()
         except Exception as exc:
             row["failure"] = type(exc).__name__
 

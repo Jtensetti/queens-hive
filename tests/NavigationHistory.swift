@@ -81,8 +81,14 @@ import Foundation
              "size":"normal","anchor":"","align":"start","family":"","image":"","indent":0,
              "bold":false,"italic":false,"mono":false,"pre":false]
         }
+        var movie = row("",kind:"image")
+        movie["node"] = 1
+        movie["videoURL"] = "https://library.test/demo.mp4"
         for (status,provisional,runs,showsPolicy) in [
             (200,false,[row("  ")],true), (200,true,[],false), (403,false,[],false),
+            (429,false,[],false), (200,false,[movie],false),
+            (200,false,[row("",kind:"image",href:"https://library.test/clip")],false),
+            (200,false,[row("Träff",href:"https://library.test/clip")],false),
             (200,false,[row("Spela")],false), (200,false,[row("",kind:"input")],false),
             (200,false,[row("Förhandsbild",kind:"image")],false)
         ] {
@@ -107,12 +113,36 @@ import Foundation
                 limited["title"] = "Verify you are human"
                 let check = try JSONDecoder().decode(Page.self,from:JSONSerialization.data(withJSONObject:limited))
                 precondition(check.siteSearch == nil)
+                let tab = Tab()
+                let entry = "https://library.test/"
+                tab.visit(entry)
+                tab.y = 42
+                tab.visit(address,siteSearch:true)
+                tab.accept(result,isSearch:false)
+                precondition(tab.siteSearchStopped == showsPolicy)
+                tab.accept(check,isSearch:false)
+                precondition(!tab.siteSearchStopped)
+                tab.accept(result,isSearch:false)
+                precondition(tab.historyStep(-1) == .load)
+                tab.index -= 1
+                precondition(tab.beginLoad(restoring:true) && tab.address == entry && tab.y == 42)
+                precondition(!tab.siteSearchStopped && tab.historyStep(1) == .load)
+                tab.index += 1
+                precondition(tab.beginLoad(restoring:true) == (result.refusal == nil))
+                tab.loading = false
+                tab.accept(result,isSearch:false)
+                precondition(tab.siteSearchStopped == showsPolicy)
+                tab.index -= 1
+                tab.visit(address)
+                tab.accept(result,isSearch:false)
+                precondition(!tab.siteSearchStopped)
                 precondition((result.emptyNotice?.contains(phrase) == true) == showsPolicy)
                 precondition((result.scriptSizeNotice != nil) == (status == 200 && !provisional))
                 if !showsPolicy { precondition(result.emptyNotice == result.accessNotice) }
             }
         }
         print("PASS restricted script notice only on empty final documents")
+        print("PASS site search response, usable results, challenges, Back, Forward and history pruning")
         let split = [row("Veri"), row("fy you\n"), row("are\u{00a0}human")]
         let cases: [(Int,String,[[String:Any]],Bool)] = [
             (403,"Response",[],false), (429,"Response",[],false),

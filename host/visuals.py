@@ -26,7 +26,7 @@ def width_srcset(value):
 _SLOT = re.compile(r"(?:(\((?:min|max)-width\s*:\s*[0-9.]+(?:px|em|rem)\))\s+)?([0-9]{1,5}(?:\.[0-9]{1,3})?)(px|vw)",re.I|re.ASCII)
 
 
-def responsive_source(attrs, width):
+def _width_candidate(attrs, width):
     """Select an ordinary width candidate at 1x. Unsupported sizes default to 100vw."""
     variants = width_srcset(attrs["srcset"])
     if not variants:
@@ -50,12 +50,12 @@ def responsive_source(attrs, width):
 _DENSITY = re.compile(r"([^\s,]{1,2048})(?:[ \t\r\n\f]+([0-9]{1,3}(?:\.[0-9]{1,3})?)x)?")
 
 
-def _picture_candidate(attrs, width):
+def responsive_source(attrs, width, *, image=True):
     value = attrs.get("srcset","")
     if not value or len(value)>16384 or value.count(",")>=32:
         return None
     if value.rstrip().endswith("w"):
-        return responsive_source(attrs,width)
+        return _width_candidate(attrs,width)
     densities = {}
     for part in value.split(","):
         match = _DENSITY.fullmatch(part.strip())
@@ -65,6 +65,8 @@ def _picture_candidate(attrs, width):
         if not scale or scale in densities:
             return None
         densities[scale] = match[1]
+    if image and (fallback := attrs.get("src","").strip()):
+        densities.setdefault(1,fallback)
     chosen = min((d for d in densities if d>=1),default=max(densities))
     return densities[chosen],None
 
@@ -82,7 +84,7 @@ def picture_sources(tree, parent, width, supported):
         media = attrs.get("media","").strip()
         if (kind and kind not in supported) or len(media)>2048 or (media and not screen(media,width)):
             continue
-        candidate = _picture_candidate(attrs,width)
+        candidate = responsive_source(attrs,width,image=False)
         if candidate:
             selected = (candidate,attrs.get("width","").strip())
 

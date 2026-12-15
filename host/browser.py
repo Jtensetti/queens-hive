@@ -1774,7 +1774,8 @@ class Session:
             # on the upgraded URL even when both spellings occur together.
             refs = {k:self.nonce_policy.image_reference(v) for k,v in refs.items()}
         if videos:
-            refs = media.insert_posters(tree,runs,refs,videos,self.nonce_policy)
+            media.insert_posters(tree,runs,refs,videos,self.nonce_policy)
+        refs = media.image_order(tree,runs,refs,self.engine) if refs else {}
         title = " ".join("".join(tree.titles).split())[:256]
         submit_targets = {}
         for node, button in self.form_buttons.items():
@@ -1814,13 +1815,13 @@ class Session:
             painted = [r.copy() for r in runs] if provisional else runs
             images = {}
             budget = 10*1024*1024
+            for k,url in refs.items():
+                if k in pictures and url not in images and len(pictures[k])<=budget:
+                    images[url] = base64.b64encode(pictures[k]).decode("ascii")
+                    budget -= len(pictures[k])
             for r in painted:
                 if r["kind"]=="image" or r.get("visual")=="tile":
-                    k = r["image"]
-                    url = refs.get(k,"")
-                    if k in pictures and url not in images and len(pictures[k])<=budget:
-                        images[url] = base64.b64encode(pictures[k]).decode("ascii")
-                        budget -= len(pictures[k])
+                    url = refs.get(r["image"],"")
                     r["image"] = url if url in images else ""
             return dict(httpStatus=self.http_status,continuation=destination,scrollIndex=None if provisional else scroll_index,
                         responsive=tree.responsive or self.realm is not None,submitTargets=submit_targets,address=self.document_url,title=title or urlsplit(self.address).hostname or self.address,
@@ -1850,7 +1851,7 @@ class Session:
                         page["pendingSearchTargets"].append(node)
             preview(page)
 
-        pictures = self.resources(((k,v) for k,v in refs.items() if v),self.pictures,IMAGES,20,2*1024*1024,
+        pictures = self.resources(refs.items(),self.pictures,IMAGES,20,2*1024*1024,
                                   preview=publish if preview else None,observations=image_observations)
         page = frame(pictures)
         site_search.discover(self,page)

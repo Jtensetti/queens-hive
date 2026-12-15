@@ -1,5 +1,6 @@
 """User-initiated same-origin MP4 downloads. Never give AVFoundation a web URL."""
 import json
+import subprocess
 import sys
 import time
 from urllib.parse import urljoin, urlsplit
@@ -127,14 +128,38 @@ def insert_posters(tree, runs, refs, videos, policy):
         del image["videoURL"]
         painted[-1] = image
         painted.append(control)
-    if len(painted) == len(runs):
-        return refs
-    runs[:] = painted
-    # A poster at the top must not lose the shared image budget to images
-    # further down the page merely because it was discovered last.
-    ordered = {r["image"]:refs[r["image"]] for r in runs if r.get("image") in refs}
-    ordered.update(refs)
-    return ordered
+    if len(painted) != len(runs):
+        runs[:] = painted
+
+
+def image_order(tree, runs, refs, engine):
+    # srcset-only images and posters can be discovered after ordinary src
+    # entries. Recover their paint order before the shared request limit.
+    keys = {}
+    hinted = False
+    for r in runs:
+        k = r.get("image")
+        if not k or k not in refs or k in keys or not refs[k]:
+            continue
+        _,tag,attrs,_ = tree.dom[r["node"]]
+        hint = attrs.get("fetchpriority","") if tag=="img" else ""
+        keys[k] = hint if hint.isascii() and len(hint) <= 4 else ""
+        hinted |= bool(keys[k])
+    ordered = list(keys)
+    if hinted and 1 < len(keys) <= 4096:
+        # Send only bounded priority hints. The helper has no access to the
+        # URLs and can only permute requests already selected for this frame.
+        try:
+            request = "image-order " + json.dumps(list(keys.values()))
+            answer = subprocess.run([engine.with_name("hive-commands")],input=request.encode(),
+                                    capture_output=True,check=True,timeout=1,env={})
+            ids = json.loads(answer.stdout)
+            if (isinstance(ids,list) and len(ids)==len(ordered) and all(type(i) is int for i in ids)
+                    and set(ids)==set(range(len(ordered)))):
+                ordered = [ordered[i] for i in ids]
+        except (OSError,ValueError,subprocess.SubprocessError):
+            pass
+    return {k:refs[k] for k in ordered}
 
 
 def download(address, url, mode, cafile=None):

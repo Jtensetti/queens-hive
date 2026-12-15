@@ -92,6 +92,7 @@ final class Browser: NSObject, NSApplicationDelegate, NSWindowDelegate, NSTextFi
     private lazy var switchSearch = NSButton(title:"Byt sökmotor…",target:self,action:#selector(editSearch))
     private let errorLabel = NSTextField(wrappingLabelWithString: "")
     private let emptyPanel = NSStackView()
+    private let emptyHeading = NSTextField(labelWithString:"")
     private let emptyDetail = NSTextField(wrappingLabelWithString: "")
     private lazy var emptyBack = NSButton(title:"Gå tillbaka",target:self,action:#selector(back))
     private let sitePanel = NSStackView()
@@ -364,8 +365,7 @@ final class Browser: NSObject, NSApplicationDelegate, NSWindowDelegate, NSTextFi
         errorLabel.textColor = .labelColor; errorLabel.font = .systemFont(ofSize: 16)
         errorLabel.drawsBackground = true; errorLabel.backgroundColor = .windowBackgroundColor
         errorLabel.isSelectable = true; errorLabel.isHidden = true
-        let heading = NSTextField(labelWithString:"Sidan kunde inte visas")
-        heading.font = .systemFont(ofSize:20,weight:.semibold)
+        emptyHeading.font = .systemFont(ofSize:20,weight:.semibold)
         emptyDetail.font = .systemFont(ofSize:14)
         emptyDetail.alignment = .center
         emptyDetail.setContentCompressionResistancePriority(.defaultLow,for:.horizontal)
@@ -380,7 +380,7 @@ final class Browser: NSObject, NSApplicationDelegate, NSWindowDelegate, NSTextFi
         emptyPanel.edgeInsets = NSEdgeInsets(top:20,left:16,bottom:20,right:16)
         emptyPanel.wantsLayer = true; emptyPanel.layer?.cornerRadius = 16
         emptyPanel.layer?.backgroundColor = NSColor.windowBackgroundColor.cgColor
-        emptyPanel.addArrangedSubview(heading)
+        emptyPanel.addArrangedSubview(emptyHeading)
         emptyPanel.addArrangedSubview(emptyDetail)
         siteCaption.font = .systemFont(ofSize:13,weight:.medium)
         siteCaption.lineBreakMode = .byTruncatingMiddle
@@ -539,6 +539,7 @@ final class Browser: NSObject, NSApplicationDelegate, NSWindowDelegate, NSTextFi
     // frame, so observe it at delivery rather than retaining it in Page.
     var observeScroll: ((Double)->Void)?
     var interceptSiteSearch: ((String)->Void)?
+    var offlineSitePages: [Page]?
 
     // Exercise the real controls with an offline response in a disposable tab.
     func withTestPage(_ page: Page, requested: String? = nil, check: (Tab) -> Void) {
@@ -652,11 +653,14 @@ final class Browser: NSObject, NSApplicationDelegate, NSWindowDelegate, NSTextFi
         switchSearch.isHidden = !canEdit || needsRecovery || !limitedScripts
         errorLabel.stringValue = tab.error ?? (blockedSearch ? emptyMessage : nil) ?? ""
         errorLabel.isHidden = tab.loading || errorLabel.stringValue.isEmpty
-        let detail = tab.loading || tab.error != nil || blockedSearch ? "" : (emptyMessage ?? "")
+        let stopped = tab.siteSearchStopped
+        emptyHeading.stringValue = stopped ? "Sökningen skickades" : "Sidan kunde inte visas"
+        let prefix = stopped ? "Queen’s Hive kunde inte visa sökresultatet. " : ""
+        let detail = tab.loading || tab.error != nil || blockedSearch ? "" : prefix + (emptyMessage ?? "")
         let changed = detail != emptyDetail.stringValue
         emptyDetail.stringValue = detail
         emptyBack.isEnabled = backButton.isEnabled
-        let search = !detail.isEmpty && tab.page?.address == tab.address ? tab.page?.siteSearch : nil
+        let search = !stopped && !detail.isEmpty && tab.page?.address == tab.address ? tab.page?.siteSearch : nil
         if searchTab !== tab || search != siteSearch { clearSiteQuery() }
         searchTab = tab
         siteSearch = search
@@ -701,6 +705,12 @@ final class Browser: NSObject, NSApplicationDelegate, NSWindowDelegate, NSTextFi
         }
         let generation = t.sequence
         if t === tab { display() }
+        #if QH_SMOKE
+        if let pages = offlineSitePages {
+            received(pages.first { $0.address == t.address },error:nil,in:t)
+            return
+        }
+        #endif
         guard let dir = Bundle.main.resourceURL else { return }
         let choices: [String?] = [dir.appendingPathComponent("python/bin/python3.15").path, ProcessInfo.processInfo.environment["QH_PYTHON"], "/opt/homebrew/opt/python@3.15/bin/python3.15",
                        "/usr/local/opt/python@3.15/bin/python3.15","/Library/Frameworks/Python.framework/Versions/3.15/bin/python3.15"]
@@ -1000,15 +1010,15 @@ final class Browser: NSObject, NSApplicationDelegate, NSWindowDelegate, NSTextFi
         tab.y = y
     }
 
-    private func visit(_ address: String, fromPage: Bool = false) {
+    private func visit(_ address: String, fromPage: Bool = false, siteSearch: Bool = false) {
         if !fromPage, let url = URL(string:address), url.scheme == "https", url.pathExtension.lowercased() == "mp4" {
             startVideo(page:address,url:address)
             return
         }
         tab.initiator = fromPage ? Workspaces.site(tab.address) ?? "" : ""
-        let replacing = fromPage && tab.page?.continuation == address
+        let replacing = fromPage && !siteSearch && tab.page?.continuation == address
         rememberScroll()
-        tab.visit(address,replacing:replacing); load(tab)
+        tab.visit(address,replacing:replacing,siteSearch:siteSearch); load(tab)
     }
     private func select(_ i: Int) {
         guard tabs.indices.contains(i), i != selected else { return }
@@ -1161,7 +1171,7 @@ final class Browser: NSObject, NSApplicationDelegate, NSWindowDelegate, NSTextFi
         #if QH_SMOKE
         if let interceptSiteSearch { interceptSiteSearch(address); return }
         #endif
-        visit(address,fromPage:true)
+        visit(address,fromPage:true,siteSearch:true)
     }
 
     @objc private func openPalette() {

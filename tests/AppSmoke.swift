@@ -100,6 +100,18 @@ final class Probe {
         }
     }
 
+    private func checkSiteStop(_ root: NSView) -> NSButton {
+        root.layoutSubtreeIfNeeded()
+        let visible = descendants(root).filter { !$0.isHiddenOrHasHiddenAncestor }
+        let labels = visible.compactMap { ($0 as? NSTextField)?.stringValue }
+        guard labels.contains("Sökningen skickades"),
+              labels.contains(where: { $0.contains("kunde inte visa sökresultatet") }),
+              !visible.contains(where: { $0.identifier?.rawValue == "QueenHiveSiteSearch" }),
+              let back = visible.compactMap({$0 as? NSButton}).first(where: { $0.title == "Gå tillbaka" }),
+              back.isEnabled else { fail("Missing site search outcome or Back action") }
+        return back
+    }
+
     private func testSearchRecovery(_ browser: Browser, _ views: [NSView], _ palette: NSTextField, _ navigate: (String) -> Void) {
         let query = "bibliotek i Trelleborg"
         guard let address = SearchProvider.mojeek.address(for:query),
@@ -232,6 +244,29 @@ final class Probe {
             }
         }
         print("PASS explicit same-origin site search, address overlay and provider isolation")
+        limited["address"] = "https://media.test/find?q=hav"
+        guard let stopData = try? JSONSerialization.data(withJSONObject:limited),
+              let stopped = try? JSONDecoder().decode(Page.self,from:stopData) else { fail("Invalid search response") }
+        browser.withTestPage(searchable) { sample in
+            browser.offlineSitePages = [searchable,stopped]
+            defer { browser.offlineSitePages = nil }
+            root.layoutSubtreeIfNeeded()
+            guard let field = descendants(panel).compactMap({$0 as? NSTextField}).first(where: {
+                $0.identifier?.rawValue == "QueenHiveSiteSearch"
+            }) else { fail("Missing local site field") }
+            submitSearch("hav",in:field)
+            let back = checkSiteStop(root)
+            guard sample.address == stopped.address, sample.task == nil, root.bounds.contains(panel.frame)
+                else { fail("Incorrect site search response") }
+            capture(root,"empty-site-search-response")
+            back.performClick(nil)
+            root.layoutSubtreeIfNeeded()
+            guard sample.address == searchable.address, sample.historyStep(1) == .load,
+                  !field.isHiddenOrHasHiddenAncestor, field.stringValue.isEmpty,
+                  !sample.siteSearchStopped, picker.titleOfSelectedItem == original
+                else { fail("Back failed to restore site search") }
+        }
+        print("PASS empty site search response, Back to original form and no repeated search")
         var failed = empty
         failed["javascript"] = "active"
         failed["scriptErrors"] = 1
@@ -827,7 +862,7 @@ final class Probe {
         case -2:
             guard let panel = app.windows.first(where: { $0.title == "Video – Queen’s Hive" }),
                   let root = panel.contentView, let screen = panel.screen,
-                  descendants(root).contains(where: { (($0 as? NSSlider)?.doubleValue ?? 0) > 0 }) else { return }
+                  descendants(root).contains(where: { $0.identifier?.rawValue == "QueenHiveTimeline" && (($0 as? NSSlider)?.doubleValue ?? 0) > 0 }) else { return }
             guard panel.frame == screen.frame else { fail("Video does not fill screen") }
             guard movieStep != .capturing,
                   let layer = root.subviews.compactMap({ $0.layer as? AVPlayerLayer }).first,
@@ -1197,16 +1232,30 @@ final class Probe {
                 return
             }
             click("Bakåt")
-        case 100,101:
+        case 100,101,102:
             guard let page = browser.settledPage, palette.isHidden else { return }
             guard Workspaces.site(page.address) == "https://www.youtube.com", page.httpStatus == 200,
                   page.refusal == nil else { print("MEDIA no verified same-site document"); exit(0) }
             let linked = page.runs.filter { $0.kind == "image" && !$0.image.isEmpty && !$0.href.isEmpty }
             print("MEDIA step \(step) linked images \(linked.count), players \(page.runs.filter { $0.videoURL != nil }.count)")
+            if step == 102 {
+                guard page.address == "https://www.youtube.com/" else { fail("Back did not restore site entry") }
+                if page.siteSearch != nil {
+                    guard views.contains(where: {
+                        $0.identifier?.rawValue == "QueenHiveSiteSearch" && !$0.isHiddenOrHasHiddenAncestor &&
+                        ($0 as? NSTextField)?.stringValue == ""
+                    }) else { fail("Missing clean site form after Back") }
+                }
+                capture(canvas.window?.contentView,"youtube-back-window")
+                print("MEDIA Back restored site entry after empty search response")
+                exit(0)
+            }
             if step == 101 {
                 guard page.address == expectedHit else { print("MEDIA destination changed"); exit(0) }
                 capture(canvas.window?.contentView,"youtube-search-window")
-                exit(0)
+                guard page.emptyNotice != nil, let root = canvas.window?.contentView else { exit(0) }
+                checkSiteStop(root).performClick(nil)
+                break
             }
             capture(canvas.window?.contentView,"youtube-entry-window")
             let query = "Big Buck Bunny Blender Foundation"

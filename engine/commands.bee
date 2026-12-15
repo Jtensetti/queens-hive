@@ -53,8 +53,18 @@ fn palette(source: Text) -> Text =
     let visible_limit = if begins_with(strip(request.query), ":") then tally(choices) else pick_low(tally(choices), 8)
     write_json([choices[i] for i in steps(visible_limit)])
 
-let source = read_input()
-print if begins_with(strip(source), "[") then write_json(search_query(source)) else palette(source)
+fn image_order(source: Text) -> List[Int] =
+    let hints: List[Text] = read_json(source)
+    let priorities = [quiet(h) for h in hints]
+    let indices = steps(tally(hints))
+    let high = [i for i in indices where (priorities[i] ?? "") == "high"]
+    let normal = [i for i in indices where not ((priorities[i] ?? "") in ["high","low"])]
+    let low = [i for i in indices where (priorities[i] ?? "") == "low"]
+    high + normal + low
 
+let source = read_input()
+print if begins_with(source, "image-order ") then write_json(image_order(suffix(source, "image-order "))) else if begins_with(strip(source), "[") then write_json(search_query(source)) else palette(source)
+
+example image_order("[\"Low\",\"auto\",\"HIGH\",\"high \"]") == [2,1,3,0]
 example destination("example.org") == "https://example.org"
 example destination("hive:keys") == "hive:keys"

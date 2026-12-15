@@ -95,7 +95,12 @@ class ResponsiveMedia(unittest.TestCase):
     def test_srcset_only_and_unusable_candidates(self):
         self.render('<img srcset="a.png 240w, b.png 720w" sizes="210px">')
         self.assertEqual(self.requests,[BASE+"a.png"])
-        for bad in ("a 1x, b 2x","a 640w,b 640w","data:image/png;base64,aa 800w","a 200w, b"):
+        for value, expected in [("a 1x, b 2x","a"),("b 2x","fallback"),("a, b 2x","a")]:
+            self.render(f'<img src="fallback" srcset="{value}">')
+            self.assertEqual(self.requests,[BASE+expected])
+        self.render('<img srcset="big 3x, medium 2x">')
+        self.assertEqual(self.requests,[BASE+"medium"])
+        for bad in ("a 1x, b 1x","a 1x, b 2w","a 640w,b 640w","data:image/png;base64,aa 800w","a 200w, b"):
             self.render(f'<img src="fallback" srcset="{bad}">')
             self.assertEqual(self.requests,[BASE+"fallback"])
         self.render(CARD.replace("<img","<img hidden"))

@@ -36,6 +36,10 @@ struct PageLink: Decodable {
 }
 
 struct Run: Decodable {
+    var canShowImageLink: Bool {
+        kind == "image" && visual == nil && href.hasPrefix("https://")
+    }
+
     // A final bitmap can fail both in transit and at native decode time.
     // Keep an otherwise unnamed link reachable without duplicating its caption.
     static func missingImageLinks(_ runs: [Run], decoded: (String) -> Bool) -> Set<Int> {
@@ -45,8 +49,7 @@ struct Run: Decodable {
             if !run.data.trimmingCharacters(in:.whitespacesAndNewlines).isEmpty ||
                (run.kind == "image" && decoded(run.image)) {
                 named.insert(run.href)
-            } else if run.kind == "image", run.visual == nil, missing[run.href] == nil,
-                      run.href.hasPrefix("https://") {
+            } else if run.canShowImageLink, missing[run.href] == nil {
                 missing[run.href] = i
             }
         }
@@ -218,7 +221,8 @@ struct Page: Decodable {
     var emptyNotice: String? {
         guard provisional != true, (frames?.isEmpty ?? true), !runs.contains(where: { run in
             if run.kind == "input" || run.kind == "toggle" { return true }
-            if run.kind == "image" && !run.image.isEmpty { return true }
+            if run.node != nil && run.videoURL?.isEmpty == false { return true }
+            if run.kind == "image" && (!run.image.isEmpty || run.canShowImageLink) { return true }
             return (run.kind == "text" || run.kind == "image") &&
                 !run.data.trimmingCharacters(in:.whitespacesAndNewlines).isEmpty
         }) else { return nil }
@@ -286,6 +290,13 @@ final class Tab {
 
     private(set) var history = ["hive:home"]
     private var offsets: [CGFloat] = [0]
+    // Remember the action, never a second copy of the query.
+    private var siteSearchEntries = IndexSet()
+    var siteSearchStopped: Bool {
+        guard siteSearchEntries.contains(index), !loading, error == nil, let page,
+              page.address == address, page.httpStatus == 200, page.refusal == nil else { return false }
+        return page.emptyNotice != nil
+    }
     var index = 0
     var requestAddress: String { history[index] }
     // The displayed document always owns its real origin. A redirected
@@ -387,25 +398,28 @@ final class Tab {
 
     private func pruneForward() {
         let forward = (index + 1)..<history.endIndex
+        siteSearchEntries.remove(integersIn:forward)
         offsets.removeSubrange(forward)
         history.removeSubrange(forward)
     }
 
-    func visit(_ address: String, replacing: Bool = false) {
+    func visit(_ address: String, replacing: Bool = false, siteSearch: Bool = false) {
         redirectedSearchIndex = nil
-        if !refusals.isEmpty && (replacing || requestAddress != address) {
+        if !refusals.isEmpty && (replacing || siteSearch || requestAddress != address) {
             let last = replacing ? index - 1 : index
             refusals = refusals.filter { $0.key <= last }
         }
         if replacing {
             pruneForward()
             history[index] = address
-        } else if requestAddress != address {
+        } else if siteSearch || requestAddress != address {
             pruneForward()
             history.append(address)
             offsets.append(0)
             index += 1
         }
+        if siteSearch { siteSearchEntries.insert(index) }
+        else { siteSearchEntries.remove(index) }
         y = 0
     }
 

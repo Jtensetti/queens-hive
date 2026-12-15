@@ -122,10 +122,15 @@ class Progressive(unittest.TestCase):
         self.assertEqual([r.get("visual") for r in page["runs"] if r["kind"] in ("image","input")],
                          [None,"cover","search"])
 
-    def test_ambiguous_responsive_cover_is_not_compacted(self):
+    def test_density_cover_is_not_compacted(self):
         html = """<div style=\"background-image:url(/placeholder.png)\">
   <img src=\"/fallback.png\" width=\"1280\" alt=\"Harbour\" srcset=\"/one.png 1x, /two.png 2x\">
 </div>"""
+        frame, = self.run_job(html=html,expected=("placeholder.png","one.png"))
+        page = json.loads(frame)
+        self.assertEqual([r["image"] for r in page["runs"] if r["kind"]=="image"],
+                         ["/placeholder.png","/one.png"])
+        html = html.replace("2x","1x")
         frame, = self.run_job(html=html,expected=("placeholder.png","fallback.png"))
         page = json.loads(frame)
         self.assertEqual([r["image"] for r in page["runs"] if r["kind"]=="image"],
