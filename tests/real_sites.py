@@ -524,6 +524,8 @@ def media_entry(url):
                     policy_obstacles=policy_obstacles(session), script_sources=source_counts(session,scripts),
                     locked_sinks=bool(session.nonce_policy and session.nonce_policy.locked_sinks),
                     script_commands=session.realm.source_count if session.realm else 0,
+                    parser_nonce_scripts=session.realm.nonce_count if session.realm else None,
+                    failed_commands=session.realm.failed_sources if session.realm else [],
                     javascript=page["javascript"], errors=page["scriptErrors"],
                     scripts=len(scripts), nonce_scripts=sum(bool(a.get("nonce")) for a in scripts),
                     script_requests=len(session.script_loads), script_limit=bool(session.script_source_limit),

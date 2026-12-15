@@ -237,6 +237,18 @@ class FailureReport(unittest.TestCase):
 
 
 class MediaEntry(unittest.TestCase):
+    def test_parser_counts_survive_nonce_removal_without_saving_tokens_or_errors(self):
+        from real_sites import media_entry
+        url="https://example.test/"
+        html='<script nonce="cHJpdmF0ZQ==">throw Error("private")</script>'
+        policy="require-trusted-types-for 'script'; script-src 'nonce-cHJpdmF0ZQ=='"
+        with patch("browser.fetch",return_value=Reply(html,url,"text/html","","","",True,(policy,))):
+            row=media_entry(url)
+        self.assertEqual((row["parser_nonce_scripts"],row["nonce_scripts"]),(1,0))
+        self.assertEqual((row["script_commands"],row["failed_commands"]),(1,[1]))
+        self.assertNotIn("cHJpdmF0ZQ",str(row))
+        self.assertNotIn("private",str(row))
+
     def test_distinguishes_policy_layout_and_source_without_recording_values(self):
         from real_sites import media_entry
         url="https://example.test/"

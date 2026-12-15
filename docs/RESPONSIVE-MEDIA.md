@@ -15,6 +15,10 @@ Skriv `:` i adressfältet för alla 15 kommandon. Pil upp från första raden g�
 | ![Kortkommandon avklippta](results/palette-7a34574/before-start.png) | ![Läsbara kortkommandon](results/palette-7a34574/after-start.png) |
 | ![Sista raden utanför spalten](results/palette-7a34574/before-end.png) | ![Hela sista raden syns](results/palette-7a34574/after-end.png) |
 
-Bildvalet stämde i 24/24 isolerade fall men bara 12 fick hämtas. Videovy och Bakåt fungerar med ett befintligt videoelement. Dynamisk video via innerHTML, uppspelning på YouTube och Pornhub samt strömning återstår.
+Bildvalet stämde i 24/24 isolerade fall men bara 12 fick hämtas. I det lokala provet med `createElement` fungerade sökning, miniatyr, videokontroll och Bakåt vid 0/3 bredder i 51cab96 och 3/3 i [a7f4fb4](https://github.com/Jtensetti/queens-hive/actions/runs/49503151727) vid 390, 1 024 och 1 440 px. Provet hämtade ingen video. Uppspelning, strömning och video via `innerHTML` återstår.
+
+[Liveprov 4de7f2e](https://github.com/Jtensetti/queens-hive/actions/runs/49504752322/artifacts/16861567875) · YouTube gick från blockerade skript till 34 inbäddade skript med ett fel. Sökfältet saknas. På Pornhub fanns ett sökfält men inga hämtade bilder. Alla 70 bildkällor låg på andra ursprung.
+
+På 4de7f2e med 150 bildkort och 32 körningar per version på Linux gav 628d879 → [1ccd6ae](https://github.com/Jtensetti/B/blob/5d6707f95b54fcff1742e0aa878c52b8bd2a369b/experiments/browser-layout/results/1ccd6ae9.json) median 26,37 → 25,59 ms och p95 36,85 → 39,90 ms. Oförändrat versionslås.
 
 [Bildprov](results/visual-54-55.json) · [Media](results/media-history-7a34574.json) · [Sökning](results/search-ec96d7e.json) · [Mätdata och byggversioner](results/responsive-e47b8e1.json)

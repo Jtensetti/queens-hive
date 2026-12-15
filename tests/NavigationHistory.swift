@@ -59,6 +59,11 @@ import Foundation
             let page = try JSONDecoder().decode(Page.self,from:JSONSerialization.data(withJSONObject:frame))
             precondition((page.emptyNotice?.contains("säkerhetsregler") == true) == showsPolicy)
             if !showsPolicy { precondition(page.emptyNotice == page.accessNotice) }
+            var failed = frame
+            failed["javascript"] = "active"
+            failed["scriptErrors"] = 1
+            let loaded = try JSONDecoder().decode(Page.self,from:JSONSerialization.data(withJSONObject:failed))
+            precondition((loaded.emptyNotice?.contains("misslyckades") == true) == showsPolicy)
         }
         print("PASS restricted script notice only on empty final documents")
         let split = [row("Veri"), row("fy you\n"), row("are\u{00a0}human")]

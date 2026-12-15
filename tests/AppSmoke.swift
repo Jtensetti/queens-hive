@@ -559,8 +559,9 @@ final class Probe {
             fail("Wrong address or no populated results for \(query)")
         }
         let viewport = canvas.visibleRect
-        guard canvas.find(marker), let summary = canvas.matchBounds, summary.intersects(viewport) else {
-            fail("Result summary outside viewport before Find")
+        guard canvas.find(marker), let summary = canvas.matchBounds,
+              summary.intersects(canvas.visibleRect), restoring || summary.intersects(viewport) else {
+            fail("Missing summary or initial results outside the viewport")
         }
         // Only click same-site article links below the summary. Ignore the menu,
         // external services, query strings, downloads and administrative paths.
@@ -570,6 +571,9 @@ final class Probe {
                   url.query == nil, url.fragment == nil, url.path.localizedCaseInsensitiveContains(query),
                   url.percentEncodedPath.range(of:#"^/(?!wp-|search/)(?:[a-z0-9-]+/)+$"#,options:.regularExpression) != nil,
                   let box = canvas.linkBounds(for:run,below:summary.maxY) else { continue }
+            if restoring && !viewport.contains(CGPoint(x:box.midX,y:box.midY)) {
+                fail("Back did not restore the clicked result in the viewport")
+            }
             return (run.href,box)
         }
         fail("No matching clickable article below the results summary for \(query)")
@@ -990,11 +994,12 @@ final class Probe {
             guard page.address == savedResults, savedResultsY > 0, abs(canvas.visibleRect.minY - savedResultsY) < 1 else {
                 fail("Back lost the search address or scroll position")
             }
+            // Find scrolls to the summary, which can be a full image above the link.
+            capture(canvas.window?.contentView,"back-to-results")
             _ = resultLink("bibliotek",on:page,canvas:canvas,text:text,restoring:true)
             guard let field = searchField(on:page,in:canvas,value:"bibliotek") else {
                 fail("Back did not restore the submitted search field")
             }
-            capture(canvas.window?.contentView,"back-to-results")
             submitSearch("bygglov",in:field)
         default:
             fail("Unknown test step")

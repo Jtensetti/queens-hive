@@ -142,6 +142,9 @@ struct Page: Decodable {
         if httpStatus == 200 && javascript == "blocked-csp" {
             return "Sidan är tom. Queen’s Hive kunde inte köra skripten med sidans säkerhetsregler. Gå tillbaka eller öppna en annan sida med ⌘L."
         }
+        if httpStatus == 200 && javascript == "active" && scriptErrors > 0 {
+            return "Sidan är tom. Ett skript på sidan misslyckades. Gå tillbaka eller försök igen med ⌘R."
+        }
         return "Queen’s Hive kunde inte visa innehållet på den här sidan. Tryck ⌘R för att försöka igen eller ⌘L för att öppna en annan sida."
     }
 

@@ -596,6 +596,7 @@ class Realm:
                                         stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, env={})
         self.errors = 0
         self.source_count = len(sources)
+        self.nonce_count = sum(bool(a.get("nonce")) for _,tag,a,_ in tree.dom if tag=="script")
         self.failed_sources = []
         self.last_snapshot = None
         parts = urlsplit(address)
