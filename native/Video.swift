@@ -120,6 +120,8 @@ final class VideoPlayerController: NSObject, NSWindowDelegate {
     private var volumeUntil: TimeInterval = 0
     private var volumePercent: Int { Int((player.volume * 100).rounded()) }
     private var finished = false
+    private var pendingSeek: (id: UUID, seconds: Double)?
+    private var playhead: Double { pendingSeek?.seconds ?? player.currentTime().seconds }
     private var priorPresentation: NSApplication.PresentationOptions?
 
     private func icon(_ button: NSButton, _ symbol: String, _ label: String) {
@@ -355,6 +357,9 @@ final class VideoPlayerController: NSObject, NSWindowDelegate {
             center.addObserver(forName: AVPlayerItem.didPlayToEndTimeNotification, object: item,
                                queue: .main) { [weak self, weak item] _ in
                 guard let self, let item, self.player.currentItem === item else { return }
+                // A seek back can overtake the previous end notification.
+                let end = item.duration.seconds
+                if end.isFinite && self.playhead < end - 0.1 { return }
                 self.finished = true
                 self.updatePlayControl(notify: true)
                 self.reveal()
@@ -454,7 +459,7 @@ final class VideoPlayerController: NSObject, NSWindowDelegate {
         }
         let playing = player.rate != 0 && !finished
         updatePlayControl(playing: playing)
-        let current = LocalMovie.target(player.currentTime().seconds, duration: duration) ?? 0
+        let current = LocalMovie.target(playhead, duration: duration) ?? 0
         if timeline.cell?.isHighlighted != true {
             timeline.maxValue = duration
             timeline.doubleValue = current
@@ -565,17 +570,29 @@ final class VideoPlayerController: NSObject, NSWindowDelegate {
         updateAudio()
     }
 
-    @objc private func back() { seek(player.currentTime().seconds - 10) }
-    @objc private func forwardTen() { seek(player.currentTime().seconds + 10) }
+    @objc private func back() { seek(playhead - 10) }
+    @objc private func forwardTen() { seek(playhead + 10) }
     @objc private func scrub() { seek(timeline.doubleValue) }
 
     private func seek(_ seconds: Double, notify: Bool = true) {
         guard let item = player.currentItem, let time = LocalMovie.target(seconds, duration: item.duration.seconds) else { return }
         volumeUntil = 0
         finished = time >= item.duration.seconds
-        player.seek(to: CMTime(seconds: time, preferredTimescale: 600), toleranceBefore: .zero, toleranceAfter: .zero)
+        // A superseded seek can finish after the next keypress, even at the same target.
+        let id = UUID()
+        pendingSeek = (id, time)
+        player.seek(to: CMTime(seconds: time, preferredTimescale: 600), toleranceBefore: .zero,
+                    toleranceAfter: .zero) { [weak self] _ in
+            DispatchQueue.main.async { [weak self] in
+                if self?.pendingSeek?.id == id { self?.pendingSeek = nil }
+            }
+        }
+        timeline.maxValue = item.duration.seconds
+        timeline.doubleValue = time
         updatePlayControl(notify: notify)
         reveal()
+        updateClock()
+        if notify { NSAccessibility.post(element: timeline, notification: .valueChanged) }
     }
 
     @objc private func failed() {
@@ -590,6 +607,7 @@ final class VideoPlayerController: NSObject, NSWindowDelegate {
     }
 
     private func cleanup() {
+        pendingSeek = nil
         volumeUntil = 0
         timer?.invalidate()
         timer = nil

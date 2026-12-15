@@ -153,6 +153,7 @@ struct VideoSmoke {
         let controller = VideoPlayerController()
         controller.present(file: file, from: source)
         guard let panel = controller.window, let root = panel.contentView, let screen = panel.screen,
+              let initialPlayer = root.subviews.compactMap({ $0.layer as? AVPlayerLayer }).first?.player,
               let controls = root.subviews.first(where: { $0 is NSStackView }) as? NSStackView,
               let timeline = controls.arrangedSubviews.first(where: { $0.identifier?.rawValue == "QueenHiveTimeline" }) as? NSSlider,
               let volume = controls.arrangedSubviews.first(where: { $0.identifier?.rawValue == "QueenHiveVolume" }) as? NSSlider,
@@ -166,6 +167,11 @@ struct VideoSmoke {
                 RunLoop.current.run(until: Date().addingTimeInterval(0.05))
             }
             precondition(condition(), "\(reason), timeline \(timeline.doubleValue)/\(timeline.maxValue), \(root.subviews.compactMap { ($0 as? NSTextField)?.stringValue })")
+        }
+        func waitForSeek(_ reason: String, _ player: AVPlayer, _ target: Double, tolerance: Double = 0.1) {
+            wait(reason) {
+                abs(timeline.doubleValue - target) < tolerance && abs(player.currentTime().seconds - target) < tolerance
+            }
         }
         func event(_ code: UInt16, in window: NSWindow, text: String = "", flags: NSEvent.ModifierFlags = []) -> NSEvent {
             NSEvent.keyEvent(with:.keyDown, location:.zero, modifierFlags:flags, timestamp:0,
@@ -195,10 +201,10 @@ struct VideoSmoke {
         let paused = timeline.doubleValue
         try captureControls("paused")
         key(124)
-        wait("Forward failed") { abs(timeline.doubleValue - paused - 10) < 0.3 }
+        waitForSeek("Forward failed", initialPlayer, paused + 10, tolerance: 0.3)
         try captureControls("forward")
         key(123)
-        wait("Back failed") { abs(timeline.doubleValue - paused) < 0.3 }
+        waitForSeek("Back failed", initialPlayer, paused, tolerance: 0.3)
         key(46)
         precondition(controls.arrangedSubviews.contains { $0.toolTip == "Slå på ljud" })
         try captureControls("back-muted")
@@ -209,6 +215,12 @@ struct VideoSmoke {
             $0.toolTip == "Spela igen"
         }) else { fatalError("Finished playback did not offer an immediate replay") }
         precondition(repeatButton.accessibilityLabel() == "Spela igen")
+        key(123)
+        NotificationCenter.default.post(name: AVPlayerItem.didPlayToEndTimeNotification, object: initialPlayer.currentItem)
+        precondition(repeatButton.toolTip == "Spela", "Late end notification replaced the pending seek")
+        waitForSeek("Seek back from the end failed", initialPlayer, 15)
+        timeline.doubleValue = timeline.maxValue
+        precondition(timeline.sendAction(scrub, to: timeline.target))
         key(49)
         precondition(repeatButton.toolTip == "Pausa", "Replay control did not update synchronously")
         key(49)
@@ -275,7 +287,7 @@ struct VideoSmoke {
         precondition(controller.handleInlineKey(event(49,in:source)))
         wait("Embedded pause") { player.rate == 0 && controls.arrangedSubviews.contains { $0.toolTip == "Spela" } }
         precondition(controller.handleInlineKey(event(124,in:source)))
-        wait("Embedded seek") { timeline.doubleValue >= 10 }
+        wait("Embedded seek") { timeline.doubleValue >= 10 && player.currentTime().seconds >= 10 }
         let position = player.currentTime().seconds
         let muted = player.isMuted
         try captureControls("inline-260")
@@ -338,7 +350,9 @@ struct VideoSmoke {
         wait("Volume should give way to elapsed time") { label.stringValue.contains(":") }
         precondition(!controller.handleInlineKey(event(23,in:source,text:"5",flags:.command)))
         precondition(controller.handleInlineKey(event(23,in:source,text:"5")))
-        wait("Embedded half seek") { abs(timeline.doubleValue - 12.5) < 0.1 }
+        precondition(timeline.doubleValue == 12.5 && label.stringValue.hasPrefix("0:12"))
+        precondition(timeline.accessibilityValueDescription() == "0:12 / 0:25")
+        waitForSeek("Embedded half seek", player, 12.5)
         precondition(player.rate == 0 && player.isMuted == muted)
         precondition(controller.handleInlineKey(event(3,in:source)))
         guard let again = controller.window else { fatalError("Fullscreen shortcut") }
@@ -347,9 +361,16 @@ struct VideoSmoke {
         checkStrip(100)
         let fullscreenButtons = controls.arrangedSubviews.compactMap { $0 as? NSButton }
         again.sendEvent(event(25,in:again,text:"9"))
-        wait("Fullscreen 90 percent") { abs(timeline.doubleValue - 22.5) < 0.1 }
+        waitForSeek("Fullscreen 90 percent", player, 22.5)
         again.sendEvent(event(29,in:again,text:"0"))
-        wait("Fullscreen start") { timeline.doubleValue < 0.1 }
+        for (code, target) in [(124, 10), (124, 20), (123, 10)] {
+            again.sendEvent(event(UInt16(code),in:again))
+            precondition(timeline.doubleValue == Double(target))
+            precondition(timeline.accessibilityValueDescription() == "0:\(target) / 0:25")
+        }
+        waitForSeek("Rapid seeks lost their target", player, 10)
+        again.sendEvent(event(29,in:again,text:"0"))
+        waitForSeek("Fullscreen start", player, 0)
         precondition(player.rate == 0 && player.isMuted == muted)
         print("PASS focused numeric seeking, paused audio state and shortcut isolation")
         precondition(fullscreenButtons.allSatisfy { abs($0.frame.width - 44) < 0.01 },
