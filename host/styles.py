@@ -1016,12 +1016,19 @@ def prepare(css, nodes, width, palette=None, margins=None, columns=None, *, root
                 padding[sel] = index,inset
     # Retain layout declarations when a large framework has many color rules.
     cap = min(512,max(24,120_000//max(1,len(nodes))))
+    def inline_hint(props):
+        # Clipping enables position across the sheet. Ordinary inline hints
+        # must not gain priority just because a skip link uses clip-path.
+        return (props.get("display") in ("inline-flex","inline-block")
+                and props.keys() <= {"display","position"}
+                and props.get("position","").lower() not in ("absolute","fixed"))
+
     def priority(selector):
         props = merged[selector][1]
         # Break ties in favour of standalone rules and state selectors
         # targeting them. Admission never changes their cascade order.
         return (not any(key in props for key in ("display","visibility","grid-template-columns","clip-path")),
-                -len(props),selector.rsplit(" ",1)[-1] not in merged)
+                -1 if inline_hint(props) else -len(props),selector.rsplit(" ",1)[-1] not in merged)
 
     def encode(sel,props):
         return sel+"{"+";".join(k+":"+v for k,v in props.items())+"}"
@@ -1032,8 +1039,7 @@ def prepare(css, nodes, width, palette=None, margins=None, columns=None, *, root
     if len(chosen)==cap and backgrounds:
         # Never evict display:none or visibility. Only trade isolated
         # inline hints for a surface and its grid tracks.
-        slots = [sel for sel in ranked[:cap] if len(merged[sel][1])==1
-                 and merged[sel][1].get("display") in ("inline-flex","inline-block")
+        slots = [sel for sel in ranked[:cap] if inline_hint(merged[sel][1])
                  and sel not in positions and sel not in backgrounds]
         boxes = {sel.rsplit(" ",1)[-1] for sel in chosen
                  if merged[sel][1].get("display") in ("grid","flex")}

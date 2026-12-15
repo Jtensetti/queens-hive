@@ -604,6 +604,16 @@ def media_entry(url, *, sample=None):
             session.close()
 
 
+def media_probes():
+    entry = media_entry("https://www.youtube.com/",sample="Big Buck Bunny Blender Foundation")
+    results = entry.get("site_results",{})
+    # An independent fixed control, never evidence of a click in the results.
+    if all(r.get("http")==200 and r.get("redirected") is False and r.get("site_action")
+           for r in (entry,results)):
+        entry["watch_control"] = media_entry("https://www.youtube.com/watch?v=aqz-KE-bpKQ")
+    return {"youtube":entry,"pornhub":media_entry("https://www.pornhub.com/")}
+
+
 def probe_sites(sites):
     """Preserve the case list and report order without racing one HTTPS origin."""
     by_origin = {}
@@ -646,9 +656,7 @@ if __name__=="__main__":
               sum(map(complete_search,tabs.values())), "of", len(tabs))
     event = os.environ.get("GITHUB_EVENT_PATH") if os.environ.get("GITHUB_EVENT_NAME")=="push" else None
     if args.media_entry or (event and "[media-probe]" in (json.loads(Path(event).read_text()).get("head_commit") or {}).get("message","")):
-        report["media_entry"] = {
-            "youtube":media_entry("https://www.youtube.com/",sample="Big Buck Bunny Blender Foundation"),
-            "pornhub":media_entry("https://www.pornhub.com/")}
+        report["media_entry"] = media_probes()
         print("Video entry counts",report["media_entry"],flush=True)
     if args.report:
         args.report.write_text(json.dumps(report,indent=2,ensure_ascii=False)+"\n")

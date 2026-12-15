@@ -250,6 +250,11 @@ _CLASSIC_LANGUAGES = frozenset((
     "javascript", "ecmascript", "x-javascript", "x-ecmascript", "jscript", "livescript",
     "javascript1.0", "javascript1.1", "javascript1.2", "javascript1.3", "javascript1.4", "javascript1.5",
 ))
+# HTML accepts legacy JavaScript type strings independently of the
+# stricter MIME allowlist applied to downloaded responses.
+_CLASSIC_TYPES = frozenset("text/"+value for value in _CLASSIC_LANGUAGES) | {
+    "application/javascript", "application/ecmascript", "application/x-javascript", "application/x-ecmascript",
+}
 
 
 def _script_kind(attrs):
@@ -259,9 +264,11 @@ def _script_kind(attrs):
         kind = attrs["type"].strip(_HTML_SPACE).lower() if attrs["type"] else "text/javascript"
         if kind == "module":
             return kind
-        if kind not in JS_MEDIA:
+        if kind not in _CLASSIC_TYPES:
             return None
     elif attrs.get("language") and attrs["language"].lower() not in _CLASSIC_LANGUAGES:
+        return None
+    if "nomodule" in attrs:
         return None
     if "for" in attrs and "event" in attrs:
         if (attrs["for"].strip(_HTML_SPACE).lower() != "window" or
@@ -288,7 +295,7 @@ def scripts(tree, address, mode, cafile, jar=None, *, policy=None, observations=
             continue
         if policy is None:
             handlers |= "onclick" in attrs or "onload" in attrs
-        if tag != "script" or "nomodule" in attrs or (attrs.get("src") and not allow_external):
+        if tag != "script" or (attrs.get("src") and not allow_external):
             continue
         kind = _script_kind(attrs)
         if kind is None:

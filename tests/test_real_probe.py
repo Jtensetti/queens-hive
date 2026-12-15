@@ -296,6 +296,29 @@ class FailureReport(unittest.TestCase):
 
 
 class MediaEntry(unittest.TestCase):
+    def test_watch_is_a_separate_control_only_after_verified_navigation(self):
+        from real_sites import media_probes
+        ok=dict(http=200,redirected=False,site_action=True)
+        for changes in ({},{"http":403},{"redirected":True},{"site_action":False}):
+            for entry,results in ((ok|changes,ok),(ok,ok|changes)):
+                with self.subTest(entry=entry,results=results):
+                    calls=[]
+                    def visit(url,**options):
+                        calls.append((url,options))
+                        if len(calls)==1:
+                            return dict(entry,site_results=results.copy())
+                        return dict(controls=1,playback_verified=False)
+                    with patch("real_sites.media_entry",side_effect=visit):
+                        rows=media_probes()
+                    self.assertEqual(len(calls),2 if changes else 3)
+                    self.assertEqual(calls[-1],("https://www.pornhub.com/",{}))
+                    self.assertNotIn("watch_control",rows["youtube"]["site_results"])
+                    if changes:
+                        self.assertNotIn("watch_control",rows["youtube"])
+                    else:
+                        self.assertEqual(calls[1],("https://www.youtube.com/watch?v=aqz-KE-bpKQ",{}))
+                        self.assertFalse(rows["youtube"]["watch_control"]["playback_verified"])
+
     def test_denied_image_responses_are_counted_without_recording_the_request(self):
         from real_sites import media_entry
         from test_script_integrity import response

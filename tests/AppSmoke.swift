@@ -13,6 +13,30 @@ final class Probe {
     private var deadline = Date().addingTimeInterval(30)
     private enum MovieStep { case playing, capturing, paused, done }
     private var movieStep = MovieStep.playing
+    private let technicalOnly = ProcessInfo.processInfo.environment["QH_MEDIA_FIRST"] == "1"
+    private var watchAddress = "https://www.youtube.com/watch?v=aqz-KE-bpKQ"
+    private var watchTime: Double?
+    private var watchViaCard = false
+
+    init() {
+        if technicalOnly { step = 200 }
+    }
+
+    // Render only the native controls' own layer tree. Never capture the
+    // window, the page, the poster or the sibling video layer here.
+    private func captureTransport(_ surface: NSView) {
+        guard let bar = surface.subviews.compactMap({$0 as? NSStackView}).first(where: {
+            $0.arrangedSubviews.contains { $0.identifier?.rawValue == "QueenHiveTimeline" }
+        }), let layer = bar.layer, bar.bounds.width > 0, bar.bounds.height > 0,
+            let bitmap = NSBitmapImageRep(bitmapDataPlanes:nil,pixelsWide:Int(ceil(bar.bounds.width)),
+                pixelsHigh:Int(ceil(bar.bounds.height)),bitsPerSample:8,samplesPerPixel:4,hasAlpha:true,
+                isPlanar:false,colorSpaceName:.deviceRGB,bytesPerRow:0,bitsPerPixel:0),
+            let context = NSGraphicsContext(bitmapImageRep:bitmap)?.cgContext else { exit(27) }
+        context.clear(bar.bounds)
+        layer.render(in:context)
+        guard let png = bitmap.representation(using:.png,properties:[:]) else { exit(27) }
+        savePNG(png,"transport-only")
+    }
 
     private func requestedMediaProbe() -> Bool {
         guard let path = ProcessInfo.processInfo.environment["GITHUB_EVENT_PATH"],
@@ -34,6 +58,7 @@ final class Probe {
 
     // Only the app's content view, never the desktop or other windows.
     private func capture(_ view: NSView?, _ name: String) {
+        if technicalOnly { exit(27) }
         guard let view else { fail("No content view for \(name)") }
         view.layoutSubtreeIfNeeded()
         guard let bitmap = view.bitmapImageRepForCachingDisplay(in:view.bounds) else {
@@ -47,6 +72,7 @@ final class Probe {
     }
 
     private func savePNG(_ png: Data, _ name: String) {
+        if technicalOnly && name != "transport-only" { exit(27) }
         let dir = URL(fileURLWithPath:".build/screens",isDirectory:true)
         do {
             try FileManager.default.createDirectory(at:dir,withIntermediateDirectories:true)
@@ -56,10 +82,12 @@ final class Probe {
 
     // AppKit's cached view may omit AVPlayerLayer. Keep its controls and the
     // decoded source frame separate from the window captured by the compositor.
-    private func captureMovie(_ panel: NSWindow, layer: AVPlayerLayer, playing: Bool, embedded: Bool = false) {
+    private func captureMovie(_ panel: NSWindow, layer: AVPlayerLayer, playing: Bool, embedded: Bool = false, watch: Bool = false) {
+        if technicalOnly { exit(27) }
         movieStep = .capturing
-        let name = embedded ? "mdn-inline-playing" : (playing ? "video-playing" : "video-paused")
-        capture(panel.contentView, name + "-controls")
+        let name = watch ? "youtube-playing" : (embedded ? "mdn-inline-playing" : (playing ? "video-playing" : "video-paused"))
+        if !watch { capture(panel.contentView, name + "-controls") }
+        let itemAtStart = layer.player?.currentItem
         Task { @MainActor in
             if #available(macOS 14.4, *) {
                 do {
@@ -72,7 +100,15 @@ final class Probe {
                         let filter = SCContentFilter(desktopIndependentWindow: window)
                         let image = try await SCScreenshotManager.captureImage(contentFilter: filter, configuration: config)
                         if let png = NSBitmapImageRep(cgImage: image).representation(using: .png, properties: [:]) {
+                            if watch {
+                                guard let item = itemAtStart, item === layer.player?.currentItem,
+                                      layer.isReadyForDisplay, let player = layer.player, player.rate > 0,
+                                      player.timeControlStatus == .playing,
+                                      (NSApp.delegate as? Browser)?.settledPage?.address == self.watchAddress
+                                else { print("MEDIA watch interrupted"); exit(0) }
+                            }
                             self.savePNG(png, name + "-window")
+                            if watch { print("MEDIA watch window captured during playback") }
                         }
                     }
                 } catch {
@@ -773,16 +809,26 @@ final class Probe {
         fail("No matching clickable article below the results summary for \(query)")
     }
 
+    private func hasAccessPrompt(_ text: String) -> Bool {
+        ["verify your age", "age verification required", "confirm your age", "i am 18",
+         "i am over 18", "age restricted", "verifiera din ålder", "bekräfta din ålder",
+         "sign in to continue", "log in to continue", "verify you are human"].contains {
+            text.localizedCaseInsensitiveContains($0)
+        }
+    }
+
     func tick() {
         let app = NSApplication.shared
         let views = app.windows.compactMap(\.contentView).flatMap(descendants)
         if let message = views.compactMap({$0 as? NSTextField}).first(where:{
             !$0.isHidden && $0.stringValue.hasPrefix("Sidan kunde inte öppnas.")
         }) {
+            if technicalOnly { exit(20) }
             if step >= 100 { print("MEDIA navigation unavailable at step \(step)"); exit(0) }
             fail("Navigation failed on public test page: " + (message.toolTip ?? message.stringValue))
         }
         if Date() > deadline {
+            if technicalOnly { exit(step == 104 ? 25 : 26) }
             if step >= 100 { print("MEDIA timeout at step \(step)"); exit(0) }
             // Hidden controls contain stale notices and sometimes user input.
             // Report the actual settled frame without echoing any field values.
@@ -799,6 +845,15 @@ final class Probe {
         func click(_ title: String) {
             guard let item = menu.item(withTitle:title), let action = item.action,
                   app.sendAction(action,to:item.target,from:item) else { fail("Unavailable menu action \(title)") }
+        }
+        func openWatchControl() {
+            // This independent navigation must never count as a search result click.
+            print("MEDIA watch route direct control")
+            click("Öppna webbsida…")
+            palette.stringValue = watchAddress
+            guard let submit = palette.action else { fail("Missing video address action") }
+            _ = app.sendAction(submit,to:palette.target,from:palette)
+            step = 102
         }
         func hit(_ box: CGRect) {
             guard let window = canvas.window else { fail("Missing canvas window") }
@@ -1248,12 +1303,26 @@ final class Probe {
                 }
                 capture(canvas.window?.contentView,"youtube-back-window")
                 print("MEDIA Back restored site entry after empty search response")
-                exit(0)
+                openWatchControl()
+                break
             }
             if step == 101 {
                 guard page.address == expectedHit else { print("MEDIA destination changed"); exit(0) }
                 capture(canvas.window?.contentView,"youtube-search-window")
-                guard page.emptyNotice != nil, let root = canvas.window?.contentView else { exit(0) }
+                if let card = linked.first(where: { $0.href == watchAddress }),
+                   let rect = canvas.linkBounds(for: card, below: 0) {
+                    canvas.scrollToVisible(rect)
+                    savedResultsY = canvas.visibleRect.minY
+                    watchViaCard = true
+                    print("MEDIA watch route result thumbnail")
+                    hit(rect)
+                    step = 102
+                    break
+                }
+                guard page.emptyNotice != nil, let root = canvas.window?.contentView else {
+                    openWatchControl()
+                    break
+                }
                 checkSiteStop(root).performClick(nil)
                 break
             }
@@ -1266,6 +1335,70 @@ final class Probe {
             }) else { fail("Missing advertised site search") }
             expectedHit = target
             submitSearch(query,in:field)
+        case 200:
+            guard text.contains("Ny flik"), palette.isHidden else { return }
+            guard browser.isGuest else { exit(21) }
+            click("Öppna webbsida…")
+            palette.stringValue = "https://www.pornhub.com/"
+            guard let submit = palette.action else { exit(20) }
+            _ = app.sendAction(submit,to:palette.target,from:palette)
+        case 201:
+            guard let page = browser.settledPage, palette.isHidden else { return }
+            guard browser.isGuest, page.address == "https://www.pornhub.com/", page.httpStatus == 200,
+                  page.refusal == nil, !hasAccessPrompt(text) else { exit(21) }
+            // Only a real same-site video link with a single opaque identifier.
+            // No consent actions, retries, redirects or alternative destinations.
+            guard let card = page.runs.first(where: { $0.href.hasPrefix("https://www.pornhub.com/view_video.php?") }),
+                  card.href.range(of:#"^https://www\.pornhub\.com/view_video\.php\?viewkey=[A-Za-z0-9_-]{1,80}$"#,
+                                  options:.regularExpression) != nil,
+                  let rect = canvas.linkBounds(for:card,below:0) else { exit(22) }
+            watchAddress = card.href
+            canvas.scrollToVisible(rect)
+            hit(rect)
+            step = 102
+        case 103:
+            guard let page = browser.settledPage, palette.isHidden else { return }
+            guard page.address == watchAddress, page.httpStatus == 200, page.refusal == nil else {
+                if technicalOnly { exit(23) }
+                print("MEDIA watch unavailable or redirected")
+                exit(0)
+            }
+            if technicalOnly && (!browser.isGuest || hasAccessPrompt(text)) { exit(21) }
+            let players = page.runs.filter { $0.videoURL != nil }
+            print("MEDIA watch controls \(players.count), size limit \(page.scriptSizeLimit ?? "none")")
+            guard players.count == 1, let box = canvas.posterBounds, !box.isEmpty else { exit(technicalOnly ? 24 : 0) }
+            movieStep = .playing
+            canvas.scrollToVisible(box)
+            hit(box)
+        case 104:
+            guard movieStep != .capturing, let window = canvas.window,
+                  let surface = canvas.subviews.first(where:{ $0.identifier?.rawValue == "QueenHiveMovieSurface" }),
+                  let layer = surface.subviews.compactMap({$0.layer as? AVPlayerLayer}).first,
+                  let player = layer.player, player.timeControlStatus == .playing, layer.isReadyForDisplay,
+                  player.rate > 0, player.currentTime().seconds.isFinite else { return }
+            if movieStep == .playing {
+                let t = player.currentTime().seconds
+                guard let start = watchTime else { watchTime = t; return }
+                guard t - start >= 0.6, surface.frame.intersects(canvas.visibleRect) else { return }
+                if technicalOnly {
+                    guard browser.isGuest, browser.settledPage?.address == watchAddress else { exit(23) }
+                    captureTransport(surface)
+                    click("Bakåt")
+                    exit(28)
+                }
+                captureMovie(window,layer:layer,playing:true,embedded:true,watch:true)
+                return
+            }
+            click("Bakåt")
+        case 105:
+            guard let page = browser.settledPage, palette.isHidden else { return }
+            if watchViaCard {
+                guard page.address == expectedHit, abs(canvas.visibleRect.minY - savedResultsY) < 1 else {
+                    fail("Watch Back lost the result position")
+                }
+                print("MEDIA watch result restored")
+            }
+            exit(0)
         case 19:
             guard let page = browser.settledPage, palette.isHidden else { return }
             guard page.address == savedResults, savedResultsY > 0, abs(canvas.visibleRect.minY - savedResultsY) < 1 else {

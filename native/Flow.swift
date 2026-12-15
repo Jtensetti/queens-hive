@@ -1,4 +1,7 @@
 import Foundation
+#if canImport(CoreGraphics)
+import CoreGraphics
+#endif
 
 // Bee resolves the cascade. The final track width and zoom are known only at reflow.
 func mediaWidth(_ value: String?, intrinsic: CGFloat, available: CGFloat, scale: CGFloat) -> CGFloat {

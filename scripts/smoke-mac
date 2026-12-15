@@ -17,14 +17,16 @@ ln -sfn "$app/Contents/Resources" "$smoke/Resources"
 MACOSX_DEPLOYMENT_TARGET=14.0 swiftc -D QH_SMOKE -module-cache-path .build/module-cache native/Browser.swift native/Video.swift native/MediaDownload.swift native/Canvas.swift native/Commands.swift native/Model.swift native/Workspace.swift native/Flow.swift tests/AppSmoke.swift -o "$smoke/MacOS/QueensHive"
 # A blocked AppKit main thread cannot fire the in-process test timer.
 python3 - "$smoke/MacOS/QueensHive" <<'PYTHON'
+import json
 import os
+import platform
 import subprocess
 import sys
 
 timeout = 240 if os.environ.get("QH_SMOKE_LIVE") == "1" else 150
 with subprocess.Popen([sys.argv[1]]) as app:
     try:
-        sys.exit(app.wait(timeout=timeout))
+        result = app.wait(timeout=timeout)
     except subprocess.TimeoutExpired:
         try:
             sample = subprocess.run(["/usr/bin/sample", str(app.pid), "1", "-file", ".build/ui-sample.txt"], timeout=20)
@@ -34,4 +36,25 @@ with subprocess.Popen([sys.argv[1]]) as app:
         finally:
             app.kill()
         sys.exit(f"AppKit smoke test exceeded {timeout} seconds")
+if result:
+    sys.exit(result)
+
+event = os.environ.get("GITHUB_EVENT_PATH")
+if (os.environ.get("QH_SMOKE_LIVE")=="1" and platform.machine()=="arm64" and
+        os.environ.get("GITHUB_EVENT_NAME")=="push" and event):
+    with open(event) as f:
+        message = (json.load(f).get("head_commit") or {}).get("message","")
+    if "[media-first]" in message and "[media-probe]" in message:
+        # A fresh guest process. Only fixed outcome names may reach CI logs.
+        outcomes = {20:"navigation-unavailable",21:"access-stop",22:"no-eligible-card",
+                    23:"destination-changed",24:"no-single-player",25:"no-advancing-frame",
+                    26:"timeout",27:"controls-unavailable",28:"playing-controls-captured"}
+        try:
+            status = subprocess.run([sys.argv[1]], env=dict(os.environ,QH_MEDIA_FIRST="1"),
+                                    stdout=subprocess.DEVNULL,stderr=subprocess.DEVNULL,timeout=140).returncode
+        except subprocess.TimeoutExpired:
+            status = 26
+        print("MEDIA first-card",outcomes.get(status,"test-error"))
+        if status not in outcomes:
+            sys.exit(1)
 PYTHON

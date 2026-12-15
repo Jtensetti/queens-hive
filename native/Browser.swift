@@ -537,6 +537,7 @@ final class Browser: NSObject, NSApplicationDelegate, NSWindowDelegate, NSTextFi
     #if QH_SMOKE
     // A scroll request is consumed once. A later resize can replace the
     // frame, so observe it at delivery rather than retaining it in Page.
+    var isGuest: Bool { spaces.id == "guest" }
     var observeScroll: ((Double)->Void)?
     var interceptSiteSearch: ((String)->Void)?
     var offlineSitePages: [Page]?
