@@ -48,6 +48,10 @@ class Reply:
     resource_bytes: int = 0
     cors_headers: tuple = ()
     frame_options: tuple = ()
+    # Private monotonic timestamp taken immediately after the final response
+    # headers arrive.  It never crosses into page code directly; the document
+    # realm receives only a bounded millisecond age relative to navigation.
+    response_start_ns: int | None = None
 
 
 def decode_text(data, charset):
@@ -350,6 +354,7 @@ def fetch(address, mode, cafile=None, *, media_types=("text/html", "text/plain")
         pool = _pool if method == "GET" and within is not None and not fetch_api else _initial
         exchange = _exchange(key, pool, target, method, body, headers, deadline, fetch_api)
         conn, response, group, tls, cipher = exchange[:5]
+        response_start_ns = time.monotonic_ns()
         read_sock = exchange[5] if len(exchange)>5 else conn.sock
         reusable = False
         try:
@@ -467,13 +472,15 @@ def fetch(address, mode, cafile=None, *, media_types=("text/html", "text/plain")
                 _fetch_timeout(deadline)
             if (media.startswith("image/") or media=="video/mp4") and "*/*" not in media_types:
                 reply = Reply(data, address, media, tls, group, cipher, status=response.status,
-                              cors_headers=selected,frame_options=frame_options)
+                              cors_headers=selected,frame_options=frame_options,
+                              response_start_ns=response_start_ns)
             else:
                 charset = "utf-8-sig" if fetch_api else (response.headers.get_content_charset() or "utf-8")
                 # SRI covers the representation after decompressing, before any text conversion.
                 decoded = data if raw_body else decode_text(data, charset)
                 reply = Reply(decoded, address, media, tls, group, cipher, bool(policies), policies, response.status,
-                              charset if raw_body else None,cors_headers=selected,frame_options=frame_options)
+                              charset if raw_body else None,cors_headers=selected,frame_options=frame_options,
+                              response_start_ns=response_start_ns)
             reply.resource_bytes = preflight_bytes+max(len(chunks),len(data))
             if deadline is not None:
                 _fetch_timeout(deadline)
