@@ -88,6 +88,47 @@ class Document(BaseHTTPRequestHandler):
 
     def do_GET(self):
         api=self.server.api+"/api/search"
+        phase_sources={
+            "/phase-init.js":('window.term="bibliotek";',772819),
+            "/phase-search.js":('window.searchReady=window.term==="bibliotek";',253268),
+            "/phase-results.js":(f'''document.querySelector("button").addEventListener("click",async()=>{{
+              const paragraph=document.querySelector("p");
+              try {{
+                if (!window.searchReady) throw new Error("not ready");
+                const response=await fetch({json.dumps(api)},{{method:"POST",credentials:"same-origin",
+                  headers:{{Accept:"application/json",Authorization:"SiteKey public",
+                           "Content-Type":"application/json; charset=UTF-8"}},
+                  body:JSON.stringify({{q:window.term}})}});
+                const result=await response.json();
+                const hit=document.createElement("a");
+                hit.href=result.href; hit.textContent=result.title;
+                paragraph.textContent=""; paragraph.appendChild(hit);
+              }} catch (_) {{ paragraph.textContent="blocked"; }}
+            }});''',757896),
+        }
+        if self.path in phase_sources:
+            source,size=phase_sources[self.path]
+            data=source.encode("ascii").ljust(size,b" ")
+            self.send_response(200)
+            self.send_header("Content-Type","text/javascript; charset=utf-8")
+            self.send_header("Content-Length",str(len(data)))
+            self.end_headers()
+            self.wfile.write(data)
+            return
+        if self.path=="/phase-budget":
+            data=('''<button type="button">Sök</button><p>waiting</p>
+                <script src="/phase-init.js"></script>
+                <script defer src="/phase-search.js"></script>
+                <script defer src="/phase-results.js"></script>''').encode()
+            self.send_response(200)
+            self.send_header("Content-Type","text/html; charset=utf-8")
+            self.send_header("Content-Security-Policy",
+                             f"script-src 'self'; connect-src {self.server.api}/api/")
+            self.send_header("Set-Cookie","doc=one; Secure; SameSite=None")
+            self.send_header("Content-Length",str(len(data)))
+            self.end_headers()
+            self.wfile.write(data)
+            return
         if self.path=="/key":
             script=f'''(()=>{{
                 const request=new XMLHttpRequest();
@@ -223,6 +264,45 @@ class CorsFetch(unittest.TestCase):
                          (doc_url,"SiteKey public","application/json;charset=UTF-8",b'{"q":"bibliotek"}'))
         self.assertIsNone(post["cookie"])
         self.assertFalse(any(key[0]==site_key(api_url) for key in jar.rows))
+
+    def test_lund_sized_script_phases_reach_a_tls_cors_search_result(self):
+        api,_,_,doc_url=self.servers()
+        session=Session(doc_url+"/phase-budget","strict",ENGINE,cafile=self.cert,jar=Cookies())
+        self.addCleanup(session.close)
+        before=session.render()
+        self.assertIsNone(session.script_source_limit)
+        self.assertEqual([row.get("status") for row in session.script_loads],[200,200,200])
+        self.assertEqual(api.calls,[])
+        self.assertIn("waiting",[run["data"] for run in before["runs"]])
+        button=next(ref for ref,name,_,_ in session.tree.dom if name=="button")
+        after=session.click(button)
+        self.assertEqual(after["scriptErrors"],0)
+        self.assertEqual([call["method"] for call in api.calls],["OPTIONS","POST"])
+        preflight,post=api.calls
+        self.assertEqual((preflight["origin"],preflight["request_method"],preflight["request_headers"]),
+                         (doc_url,"POST","authorization, content-type"))
+        self.assertIsNone(preflight["authorization"])
+        self.assertEqual((post["authorization"],post["content_type"],post["body"]),
+                         ("SiteKey public","application/json;charset=UTF-8",b'{"q":"bibliotek"}'))
+        self.assertIn(("Bibliotek",doc_url+"/library"),
+                      [(run["data"],run["href"]) for run in after["runs"] if run["href"]])
+
+    def test_lund_sized_script_phases_cannot_bypass_a_refused_preflight(self):
+        api,_,_,doc_url=self.servers()
+        api.allow_headers="content-type"
+        session=Session(doc_url+"/phase-budget","strict",ENGINE,cafile=self.cert,jar=Cookies())
+        self.addCleanup(session.close)
+        before=session.render()
+        self.assertIsNone(session.script_source_limit)
+        self.assertEqual([row.get("status") for row in session.script_loads],[200,200,200])
+        self.assertEqual(api.calls,[])
+        button=next(ref for ref,name,_,_ in session.tree.dom if name=="button")
+        after=session.click(button)
+        self.assertEqual(after["scriptErrors"],0)
+        self.assertEqual([call["method"] for call in api.calls],["OPTIONS"])
+        self.assertIsNone(api.calls[0]["authorization"])
+        self.assertIn("blocked",[run["data"] for run in after["runs"]])
+        self.assertFalse(any(run["href"] for run in after["runs"]))
 
     def test_async_xhr_reuses_the_same_cors_queue_and_json_response(self):
         api,_,_,doc_url=self.servers()

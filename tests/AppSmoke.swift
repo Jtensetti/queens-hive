@@ -727,7 +727,7 @@ final class Probe {
             palette.stringValue = ":"
             browser.controlTextDidChange(Notification(name:NSControl.textDidChangeNotification,object:palette))
             step = 29
-        case 30:
+        case 30...32:
             guard let list = views.compactMap({$0 as? NSScrollView}).first(where:{
                 $0.identifier?.rawValue == "QueenHiveSuggestions"
             }), !list.isHidden, let doc = list.documentView else { return }
@@ -741,21 +741,30 @@ final class Probe {
             }
             func arrow(_ code: UInt16) {
                 let key = code == 126 ? "\u{f700}" : "\u{f701}"
-                app.sendEvent(NSEvent.keyEvent(with:.keyDown, location:.zero, modifierFlags: [],
-                    timestamp:0, windowNumber:window.windowNumber, context:nil, characters:key,
-                    charactersIgnoringModifiers:key, isARepeat:false, keyCode:code)!)
+                // Let the application event loop deliver the key through
+                // the same local monitor used by physical keyboard events.
+                app.postEvent(NSEvent.keyEvent(with:.keyDown, location:.zero, modifierFlags: [.function, .numericPad],
+                    timestamp:ProcessInfo.processInfo.systemUptime, windowNumber:window.windowNumber, context:nil,
+                    characters:key, charactersIgnoringModifiers:key, isARepeat:false, keyCode:code)!,atStart:false)
             }
-            arrow(126)
-            guard doc.visibleRect.contains(last.frame) else { fail("Last command did not scroll into view") }
-            capture(root,"commands-end")
-            arrow(125)
-            guard let first = doc.subviews.first, doc.visibleRect.contains(first.frame) else {
-                fail("First command did not scroll back into view")
+            if step == 30 {
+                capture(root,"commands-start")
+                arrow(126)
+            } else if step == 31 {
+                capture(root,"commands-end")
+                guard doc.visibleRect.contains(last.frame) else {
+                    fail("Last command \(last.frame) outside \(doc.visibleRect)")
+                }
+                arrow(125)
+            } else {
+                capture(root,"commands")
+                guard let first = doc.subviews.first, doc.visibleRect.contains(first.frame) else {
+                    fail("First command outside \(doc.visibleRect)")
+                }
+                step = 0
+                palette.stringValue = "hive:keys"
+                _ = app.sendAction(submit,to:palette.target,from:palette)
             }
-            capture(root,"commands")
-            step = 0
-            palette.stringValue = "hive:keys"
-            _ = app.sendAction(submit,to:palette.target,from:palette)
         case 1:
             guard text.contains("föregående flik"), palette.isHidden else { return }
             guard canvas.find("Öppna"), !canvas.find("ord-som-saknas-123") else { fail("Text search failed") }

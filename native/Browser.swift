@@ -1090,7 +1090,10 @@ final class Browser: NSObject, NSApplicationDelegate, NSWindowDelegate, NSTextFi
         // Center field half-height 27, gap 5, outer margin 10, inner padding 8.
         let capacity = max(1,Int((scroll.bounds.height/2-50)/rowHeight))
         suggestionHeight.constant = CGFloat(min(capacity,options.count))*rowHeight+8
-        let width = min(528,max(0,scroll.bounds.width-40))
+        // Measure the actual clip, including a non-overlay system scroller.
+        suggestions.superview?.layoutSubtreeIfNeeded()
+        suggestions.layoutSubtreeIfNeeded()
+        let width = max(0, suggestions.contentSize.width)
         matches.frame = NSRect(x:0,y:0,width:width,height:CGFloat(options.count)*rowHeight+8)
         for row in matches.subviews {
             row.frame = NSRect(x:4,y:4+CGFloat(row.tag)*rowHeight,width:max(0,width-8),height:rowHeight)
@@ -1102,7 +1105,18 @@ final class Browser: NSObject, NSApplicationDelegate, NSWindowDelegate, NSTextFi
     private func markChoice() {
         for case let row as PaletteRow in matches.subviews {
             row.mark(row.tag == highlighted,tint:spaces.active.tint)
-            if row.tag == highlighted { row.scrollToVisible(row.bounds) }
+            guard row.tag == highlighted else { continue }
+            // Use document coordinates. An animated scroll can trail repeated
+            // key events and leave Return targeting a row outside the clip.
+            let clip = suggestions.contentView
+            let visible = matches.visibleRect
+            let top = max(0, row.frame.minY - 4)
+            let bottom = row.frame.maxY + 4
+            var y = visible.minY
+            if top < y { y = top }
+            else if bottom > visible.maxY { y = bottom - visible.height }
+            clip.scroll(to: NSPoint(x:0,y:max(0,y)))
+            suggestions.reflectScrolledClipView(clip)
         }
     }
 

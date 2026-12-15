@@ -235,6 +235,24 @@ class PageModules(unittest.TestCase):
         with patch("assets.context",return_value=object()),patch("transport._exchange",side_effect=serve), \
                 patch("script.MAX_SCRIPT_BYTES",len(APP)+len(HELPER)+len(other)+2):
             sources,_=scripts(tree,SITE,"compatible",None)
-        self.assertEqual(sources.module_paths,{2:ENTRY,3:PATH})
-        self.assertEqual(sources[0],("s","ok"))
-        self.assertEqual(len(sources),3)
+        # The immediate classic now has its own phase budget, while crossing
+        # the former combined boundary still freezes the admitted module path
+        # against a later conflicting alias.
+        self.assertEqual(sources.module_paths,{3:ENTRY,4:PATH})
+        self.assertEqual(sources[:2],[("s","x"*100),("s","ok")])
+        self.assertEqual(len(sources),4)
+
+    def test_command_limit_dropped_defer_does_not_spend_module_registry_budget(self):
+        root=b'import { title } from "./dep.js"; document.title=title;'
+        dependency=b'export const title="Loaded";'
+        dropped=b'void 0;'.ljust(20,b" ")
+        immediate=b'void 0;'
+        markup=(module(root,ENTRY)+tag(sri(dropped),"/dropped.js",'defer')+
+                tag(sri(immediate),"/immediate.js"))
+        with patch("script.MAX_SCRIPT_COMMANDS",2), \
+                patch("script.MAX_SCRIPT_BYTES",len(root)+len(dependency)):
+            frame,requests=self.open(markup,{ENTRY:root,"/dist/dep.js":dependency,
+                                             "/dropped.js":dropped,"/immediate.js":immediate})
+        self.assertCountEqual(requests,[ENTRY,"/dist/dep.js","/dropped.js","/immediate.js"])
+        self.assertEqual(frame["scriptErrors"],0)
+        self.assertEqual(frame["title"],"Loaded")
