@@ -729,6 +729,7 @@ final class Probe {
             }
             root.move(.zero)
             guard shelf.isHidden else { fail("Lower corner activated the tab shelf") }
+            _ = canvas.find("")
             capture(root,"new-tab")
             root.move(CGPoint(x:3,y:root.bounds.midY))
             guard shelf.isHidden == false else { fail("Shelf did not reveal at the edge") }

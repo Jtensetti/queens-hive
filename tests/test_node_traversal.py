@@ -50,6 +50,38 @@ class NodeTraversal(unittest.TestCase):
             check(document.previousSibling===null && !("nextElementSibling" in document));
         """)
 
+    def test_prepend_converts_strings_and_moves_before_the_first_remaining_child(self):
+        self.check_script("""
+            const [a,b,c,d,e]=box.childNodes;
+            check(!("prepend" in a));
+            box.prepend(d,"-",a,d);
+            check(box.textContent==="-adbce" && box.childNodes[1]===a && d.nextSibling===b);
+            const part=document.createDocumentFragment();
+            part.prepend("å",null,3);
+            box.prepend(part);
+            check(!part.firstChild && box.textContent==="ånull3-adbce");
+            const saved=box.textContent;
+            try { box.prepend(b,Symbol()); } catch(e) { check(e instanceof TypeError); }
+            check(box.textContent===saved);
+            let hierarchy=0;
+            for (const op of [()=>box.prepend(box),()=>b.prepend(box),()=>document.prepend("x")]) {
+                try { op(); } catch(e) { if(e.name==="HierarchyRequestError") hierarchy++; }
+            }
+            check(hierarchy===3 && box.textContent===saved);
+        """)
+
+    def test_prepend_emits_one_compound_mutation(self):
+        self.check_script("""
+            const observer=new MutationObserver(()=>{});
+            observer.observe(box,{childList:true});
+            const next=box.firstChild, img=document.createElement("img");
+            box.prepend("new",img);
+            const rows=observer.takeRecords();
+            check(rows.length===1 && rows[0].addedNodes.length===2);
+            check(rows[0].previousSibling===null && rows[0].nextSibling===next);
+            check(rows[0].addedNodes[1]===img && img.nextSibling===next);
+        """)
+
     def test_moves_and_empty_fragments(self):
         self.check_script("""
             const f=document.createDocumentFragment(), b=box.firstElementChild, d=box.lastElementChild;

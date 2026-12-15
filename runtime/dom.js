@@ -2379,6 +2379,33 @@
     }
     // ParentNode and NonDocumentTypeChildNode have different sets of receivers.
     const parentTraversal=Object.getOwnPropertyDescriptors({
+        prepend(...items) {
+            if (!items.length) return;
+            const parent=state(this);
+            if (lockedSinks && parent.tag==="script") rejectString();
+            const parts=items.map(x=>x instanceof Node ? x : new TextNode(tokenString(x)));
+            for (const part of parts) {
+                if (state(part).type===9 || state(part).type===10)
+                    throw new DOMException("Invalid child","HierarchyRequestError");
+                for (let p=this; p; p=state(p).parent)
+                    if (p===part) throw new DOMException("Cycle","HierarchyRequestError");
+            }
+            if (parent.type===9) {
+                const incoming=parts.flatMap(n=>state(n).type===11 ? children(n) : [n]);
+                if (!incoming.length) return;
+                if (children(this).length || incoming.length!==1 || !element(incoming[0]))
+                    throw new DOMException("Invalid document element","HierarchyRequestError");
+            }
+            if (parts.length===1) {
+                this.insertBefore(parts[0],this.firstChild);
+                return;
+            }
+            // Moving existing children can change the insertion point.
+            const fragment=new DocumentFragment();
+            state(fragment).owner=parent.owner;
+            for (const part of parts) fragment.appendChild(part);
+            this.insertBefore(fragment,this.firstChild);
+        },
         get children() { return children(this).filter(element); },
         get firstElementChild() { return children(this).find(element) ?? null; },
         get lastElementChild() { return children(this).findLast(element) ?? null; },

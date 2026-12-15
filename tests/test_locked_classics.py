@@ -42,6 +42,19 @@ class LockedClassics(unittest.TestCase):
                 self.assertEqual((page["title"],page["scriptErrors"]),("catalog",0))
                 self.assertTrue(any(c["kind"]=="search" for c in page["controls"].values()))
 
+    def test_locked_script_can_prepend_search_but_not_inject_script_text(self):
+        code = """
+            const input=document.createElement("input"), form=document.querySelector("form");
+            input.type="search";
+            form.prepend(input);
+            if (form.firstChild!==input) throw Error();
+            try { document.currentScript.prepend("untrusted"); }
+            catch(e) { if (e instanceof TypeError) document.title="ready"; }
+        """
+        page,_=self.load('<form><button>Search</button></form>'+APP,code=code)
+        self.assertEqual((page["title"],page["scriptErrors"]),("ready",0))
+        self.assertTrue(any(c["kind"]=="search" for c in page["controls"].values()))
+
     def test_nonce_and_origin_required_even_for_explicit_sources(self):
         for html in (APP.replace(TOKEN,"wrong"), APP.replace("nonce=","data-nonce="),
                      APP.replace("id=", 'type="module" id='), APP.replace("id=", 'nonce="duplicate" id='),
