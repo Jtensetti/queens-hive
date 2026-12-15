@@ -25,6 +25,14 @@ import CoreGraphics
                 precondition(size(width) == expected && size(width, 2) == expected)
             }
         }
+        let poster = CGSize(width: 640, height: 480)
+        run.mediaAspect = "auto 16/9"
+        for width: CGFloat in [204, 320, 608] {
+            precondition(size(width) == CGSize(width: width, height: width * 9 / 16))
+            precondition(size(width, 2, poster: poster) == CGSize(width: width, height: width * 3 / 4))
+        }
+        run.mediaAspect = "16/9"
+        precondition(size(320, poster: poster) == CGSize(width: 320, height: 180))
         run.mediaAspect = nil
         run.mediaHeight = "0%"
         precondition(size(240, poster: CGSize(width: 640, height: 480)) == CGSize(width: 240, height: 180))

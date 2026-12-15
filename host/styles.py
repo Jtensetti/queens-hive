@@ -355,7 +355,8 @@ def properties(text, variables, width, resolved=None, paint=None):
                 continue
         if key=="aspect-ratio":
             val = val.lower()
-            if not re.fullmatch(rf"(?:auto|{NUM}(?:\s*/\s*{NUM})?)",val,re.ASCII):
+            ratio = rf"{NUM}(?:\s*/\s*{NUM})?"
+            if not re.fullmatch(rf"auto|(?:auto\s+)?{ratio}|{ratio}\s+auto",val,re.ASCII):
                 continue
         if key in ("width","height"):
             val = val.lower()

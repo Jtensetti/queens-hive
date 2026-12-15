@@ -98,6 +98,18 @@ class VideoPosters(unittest.TestCase):
         self.assertNotIn("mediaAspect",image)
         self.assertNotIn("mediaHeight",image)
 
+    def test_auto_and_ratio_reserve_video_before_poster_loads(self):
+        for rule in ("auto 16 / 9", "16/9 AUTO", "auto\t16/9", "16 /9 auto"):
+            for markup in (f"<style>video {{aspect-ratio:{rule}}}</style>" + VIDEO,
+                           VIDEO.replace("<video", f'<video style="aspect-ratio:{rule}"')):
+                with self.subTest(rule=rule,inline=markup.startswith("<video")):
+                    (page,),_ = self.render(markup,fail=True)
+                    self.assertEqual(self.play_control(page).get("mediaAspect"),"auto 16/9")
+        for invalid in ("auto 1/2 auto","auto1/2","auto 1 / auto 2","1 auto / 2"):
+            html = f"<style>video {{aspect-ratio:3/2; aspect-ratio:{invalid}}}</style>" + VIDEO
+            (page,),_ = self.render(html)
+            self.assertEqual(self.play_control(page)["mediaAspect"],"3/2")
+
     def test_video_height_and_ratio_fallback(self):
         html = ('<style>video {height:112px}</style>'
                 '<video width="256" height="144" controls src="movie.mp4"></video>')

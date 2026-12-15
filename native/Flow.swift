@@ -34,7 +34,13 @@ func videoSize(_ run: Run, poster: CGSize?, available: CGFloat, scale: CGFloat) 
     let height = mediaLength(run.mediaHeight, basis: nil, scale: scale)
     if width == 0 || height == 0 { return .zero }
     let natural = poster.flatMap { $0.width > 0 && $0.height > 0 ? $0 : nil }
-    let ratio = videoAspect(run.mediaAspect) ?? natural.map { $0.width / $0.height }
+    let naturalRatio = natural.map { $0.width / $0.height }
+    let ratio: CGFloat?
+    if let value = run.mediaAspect, value.hasPrefix("auto ") {
+        ratio = naturalRatio ?? videoAspect(String(value.dropFirst(5)))
+    } else {
+        ratio = videoAspect(run.mediaAspect) ?? naturalRatio
+    }
     let w = width ?? height.flatMap { h in ratio.map { h * $0 } } ?? (natural?.width ?? 300) * scale
     let h = height ?? ratio.map { w / $0 } ?? 150 * scale
     guard w.isFinite, h.isFinite, w > 0, h > 0 else { return .zero }

@@ -150,13 +150,21 @@ fn media_width(tag: Text, inline: Dict[Text, Text], ms: List[Match]) -> Text =
 
 let empty_video = VideoBox(height:"", aspect:"")
 
+fn video_ratio(ratio: Text) -> Text =
+    let tokens = layout.words(ratio)
+    let fallback = (tokens[0] ?? "") == "auto" or (tokens[tally(tokens)-1] ?? "") == "auto"
+    let numbers = [t for t in tokens where t != "auto"]
+    if tally(numbers) == tally(tokens) then stitch(tokens, "")
+    else if fallback and tally(numbers) > 0 and tally(numbers)+1 == tally(tokens) then "auto " + stitch(numbers, "")
+    else ""
+
 fn video_box(inline: Dict[Text, Text], ms: List[Match]) -> VideoBox =
     let w = inline["-qh-media-width"] ?? ""
     let h = inline["-qh-media-height"] ?? ""
     let intrinsic = if w != "" and h != "" then (cut_text(w,"px")[0] ?? "") + "/" + (cut_text(h,"px")[0] ?? "") else ""
     let ratio = quiet(inline["aspect-ratio"] ?? property(ms, "aspect-ratio", intrinsic))
     let height = quiet(inline["height"] ?? property(ms, "height", h))
-    VideoBox(height: if height == "auto" then "" else height, aspect: if ratio == "auto" then "" else stitch(layout.words(ratio), ""))
+    VideoBox(height: if height == "auto" then "" else height, aspect: video_ratio(ratio))
 
 fn clipped_link(e: Element, ms: List[Match], inline: Dict[Text, Text]) -> Bool =
     e.tag == "a" and e.href != "" and quiet(inline["position"] ?? property(ms, "position", "")) in ["absolute","fixed"] and stitch(layout.words(quiet(inline["clip-path"] ?? property(ms, "clip-path", ""))), "") == "inset(50%)"
