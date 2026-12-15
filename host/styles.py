@@ -345,7 +345,7 @@ def properties(text, variables, width, resolved=None, paint=None):
             key = "list-style-type"
         if key=="visibility":
             val = val.strip().lower()
-            if val not in ("visible","hidden","collapse"):
+            if val not in ("visible","hidden","collapse","initial","inherit","unset"):
                 continue
         if key=="aspect-ratio":
             val = val.lower()

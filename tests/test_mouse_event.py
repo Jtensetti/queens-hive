@@ -7,6 +7,28 @@ from script import Realm
 
 
 class MouseEvents(unittest.TestCase):
+    def test_window_is_the_active_documents_event_target(self):
+        source="""
+        function check(ok) { if (!ok) throw Error(); }
+        check(window===document.defaultView && window===self && window instanceof Window);
+        check(window instanceof EventTarget && Window.prototype instanceof EventTarget);
+        check(document.implementation.createHTMLDocument().defaultView===null);
+        let calls=0;
+        const handle=e=>{ if(e.currentTarget===window && e.target===window) calls++; };
+        Window.prototype.addEventListener.call(window,"probe",handle);
+        dispatchEvent(new Event("probe"));
+        removeEventListener("probe",handle);
+        Window.prototype.dispatchEvent.call(window,new Event("probe"));
+        check(calls===1);
+        let rejected=0;
+        try { new Window(); } catch (e) { if(e instanceof TypeError) rejected++; }
+        try { window.constructor.constructor("return 1")(); } catch (e) { if(e instanceof EvalError) rejected++; }
+        check(rejected===2);
+        """
+        with closing(self.realm(source)) as realm:
+            self.assertEqual(realm.errors,0)
+            self.assertEqual(realm.command({"op":"snapshot"})["listenerErrors"],0)
+
     def test_native_and_script_clicks_can_be_cancelled(self):
         source="""
         const result=[],button=document.querySelector("button");

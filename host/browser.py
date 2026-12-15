@@ -1443,7 +1443,7 @@ class Session:
             self.update()
         return self.render()
 
-    def render(self, preview=None):
+    def render(self, preview=None, *, image_observations=None):
         tree = self.tree
         sheets = self._load_styles(v for kind,v in tree.styles if kind=="url")
         labels = {}
@@ -1839,7 +1839,7 @@ class Session:
             preview(page)
 
         pictures = self.resources(((k,v) for k,v in refs.items() if v),self.pictures,IMAGES,20,2*1024*1024,
-                                  preview=publish if preview else None)
+                                  preview=publish if preview else None,observations=image_observations)
         page = frame(pictures)
         if self.realm and self.status=="active" and not self.local and self.http_status<400:
             page.update(self.document_history)

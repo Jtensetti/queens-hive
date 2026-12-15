@@ -956,6 +956,129 @@
         }
         return null;
     }
+    const walkerKey={}, NodeFilter={};
+    for (const [name,value] of Object.entries({
+        FILTER_ACCEPT:1,FILTER_REJECT:2,FILTER_SKIP:3,SHOW_ALL:0xffffffff,
+        SHOW_ELEMENT:1,SHOW_ATTRIBUTE:2,SHOW_TEXT:4,SHOW_CDATA_SECTION:8,
+        SHOW_ENTITY_REFERENCE:16,SHOW_ENTITY:32,SHOW_PROCESSING_INSTRUCTION:64,
+        SHOW_COMMENT:128,SHOW_DOCUMENT:256,SHOW_DOCUMENT_TYPE:512,
+        SHOW_DOCUMENT_FRAGMENT:1024,SHOW_NOTATION:2048
+    })) primordialDefine(NodeFilter,name,{value,enumerable:true});
+    const {FILTER_ACCEPT,FILTER_REJECT,FILTER_SKIP}=NodeFilter;
+    function edgeChild(node,step) {
+        const kids=children(node);
+        return kids[step>0 ? 0 : kids.length-1] ?? null;
+    }
+    class TreeWalker {
+        #root;
+        #current;
+        #mask;
+        #filter;
+        #active=false;
+        constructor(key,root,mask,filter) {
+            if (key!==walkerKey || !state(root)) throw new TypeError("Expected a root node");
+            this.#root=this.#current=root;
+            this.#mask=mask>>>0;
+            if (filter!==null && typeof filter!=="function" && typeof filter!=="object")
+                throw new TypeError("Expected a node filter");
+            this.#filter=filter;
+        }
+        get root() { return this.#root; }
+        get whatToShow() { return this.#mask; }
+        get filter() { return this.#filter; }
+        get currentNode() { return this.#current; }
+        set currentNode(node) {
+            if (!state(node)) throw new TypeError("Expected a node");
+            this.#current=node;
+        }
+        #test(node) {
+            if (this.#active) throw new DOMException("Filter already active","InvalidStateError");
+            if (!(this.#mask & 1<<(state(node).type-1))) return FILTER_SKIP;
+            const filter=this.#filter;
+            if (!filter) return FILTER_ACCEPT;
+            this.#active=true;
+            try {
+                return (typeof filter==="function" ? filter(node) : filter.acceptNode(node)) & 65535;
+            } finally { this.#active=false; }
+        }
+        parentNode() {
+            let node=this.#current;
+            while (node!==this.#root && (node=state(node).parent))
+                if (this.#test(node)===FILTER_ACCEPT) return this.#current=node;
+            return null;
+        }
+        #child(step) {
+            let node=edgeChild(this.#current,step);
+            while (node) {
+                const result=this.#test(node);
+                if (result===FILTER_ACCEPT) return this.#current=node;
+                const child=result===FILTER_SKIP && edgeChild(node,step);
+                if (child) { node=child; continue; }
+                let next;
+                while (!(next=sibling(node,step))) {
+                    node=state(node).parent;
+                    if (!node || node===this.#root || node===this.#current) return null;
+                }
+                node=next;
+            }
+            return null;
+        }
+        firstChild() { return this.#child(1); }
+        lastChild() { return this.#child(-1); }
+        #sibling(step) {
+            let node=this.#current;
+            while (node!==this.#root) {
+                let next=sibling(node,step);
+                while (next) {
+                    node=next;
+                    const result=this.#test(node);
+                    if (result===FILTER_ACCEPT) return this.#current=node;
+                    next=(result!==FILTER_REJECT && edgeChild(node,step)) || sibling(node,step);
+                }
+                node=state(node).parent;
+                if (!node || node===this.#root || this.#test(node)===FILTER_ACCEPT) return null;
+            }
+            return null;
+        }
+        nextSibling() { return this.#sibling(1); }
+        previousSibling() { return this.#sibling(-1); }
+        nextNode() {
+            let node=this.#current, result=FILTER_ACCEPT;
+            while (node) {
+                let next=result!==FILTER_REJECT && edgeChild(node,1);
+                while (!next) {
+                    if (!node || node===this.#root) return null;
+                    next=sibling(node,1);
+                    if (!next) node=state(node).parent;
+                }
+                node=next;
+                result=this.#test(node);
+                if (result===FILTER_ACCEPT) return this.#current=node;
+            }
+            return null;
+        }
+        previousNode() {
+            let node=this.#current;
+            while (node!==this.#root) {
+                let previous;
+                while ((previous=sibling(node,-1))) {
+                    node=previous;
+                    let result=this.#test(node), child;
+                    while (result!==FILTER_REJECT && (child=edgeChild(node,-1))) {
+                        node=child;
+                        result=this.#test(node);
+                    }
+                    if (result===FILTER_ACCEPT) return this.#current=node;
+                }
+                if (node===this.#root || !(node=state(node).parent)) return null;
+                if (this.#test(node)===FILTER_ACCEPT) return this.#current=node;
+            }
+            return null;
+        }
+    }
+    primordialDefine(TreeWalker.prototype,Symbol.toStringTag,{value:"TreeWalker",configurable:true});
+    primordialDefine(globalThis,"TreeWalker",{value:TreeWalker,writable:true,configurable:true});
+    primordialDefine(globalThis,"NodeFilter",{value:NodeFilter,writable:true,configurable:true});
     // Per-document registrations. Nothing is serialized or sent to the host.
     const observers=new WeakMap(), pendingObservers=new Set(), recordKey={};
     let observing=false, scheduled=false, rounds=0, queuedRecords=0;
@@ -1182,7 +1305,9 @@
         cloneNode(deep=false) {
             const s=state(this);
             if (s.type===9) throw new Error("NotSupportedError");
-            const copy=s.type===10 ? new DocumentType(docToken) : s.type===3 ? new TextNode(this.data) :
+            const copy=s.type===10 ? new DocumentType(docToken) : s.type===3 ? new TextNode(s.data) :
+                s.type===8 ? new Comment(s.data) :
+                s.type===7 ? new ProcessingInstruction(textToken,s.target,s.data) :
                 s.type===11 ? new DocumentFragment() : makeElement(this.localName,undefined,false,s.namespace);
             state(copy).owner=s.owner;
             if (s.type===1) {
@@ -1248,7 +1373,9 @@
         get firstChild() { return children(this)[0] ?? null; }
         get lastChild() { return children(this).at(-1) ?? null; }
         get ownerDocument() { return this.nodeType===9 ? null : state(this).owner; }
-        get textContent() { return children(this).map(x => x.textContent).join(""); }
+        get textContent() {
+            return children(this).map(x=>state(x).type===7 || state(x).type===8 ? "" : x.textContent).join("");
+        }
         set textContent(value) {
             if (lockedSinks && state(this).tag==="script") rejectString();
             this.replaceChildren(...(value == null || value === "" ? [] : [String(value)]));
@@ -1256,7 +1383,7 @@
         appendChild(node) { return this.insertBefore(node,null); }
         insertBefore(node, ref) {
             if (!(node instanceof Node) || node.nodeType === 9 || node===this ||
-                    this.nodeType === 3 || this.nodeType === 10 ||
+                    this instanceof CharacterData || this.nodeType === 10 ||
                     (node.nodeType===10 && (this.nodeType!==9 || this===document || this.doctype ||
                                             (this.documentElement && ref!==this.documentElement))))
                 throw new Error("HierarchyRequestError");
@@ -1330,6 +1457,9 @@
         }
     }
     for (const [name,value] of Object.entries({
+        ELEMENT_NODE:1, ATTRIBUTE_NODE:2, TEXT_NODE:3, CDATA_SECTION_NODE:4,
+        ENTITY_REFERENCE_NODE:5, ENTITY_NODE:6, PROCESSING_INSTRUCTION_NODE:7,
+        COMMENT_NODE:8, DOCUMENT_NODE:9, DOCUMENT_TYPE_NODE:10, DOCUMENT_FRAGMENT_NODE:11, NOTATION_NODE:12,
         DOCUMENT_POSITION_DISCONNECTED:1,
         DOCUMENT_POSITION_PRECEDING:2,
         DOCUMENT_POSITION_FOLLOWING:4,
@@ -1354,9 +1484,9 @@
         mutation(node,"characterData",null,old);
     }
     class CharacterData extends Node {
-        constructor(token,value) {
+        constructor(token,value,type=3) {
             if (token!==textToken) throw new TypeError("Illegal constructor");
-            super(3);
+            super(type);
             state(this).data=value;
         }
         get data() { return state(this).data; }
@@ -1402,6 +1532,30 @@
             return tail;
         }
     };
+    class Comment extends CharacterData {
+        constructor(value="") { super(textToken,tokenString(value),8); }
+        get nodeName() { return "#comment"; }
+    }
+    class ProcessingInstruction extends CharacterData {
+        constructor(token,target,data) {
+            super(token,data,7);
+            state(this).target=target;
+        }
+        get nodeName() { return state(this).target; }
+        get target() { return state(this).target; }
+    }
+    class CDATASection extends TextNode {
+        constructor() { throw new TypeError("Illegal constructor"); }
+    }
+    const xmlNameStart=/^[:A-Z_a-z\u00c0-\u00d6\u00d8-\u00f6\u00f8-\u02ff\u0370-\u037d\u037f-\u1fff\u200c-\u200d\u2070-\u218f\u2c00-\u2fef\u3001-\ud7ff\uf900-\ufdcf\ufdf0-\ufffd\u{10000}-\u{effff}]$/u;
+    function validXMLName(name) {
+        let first=true;
+        for (const c of name) {
+            if (!xmlNameStart.test(c) && (first || !/[.0-9\u00b7\u0300-\u036f\u203f-\u2040-]/.test(c))) return false;
+            first=false;
+        }
+        return !first;
+    }
     function cssStyle(node) {
         const read = () => Object.fromEntries((node.getAttribute("style") || "").split(";").flatMap(d=>{
             const i=d.indexOf(":"); return i<1 ? [] : [[d.slice(0,i).trim(),d.slice(i+1).trim()]];
@@ -1578,6 +1732,8 @@
     }
     function fragmentText(node, markup) {
         return children(node).map(child=>{
+            if (state(child).type===8) return markup ? "<!--"+child.data+"-->" : "";
+            if (state(child).type===7) return markup ? "<?"+child.target+" "+child.data+">" : "";
             if (child.nodeType===3) return markup && !rawText(node.localName) ? fragmentEscape(child.data) : child.data;
             const name=child.localName;
             if (name==="br") return markup ? "<br>" : "\n";
@@ -2497,6 +2653,9 @@
             return null;
         }
         createDocumentFragment() { const n=new DocumentFragment(); state(n).owner=this; return n; }
+        createTreeWalker(root,whatToShow=NodeFilter.SHOW_ALL,filter=null) {
+            return new TreeWalker(walkerKey,root,whatToShow,filter);
+        }
         createEvent(name) {
             if (!arguments.length) throw new TypeError("Expected an event interface");
             let event;
@@ -2535,6 +2694,27 @@
             const n=new TextNode(tokenString(s));
             state(n).owner=this;
             return n;
+        }
+        createComment(data) {
+            if (!arguments.length) throw new TypeError("Expected a comment");
+            const n=new Comment(tokenString(data));
+            state(n).owner=this;
+            return n;
+        }
+        createProcessingInstruction(target,data) {
+            if (arguments.length<2) throw new TypeError("Expected target and data");
+            target=tokenString(target);
+            data=tokenString(data);
+            if (!validXMLName(target) || data.includes("?>"))
+                throw new DOMException("Invalid processing instruction","InvalidCharacterError");
+            const n=new ProcessingInstruction(textToken,target,data);
+            state(n).owner=this;
+            return n;
+        }
+        createCDATASection(data) {
+            if (!arguments.length) throw new TypeError("Expected data");
+            tokenString(data);
+            throw new DOMException("CDATA is unavailable in HTML documents","NotSupportedError");
         }
     }
     const parsers=new WeakSet();
@@ -2678,6 +2858,14 @@
             if (state(parent).tag==="form") return false;
         return true;
     }
+    function packChildren(n) {
+        const kids=children(n), packed=wireArray();
+        for (let i=0;i<kids.length;i++) {
+            const type=state(kids[i]).type;
+            if (type===1 || type===3) packed[packed.length]=pack(kids[i]);
+        }
+        return packed;
+    }
     function pack(n) {
         const s=state(n);
         if(s.type===3) return s.data;
@@ -2692,9 +2880,7 @@
             for (const key in s.attrs) attrs[key]=s.attrs[key];
             if (s.checked) attrs.checked=""; else delete attrs.checked;
         }
-        const packed=wireArray();
-        const kids=children(n);
-        for (let i=0;i<kids.length;i++) packed[packed.length]=pack(kids[i]);
+        const packed=packChildren(n);
         const value=s.tag==="input" ? (checkable ? s.attrs.value ?? "on" : s.value ?? s.attrs.value ?? "") : null;
         return wireArray([s.id,s.tag,attrs,packed,clickable || snapshotPopoverButton(n,s),value]);
     }
@@ -3710,7 +3896,14 @@
         return proxy;
     }
     Object.assign(globalThis,{requestAnimationFrame,cancelAnimationFrame,setTimeout,clearTimeout,btoa,atob,DOMTokenList,
-        HTMLImageElement,Image,HTMLVideoElement,HTMLSourceElement,HTMLCanvasElement,CharacterData,Text:TextNode,SVGElement});
+        HTMLImageElement,Image,HTMLVideoElement,HTMLSourceElement,HTMLCanvasElement,CharacterData,Text:TextNode,
+        Comment,ProcessingInstruction,CDATASection,SVGElement});
+    class Window extends EventTarget {
+        constructor() { throw new TypeError("Illegal constructor"); }
+    }
+    primordialDefine(Window.prototype,Symbol.toStringTag,{value:"Window",configurable:true});
+    primordialDefine(globalThis,"Window",{value:Window,writable:true,configurable:true});
+    primordialSetPrototype(globalThis,Window.prototype);
     for (const k of ["addEventListener","removeEventListener","dispatchEvent"])
         globalThis[k]=EventTarget.prototype[k].bind(globalThis);
     Object.assign(globalThis,{window:globalThis,self:globalThis,parent:globalThis,customElements,Node,Element,HTMLElement:Element,HTMLInputElement,HTMLFormElement,HTMLIFrameElement,HTMLScriptElement,Document,DocumentType,DOMImplementation,DOMParser,DocumentFragment,Event,EventTarget,Request,Response,fetch,XMLHttpRequest,
@@ -4069,9 +4262,7 @@
                     const type=s.tag==="input" ? lower(s.attrs.type ?? "text") : "";
                     if (s.indeterminate && type==="checkbox") mixedInputs[mixedInputs.length]=id;
                 }]);
-            const result=wireRecord(), position=historyPosition(), tree=wireArray();
-            const roots=children(document);
-            for (let i=0;i<roots.length;i++) tree[tree.length]=pack(roots[i]);
+            const result=wireRecord(), position=historyPosition(), tree=packChildren(document);
             result.states=states;
             if (position.documentIndex!==undefined) {
                 result.documentIndex=position.documentIndex;

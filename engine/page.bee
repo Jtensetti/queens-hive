@@ -17,12 +17,13 @@ fn prop_name(d: Text) -> Text =
     let key = quiet(strip(cut_text(d, ":")[0] ?? ""))
     if key == "list-style" then "list-style-type" else if key == "text-decoration" then "text-decoration-line" else if key == "grid-gap" then "gap" else if key == "grid-row-gap" then "row-gap" else if key == "grid-column-gap" then "column-gap" else key
 fn prop_value(key: Text, value: Text) -> Text =
-    if key in ["font-size","font-family","font-weight","font-style","white-space","text-align"] and quiet(value) in ["inherit","unset"] then ""
+    if key == "visibility" and quiet(value) == "initial" then "visible"
+    else if key in ["font-size","font-family","font-weight","font-style","white-space","text-align","visibility"] and quiet(value) in ["inherit","unset"] then ""
     else value
 
 fn valid_declaration(d: Text) -> Bool =
     let key = prop_name(d)
-    key != "visibility" or quiet(strip(cut_text(d, ":")[1] ?? "")) in ["visible","hidden","collapse"]
+    key != "visibility" or quiet(strip(cut_text(d, ":")[1] ?? "")) in ["visible","hidden","collapse","initial","inherit","unset"]
 
 fn declarations(src: Text) -> Dict[Text, Text] =
     {prop_name(d): prop_value(prop_name(d),strip(cut_text(d, ":")[1] ?? "")) for d in cut_text(src, ";") where has_text(d, ":") and valid_declaration(d)}

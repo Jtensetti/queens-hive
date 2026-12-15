@@ -1,5 +1,6 @@
 """Navigate public sites through the shipping host and Bee engine. Record each observable check."""
 import argparse
+from collections import Counter
 from concurrent.futures import ThreadPoolExecutor
 from contextlib import contextmanager
 from datetime import datetime, timezone
@@ -544,7 +545,11 @@ def media_entry(url):
     try:
         engine = Path(os.environ.get("HIVE_ENGINE",ROOT / ".build/hive-page"))
         session = Session(url,"compatible",engine,width=1280,height=800)
-        page = session.render()
+        # Match the Mac window's progressive load. Discard provisional frames.
+        requests = []
+        page = session.render(preview=lambda _: None,image_observations=requests)
+        failures = Counter("timeout" if r["error"]=="TimeoutError" else r["network_phase"]
+                           for r in requests if "error" in r)
         dom = session.tree.dom
         scripts = [a for _,tag,a,_ in dom if tag=="script"]
         nodes = [a for _,tag,a,_ in dom if tag=="img"]
@@ -567,6 +572,9 @@ def media_entry(url):
                     titles_or_text=any(r["kind"]=="text" and r["data"].strip() for r in page["runs"]),
                     search_inputs=sum(c["kind"]=="search" for c in page["controls"].values()),
                     image_nodes=len(nodes), image_sources=source_counts(session,nodes),
+                    image_fetch=dict(progressive=True,requests=len(requests),
+                                     http_200=sum(r.get("status")==200 for r in requests),
+                                     failures=dict(failures)),
                     srcsets=sum(bool(a.get("srcset")) for a in nodes),
                     image_runs=sum(r["kind"]=="image" for r in page["runs"]),
                     cached_images=len(session.pictures), loaded_images=len(images),

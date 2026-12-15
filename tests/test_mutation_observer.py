@@ -22,6 +22,41 @@ class MutationObservers(unittest.TestCase):
     def js(self, source):
         self.assertIs(self.page.command(source,"s"),True)
 
+    def test_inert_character_data_stays_out_of_text_and_paint(self):
+        self.js("""
+            const note=document.createComment("hidden-note");
+            const pi=document.createProcessingInstruction("test","hidden-instruction");
+            check(note instanceof Comment && note instanceof CharacterData && !(note instanceof Text));
+            check(note.nodeType===Node.COMMENT_NODE && note.nodeName==="#comment");
+            check(pi instanceof ProcessingInstruction && pi.nodeType===Node.PROCESSING_INSTRUCTION_NODE);
+            check(pi.nodeName==="test" && pi.target==="test" && !Reflect.set(pi,"target","changed"));
+            const observer=new MutationObserver(()=>{});
+            observer.observe(p,{subtree:true,characterDataOldValue:true});
+            p.append(note,pi);
+            note.appendData("!");
+            check(observer.takeRecords()[0].oldValue==="hidden-note");
+            check(p.textContent==="First" && p.innerText==="First");
+            check(p.innerHTML==="First<!--hidden-note!--><?test hidden-instruction>");
+            const copy=p.cloneNode(true), tail=copy.lastChild;
+            check(tail instanceof ProcessingInstruction && tail.target===pi.target && tail.data===pi.data);
+            check(tail.previousSibling instanceof Comment && copy.textContent==="First");
+            const walker=document.createTreeWalker(p,NodeFilter.SHOW_COMMENT);
+            check(walker.nextNode()===note && !walker.nextNode());
+            document.appendChild(new Comment("hidden-root"));
+            check(CDATASection.prototype instanceof Text);
+            let errors=0;
+            for (const [op,name] of [
+                [()=>document.createCDATASection("x"),"NotSupportedError"],
+                [()=>document.createProcessingInstruction("bad name","x"),"InvalidCharacterError"],
+                [()=>document.createProcessingInstruction("test","?>"),"InvalidCharacterError"],
+                [()=>new ProcessingInstruction(),"TypeError"], [()=>new CDATASection(),"TypeError"]
+            ]) try { op(); } catch(e) { if(e.name===name) errors++; }
+            check(errors===5);
+        """)
+        snapshot=self.page.command({"op":"snapshot"})
+        self.assertNotIn("hidden-",str(snapshot["tree"]))
+        self.assertIn("First",str(snapshot["tree"]))
+
     def test_character_data_edits_use_utf16_and_notify_on_the_original_node(self):
         self.js("""
             const text=p.firstChild, observer=new MutationObserver(()=>{});

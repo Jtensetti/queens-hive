@@ -20,6 +20,29 @@ CARD = ('<a href="/watch"><img width="160" src="placeholder.png" '
 
 
 class ResponsiveMedia(unittest.TestCase):
+    def test_visibility_resets_on_linked_thumbnails_and_video(self):
+        markup = """<style>
+            .waiting{visibility:hidden}.ready{visibility:visible}
+            .reset{visibility:initial}.same{visibility:inherit}
+            .gone{display:none}
+            </style>
+            <section class="waiting">
+              <a href="/watch"><img class="reset" src="shown.png"></a>
+              <img class="ready same" src="inherited.png">
+              <img class="ready" style="visibility:UnSeT" src="unset.png">
+              <video style="visibility:initial" controls src="film.mp4"></video>
+            </section>
+            <div class="gone"><img class="reset" src="absent.png"></div>
+            <img class="waiting" style="visibility:inherit" src="normal.png">"""
+        for width in (390,1024,1440):
+            with self.subTest(width=width):
+                page, = self.render(markup,[width])
+                self.assertCountEqual(self.requests,[BASE+"shown.png",BASE+"normal.png"])
+                self.assertEqual([(r["image"],r["href"]) for r in page["runs"] if r["kind"]=="image"],
+                                 [("shown.png",BASE+"watch"),("normal.png","")])
+                self.assertEqual([r["videoURL"] for r in page["runs"] if r.get("videoURL")],
+                                 [BASE+"film.mp4"])
+
     def test_visibility_keeps_the_grid_slot_and_can_be_overridden_by_a_child(self):
         markup = """<style>main{display:grid;grid-template-columns:1fr 1fr 1fr}
             .waiting{visibility:hidden}.ready{visibility:visible}</style>
