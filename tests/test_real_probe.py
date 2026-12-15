@@ -8,12 +8,23 @@ from unittest.mock import Mock, patch
 from urllib.parse import urlsplit, parse_qs
 
 sys.path.insert(0,str(Path(__file__).parent))
-from real_sites import probe, search_probe
+from real_sites import address_has_query, probe, search_probe
 from browser import navigation_error
 from transport import Reply
 
 
 class SearchObserver(unittest.TestCase):
+    def test_fragment_query_requires_one_exact_decoded_value(self):
+        self.assertTrue(address_has_query(
+            "https://example.org/results#?renamed=bibliotek", "original", "bibliotek",
+            allow_rewritten_name=True))
+        self.assertFalse(address_has_query(
+            "https://example.org/results#?renamed=mitt-bibliotek", "original", "bibliotek",
+            allow_rewritten_name=True))
+        self.assertFalse(address_has_query(
+            "https://example.org/results#?renamed=bibliotek&renamed=bibliotek",
+            "original", "bibliotek", allow_rewritten_name=True))
+
     def simulate(self, results, timeout=None, deny_at=None):
         def reply(url,*args,**kwargs):
             parts=urlsplit(url)
@@ -94,6 +105,33 @@ class SearchObserver(unittest.TestCase):
         self.assertNotIn("failed_stage",result)
         self.assertEqual([urlsplit(c.args[0]).path for c in network.call_args_list],
                          ["/","/search","/bibliotek","/search","/search","/bygglov"])
+
+    def test_submit_accepts_exact_query_in_a_script_rewritten_fragment(self):
+        home = "https://example.org/"
+        destination = "https://example.org/results#?cludoquery=bibliotek"
+
+        def reply(url, *args, **kwargs):
+            if url == home:
+                return Reply("""
+                    <form action=/fallback><input type=search name=searchrequest>
+                      <button>Sök</button></form>
+                    <script>
+                    const input=document.querySelector('input');
+                    document.querySelector('button').addEventListener('click',event=>{
+                      location.href='/results#?cludoquery='+encodeURIComponent(input.value);
+                      event.preventDefault();
+                    });
+                    </script>
+                """, url, "text/html", "", "", "")
+            self.assertEqual(url, destination)
+            return Reply("<h1>117 resultat</h1>", url, "text/html", "", "", "")
+
+        with patch("browser.fetch", side_effect=reply) as network:
+            result = search_probe(home)
+
+        self.assertTrue(result["address_updated"], result)
+        self.assertFalse(result["opened"])
+        self.assertEqual([call.args[0] for call in network.call_args_list], [home, destination])
 
     def test_fetch_observations_follow_query_without_repeating_back(self):
         def reply(url,*args,**kwargs):

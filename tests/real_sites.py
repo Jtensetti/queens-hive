@@ -202,10 +202,10 @@ def scripted_search(session, page, word):
     """Only reuse a unique, visible field that echoes an unambiguous URL value."""
     fields = {r["target"] for r in page["runs"] if r["kind"] == "input" and
               r["target"] in session.standalone_searches and r["data"] == word}
-    params = parse_qs(urlsplit(page["address"]).query, keep_blank_values=True)
-    names = [name for name, values in params.items() if name and values == [word]]
+    names = {name for params in address_query_parameters(page["address"])
+             for name, values in params.items() if name and values == [word]}
     if len(fields) == len(names) == 1:
-        return fields.pop(), names[0]
+        return fields.pop(), names.pop()
 
 
 def observed_hits(session, page, query, stage, *, observer):
@@ -302,6 +302,26 @@ def expand_search(session, page, result):
     return page
 
 
+def address_query_parameters(url):
+    """Return decoded parameters from the query and an optional '#?' state."""
+    parts = urlsplit(url)
+    parameter_sets = [parse_qs(parts.query, keep_blank_values=True)]
+    if parts.fragment.startswith("?"):
+        parameter_sets.append(parse_qs(parts.fragment[1:], keep_blank_values=True))
+    return parameter_sets
+
+
+def address_has_query(url, name, value, *, allow_rewritten_name=False):
+    """Match one exact decoded search value in a query or query-like fragment."""
+    parameter_sets = address_query_parameters(url)
+    if any(params.get(name) == [value] for params in parameter_sets):
+        return True
+    return allow_rewritten_name and any(
+        values == [value]
+        for params in parameter_sets for values in params.values()
+    )
+
+
 def submit_query(session, page, result, *, name=None):
     """Submit a visible GET search with its button or Return. Never guess an endpoint."""
     for key,control in page["controls"].items():
@@ -321,9 +341,7 @@ def submit_query(session, page, result, *, name=None):
                                             session.document_url,edits)
         except ValueError:
             continue
-        def submitted(url):
-            return parse_qs(urlsplit(url).query).get(control["name"])==[result["query"]]
-        if body is not None or not submitted(address):
+        if body is not None or not address_has_query(address, control["name"], result["query"]):
             continue
         # A script can handle submission in the current document. Exclude
         # fetches from its initial load or Back. Navigation starts a new list.
@@ -338,7 +356,11 @@ def submit_query(session, page, result, *, name=None):
         finally:
             changed = previous is not session.fetch_observations
             record_fetches(result, session, 0 if changed else start, new_document=changed)
-        result["address_updated"] = submitted(new["address"]) and origin(new["address"])==origin(address)
+        result["address_updated"] = (new["address"] != page["address"]
+                                     and address_has_query(new["address"], control["name"],
+                                                           result["query"],
+                                                           allow_rewritten_name=True)
+                                     and origin(new["address"]) == origin(address))
         return new
     result["error"]="MissingSearchControl"
     return None
@@ -380,9 +402,10 @@ def change_scripted_query(session, page, previous, result):
         updated = checked(session.commit_search(target, result["query"]))
     finally:
         record_fetches(result, session, start, new_document=False)
-    params = parse_qs(urlsplit(updated["address"]).query, keep_blank_values=True)
-    result["address_updated"] = (origin(updated["address"]) == origin(page["address"])
-                                 and params.get(name) == [result["query"]])
+    result["address_updated"] = (updated["address"] != page["address"]
+                                 and origin(updated["address"]) == origin(page["address"])
+                                 and address_has_query(updated["address"], name, result["query"],
+                                                       allow_rewritten_name=True))
     return updated
 
 
