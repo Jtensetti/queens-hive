@@ -485,6 +485,10 @@ final class Probe {
         var movieNodes: [Int] = []
         preview.playVideo = { node, url in movieNodes.append(node); movies.append(url) }
         preview.show(frames[13].runs,images:frames[13].images,scale:1)
+        guard let actions = preview.accessibilityCustomActions(),
+              actions.map({ $0.name }) == ["Spela video 1, Skog","Spela video 2, Hav","Spela video 3"],
+              let playThird = actions[2].handler
+            else { fail("Indistinguishable video actions") }
         guard let poster = preview.posterBounds, poster.width == 96, poster.height == 96,
               mediaWidth("50%", intrinsic: 800, available: 320, scale: 2) == 160,
               mediaWidth("160px", intrinsic: 800, available: 390, scale: 2) == 320,
@@ -507,9 +511,13 @@ final class Probe {
         preview.show(frames[13].runs,images:[:],scale:1)
         guard preview.videoFrame(node:movieNodes[3],url:clip)?.size == third.size,
               preview.videoFrame(node:movieNodes[3],url:movies[2]) == nil else { fail("Posterless selection") }
+        guard playThird(), movieNodes.last == movieNodes[3], movieNodes.count == 6 else {
+            fail("Accessible action opened the wrong occurrence")
+        }
         preview.show([],images:[:],scale:1)
-        guard preview.videoFrame(node:movieNodes[3],url:clip) == nil else { fail("Stale video") }
-        print("PASS poster click and one Tab stop per video")
+        guard preview.videoFrame(node:movieNodes[3],url:clip) == nil, !playThird(),
+              movieNodes.count == 6 else { fail("Stale video") }
+        print("PASS poster click, distinct accessibility actions and one Tab stop per video")
     }
 
     private func testProgressiveInput(in window: NSWindow) {

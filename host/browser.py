@@ -1498,7 +1498,7 @@ class Session:
             tree,self.address,self.media_policies+meta,self.width)
         for i in tree.inactive:
             videos.pop(i,None)
-        media.insert_controls(model,videos)
+        media.insert_controls(tree,model,videos)
         posters = media.pending_posters(tree,model,videos,self.nonce_policy) if not self.local and self.http_status<400 else {}
         if self.realm is None:
             inactive_search(tree,model)
@@ -1667,7 +1667,7 @@ class Session:
                 continue
             if r["node"] in videos and r["kind"]=="video":
                 box = json.loads(r["data"])
-                r.update(kind="text",data=media.LABEL,videoURL=videos[r["node"]],target=-1,href="")
+                r.update(kind="text",data=media.LABEL+box["name"],videoURL=videos[r["node"]],target=-1,href="")
                 if box["height"]:
                     r["mediaHeight"] = box["height"]
                 if box["aspect"]:

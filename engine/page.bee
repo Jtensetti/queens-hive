@@ -9,8 +9,8 @@ record Rule { keys: List[Text], selectors: List[Selector], props: Dict[Text, Tex
 record Match { rank: Int, props: Dict[Text, Text] }
 record Track { owner: Int, child: Int, row: Int, column: Int, cols: Int, offset: Int, weight: Int, units: Int, beforePixels: Int, pixels: Int, totalPixels: Int, beforePercent: Int, percent: Int, totalPercent: Int, gap: Text, rowgap: Text }
 record Tracks { order: Dict[Text, Int], fractionEnds: List[Int], pixelEnds: List[Int], percentEnds: List[Int], gap: Text, rowgap: Text }
-record VideoBox { height: Text, aspect: Text }
-record Style { visibility: Text, mediaWidth: Text, videoBox: Text, padding: Text, marker: Text, editable: Bool, tag: Text, display: Text, background: Text, color: Text, weight: Text, slant: Text, lines: Int, size: Text, href: Text, family: Text, whitespace: Text, align: Text, ordinal: Int, hidden: Bool, ident: Text, ref: Int, listener: Bool, columns: Text, direction: Text, gap: Text, rowgap: Text, grow: Text }
+record VideoBox { height: Text, aspect: Text, name: Text }
+record Style { visibility: Text, mediaWidth: Text, videoBox: VideoBox, padding: Text, marker: Text, editable: Bool, tag: Text, display: Text, background: Text, color: Text, weight: Text, slant: Text, lines: Int, size: Text, href: Text, family: Text, whitespace: Text, align: Text, ordinal: Int, hidden: Bool, ident: Text, ref: Int, listener: Bool, columns: Text, direction: Text, gap: Text, rowgap: Text, grow: Text }
 record Run { mediaWidth: Text, linkBox: Text, node: Int, background: Text, backgroundEnd: Bool, kind: Text, data: Text, href: Text, color: Text, size: Text, bold: Bool, medium: Bool, italic: Bool, textLines: Int, mono: Bool, pre: Bool, anchor: Text, indent: Int, align: Text, family: Text, image: Text, target: Int, tracks: List[Track] }
 
 fn prop_name(d: Text) -> Text =
@@ -147,13 +147,15 @@ fn media_width(tag: Text, inline: Dict[Text, Text], ms: List[Match]) -> Text =
     if tag != "img" and tag != "video" then ""
     else quiet(inline["width"] ?? property(ms, "width", inline["-qh-source-width"] ?? (inline["-qh-media-width"] ?? "")))
 
-fn video_box(inline: Dict[Text, Text], ms: List[Match]) -> Text =
+let empty_video = VideoBox(height:"", aspect:"", name:"")
+
+fn video_box(inline: Dict[Text, Text], ms: List[Match]) -> VideoBox =
     let w = inline["-qh-media-width"] ?? ""
     let h = inline["-qh-media-height"] ?? ""
     let intrinsic = if w != "" and h != "" then (cut_text(w,"px")[0] ?? "") + "/" + (cut_text(h,"px")[0] ?? "") else ""
     let ratio = quiet(inline["aspect-ratio"] ?? property(ms, "aspect-ratio", intrinsic))
     let height = quiet(inline["height"] ?? property(ms, "height", h))
-    write_json(VideoBox(height: if height == "auto" then "" else height, aspect: if ratio == "auto" then "" else stitch(layout.words(ratio), "")))
+    VideoBox(name: "", height: if height == "auto" then "" else height, aspect: if ratio == "auto" then "" else stitch(layout.words(ratio), ""))
 
 fn styled(e: Element, ms: List[Match], inline: Dict[Text, Text]) -> Style =
     let declared = inline["display"] ?? property(ms, "display", inline["-qh-display"] ?? (if block(e.tag) then "block" else "inline"))
@@ -178,9 +180,9 @@ fn styled(e: Element, ms: List[Match], inline: Dict[Text, Text]) -> Style =
     let colgap = inline["column-gap"] ?? property(ms, "column-gap", gaps[1] ?? (gaps[0] ?? "0"))
     let grow = inline["flex-grow"] ?? (inline["flex"] ?? property(ms, "flex-grow", property(ms, "flex", "1")))
     let padding = if e.tag in ["a","ul","ol"] then inline["padding"] ?? property(ms, "padding", "") else ""
-    Style(visibility: visibility, videoBox: if e.tag == "video" then video_box(inline, ms) else "", mediaWidth: media_width(e.tag, inline, ms), padding: padding, marker: marker, editable: e.editable, tag: e.tag, display: quiet(display), background: background, color: color, weight: quiet(weight), slant: quiet(slant), lines: lines, size: quiet(size), href: if e.tag == "a" then e.href else "", family: quiet(family), whitespace: quiet(space), align: quiet(align), ordinal: e.ordinal, hidden: e.hidden or invisible(e.tag) or quiet(display) == "none" or visibility == "collapse", ident: e.ident, ref: e.ref, listener: e.listener, columns: columns, direction: direction, gap: colgap, rowgap: rowgap, grow: grow)
+    Style(visibility: visibility, videoBox: if e.tag == "video" then video_box(inline, ms) else empty_video, mediaWidth: media_width(e.tag, inline, ms), padding: padding, marker: marker, editable: e.editable, tag: e.tag, display: quiet(display), background: background, color: color, weight: quiet(weight), slant: quiet(slant), lines: lines, size: quiet(size), href: if e.tag == "a" then e.href else "", family: quiet(family), whitespace: quiet(space), align: quiet(align), ordinal: e.ordinal, hidden: e.hidden or invisible(e.tag) or quiet(display) == "none" or visibility == "collapse", ident: e.ident, ref: e.ref, listener: e.listener, columns: columns, direction: direction, gap: colgap, rowgap: rowgap, grow: grow)
 
-fn empty_style() -> Style = Style(visibility: "", videoBox: "", mediaWidth: "", padding: "", marker: "", editable: false, tag: "", display: "inline", background: "", color: "", weight: "", slant: "", lines: 0, size: "", href: "", family: "", whitespace: "", align: "", ordinal: 0, hidden: false, ident: "", ref: -1, listener: false, columns: "", direction: "", gap: "0", rowgap: "0", grow: "1")
+fn empty_style() -> Style = Style(visibility: "", videoBox: empty_video, mediaWidth: "", padding: "", marker: "", editable: false, tag: "", display: "inline", background: "", color: "", weight: "", slant: "", lines: 0, size: "", href: "", family: "", whitespace: "", align: "", ordinal: 0, hidden: false, ident: "", ref: -1, listener: false, columns: "", direction: "", gap: "0", rowgap: "0", grow: "1")
 
 let empty = empty_style()
 let plain = Element(editable: false, tag:"", ident:"", classes:[], style:"", href:"", hidden:false, ordinal:0, ref:0, listener:false, parent:-1, children:[], path:[])
@@ -306,16 +308,26 @@ let paints = [paint(i) for i in steps(tally(styles))]
 let fallback_paint = paint(0)
 let empty_atom = Atom(kind:"",data:"",node:0)
 
-fn paint_atom(a: Atom, k: Text) -> Run =
-    let base = paints[a.node] ?? fallback_paint
-    let box = base.background != "" and (k == "block" or k == "item")
-    let link = if k == "block" and base.linkBox != "" then (if a.kind == "open" then base.linkBox else "end") else ""
-    base with {linkBox: link, background: if box and a.kind == "open" then base.background else "", backgroundEnd: box and a.kind == "close", kind: if k == "item" and base.data == "" then "block" else k, data: if k == "video" then (styles[a.node] ?? empty).videoBox else if k == "item" then base.data else a.data, anchor: if a.kind == "open" then base.anchor else "", image: if k == "image" and a.kind == "poster" then spell_value(a.node) else if k == "image" then base.image else ""}
-
 fn inside_frame(i: Int) -> Bool =
     true in [true for parent in (doc.nodes[i] ?? first_node).path where parent != i and (doc.nodes[parent] ?? first_node).tag == "iframe"]
 
 let kinds = [if inside_frame(a.node) or (paints[a.node] ?? fallback_paint).kind == "skip" then "skip" else kind(a, styles[a.node] ?? empty) for a in doc.atoms]
+let players = if "video" in kinds then [(doc.atoms[i] ?? empty_atom).node for i in steps(tally(kinds)) where (kinds[i] ?? "") == "video"] else []
+
+fn video_control(a: Atom) -> Text =
+    let box = (styles[a.node] ?? empty).videoBox
+    let labels: List[Text] = read_json(if a.data == "" then "[]" else a.data)
+    let aria = stitch(layout.words(labels[0] ?? ""), " ")
+    let title = if aria != "" then aria else stitch(layout.words(labels[1] ?? ""), " ")
+    let number = if tally(players) > 1 then " " + spell_value(1 + tally([i for i in players where i < a.node])) else ""
+    write_json(box with {name: number + (if title == "" then "" else ", " + title)})
+
+fn paint_atom(a: Atom, k: Text) -> Run =
+    let base = paints[a.node] ?? fallback_paint
+    let box = base.background != "" and (k == "block" or k == "item")
+    let link = if k == "block" and base.linkBox != "" then (if a.kind == "open" then base.linkBox else "end") else ""
+    base with {linkBox: link, background: if box and a.kind == "open" then base.background else "", backgroundEnd: box and a.kind == "close", kind: if k == "item" and base.data == "" then "block" else k, data: if k == "video" then video_control(a) else if k == "item" then base.data else a.data, anchor: if a.kind == "open" then base.anchor else "", image: if k == "image" and a.kind == "poster" then spell_value(a.node) else if k == "image" then base.image else ""}
+
 let runs = [paint_atom(doc.atoms[i] ?? empty_atom, kinds[i] ?? "skip") for i in steps(tally(kinds)) where (kinds[i] ?? "skip") != "skip"]
 print write_json(runs)
 

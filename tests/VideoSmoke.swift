@@ -246,15 +246,16 @@ struct VideoSmoke {
               let player = layer.player, let item = player.currentItem,
               let expand = surface.subviews.compactMap({$0 as? NSButton}).first(where:{$0.toolTip == "Helskärm"})
               else { fatalError("Missing embedded player") }
-        func event(_ code: UInt16, in window: NSWindow) -> NSEvent {
-            NSEvent.keyEvent(with:.keyDown, location:.zero, modifierFlags:[], timestamp:0,
-                windowNumber:window.windowNumber, context:nil, characters:"", charactersIgnoringModifiers:"",
+        func event(_ code: UInt16, in window: NSWindow, text: String = "", flags: NSEvent.ModifierFlags = []) -> NSEvent {
+            NSEvent.keyEvent(with:.keyDown, location:.zero, modifierFlags:flags, timestamp:0,
+                windowNumber:window.windowNumber, context:nil, characters:text, charactersIgnoringModifiers:text,
                 isARepeat:false, keyCode:code)!
         }
         precondition(controller.isInline && controller.window == nil && surface.frame == rect)
         wait("Embedded clip did not start") { timeline.maxValue == 25 && timeline.doubleValue > 0 && layer.isReadyForDisplay }
         precondition(source.makeFirstResponder(host))
         precondition(!controller.handleInlineKey(event(49,in:source)) && player.rate > 0)
+        precondition(!controller.handleInlineKey(event(23,in:source,text:"5")))
         precondition(source.makeFirstResponder(surface))
         precondition(controller.handleInlineKey(event(49,in:source)))
         wait("Embedded pause") { player.rate == 0 && controls.arrangedSubviews.contains { $0.toolTip == "Spela" } }
@@ -303,11 +304,21 @@ struct VideoSmoke {
         controller.updateInlineFrame(CGRect(x:10,y:10,width:204,height:115))
         try captureControls("inline-small")
         checkStrip(44)
+        precondition(!controller.handleInlineKey(event(23,in:source,text:"5",flags:.command)))
+        precondition(controller.handleInlineKey(event(23,in:source,text:"5")))
+        wait("Embedded half seek") { abs(timeline.doubleValue - 12.5) < 0.1 }
+        precondition(player.rate == 0 && player.isMuted == muted)
         precondition(controller.handleInlineKey(event(3,in:source)))
         guard let again = controller.window else { fatalError("Fullscreen shortcut") }
         surface.layoutSubtreeIfNeeded()
         checkStrip(100)
         let fullscreenButtons = controls.arrangedSubviews.compactMap { $0 as? NSButton }
+        again.sendEvent(event(25,in:again,text:"9"))
+        wait("Fullscreen 90 percent") { abs(timeline.doubleValue - 22.5) < 0.1 }
+        again.sendEvent(event(29,in:again,text:"0"))
+        wait("Fullscreen start") { timeline.doubleValue < 0.1 }
+        precondition(player.rate == 0 && player.isMuted == muted)
+        print("PASS focused numeric seeking, paused audio state and shortcut isolation")
         precondition(fullscreenButtons.allSatisfy { abs($0.frame.width - 44) < 0.01 },
                      "Fullscreen button frames \(fullscreenButtons.map { $0.frame.width }); " +
                      "alignment insets \(fullscreenButtons.map { $0.alignmentRectInsets })")

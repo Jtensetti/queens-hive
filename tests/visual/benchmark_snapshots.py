@@ -2,6 +2,7 @@
 Run with the app's python/bin/python3.15 -EBs after building .build/snapshot.
 A landing page or a runner's first frame gives no benchmark score.
 """
+from collections import Counter
 from contextlib import closing
 from hashlib import sha256
 import json
@@ -62,6 +63,35 @@ def snapshot(row, session, page, width=1280):
         row["captured"] = True
 
 
+def media_frame(session, row):
+    # Match media_entry's progressive load. Only the returned frame goes to AppKit.
+    requests = []
+    page = session.render(preview=lambda _: None, image_observations=requests)
+    if page.get("provisional"):
+        raise ValueError("Missing final media frame")
+    failures = Counter("timeout" if r["error"] == "TimeoutError" else r["network_phase"]
+                       for r in requests if "error" in r)
+    denied = Counter(str(r["status"]) for r in requests
+                     if r.get("network_phase") == "status" and "status" in r)
+    limit = session.script_source_limit
+    row.update(frame="final", playback_verified=False, redirected=session.document_url != row["url"],
+               script_size_limit=page["scriptSizeLimit"], script_requests=len(session.script_loads),
+               script_ok=sum(r.get("status") == 200 for r in session.script_loads),
+               script_misses=[{k: r[k] for k in ("id", "status", "network_phase") if k in r}
+                              for r in session.script_loads if r.get("status") != 200],
+               script_commands=session.realm.source_count if session.realm else 0,
+               failed_commands=session.realm.failed_sources if session.realm else [],
+               first_script_limit={k: limit[k] for k in ("candidate", "kind", "external", "phase",
+                                   "used_bytes", "needed_bytes", "max_bytes")} if limit else None,
+               search_inputs=sum(c["kind"] == "search" for c in page["controls"].values()),
+               image_nodes=sum(t == "img" for _, t, _, _ in session.tree.dom),
+               image_runs=sum(r["kind"] == "image" for r in page["runs"]),
+               image_fetch=dict(progressive=True, requests=len(requests),
+                                http_200=sum(r.get("status") == 200 for r in requests),
+                                failures=dict(failures), denied_statuses=dict(denied)))
+    return page
+
+
 def capture(Session, name, url, rows):
     row = dict(name=name, url=url, http=None, captured=False)
     rows.append(row)
@@ -71,7 +101,7 @@ def capture(Session, name, url, rows):
             if session.http_status != 200:
                 row["failure"] = "http"
                 return
-            page = session.render()
+            page = media_frame(session, row) if name == "youtube" else session.render()
             snapshot(row, session, page)
             if name != "speedometer":
                 return

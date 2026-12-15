@@ -159,6 +159,8 @@ final class VideoPlayerController: NSObject, NSWindowDelegate {
         timeline.isContinuous = false
         timeline.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
         timeline.setAccessibilityLabel("Spola i videon")
+        timeline.toolTip = "Spola med ← och →. Tryck 0–9 för att gå till 0–90 %."
+        timeline.setAccessibilityHelp(timeline.toolTip)
         stamp.font = .monospacedDigitSystemFont(ofSize: 13, weight: .medium)
         stamp.textColor = .white
         stamp.setContentHuggingPriority(.required, for: .horizontal)
@@ -431,6 +433,11 @@ final class VideoPlayerController: NSObject, NSWindowDelegate {
             return true
         }
         guard event.modifierFlags.intersection([.command, .option, .control]).isEmpty else { return false }
+        if let text = event.characters, text.utf8.count == 1, let digit = text.utf8.first,
+           (48...57).contains(digit), let item = player.currentItem, item.status == .readyToPlay {
+            if !event.isARepeat { seek(item.duration.seconds * (Double(digit - 48) / 10)) }
+            return true
+        }
         switch event.keyCode {
         case 3 where inlineHost != nil:
             if !event.isARepeat { toggleScreen() }

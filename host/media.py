@@ -74,7 +74,7 @@ def pending_posters(tree, model, videos, policy):
     return posters
 
 
-def insert_controls(model, videos):
+def insert_controls(tree, model, videos):
     if not videos:
         return
     # Keep source, track and fallback content in the DOM. Only the paint
@@ -90,7 +90,9 @@ def insert_controls(model, videos):
             continue
         atoms.append(atom)
         if atom["kind"]=="open" and i in videos:
-            atoms.append(dict(kind="video",node=i,data=""))
+            attrs = tree.dom[i][2]
+            names = [attrs.get(key,"")[:160] for key in ("aria-label","title")]
+            atoms.append(dict(kind="video",node=i,data=json.dumps(names,ensure_ascii=False)))
     model["atoms"] = atoms
 
 

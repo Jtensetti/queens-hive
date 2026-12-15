@@ -94,8 +94,8 @@ for markup in (stack,scripted):
         frames.append(session.render())
 
 # Repeated URLs must not send playback to the first occurrence.
-clips = ('<div><video controls width="96" src="one.mp4" poster="test.png"></video></div>'
-         '<div><video controls src="two.mp4"></video></div>'
+clips = ('<div><video controls aria-label="Skog" width="96" src="one.mp4" poster="test.png"></video></div>'
+         '<div><video controls title="Hav" src="two.mp4"></video></div>'
          '<div><video controls width="280" height="160" src="one.mp4"></video></div>')
 pixel = b64decode("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=")
 with patch("browser.fetch",return_value=Reply(clips,address,"text/html","","","")), \

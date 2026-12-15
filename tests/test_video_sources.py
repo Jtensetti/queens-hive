@@ -15,6 +15,29 @@ SOURCES = """<video controls preload="none">
 
 
 class VideoSources(unittest.TestCase):
+    def test_action_names_follow_visible_players_and_not_resource_urls(self):
+        html = """<video src="one.mp4" hidden aria-label="Hidden"></video>
+            <video src="one.mp4" aria-label="  Del   ett " title="Ignored"></video>
+            <video src="two.mp4" aria-label=" " title="Hav &amp; vind"></video>
+            <video src="one.mp4"></video>
+            <video src="https://elsewhere.test/three.mp4" title="Blocked"></video>"""
+        with patch("browser.fetch",return_value=Reply(html,BASE,"text/html","","","")), \
+                patch("media.fetch") as film, closing(Session(BASE,"compatible",ENGINE)) as session:
+            players = [r for r in session.render()["runs"] if r.get("videoURL")]
+            self.assertEqual([r["data"] for r in players],
+                             ["Spela video 1, Del ett", "Spela video 2, Hav & vind", "Spela video 3"])
+            self.assertEqual(players[0]["videoURL"],players[2]["videoURL"])
+            self.assertNotEqual(players[0]["node"],players[2]["node"])
+            film.assert_not_called()
+
+    def test_single_player_name_is_bounded_and_not_a_link(self):
+        html = '<video aria-label="' + "a"*400 + '" src="one.mp4"></video>'
+        with patch("browser.fetch",return_value=Reply(html,BASE,"text/html","","","")), \
+                closing(Session(BASE,"compatible",ENGINE)) as session:
+            play, = [r for r in session.render()["runs"] if r.get("videoURL")]
+            self.assertEqual(play["data"],"Spela video, " + "a"*160)
+            self.assertEqual(play["href"],"")
+
     def test_viewport_controls_choose_first_matching_clip_without_preload(self):
         with patch("browser.fetch",return_value=Reply(SOURCES,BASE,"text/html","","","")), \
                 patch("media.fetch") as film,patch("assets.fetch") as load, \
