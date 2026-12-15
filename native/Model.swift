@@ -140,12 +140,12 @@ struct Page: Decodable {
         }) else { return nil }
         if let refusal { return refusal }
         if httpStatus == 200 && javascript == "blocked-csp" {
-            return "Sidan är tom. Queen’s Hive kunde inte köra skripten med sidans säkerhetsregler. Gå tillbaka eller öppna en annan sida med ⌘L."
+            return "Queen’s Hive kunde inte köra skripten med sidans säkerhetsregler."
         }
         if httpStatus == 200 && javascript == "active" && scriptErrors > 0 {
-            return "Sidan är tom. Ett skript på sidan misslyckades. Gå tillbaka eller försök igen med ⌘R."
+            return "Ett skript på sidan misslyckades. Du kan försöka igen med ⌘R."
         }
-        return "Queen’s Hive kunde inte visa innehållet på den här sidan. Tryck ⌘R för att försöka igen eller ⌘L för att öppna en annan sida."
+        return "Queen’s Hive hittade inget innehåll att visa. Du kan försöka igen med ⌘R."
     }
 
     var refusal: String? {

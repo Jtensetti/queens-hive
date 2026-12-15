@@ -90,6 +90,9 @@ final class Browser: NSObject, NSApplicationDelegate, NSWindowDelegate, NSTextFi
     private lazy var changeSearch = NSButton(title:"Välj en annan sökmotor…",target:self,action:#selector(editSearch))
     private lazy var switchSearch = NSButton(title:"Byt sökmotor…",target:self,action:#selector(editSearch))
     private let errorLabel = NSTextField(wrappingLabelWithString: "")
+    private let emptyPanel = NSStackView()
+    private let emptyDetail = NSTextField(wrappingLabelWithString: "")
+    private lazy var emptyBack = NSButton(title:"Gå tillbaka",target:self,action:#selector(back))
     private let pageNotice = NSTextField(labelWithString: "")
     private let palette = NSTextField()
     private let providerPicker = NSPopUpButton(frame:.zero,pullsDown:false)
@@ -334,7 +337,7 @@ final class Browser: NSObject, NSApplicationDelegate, NSWindowDelegate, NSTextFi
                        "cookies":self.cookieSeed(Workspaces.site(tab.address) ?? "")], to:tab)
         }
         toolbar.addSubview(header); header.translatesAutoresizingMaskIntoConstraints = false
-        for v in [scroll,handle,errorLabel,connectionChoice,pageNotice,changeSearch,strip,toolbar,addressBox,suggestions] as [NSView] {
+        for v in [scroll,handle,errorLabel,connectionChoice,emptyPanel,pageNotice,changeSearch,strip,toolbar,addressBox,suggestions] as [NSView] {
             v.translatesAutoresizingMaskIntoConstraints = false; root.addSubview(v)
         }
         for v in [railScroll,plus,profile,settings] as [NSView] { v.translatesAutoresizingMaskIntoConstraints = false; strip.addSubview(v) }
@@ -347,6 +350,27 @@ final class Browser: NSObject, NSApplicationDelegate, NSWindowDelegate, NSTextFi
         errorLabel.textColor = .labelColor; errorLabel.font = .systemFont(ofSize: 16)
         errorLabel.drawsBackground = true; errorLabel.backgroundColor = .windowBackgroundColor
         errorLabel.isSelectable = true; errorLabel.isHidden = true
+        let heading = NSTextField(labelWithString:"Sidan kunde inte visas")
+        heading.font = .systemFont(ofSize:20,weight:.semibold)
+        emptyDetail.font = .systemFont(ofSize:14)
+        emptyDetail.alignment = .center
+        emptyDetail.setContentCompressionResistancePriority(.defaultLow,for:.horizontal)
+        emptyDetail.isSelectable = true
+        let edit = NSButton(title:"Ändra adress",target:self,action:#selector(openPalette))
+        edit.toolTip = "Sök eller skriv en webbadress (⌘L)"
+        emptyBack.toolTip = "Gå tillbaka till föregående sida (⌘[)"
+        edit.controlSize = .large; emptyBack.controlSize = .large
+        emptyPanel.identifier = NSUserInterfaceItemIdentifier("QueenHiveEmptyPage")
+        emptyPanel.orientation = .vertical; emptyPanel.alignment = .centerX
+        emptyPanel.spacing = 12
+        emptyPanel.edgeInsets = NSEdgeInsets(top:20,left:16,bottom:20,right:16)
+        emptyPanel.wantsLayer = true; emptyPanel.layer?.cornerRadius = 16
+        emptyPanel.layer?.backgroundColor = NSColor.windowBackgroundColor.cgColor
+        emptyPanel.addArrangedSubview(heading)
+        emptyPanel.addArrangedSubview(emptyDetail)
+        emptyPanel.addArrangedSubview(NSStackView(views:[emptyBack,edit]))
+        let panelWidth = emptyPanel.widthAnchor.constraint(equalToConstant:416)
+        panelWidth.priority = .defaultHigh
         pageNotice.isBezeled = true; pageNotice.bezelStyle = .roundedBezel
         pageNotice.drawsBackground = true; pageNotice.backgroundColor = .controlBackgroundColor
         pageNotice.alignment = .center; pageNotice.lineBreakMode = .byTruncatingTail
@@ -413,6 +437,10 @@ final class Browser: NSObject, NSApplicationDelegate, NSWindowDelegate, NSTextFi
             scroll.trailingAnchor.constraint(equalTo:root.trailingAnchor), scroll.bottomAnchor.constraint(equalTo:root.bottomAnchor),
             errorLabel.leadingAnchor.constraint(equalTo:scroll.leadingAnchor,constant:32), errorLabel.trailingAnchor.constraint(equalTo:scroll.trailingAnchor,constant:-32),
             errorLabel.topAnchor.constraint(equalTo:scroll.topAnchor,constant:68),
+            emptyPanel.centerXAnchor.constraint(equalTo:scroll.centerXAnchor),
+            emptyPanel.centerYAnchor.constraint(equalTo:scroll.centerYAnchor),
+            panelWidth, emptyPanel.widthAnchor.constraint(lessThanOrEqualTo:scroll.widthAnchor,constant:-24),
+            emptyDetail.widthAnchor.constraint(equalTo:emptyPanel.widthAnchor,constant:-32),
             connectionChoice.leadingAnchor.constraint(equalTo:errorLabel.leadingAnchor),
             connectionChoice.topAnchor.constraint(equalTo:errorLabel.bottomAnchor,constant:18),
             changeSearch.centerXAnchor.constraint(equalTo:scroll.centerXAnchor),
@@ -579,9 +607,14 @@ final class Browser: NSObject, NSApplicationDelegate, NSWindowDelegate, NSTextFi
             && editableSearch(tab.requestAddress,provider:spaces.active.searchProvider) != nil
         changeSearch.isHidden = !canEdit || !needsRecovery
         switchSearch.isHidden = !canEdit || needsRecovery || !limitedScripts
-        errorLabel.stringValue = tab.error ?? emptyMessage ?? ""
+        errorLabel.stringValue = tab.error ?? (blockedSearch ? emptyMessage : nil) ?? ""
         errorLabel.isHidden = tab.loading || errorLabel.stringValue.isEmpty
+        let detail = tab.loading || tab.error != nil || blockedSearch ? "" : (emptyMessage ?? "")
+        let changed = detail != emptyDetail.stringValue
+        emptyDetail.stringValue = detail
+        emptyBack.isEnabled = backButton.isEnabled
         refreshRail()
+        if changed && !emptyPanel.isHidden { NSAccessibility.post(element:emptyDetail,notification:.valueChanged) }
         if tab.loading && !mediaDownload.pending {
             pageNotice.stringValue = tab.page?.provisional == true ? "Hämtar bilder…" : "Öppnar " + origin.stringValue + "…"
             pageNotice.toolTip = pageNotice.stringValue
@@ -958,6 +991,7 @@ final class Browser: NSObject, NSApplicationDelegate, NSWindowDelegate, NSTextFi
             send(["op":"traverse", "delta":delta], to:tab)
             if tab.waiting {
                 backButton.isEnabled = false
+                emptyBack.isEnabled = false
                 forwardButton.isEnabled = false
             }
         case .load:
@@ -1245,7 +1279,9 @@ extension Browser {
         handle.isHidden = true
         handle.layer?.backgroundColor = spaces.active.tint.blended(withFraction:0.36,of:ink)?.cgColor
         viewportLeft.constant = pinned ? shelfWidth.constant + 16 : 0
-        toolbar.isHidden = (!toolbarHot && errorLabel.isHidden) || !palette.isHidden || (!shelf.isHidden && !spaces.active.pinned)
+        let overlay = !palette.isHidden || (!shelf.isHidden && !spaces.active.pinned)
+        emptyPanel.isHidden = emptyDetail.stringValue.isEmpty || overlay
+        toolbar.isHidden = (!toolbarHot && errorLabel.isHidden && emptyPanel.isHidden) || overlay
     }
     @objc private func toggleShelf() {
         var p = spaces.active; p.pinned.toggle(); spaces.update(p)

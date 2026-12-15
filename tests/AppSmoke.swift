@@ -154,17 +154,40 @@ final class Probe {
             "controls":[String:Any](),"cookies":[],"images":[String:String](),"runs":[]]
         guard let bytes = try? JSONSerialization.data(withJSONObject:empty),
               let blocked = try? JSONDecoder().decode(Page.self,from:bytes) else { fail("Invalid empty page") }
+        guard let panel = descendants(root).first(where: { $0.identifier?.rawValue == "QueenHiveEmptyPage" }),
+              let undo = descendants(panel).compactMap({ $0 as? NSButton }).first(where: { $0.title == "Gå tillbaka" }),
+              let edit = descendants(panel).compactMap({ $0 as? NSButton }).first(where: { $0.title == "Ändra adress" })
+            else { fail("Missing empty document actions") }
         root.move(nil)
         browser.withTestPage(blocked) { sample in
-            guard !back.isHiddenOrHasHiddenAncestor, back.isEnabled, button.isHidden,
+            guard !back.isHiddenOrHasHiddenAncestor, back.isEnabled, button.isHidden, !panel.isHidden,
                   descendants(root).contains(where: { !$0.isHiddenOrHasHiddenAncestor &&
                       ($0 as? NSTextField)?.stringValue.contains("sidans säkerhetsregler") == true })
                 else { fail("Missing empty document recovery") }
             capture(root,"empty-script-policy")
             back.performClick(nil)
-            guard sample.address == "hive:home", back.isHiddenOrHasHiddenAncestor else {
+            guard sample.address == "hive:home", back.isHiddenOrHasHiddenAncestor, panel.isHidden else {
                 fail("Back did not clear the recovery controls")
             }
+        }
+        var failed = empty
+        failed["javascript"] = "active"
+        failed["scriptErrors"] = 1
+        guard let data = try? JSONSerialization.data(withJSONObject:failed),
+              let page = try? JSONDecoder().decode(Page.self,from:data) else { fail("Invalid failed script frame") }
+        browser.withTestPage(page) { sample in
+            capture(root,"empty-script-error")
+            guard !panel.isHidden, root.bounds.contains(panel.frame), !undo.isHiddenOrHasHiddenAncestor,
+                  !edit.isHiddenOrHasHiddenAncestor, undo.isEnabled, edit.isEnabled,
+                  descendants(panel).contains(where: { ($0 as? NSTextField)?.stringValue.contains("misslyckades") == true })
+                else { fail("Missing script error actions") }
+            edit.performClick(nil)
+            guard panel.isHidden, !palette.isHidden, palette.stringValue == page.address,
+                  sample.task == nil, !sample.loading else { fail("Address edit sent a request") }
+        }
+        browser.withTestPage(page) { sample in
+            undo.performClick(nil)
+            guard sample.address == "hive:home", panel.isHidden else { fail("Empty page back action") }
         }
         var text = verification
         text["data"] = "Sökresultat"
@@ -178,7 +201,7 @@ final class Probe {
             guard let data = try? JSONSerialization.data(withJSONObject:frame),
                   let page = try? JSONDecoder().decode(Page.self,from:data) else { fail("Invalid search frame") }
             browser.withTestPage(page) { sample in
-                guard button.isHidden, sample.error == nil, page.emptyNotice == nil else { fail("Mislabelled a page with limited scripts") }
+                guard button.isHidden, panel.isHidden, sample.error == nil, page.emptyNotice == nil else { fail("Mislabelled a page with limited scripts") }
                 root.move(CGPoint(x:root.bounds.midX,y:root.bounds.maxY-2))
                 root.layoutSubtreeIfNeeded()
                 let change = descendants(root).compactMap { $0 as? NSButton }.first {
