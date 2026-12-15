@@ -130,6 +130,14 @@ final class VideoPlayerController: NSObject, NSWindowDelegate {
             .withSymbolConfiguration(.init(pointSize: 20, weight: .medium))
     }
 
+    private func updatePlayControl(playing: Bool? = nil, notify: Bool = false) {
+        let isPlaying = (playing ?? (player.rate != 0)) && !finished
+        let label = isPlaying ? "Pausa" : (finished ? "Spela igen" : "Spela")
+        let changed = play.toolTip != label
+        icon(play, isPlaying ? "pause.fill" : "play.fill", label)
+        if notify && changed { NSAccessibility.post(element: play, notification: .valueChanged) }
+    }
+
     private func button(_ symbol: String, _ label: String, _ action: Selector, fixed: Bool = false) -> NSButton {
         let control = MovieButton(title: "", target: self, action: action)
         icon(control, symbol, label)
@@ -348,6 +356,7 @@ final class VideoPlayerController: NSObject, NSWindowDelegate {
                                queue: .main) { [weak self, weak item] _ in
                 guard let self, let item, self.player.currentItem === item else { return }
                 self.finished = true
+                self.updatePlayControl(notify: true)
                 self.reveal()
             },
             center.addObserver(forName: AVPlayerItem.failedToPlayToEndTimeNotification, object: item,
@@ -372,6 +381,7 @@ final class VideoPlayerController: NSObject, NSWindowDelegate {
         finished = false
         player.replaceCurrentItem(with: item)
         player.play()
+        updatePlayControl(playing: true)
         lastInput = ProcessInfo.processInfo.systemUptime
         deadline = lastInput + 20
         let pulse = Timer(timeInterval: 0.2, target: self, selector: #selector(tick), userInfo: nil, repeats: true)
@@ -443,7 +453,7 @@ final class VideoPlayerController: NSObject, NSWindowDelegate {
             reveal()
         }
         let playing = player.rate != 0 && !finished
-        icon(play, playing ? "pause.fill" : "play.fill", playing ? "Pausa" : "Spela")
+        updatePlayControl(playing: playing)
         let current = LocalMovie.target(player.currentTime().seconds, duration: duration) ?? 0
         if timeline.cell?.isHighlighted != true {
             timeline.maxValue = duration
@@ -504,10 +514,14 @@ final class VideoPlayerController: NSObject, NSWindowDelegate {
     @objc fileprivate func toggle() {
         guard let item = player.currentItem, item.status == .readyToPlay else { return }
         reveal()
-        if player.rate != 0 { player.pause() }
+        if player.rate != 0 {
+            player.pause()
+            updatePlayControl(playing: false, notify: true)
+        }
         else {
-            if finished { seek(0) }
+            if finished { seek(0, notify: false) }
             player.play()
+            updatePlayControl(playing: true, notify: true)
         }
     }
 
@@ -555,11 +569,12 @@ final class VideoPlayerController: NSObject, NSWindowDelegate {
     @objc private func forwardTen() { seek(player.currentTime().seconds + 10) }
     @objc private func scrub() { seek(timeline.doubleValue) }
 
-    private func seek(_ seconds: Double) {
+    private func seek(_ seconds: Double, notify: Bool = true) {
         guard let item = player.currentItem, let time = LocalMovie.target(seconds, duration: item.duration.seconds) else { return }
         volumeUntil = 0
         finished = time >= item.duration.seconds
         player.seek(to: CMTime(seconds: time, preferredTimescale: 600), toleranceBefore: .zero, toleranceAfter: .zero)
+        updatePlayControl(notify: notify)
         reveal()
     }
 

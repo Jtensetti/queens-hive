@@ -190,7 +190,8 @@ struct VideoSmoke {
         }
         wait("Video did not play") { timeline.maxValue == 25 && timeline.doubleValue > 0 }
         key(49)
-        wait("Video did not pause") { controls.arrangedSubviews.contains { $0.toolTip == "Spela" } }
+        precondition(controls.arrangedSubviews.contains { $0.toolTip == "Spela" },
+                     "Pause control did not update synchronously")
         let paused = timeline.doubleValue
         try captureControls("paused")
         key(124)
@@ -201,6 +202,17 @@ struct VideoSmoke {
         key(46)
         precondition(controls.arrangedSubviews.contains { $0.toolTip == "Slå på ljud" })
         try captureControls("back-muted")
+        guard let scrub = timeline.action else { fatalError("Missing timeline action") }
+        timeline.doubleValue = timeline.maxValue
+        precondition(timeline.sendAction(scrub, to: timeline.target))
+        guard let repeatButton = controls.arrangedSubviews.compactMap({ $0 as? NSButton }).first(where: {
+            $0.toolTip == "Spela igen"
+        }) else { fatalError("Finished playback did not offer an immediate replay") }
+        precondition(repeatButton.accessibilityLabel() == "Spela igen")
+        key(49)
+        precondition(repeatButton.toolTip == "Pausa", "Replay control did not update synchronously")
+        key(49)
+        precondition(repeatButton.toolTip == "Spela", "Pause control did not update synchronously")
         key(53)
         precondition(controller.window == nil && !fm.fileExists(atPath: file.path))
         controller.present(file: invalid, from: source)
