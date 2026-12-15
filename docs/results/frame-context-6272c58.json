@@ -1,0 +1,485 @@
+{
+  "date": "2026-12-15",
+  "branch": "ux/first-navigation",
+  "candidate": "6272c583db4b086f7b62318ee43fdf574287768e",
+  "baseline": "963ea5d38e23c65e6daf32633280b5957c054a13",
+  "tree": "b470eb13b2de9275f14aeaf338038abef735d430",
+  "scope": "One bounded same-origin child Document and isolated credentialless Realm; inline scripts and lifecycle only, without child painting",
+  "requirement_outcome": {
+    "C3": "open: the child DOM and inline JavaScript execute, but child painting, resource driving and same-origin browsing-context APIs are missing",
+    "C4": "open: isolation and fail-closed policy checks passed, but the implementation is deliberately limited and has not passed an independent external audit",
+    "C6": "underqualified: there is no completed Speedometer workload or score",
+    "C8": "underqualified: focused and project tests pass, but two WPT frame files and the long-duration run remain missing",
+    "overall": "All 19 ELVA requirements remain open or underqualified; no 11/10 claim"
+  },
+  "frame_context": {
+    "active_child_limit": 1,
+    "depth_limit": 1,
+    "accepted": "same final origin, HTTP 200, text body, no sandbox and no srcdoc",
+    "document": "constructed from the already admitted Reply without a second document GET",
+    "realm": "separate QuickJS process with no cookie jar and WebStorage disabled",
+    "parent_top": "same frozen capabilityless null-prototype object in the child",
+    "content_document_and_window": "explicitly null in the parent",
+    "frame_element": "explicitly null in the child",
+    "external_child_scripts": "disabled pending an aggregate parent/child network budget",
+    "nested_frames": "not requested or instantiated",
+    "cross_origin_sandboxed_and_additional_frames": "policy checked but not instantiated",
+    "load_event": "dispatched once for the exact connected node and generation after child initialization",
+    "load_handler_navigation": "at most one immediate follow-up generation under the original budgets",
+    "cleanup": "replacement, disconnection, source change and Session close terminate the child process"
+  },
+  "frame_policy": {
+    "request_cap_per_document": 16,
+    "response_bytes": 262144,
+    "total_bytes_per_document": 1048576,
+    "deadline_seconds_from_first_proposal": 2,
+    "credentials": "none",
+    "schemes": [
+      "https"
+    ],
+    "parent_policy_fallback": [
+      "frame-src",
+      "child-src",
+      "default-src"
+    ],
+    "response_policy": [
+      "frame-ancestors",
+      "X-Frame-Options"
+    ],
+    "dynamic_meta_csp": {
+      "observation": "monotonic across every host snapshot; removing a policy cannot relax it",
+      "unique_policy_cap": 32,
+      "total_policy_bytes_cap": 65536,
+      "overflow": "permanent fail-closed for child activation"
+    },
+    "security_review": {
+      "fixed_blockers": [
+        "external child scripts could otherwise receive an independent unshared network budget",
+        "a dynamically inserted meta CSP could otherwise be forgotten",
+        "policy observation could otherwise miss empty queues or grow without a bound"
+      ],
+      "adversarial_checks": "18/18 passed after the fixes; no remaining review blocker"
+    }
+  },
+  "tests": {
+    "local_python_3_15": {
+      "passed": 673,
+      "failed": 0,
+      "seconds": 52.047
+    },
+    "focused_frame_context_and_navigation": {
+      "passed": 22,
+      "failed": 0
+    },
+    "locked_url_wpt": {
+      "passed": 115,
+      "total": 115,
+      "incomplete_files": 0
+    },
+    "python_compile": "passed",
+    "node_build": "passed",
+    "diff_check": "passed"
+  },
+  "speedometer_startup": {
+    "url": "https://browserbench.org/Speedometer3.1/",
+    "capture_sha256": "5120909e2c2247bdb05b45ad8c1135a10209af5a5c922c2595f58bb34bd3a7a6",
+    "home_sha256": "f18968054ed41002a1e62c554d35805c34796157a63f5cc4c7eece50ce7b7c14",
+    "runner_created": true,
+    "frame_requested": true,
+    "started": true,
+    "state": "running",
+    "frames": 1,
+    "script_200": 9,
+    "requests_before_stop": 12,
+    "blocked_before": 0,
+    "blocked_after": 1,
+    "uncaptured_document": "https://browserbench.org/Speedometer3.1/resources/todomvc/vanilla-examples/javascript-es5/dist/index.html",
+    "score": null,
+    "interpretation": "The locked capture still omits the exact workload document. No child context is created, no workload executes and no score exists.",
+    "binaries": {
+      "hive_page_sha256": "4df910d1b7ae7119c1ae844d8c318102cdaea0cb06fe1825d1c0d3c70c640cbd",
+      "crownboard_js_sha256": "85009aae037d9038dd9c0866b67a94f94e13cd2ec155e97fd65ef8db62e472f3"
+    }
+  },
+  "api_diagnostic": {
+    "passed": 6,
+    "total": 12,
+    "present": [
+      "requestAnimationFrame",
+      "performance.now",
+      "DOMParser",
+      "CSS.escape",
+      "querySelector",
+      "fetch"
+    ],
+    "missing": [
+      "frame.document",
+      "canvas.fillRect",
+      "WebAssembly empty module",
+      "MediaSource",
+      "HTMLVideoElement",
+      "Worker"
+    ]
+  },
+  "synthetic_child_context_diagnostic": {
+    "kind": "diagnostic only; not a browser benchmark and not a Speedometer score",
+    "fixture_sha256": "5e833f48531f5b13b1413d66d5a731e3ba1559371f4f2078cc0ae9251c7be588",
+    "pairs": 31,
+    "plain_ready_ms": {
+      "median": 18.45385,
+      "p95": 25.111955,
+      "range": [
+        17.60857,
+        28.026391
+      ]
+    },
+    "child_ready_ms": {
+      "median": 37.597793,
+      "p95": 42.98717,
+      "range": [
+        35.897902,
+        45.64074
+      ]
+    },
+    "paired_ready_delta_ms": {
+      "median": 19.1339,
+      "p95": 24.965335,
+      "range": [
+        9.792724,
+        27.210748
+      ]
+    },
+    "summed_process_rss_kib": {
+      "plain_median": 3636,
+      "child_median": 7300,
+      "paired_delta_median": 3660,
+      "paired_delta_p95": 3708,
+      "paired_delta_range": [
+        3552,
+        3736
+      ],
+      "warning": "This sums processes and can double-count shared pages; it is not unique memory."
+    },
+    "close_ms": {
+      "plain_median": 0.28646,
+      "child_median": 0.573461
+    },
+    "processes_after_close": 0
+  },
+  "dom_lookup_controlled_rerun": {
+    "kind": "local diagnostic; 31 alternating process pairs, each value is the median of nine 32 ms workload samples",
+    "baseline": "963ea5d38e23c65e6daf32633280b5957c054a13",
+    "candidate": "6272c583db4b086f7b62318ee43fdf574287768e",
+    "hive_page_sha256_both": "4df910d1b7ae7119c1ae844d8c318102cdaea0cb06fe1825d1c0d3c70c640cbd",
+    "baseline_crownboard_js_sha256": "3c7db6414345aa03e400d4dd3409749c96c73db7527ed0a72fb99a289fe47567",
+    "candidate_crownboard_js_sha256": "85009aae037d9038dd9c0866b67a94f94e13cd2ec155e97fd65ef8db62e472f3",
+    "pairs": 31,
+    "baseline_block_median_ns_per_lookup": 356.6,
+    "candidate_block_median_ns_per_lookup": 360.8,
+    "paired_delta_median_ns_per_lookup": 1.1,
+    "paired_delta_p95_ns_per_lookup": 21.7,
+    "paired_delta_range_ns_per_lookup": [
+      -30.9,
+      23.6
+    ],
+    "candidate_wins": 14,
+    "baseline_wins": 17,
+    "initial_ea957fe_probe": "Before moving top and frameElement out of the parent startup shape, the paired median was +12.2 ns and the candidate won 5/31 pairs.",
+    "interpretation": "The optimized candidate is effectively even in this local diagnostic. The result is not proof of a performance win and does not replace the CI comparison with Chrome."
+  },
+  "ci_131_pre_optimization": {
+    "run_id": 49419263516,
+    "head": "ea957fe6929dd03ca094d15fa4437f2949c1fa9a",
+    "engine": {
+      "conclusion": "success",
+      "python_unittest": "673/673 in 45.280 seconds",
+      "locked_url_wpt": "115/115",
+      "jquery_3_7_1": "passed",
+      "artifact": {
+        "id": 16824980687,
+        "name": "Crownboard-live-sites",
+        "size_bytes": 13376,
+        "sha256": "51aff9f6521f12999f50f6f81a009e6e72e263db2e040861a161d10c442f6854"
+      }
+    },
+    "provider_search": {
+      "Mojeek": "HTTP 403 verification_or_automation_block after 498.6 ms",
+      "Qwant": "HTTP 200 and 18 links after 869.6 ms; no verified result",
+      "DuckDuckGo": "completed search, article and Back: 591.2, 1840.0 and 523.7 ms",
+      "Google": "HTTP 200 and one link after 127.1 ms; no verified result",
+      "default_search_engine": "Mojeek unchanged"
+    },
+    "municipal_tabs": {
+      "completed": "3/5",
+      "interpretation": "Same three successful sites as the preceding comparable run; one live-network sample does not establish a speed change.",
+      "trelleborg": {
+        "opened_two_distinct_articles_and_back": true,
+        "script_errors": 0,
+        "first_results_ms": 5502.0,
+        "first_article_ms": 5900.8,
+        "back_ms": 5522.6,
+        "second_results_ms": 1059.2,
+        "second_article_ms": 4362.0
+      },
+      "malmo": {
+        "opened": false,
+        "failure": "connect timeout",
+        "home_ms": 10309.5
+      },
+      "lund": {
+        "opened": false,
+        "failure": "no verified article and no data request; script limit remains",
+        "first_results_ms": 6374.9,
+        "script_errors": 2
+      },
+      "helsingborg": {
+        "opened_two_distinct_articles_and_back": true,
+        "first_results_ms": 5975.9,
+        "first_article_ms": 4770.8,
+        "back_ms": 5482.8,
+        "second_results_ms": 1958.3,
+        "second_article_ms": 4892.1,
+        "script_errors": 2
+      },
+      "ystad": {
+        "opened_two_distinct_articles_and_back": true,
+        "first_results_ms": 6152.1,
+        "first_article_ms": 7184.7,
+        "back_ms": 5832.2,
+        "second_results_ms": 5986.3,
+        "second_article_ms": 7134.4,
+        "script_errors": 3
+      }
+    },
+    "live_tls_modes": {
+      "compatible": "8/8",
+      "hybrid": "6/8; Trelleborg handshake failures",
+      "strict": "0/8",
+      "automatic_fallback": false
+    },
+    "dom_lookup_diagnostic": {
+      "crownboard_median_ns": 316.9,
+      "chrome_158_0_8127_88_median_ns": 56.2,
+      "ratio": 5.64,
+      "preceding_ci_crownboard_median_ns": 214.0,
+      "preceding_ci_chrome_median_ns": 47.4,
+      "interpretation": "A regression in this single narrow CI sample; not a whole-browser result and not attributed to the frame change without a controlled rerun."
+    },
+    "layout_diagnostic": {
+      "same_render_and_current_faster": [
+        "feed: 39.883 vs 57.213 ms; 12.648 vs 12.773 MiB peak",
+        "Hacker News: 71.833 vs 102.409 ms; 16.898 vs 17.398 MiB peak"
+      ],
+      "not_comparable_due_to_different_render": [
+        "MDN grid: 10.107 vs 8.395 ms; 7.773 vs 6.898 MiB peak",
+        "Trelleborg: 97.798 vs 147.862 ms; 23.273 vs 24.148 MiB peak"
+      ],
+      "interpretation": "No whole-browser speed claim."
+    },
+    "mac_intel": {
+      "conclusion": "success",
+      "packaged_engine": "passed",
+      "profile_and_keychain": "passed",
+      "fullscreen_video": "passed",
+      "native_ui": "passed",
+      "public_mdn": "passed",
+      "visual_capture": {
+        "failures": 0,
+        "viewport": "1280x800",
+        "speedometer_before": "home, zero iframes, zero script or listener errors",
+        "speedometer_after": "running, one iframe, zero script or listener errors",
+        "known_script_errors": {
+          "JetStream_3_0": 1,
+          "Wikipedia": 1
+        }
+      },
+      "app_artifact": {
+        "id": 16824516626,
+        "name": "QueensHive-mac-x86_64",
+        "size_bytes": 36284522,
+        "sha256": "0397366f21a8942924053aad7e200b608956d73922a47207d00cae1c9e71e0c0"
+      },
+      "screens_artifact": {
+        "id": 16824076722,
+        "name": "Fullscreen-x86_64",
+        "size_bytes": 4758480,
+        "sha256": "53f4ce5811df6ac19c91dfe4f7e807c99d02df4a2c71f484a779c41d745c4667"
+      }
+    },
+    "mac_arm64": {
+      "conclusion": "cancelled",
+      "runner": null,
+      "steps_executed": 0,
+      "artifacts": [],
+      "note": "No runner was assigned; no test executed."
+    }
+  },
+  "ci_132": {
+    "run_id": 49423444480,
+    "head": "6272c583db4b086f7b62318ee43fdf574287768e",
+    "engine": {
+      "conclusion": "success",
+      "python_unittest": "673/673 in 50.922 seconds",
+      "locked_url_wpt": "115/115",
+      "jquery_3_7_1": "passed",
+      "artifact": {
+        "id": 16826245435,
+        "name": "Crownboard-live-sites",
+        "size_bytes": 13412,
+        "sha256": "dd3fdf1def034562125b52a808adc7f2e4f11b7fcd8ce31b8c97c05ce07db440"
+      }
+    },
+    "provider_search": {
+      "Mojeek": "HTTP 403 verification_or_automation_block after 632.1 ms",
+      "Qwant": "HTTP 200 and 18 links after 1054.1 ms; no verified result",
+      "DuckDuckGo": "completed search, article and Back: 746.9, 1806.0 and 660.4 ms",
+      "Google": "HTTP 200 and one link after 101.4 ms; no verified result",
+      "default_search_engine": "Mojeek unchanged"
+    },
+    "municipal_tabs": {
+      "completed": "3/5",
+      "interpretation": "Same three successful sites as CI 131; all reported steps were slower except Helsingborg's first article. These are unmatched live-network samples and do not establish a code regression.",
+      "trelleborg": {
+        "opened_two_distinct_articles_and_back": true,
+        "script_errors": 0,
+        "first_results_ms": 6363.1,
+        "first_article_ms": 7196.2,
+        "back_ms": 6255.9,
+        "second_results_ms": 1317.4,
+        "second_article_ms": 5408.6
+      },
+      "malmo": {
+        "opened": false,
+        "failure": "connect timeout in the preceding form flow",
+        "home_ms": 10353.0
+      },
+      "lund": {
+        "opened": false,
+        "failure": "no verified article and no data request; script limit remains",
+        "first_results_ms": 7895.1,
+        "script_errors": 2
+      },
+      "helsingborg": {
+        "opened_two_distinct_articles_and_back": true,
+        "first_results_ms": 7293.6,
+        "first_article_ms": 5352.6,
+        "back_ms": 7642.7,
+        "second_results_ms": 2317.3,
+        "second_article_ms": 5835.2,
+        "script_errors": 2
+      },
+      "ystad": {
+        "opened_two_distinct_articles_and_back": true,
+        "first_results_ms": 7257.2,
+        "first_article_ms": 8809.8,
+        "back_ms": 7518.3,
+        "second_results_ms": 7423.2,
+        "second_article_ms": 8929.6,
+        "script_errors": 3
+      }
+    },
+    "live_tls_modes": {
+      "compatible": "8/8",
+      "hybrid": "6/8; Trelleborg handshake failures",
+      "strict": "0/8",
+      "automatic_fallback": false
+    },
+    "dom_lookup_diagnostic": {
+      "crownboard_median_ns": 390.6,
+      "chrome_158_0_8127_88_median_ns": 75.9,
+      "ratio": 5.15,
+      "ci_131_crownboard_median_ns": 316.9,
+      "ci_131_chrome_median_ns": 56.2,
+      "reference_031_median_ns": 453125.0,
+      "interpretation": "Crownboard is still about 5.15 times slower than Chrome in this narrow lookup. Absolute times moved for both engines. The anomalous reference-031 result is not used."
+    },
+    "layout_diagnostic": {
+      "same_render_and_current_faster": [
+        "feed: 57.989 vs 77.815 ms; 12.898 vs 12.773 MiB peak",
+        "Hacker News: 96.560 vs 138.095 ms; 16.523 vs 17.148 MiB peak"
+      ],
+      "not_comparable_due_to_different_render": [
+        "MDN grid: 12.998 vs 10.527 ms; 7.773 vs 6.773 MiB peak",
+        "Trelleborg: 126.597 vs 190.681 ms; 23.273 vs 22.773 MiB peak"
+      ],
+      "interpretation": "No whole-browser speed claim."
+    },
+    "mac_arm64": {
+      "conclusion": "success",
+      "python_unittest": "673/673 in 52.980 seconds",
+      "packaged_engine": "passed",
+      "profile_and_keychain": "passed",
+      "fullscreen_video": "passed",
+      "native_ui": "passed",
+      "public_mdn": "passed",
+      "visual_capture": {
+        "captured": true,
+        "failures_reported_by_harness": 0,
+        "viewport": "1280x800",
+        "speedometer_before": "home, zero iframes, zero script or listener errors",
+        "speedometer_after": "running, one iframe, zero script or listener errors",
+        "known_script_errors": {
+          "JetStream_3_0": 1,
+          "Wikipedia": 1
+        },
+        "interpretation": "Capture completed; the harness result is not a visual-correctness comparison."
+      },
+      "app_artifact": {
+        "id": 16825911425,
+        "name": "QueensHive-mac-arm64",
+        "size_bytes": 35727019,
+        "sha256": "4ee5f29840f59fdbfab82d7b9fd4bd33e36be1fe00cd370afd0c71eeb537f5f0"
+      },
+      "screens_artifact": {
+        "id": 16825706461,
+        "name": "Fullscreen-arm64",
+        "size_bytes": 2146629,
+        "sha256": "083c4cfa6d902e5f4682bc67786fc1ef86bfb2f8431c77eea16bf7257965ba39"
+      }
+    },
+    "mac_intel": {
+      "conclusion": "success",
+      "python_unittest": "673/673 in 116.982 seconds",
+      "packaged_engine": "passed",
+      "profile_and_keychain": "passed",
+      "fullscreen_video": "passed",
+      "native_ui": "passed",
+      "public_mdn": "passed",
+      "visual_capture": {
+        "captured": true,
+        "failures_reported_by_harness": 0,
+        "viewport": "1280x800",
+        "speedometer_before": "home, zero iframes, zero script or listener errors",
+        "speedometer_after": "running, one iframe, zero script or listener errors",
+        "known_script_errors": {
+          "JetStream_3_0": 1,
+          "Wikipedia": 1
+        },
+        "manual_inspection": "The municipal result and article use the full viewport, but layout and image fidelity remain visibly incomplete. The Speedometer after-image contains the runner shell without a painted child workload; this is capture evidence, not a visual-correctness pass."
+      },
+      "app_artifact": {
+        "id": 16826106707,
+        "name": "QueensHive-mac-x86_64",
+        "size_bytes": 36284186,
+        "sha256": "639e2b49e204755f8f55aa32b036a8028c6e8ffba1d3e1320dc1648169bd7502"
+      },
+      "screens_artifact": {
+        "id": 16825722183,
+        "name": "Fullscreen-x86_64",
+        "size_bytes": 4758418,
+        "sha256": "81d3b2082b1d52a22d64ae5316524426f54fcf138f5fb46f2246bdd11782a197"
+      }
+    }
+  },
+  "known_limits": [
+    "Child content is not composed into render(), Bee layout or the native Canvas.",
+    "Child fetch, promises, timers, requestAnimationFrame and later snapshots are not driven.",
+    "External child scripts, stylesheets, images and media are not loaded.",
+    "The parent window load event still precedes iframe load.",
+    "Same-origin contentDocument, contentWindow, parent, top and frameElement compatibility is deliberately withheld.",
+    "Only one same-origin, unsandboxed, depth-one child can be instantiated.",
+    "There is no full Speedometer workload or score, no Test262 result and no current independent reference-engine comparison.",
+    "Windows, Linux desktop packaging, iOS, Android, F-Droid and physical-device verification remain missing."
+  ],
+  "next_step": "Compose a clipped child paint with a separate node namespace, then drive child resources under one aggregate parent/child budget, correct iframe-before-parent load order, route namespaced input and run the unchanged full Speedometer workload."
+}
