@@ -10,7 +10,7 @@ Om en söktjänst nekar åtkomst eller kräver verifiering, klicka på **Välj e
 
 **Video på Mac**
 
-Öppna en direkt HTTPS-adress till en MP4-fil eller välj **Spela video i helskärm** vid en video som stöds. Mellanslag pausar och startar, vänster- och högerpil hoppar tio sekunder, M växlar ljud och Esc stänger. Videon hämtas först när du väljer den. Filen måste vara högst 32 MiB och hämtas anonymt från samma ursprung. Inbäddade filmer med begränsande mediepolicy hoppas över. Den tillfälliga filen tas bort när du stänger spelaren normalt. Prova [MDN:s film](https://mdn.github.io/shared-assets/videos/flower.mp4) genom att skriva adressen i appen.
+Klicka på videon för att spela på sidan. **F** växlar helskärm, mellanslag spelar eller pausar, piltangenterna hoppar tio sekunder och **M** växlar ljudet. **Esc** återgår till sidan eller stänger spelaren. Små videor och direkta MP4-adresser öppnas i helskärm. QH hämtar filen anonymt först vid uppspelning och tar bort den när spelaren stängs. Stödet gäller MP4 upp till 32 MiB från samma ursprung när sidans policy tillåter det. [Prova på MDN](https://mdn.github.io/learning-area/html/multimedia-and-embedding/video-and-audio-content/extra-video-features.html).
 
 ![Ny flik i Queen’s Hive](docs/start.png)
 

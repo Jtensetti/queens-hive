@@ -58,27 +58,48 @@ private final class MovieWindow: NSWindow {
 
 private final class MovieSurface: NSView {
     weak var owner: VideoPlayerController?
+    private var tracking: NSTrackingArea?
     override var acceptsFirstResponder: Bool { true }
+    override func updateTrackingAreas() {
+        super.updateTrackingAreas()
+        if let tracking { removeTrackingArea(tracking) }
+        let area = NSTrackingArea(rect: .zero, options: [.activeInKeyWindow, .mouseMoved, .inVisibleRect],
+                                  owner: self, userInfo: nil)
+        addTrackingArea(area)
+        tracking = area
+    }
+    override func mouseMoved(with event: NSEvent) { owner?.reveal() }
     override func mouseDown(with event: NSEvent) {
         window?.makeFirstResponder(self)
         owner?.toggle()
     }
 }
 
+private final class MovieImage: NSView {
+    override func hitTest(_ point: NSPoint) -> NSView? { nil }
+}
+
 final class VideoPlayerController: NSObject, NSWindowDelegate {
     private(set) var window: NSWindow?
     private weak var browser: NSWindow?
+    private weak var inlineHost: NSView?
+    private var inlineFrame = CGRect.zero
+    private lazy var surface = makeSurface()
+    var isInline: Bool { inlineHost != nil && window == nil }
     private var file: URL?
     private var player = AVPlayer()
-    private var picture = AVPlayerLayer()
+    private let picture = AVPlayerLayer()
     private var observers: [NSObjectProtocol] = []
     private let bar = NSStackView()
+    private var exitTop: NSLayoutConstraint!
+    private var controlsBottom: NSLayoutConstraint!
     private let message = NSTextField(labelWithString: "")
     private let stamp = NSTextField(labelWithString: "0:00")
     private lazy var timeline = NSSlider(value: 0, minValue: 0, maxValue: 1, target: self, action: #selector(scrub))
     private lazy var play = button("play.fill", "Spela", #selector(toggle))
     private lazy var audio = button("speaker.wave.2.fill", "Stäng av ljud", #selector(mute))
     private lazy var exit = button("xmark", "Stäng videon", #selector(close))
+    private lazy var expand = button("arrow.up.left.and.arrow.down.right", "Helskärm", #selector(toggleScreen))
     private var timer: Timer?
     private var deadline: TimeInterval = 0
     private var lastInput: TimeInterval = 0
@@ -105,68 +126,101 @@ final class VideoPlayerController: NSObject, NSWindowDelegate {
         return control
     }
 
-    private func makeSurface() -> NSView {
+    private func makeSurface() -> MovieSurface {
         let root = MovieSurface()
         root.owner = self
-        let image = NSView()
-        picture = AVPlayerLayer()
+        root.identifier = NSUserInterfaceItemIdentifier("QueenHiveMovieSurface")
+        root.appearance = NSAppearance(named: .darkAqua)
+        root.wantsLayer = true
+        root.layer?.backgroundColor = NSColor.black.cgColor
+        root.layer?.masksToBounds = true
+        let image = MovieImage()
         picture.videoGravity = .resizeAspect
         image.layer = picture
         image.wantsLayer = true
         bar.orientation = .horizontal
         bar.alignment = .centerY
-        bar.spacing = 4
-        bar.edgeInsets = NSEdgeInsets(top: 5, left: 10, bottom: 5, right: 10)
+        bar.spacing = 2
+        bar.edgeInsets = NSEdgeInsets(top: 4, left: 5, bottom: 4, right: 5)
         timeline.isContinuous = false
+        timeline.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
         timeline.setAccessibilityLabel("Spola i videon")
         stamp.font = .monospacedDigitSystemFont(ofSize: 13, weight: .medium)
         stamp.textColor = .white
         stamp.setContentHuggingPriority(.required, for: .horizontal)
-        if bar.arrangedSubviews.isEmpty {
-            bar.addArrangedSubview(button("gobackward.10", "Spola tillbaka 10 sekunder", #selector(back)))
-            bar.addArrangedSubview(play)
-            bar.addArrangedSubview(button("goforward.10", "Spola fram 10 sekunder", #selector(forwardTen)))
-            bar.addArrangedSubview(timeline)
-            bar.addArrangedSubview(stamp)
-            bar.addArrangedSubview(audio)
-        }
-        for view in [bar, exit] as [NSView] {
+        bar.addArrangedSubview(button("gobackward.10", "Spola tillbaka 10 sekunder", #selector(back)))
+        bar.addArrangedSubview(play)
+        bar.addArrangedSubview(button("goforward.10", "Spola fram 10 sekunder", #selector(forwardTen)))
+        bar.addArrangedSubview(timeline)
+        bar.addArrangedSubview(stamp)
+        bar.addArrangedSubview(audio)
+        for view in [bar, exit, expand] as [NSView] {
             view.wantsLayer = true
             view.layer?.backgroundColor = NSColor(white: 0.09, alpha: 0.87).cgColor
             view.layer?.cornerRadius = 22
         }
         message.font = .systemFont(ofSize: 17, weight: .medium)
         message.textColor = .white
-        for view in [image, bar, exit, message] as [NSView] {
+        message.alignment = .center
+        message.lineBreakMode = .byWordWrapping
+        message.maximumNumberOfLines = 2
+        for view in [image, bar, exit, expand, message] as [NSView] {
             view.translatesAutoresizingMaskIntoConstraints = false
             root.addSubview(view)
         }
         let width = bar.widthAnchor.constraint(equalToConstant: 680)
         width.priority = .defaultHigh
+        exitTop = exit.topAnchor.constraint(equalTo: root.topAnchor, constant: 8)
+        controlsBottom = bar.bottomAnchor.constraint(equalTo: root.bottomAnchor, constant: -8)
         NSLayoutConstraint.activate([
             image.leadingAnchor.constraint(equalTo: root.leadingAnchor),
             image.trailingAnchor.constraint(equalTo: root.trailingAnchor),
             image.topAnchor.constraint(equalTo: root.topAnchor),
             image.bottomAnchor.constraint(equalTo: root.bottomAnchor),
-            exit.trailingAnchor.constraint(equalTo: root.trailingAnchor, constant: -24),
-            exit.topAnchor.constraint(equalTo: root.topAnchor, constant: 36),
-            bar.bottomAnchor.constraint(equalTo: root.bottomAnchor, constant: -40),
+            exit.trailingAnchor.constraint(equalTo: root.trailingAnchor, constant: -8),
+            exitTop,
+            expand.leadingAnchor.constraint(equalTo: root.leadingAnchor, constant: 8),
+            expand.topAnchor.constraint(equalTo: exit.topAnchor),
+            controlsBottom,
             bar.centerXAnchor.constraint(equalTo: root.centerXAnchor),
-            width, bar.widthAnchor.constraint(lessThanOrEqualTo: root.widthAnchor, constant: -48),
+            width, bar.widthAnchor.constraint(lessThanOrEqualTo: root.widthAnchor, constant: -16),
+            message.widthAnchor.constraint(lessThanOrEqualTo: root.widthAnchor, constant: -24),
             message.centerXAnchor.constraint(equalTo: root.centerXAnchor),
             message.centerYAnchor.constraint(equalTo: root.centerYAnchor)
         ])
         return root
     }
 
-    /// Takes ownership of the app's temporary MP4, including on failure. The caller
-    /// keeps this controller alive and calls close() before locking or terminating.
-    func present(file: URL, from source: NSWindow) {
-        close()
-        guard LocalMovie.temporaryFile(file) else { return }
-        self.file = file
-        guard let screen = source.screen ?? NSScreen.main else { cleanup(); return }
-        browser = source
+    func updateInlineFrame(_ frame: CGRect) {
+        guard inlineHost != nil else { return }
+        inlineFrame = frame
+        guard isInline else { return }
+        guard !frame.isEmpty else { close(); return }
+        // Keep the entire control strip reachable while resizing past its minimum.
+        let scale = max(1, 260 / frame.width, 146 / frame.height)
+        guard scale.isFinite else { close(); return }
+        stamp.isHidden = frame.width < 416
+        surface.frame = frame
+        surface.bounds = CGRect(x:0, y:0, width:frame.width * scale, height:frame.height * scale)
+    }
+
+    private func showInline(in host: NSView) {
+        guard !inlineFrame.isEmpty else { close(); return }
+        surface.autoresizingMask = []
+        exitTop.constant = 8
+        controlsBottom.constant = -8
+        updateInlineFrame(inlineFrame)
+        host.addSubview(surface)
+        host.window?.makeFirstResponder(surface)
+        icon(expand, "arrow.up.left.and.arrow.down.right", "Helskärm")
+        reveal()
+    }
+
+    private func showFullscreen(from source: NSWindow) {
+        guard let screen = source.screen ?? NSScreen.main else {
+            if inlineHost == nil { close() }
+            return
+        }
         let panel = MovieWindow(contentRect: screen.frame, styleMask: .borderless, backing: .buffered, defer: false)
         window = panel
         panel.owner = self
@@ -177,15 +231,51 @@ final class VideoPlayerController: NSObject, NSWindowDelegate {
         panel.backgroundColor = .black
         panel.collectionBehavior = [.fullScreenAuxiliary, .moveToActiveSpace]
         panel.acceptsMouseMovedEvents = true
-        panel.contentView = makeSurface()
+        surface.removeFromSuperview()
+        surface.autoresizingMask = [.width, .height]
+        surface.frame = NSRect(origin:.zero, size:screen.frame.size)
+        surface.bounds = NSRect(origin:.zero, size:screen.frame.size)
+        exitTop.constant = 36
+        controlsBottom.constant = -40
+        stamp.isHidden = false
+        icon(expand, "arrow.down.right.and.arrow.up.left", "Lämna helskärm")
+        panel.contentView = surface
         panel.setFrame(screen.frame, display: false)
-        bar.isHidden = true
-        exit.isHidden = false
-        message.stringValue = "Öppnar videon…"
-        message.isHidden = false
         source.addChildWindow(panel, ordered: .above)
         panel.makeKeyAndOrderFront(nil)
-        panel.makeFirstResponder(panel.contentView)
+        panel.makeFirstResponder(surface)
+        reveal()
+    }
+
+    @objc private func toggleScreen() {
+        guard let host = inlineHost, let source = browser, host.window === source else { return }
+        if isInline {
+            showFullscreen(from:source)
+        } else {
+            dismissPanel()
+            source.makeKeyAndOrderFront(nil)
+            showInline(in:host)
+        }
+    }
+
+    /// Takes ownership of the app's temporary MP4, including on failure. The caller
+    /// keeps this controller alive and calls close() before locking or terminating.
+    func present(file: URL, from source: NSWindow, inlineIn host: NSView? = nil, frame: CGRect = .zero) {
+        close()
+        guard LocalMovie.temporaryFile(file) else { return }
+        self.file = file
+        browser = source
+        message.stringValue = "Öppnar videon…"
+        message.isHidden = false
+        if let host {
+            guard host.window === source, !frame.isEmpty else { close(); return }
+            inlineHost = host
+            inlineFrame = frame
+            showInline(in:host)
+        } else {
+            showFullscreen(from:source)
+            guard window != nil else { return }
+        }
         NotificationCenter.default.addObserver(self, selector: #selector(parentClosing(_:)),
             name: NSWindow.willCloseNotification, object: source)
         guard let asset = LocalMovie.asset(file) else { failed(); return }
@@ -206,6 +296,8 @@ final class VideoPlayerController: NSObject, NSWindowDelegate {
             }
         ]
         if player.status == .failed { player = AVPlayer() }
+        timeline.doubleValue = 0
+        timeline.maxValue = 1
         player.allowsExternalPlayback = false
         picture.player = player
         finished = false
@@ -240,10 +332,12 @@ final class VideoPlayerController: NSObject, NSWindowDelegate {
         lastInput = ProcessInfo.processInfo.systemUptime
         bar.isHidden = !message.isHidden
         exit.isHidden = false
+        expand.isHidden = inlineHost == nil || file == nil
     }
 
     @objc private func tick() {
-        guard let window, let item = player.currentItem else { return }
+        guard let item = player.currentItem else { return }
+        guard let active = surface.window else { close(); return }
         let now = ProcessInfo.processInfo.systemUptime
         if player.status == .failed || item.status == .failed { failed(); return }
         let duration = item.duration.seconds
@@ -264,20 +358,39 @@ final class VideoPlayerController: NSObject, NSWindowDelegate {
             stamp.stringValue = LocalMovie.clock(current) + " / " + LocalMovie.clock(duration)
             timeline.setAccessibilityValueDescription(stamp.stringValue)
         }
-        let point = window.mouseLocationOutsideOfEventStream
-        let hide = playing && now - lastInput > 2.8 && window.firstResponder === window.contentView &&
+        let point = surface.convert(active.mouseLocationOutsideOfEventStream, from:nil)
+        let hide = playing && now - lastInput > 2.8 && active.firstResponder === surface &&
                    !NSWorkspace.shared.isVoiceOverEnabled && !bar.frame.contains(point) && !exit.frame.contains(point)
-        if hide != bar.isHidden { bar.isHidden = hide; exit.isHidden = hide }
+                   && (inlineHost == nil || !expand.frame.contains(point))
+        if hide != bar.isHidden {
+            bar.isHidden = hide
+            exit.isHidden = hide
+            expand.isHidden = hide || inlineHost == nil
+        }
+    }
+
+    func handleInlineKey(_ event: NSEvent) -> Bool {
+        guard isInline, let source = browser, event.window === source,
+              let focus = source.firstResponder as? NSView, focus === surface || focus.isDescendant(of:surface),
+              event.modifierFlags.intersection([.command, .option, .control]).isEmpty else { return false }
+        reveal()
+        return shortcut(event)
     }
 
     fileprivate func shortcut(_ event: NSEvent) -> Bool {
-        if event.keyCode == 53 || (event.modifierFlags.contains(.command) && event.charactersIgnoringModifiers == "w") {
+        if event.keyCode == 53 {
+            if window != nil && inlineHost?.window != nil { toggleScreen() } else { close() }
+            return true
+        }
+        if event.modifierFlags.contains(.command) && event.charactersIgnoringModifiers == "w" {
             close()
             return true
         }
         guard event.modifierFlags.intersection([.command, .option, .control]).isEmpty else { return false }
         switch event.keyCode {
-        case 49 where !(window?.firstResponder is NSButton):
+        case 3 where inlineHost != nil:
+            if !event.isARepeat { toggleScreen() }
+        case 49 where !(surface.window?.firstResponder is NSButton):
             if !event.isARepeat { toggle() }
         case 123: back()
         case 124: forwardTen()
@@ -318,6 +431,7 @@ final class VideoPlayerController: NSObject, NSWindowDelegate {
         cleanup()
         bar.isHidden = true
         exit.isHidden = false
+        expand.isHidden = true
         message.stringValue = "Videon kunde inte spelas. Stäng med Esc."
         message.isHidden = false
         NSAccessibility.post(element: message, notification: .valueChanged)
@@ -342,15 +456,39 @@ final class VideoPlayerController: NSObject, NSWindowDelegate {
         close()
     }
 
-    @objc func close() { window?.close() }
+    private func dismissPanel() {
+        guard let panel = window else { return }
+        window = nil
+        panel.delegate = nil
+        panel.contentView = nil
+        panel.parent?.removeChildWindow(panel)
+        panel.close()
+        restorePresentation()
+    }
+
+    @objc func close() {
+        guard browser != nil || inlineHost != nil || window != nil || file != nil else { return }
+        dismissPanel()
+        finish()
+    }
 
     func windowWillClose(_ notification: Notification) {
+        if let window { window.parent?.removeChildWindow(window) }
+        window = nil
+        finish()
+    }
+
+    private func finish() {
         cleanup()
         restorePresentation()
         NotificationCenter.default.removeObserver(self)
-        if let window { window.parent?.removeChildWindow(window) }
-        window = nil
-        if let browser, browser.isVisible { browser.makeKeyAndOrderFront(nil) }
+        let refocus = surface.window?.firstResponder === surface
+        surface.removeFromSuperview()
+        if let browser, browser.isVisible {
+            browser.makeKeyAndOrderFront(nil)
+            if refocus, let inlineHost { browser.makeFirstResponder(inlineHost) }
+        }
+        inlineHost = nil
         browser = nil
     }
 }

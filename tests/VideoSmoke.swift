@@ -33,6 +33,11 @@ cHBsAAAAAAAAAAAAAAAALGlsc3QAAAAkqXRvbwAAABxkYXRhAAAAAQAAAABMYXZmNjEuNy4xMDA=
 
 """, options: .ignoreUnknownCharacters)!
 
+private final class VideoPage: NSView {
+    override var isFlipped: Bool { true }
+    override var acceptsFirstResponder: Bool { true }
+}
+
 @main
 struct VideoSmoke {
     @MainActor static func main() throws {
@@ -124,5 +129,55 @@ struct VideoSmoke {
         controller.close()
         precondition(controller.window == nil)
         print("PASS fullscreen playback, pause, ±10s, mute, Escape, failure and file cleanup")
+
+        try movie.write(to:file)
+        let host = VideoPage(frame:source.contentView!.bounds)
+        source.contentView = host
+        let rect = CGRect(x:37,y:56,width:260,height:146)
+        controller.present(file:file, from:source, inlineIn:host, frame:rect)
+        guard let surface = host.subviews.first(where:{ $0.identifier?.rawValue == "QueenHiveMovieSurface" }),
+              let layer = surface.subviews.compactMap({$0.layer as? AVPlayerLayer}).first,
+              let player = layer.player, let item = player.currentItem,
+              let expand = surface.subviews.compactMap({$0 as? NSButton}).first(where:{$0.toolTip == "Helskärm"})
+              else { fatalError("Missing embedded player") }
+        func event(_ code: UInt16, in window: NSWindow) -> NSEvent {
+            NSEvent.keyEvent(with:.keyDown, location:.zero, modifierFlags:[], timestamp:0,
+                windowNumber:window.windowNumber, context:nil, characters:"", charactersIgnoringModifiers:"",
+                isARepeat:false, keyCode:code)!
+        }
+        precondition(controller.isInline && controller.window == nil && surface.frame == rect)
+        wait("Embedded clip did not start") { timeline.maxValue == 25 && timeline.doubleValue > 0 && layer.isReadyForDisplay }
+        precondition(source.makeFirstResponder(host))
+        precondition(!controller.handleInlineKey(event(49,in:source)) && player.rate > 0)
+        precondition(source.makeFirstResponder(surface))
+        precondition(controller.handleInlineKey(event(49,in:source)))
+        wait("Embedded pause") { player.rate == 0 && controls.arrangedSubviews.contains { $0.toolTip == "Spela" } }
+        precondition(controller.handleInlineKey(event(124,in:source)))
+        wait("Embedded seek") { timeline.doubleValue >= 10 }
+        let position = player.currentTime().seconds
+        let muted = player.isMuted
+        try captureControls("inline-260")
+        precondition(surface.bounds.contains(controls.frame) && timeline.frame.width > 0)
+        expand.performClick(nil)
+        guard let full = controller.window, let display = full.screen else { fatalError("No fullscreen window") }
+        precondition(!controller.isInline && full.frame == display.frame && full.contentView === surface)
+        precondition(expand.toolTip == "Lämna helskärm" && layer.player === player && player.currentItem === item)
+        let resized = CGRect(x:10,y:15,width:608,height:342)
+        controller.updateInlineFrame(resized)
+        full.sendEvent(event(53,in:full))
+        precondition(controller.isInline && surface.superview === host && surface.frame == resized)
+        precondition(layer.player === player && player.currentItem === item && player.rate == 0 && player.isMuted == muted)
+        precondition(abs(player.currentTime().seconds - position) < 0.1 && fm.fileExists(atPath:file.path))
+        try captureControls("inline-returned")
+        controller.updateInlineFrame(CGRect(x:10,y:10,width:204,height:115))
+        try captureControls("inline-small")
+        precondition(surface.bounds.contains(controls.frame) && timeline.frame.width > 0)
+        precondition(controller.handleInlineKey(event(3,in:source)))
+        guard let again = controller.window else { fatalError("Fullscreen shortcut") }
+        again.sendEvent(event(3,in:again))
+        precondition(controller.isInline && surface.superview === host && player.currentItem === item)
+        precondition(controller.handleInlineKey(event(53,in:source)))
+        precondition(!controller.isInline && surface.superview == nil && !fm.fileExists(atPath:file.path))
+        print("PASS embedded player, focus, seek, fullscreen round trips and file lifetime")
     }
 }

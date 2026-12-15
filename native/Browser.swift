@@ -61,6 +61,7 @@ final class Browser: NSObject, NSApplicationDelegate, NSWindowDelegate, NSTextFi
     private var window: NSWindow!
     private let movie = VideoPlayerController()
     private let mediaDownload = MediaDownload()
+    private var videoTarget: (node: Int, url: String)?
     private lazy var startPage: Page? = {
         guard let url = Bundle.main.url(forResource:"Start", withExtension:"json"),
               let data = try? Data(contentsOf:url),
@@ -290,9 +291,17 @@ final class Browser: NSObject, NSApplicationDelegate, NSWindowDelegate, NSTextFi
         spring.setContentHuggingPriority(.init(1), for: .horizontal)
         scroll.scrollerStyle = .overlay; scroll.autohidesScrollers = true; scroll.documentView = canvas
         scroll.hasVerticalScroller = NSScroller.preferredScrollerStyle == .overlay
-        canvas.playVideo = { [weak self] url in
-            guard let self, self.tab.page?.runs.contains(where: { $0.videoURL == url }) == true else { return }
-            self.startVideo(page:self.tab.address,url:url)
+        canvas.playVideo = { [weak self] node, url in
+            guard let self, self.tab.page?.runs.contains(where: { $0.node == node && $0.videoURL == url }) == true else { return }
+            self.startVideo(page:self.tab.address,url:url,node:node)
+        }
+        canvas.videoLayoutChanged = { [weak self] in
+            guard let self, let target = self.videoTarget else { return }
+            guard let box = self.canvas.videoFrame(node:target.node,url:target.url) else {
+                self.stopVideo()
+                return
+            }
+            self.movie.updateInlineFrame(box)
         }
         canvas.follow = { [weak self] url in
             guard let self else { return }
@@ -899,14 +908,16 @@ final class Browser: NSObject, NSApplicationDelegate, NSWindowDelegate, NSTextFi
     }
 
     private func stopVideo() {
+        videoTarget = nil
         if mediaDownload.pending { pageNotice.isHidden = true }
         mediaDownload.cancel()
         movie.close()
     }
 
-    private func startVideo(page: String, url: String) {
+    private func startVideo(page: String, url: String, node: Int? = nil) {
         guard let dir = Bundle.main.resourceURL else { return }
         stopVideo()
+        if let node { videoTarget = (node,url) }
         let current = tab, generation = current.sequence
         pageNotice.stringValue = "Hämtar video…  Esc för att avbryta"
         pageNotice.toolTip = pageNotice.stringValue
@@ -918,8 +929,20 @@ final class Browser: NSObject, NSApplicationDelegate, NSWindowDelegate, NSTextFi
             }
             self.pageNotice.isHidden = true
             guard let file else {
+                self.videoTarget = nil
                 self.showPageNotice("Videon kunde inte öppnas. Välj en tillgänglig MP4-fil på högst 32 MiB.", in:current)
                 return
+            }
+            if let node {
+                guard current.address == page, let box = self.canvas.videoFrame(node:node,url:url) else {
+                    try? FileManager.default.removeItem(at:file)
+                    self.videoTarget = nil
+                    return
+                }
+                if box.width >= 260 && box.height >= 146 {
+                    self.movie.present(file:file,from:self.window,inlineIn:self.canvas,frame:box)
+                    return
+                }
             }
             self.movie.present(file:file,from:self.window)
         }
@@ -987,6 +1010,7 @@ final class Browser: NSObject, NSApplicationDelegate, NSWindowDelegate, NSTextFi
         guard let step = tab.historyStep(delta) else { return }
         switch step {
         case .traverse:
+            stopVideo()
             hideTransientControls()
             send(["op":"traverse", "delta":delta], to:tab)
             if tab.waiting {
@@ -1221,6 +1245,7 @@ final class Browser: NSObject, NSApplicationDelegate, NSWindowDelegate, NSTextFi
     }
     private func key(_ e: NSEvent) -> Bool {
         guard e.window === window, NSApp.modalWindow == nil, window.attachedSheet == nil else { return false }
+        if palette.isHidden && movie.handleInlineKey(e) { return true }
         let mods = e.modifierFlags.intersection(.deviceIndependentFlagsMask)
         let c = e.charactersIgnoringModifiers?.lowercased() ?? ""
         if !palette.isHidden && !finding && !options.isEmpty && [125,126].contains(e.keyCode) {

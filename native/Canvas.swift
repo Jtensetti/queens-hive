@@ -35,7 +35,13 @@ final class Canvas: NSView, NSTextFieldDelegate {
     private var inert = false
     override var acceptsFirstResponder: Bool { !inert }
     override func hitTest(_ point: NSPoint) -> NSView? { inert ? nil : super.hitTest(point) }
-    var playVideo: (String) -> Void = { _ in }
+    var playVideo: (Int, String) -> Void = { _, _ in }
+    var videoLayoutChanged: () -> Void = {}
+    private var videoSurfaces: [Int:(url:String, frame:CGRect)] = [:]
+    func videoFrame(node: Int, url: String) -> CGRect? {
+        guard let surface = videoSurfaces[node], surface.url == url else { return nil }
+        return surface.frame
+    }
     var follow: (String) -> Void = { _ in }
     var clickNode: (Int) -> Void = { _ in }
     var edited: (Int, String) -> Void = { _, _ in }
@@ -111,18 +117,13 @@ final class Canvas: NSView, NSTextFieldDelegate {
     var matchBounds: CGRect? { matches.indices.contains(matchIndex) ? matches[matchIndex] : nil }
 
     private func destination(_ run: Run) -> String {
-        if let url = run.videoURL { return "video:" + url }
-        // The text button owns the only playback action. A decoded poster
-        // on the same DOM node also accepts a click, never a separate URL.
-        if run.visual == "poster", let node = run.node,
-           let button = source.first(where: { $0.node == node && $0.videoURL != nil }),
-           let url = button.videoURL { return "video:" + url }
+        if run.videoURL != nil, let node = run.node { return "video:" + String(node) }
         return run.target >= 0 ? "node:" + String(run.target) : run.href
     }
 
     #if QH_SMOKE
     var hasKeyboardFocusRegion: Bool { regions.indices.contains(focused) }
-    var posterBounds: CGRect? { linkSurfaces.first(where: { $0.0.hasPrefix("video:") })?.1 }
+    var posterBounds: CGRect? { regions.first(where: { $0.0.hasPrefix("video:") })?.1 }
     private(set) var contentExtentHeight: CGFloat = 0
 
     // Use the same target and hit order as mouseDown, including scripted anchors.
@@ -136,7 +137,8 @@ final class Canvas: NSView, NSTextFieldDelegate {
 
     private func activate(_ action: String) {
         if action.hasPrefix("video:") {
-            playVideo(String(action.dropFirst(6)))
+            guard let node = Int(action.dropFirst(6)), let surface = videoSurfaces[node] else { return }
+            playVideo(node, surface.url)
         } else if action.hasPrefix("menu:"), let i=Int(action.dropFirst(5)), menus.indices.contains(i) {
             let menu=NSMenu()
             for link in menus[i] {
@@ -186,14 +188,15 @@ final class Canvas: NSView, NSTextFieldDelegate {
         if let url = item.representedObject as? String { follow(url) }
     }
 
-    private func imageBox(_ picture:CGImage, _ box:CGRect, mask: Bool = false) {
+    private func imageBox(_ picture:CGImage, _ box:CGRect, mask: Bool = false, fit: Bool = false) {
         paints.append {
             guard let ctx=NSGraphicsContext.current?.cgContext else { return }
             ctx.saveGState()
             ctx.clip(to:box)
             ctx.translateBy(x:box.midX,y:box.midY)
             ctx.scaleBy(x:1,y:-1)
-            let ratio=max(box.width/CGFloat(picture.width),box.height/CGFloat(picture.height))
+            let x = box.width / CGFloat(picture.width), y = box.height / CGFloat(picture.height)
+            let ratio = fit ? min(x,y) : max(x,y)
             let w=CGFloat(picture.width)*ratio, h=CGFloat(picture.height)*ratio
             let rect=CGRect(x:-w/2,y:-h/2,width:w,height:h)
             if mask {
@@ -202,6 +205,27 @@ final class Canvas: NSView, NSTextFieldDelegate {
                 ctx.fill(rect)
             } else { ctx.draw(picture,in:rect) }
             ctx.restoreGState()
+        }
+    }
+
+    private func drawVideoButton(_ box: CGRect, poster: CGImage?) {
+        fill(box, NSColor(white:0.065,alpha:1), 0)
+        if let poster { imageBox(poster, box, fit:true) }
+        let radius = min(30 * scale, min(box.width, box.height) * 0.32)
+        paints.append {
+            let x = box.midX, y = box.midY
+            let disc = NSBezierPath(ovalIn:CGRect(x:x-radius,y:y-radius,width:2*radius,height:2*radius))
+            NSColor(white:0.06,alpha:0.82).setFill()
+            disc.fill()
+            NSColor(white:1,alpha:0.55).setStroke()
+            disc.stroke()
+            let triangle = NSBezierPath()
+            triangle.move(to:CGPoint(x:x-0.26*radius,y:y-0.41*radius))
+            triangle.line(to:CGPoint(x:x+0.44*radius,y:y))
+            triangle.line(to:CGPoint(x:x-0.26*radius,y:y+0.41*radius))
+            triangle.close()
+            NSColor.white.setFill()
+            triangle.fill()
         }
     }
 
@@ -235,7 +259,7 @@ final class Canvas: NSView, NSTextFieldDelegate {
     private func banner(_ runs:[Run], width:CGFloat, top:CGFloat, plain:inout String) -> CGFloat? {
         guard let logo=runs.first(where:{$0.kind=="image"}), let picture=bitmaps[logo.image],
               picture.width > picture.height, runs.filter({$0.kind=="image"}).count==1,
-              !runs.contains(where:{$0.kind=="input" || $0.kind=="toggle"}) else { return nil }
+              !runs.contains(where:{$0.kind=="input" || $0.kind=="toggle" || $0.videoURL != nil}) else { return nil }
         let items=runs.filter { $0.kind=="text" && !$0.data.trimmingCharacters(in:.whitespacesAndNewlines).isEmpty && $0.visual != "drawer" }
         guard !items.isEmpty, items.count<=10, items.allSatisfy({!destination($0).isEmpty || $0.menu != nil}),
               !runs.contains(where:{$0.visual=="drawer"}) || items.contains(where:{$0.menu != nil}) else { return nil }
@@ -406,6 +430,7 @@ final class Canvas: NSView, NSTextFieldDelegate {
         var openBlocks: [(node: Int?, tracks: [Track], slot: Int)] = []
         var link: OpenLink?
         linkSurfaces.removeAll(keepingCapacity:true)
+        videoSurfaces.removeAll(keepingCapacity:true)
         toggleActions.removeAll()
         var hasToggle = false
         lines = []; dividers = []; regions = []; anchors = [:]; pictureBoxes = []
@@ -481,6 +506,9 @@ final class Canvas: NSView, NSTextFieldDelegate {
                 }
             }
             if index==suppressButton { continue }
+            // A playable element and its optional poster share one box and one Tab stop.
+            if r.visual == "poster", index+1 < source.count,
+               source[index+1].node == r.node, source[index+1].videoURL != nil { continue }
             // Compare original track paths even if reflow collapsed columns.
             // A missing end marker must never color a sibling's cell.
             while let last = openBlocks.last, !r.tracks.starts(with:last.tracks) {
@@ -517,6 +545,21 @@ final class Canvas: NSView, NSTextFieldDelegate {
             }
             if requestedRun == index { requestedY = max(0, y-16) }
             if !r.anchor.isEmpty && anchors[r.anchor] == nil { anchors[r.anchor] = y }
+            if let url = r.videoURL, let node = r.node {
+                flush()
+                let prev = index > 0 ? source[index-1] : nil
+                let poster = prev.flatMap { $0.visual == "poster" && $0.node == node ? bitmaps[$0.image] : nil }
+                let size = videoSize(r, poster:poster.map { CGSize(width:$0.width,height:$0.height) },
+                                     available:measure, scale:scale)
+                guard size.width > 0, size.height > 0 else { continue }
+                let box = CGRect(origin:CGPoint(x:margin,y:y),size:size)
+                drawVideoButton(box,poster:poster)
+                videoSurfaces[node] = (url,box)
+                regions.append((destination(r),box))
+                plain += r.data + "\n"
+                y = box.maxY + 7 * scale
+                continue
+            }
             switch r.kind {
             case "frame":
                 flush()
@@ -609,9 +652,7 @@ final class Canvas: NSView, NSTextFieldDelegate {
                     let box = CGRect(x:margin, y:y, width:w, height:h)
                     pictureBoxes.append((picture,box))
                     let action = destination(r)
-                    if r.visual == "poster", action.hasPrefix("video:") {
-                        linkSurfaces.append((action,box))
-                    } else if !action.isEmpty { regions.append((action,box)) }
+                    if !action.isEmpty { regions.append((action,box)) }
                     plain += r.data + "\n"; y += h + 7 * scale
                 } else if !r.data.isEmpty {
                     paragraph.append(NSAttributedString(string:r.data, attributes:attributes(r)))
@@ -703,6 +744,7 @@ final class Canvas: NSView, NSTextFieldDelegate {
         contentExtentHeight = contentHeight
         #endif
         setFrameSize(NSSize(width: width, height: contentHeight))
+        videoLayoutChanged()
         setAccessibilityElement(true); setAccessibilityRole(.staticText); setAccessibilityValue(plain)
         let actions: [NSAccessibilityCustomAction] = home ? source.compactMap { run in
             guard run.href.hasPrefix("hive:"), !run.data.isEmpty else { return nil }
@@ -712,10 +754,12 @@ final class Canvas: NSView, NSTextFieldDelegate {
                 return true
             }
         } : source.compactMap { run in
-            guard let video = run.videoURL else { return nil }
+            guard let video = run.videoURL, let node = run.node,
+                  videoFrame(node:node,url:video) != nil else { return nil }
             return NSAccessibilityCustomAction(name:run.data) { [weak self] in
-                guard let self, self.source.contains(where: { $0.videoURL == video }) else { return false }
-                self.playVideo(video)
+                guard let self, let frame = self.videoFrame(node:node,url:video) else { return false }
+                self.scrollToVisible(frame)
+                self.playVideo(node,video)
                 return true
             }
         }
@@ -859,7 +903,8 @@ final class Canvas: NSView, NSTextFieldDelegate {
             focused = (focused + (event.modifierFlags.contains(.shift) ? regions.count - 1 : 1) + regions.count) % regions.count
             scrollToVisible(regions[focused].1); needsDisplay = true
         } else if regions.indices.contains(focused) &&
-                    (event.keyCode == 36 || (event.keyCode == 49 && toggleActions.contains(regions[focused].0))) {
+                    (event.keyCode == 36 || (event.keyCode == 49 &&
+                        (toggleActions.contains(regions[focused].0) || regions[focused].0.hasPrefix("video:")))) {
             let action = regions[focused].0
             if toggleActions.contains(action) { keyboardFilter = Int(action.dropFirst(5)) }
             defer { keyboardFilter = nil }

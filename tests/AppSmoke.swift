@@ -4,7 +4,7 @@ import ScreenCaptureKit
 
 // Drive the real application run loop. Rendering and navigation complete asynchronously.
 final class Probe {
-    private var step = ProcessInfo.processInfo.environment["QH_SMOKE_LIVE"] == "1" ? -3 : 0
+    private var step = ProcessInfo.processInfo.environment["QH_SMOKE_LIVE"] == "1" ? -6 : 0
     private var entered = false
     private var savedResults = ""
     private var savedResultsY: CGFloat = 0
@@ -47,9 +47,9 @@ final class Probe {
 
     // AppKit's cached view may omit AVPlayerLayer. Keep its controls and the
     // decoded source frame separate from the window captured by the compositor.
-    private func captureMovie(_ panel: NSWindow, layer: AVPlayerLayer, playing: Bool) {
+    private func captureMovie(_ panel: NSWindow, layer: AVPlayerLayer, playing: Bool, embedded: Bool = false) {
         movieStep = .capturing
-        let name = playing ? "video-playing" : "video-paused"
+        let name = embedded ? "mdn-inline-playing" : (playing ? "video-playing" : "video-paused")
         capture(panel.contentView, name + "-controls")
         Task { @MainActor in
             if #available(macOS 14.4, *) {
@@ -70,7 +70,9 @@ final class Probe {
                     print("Movie window capture unavailable", (error as NSError).code)
                 }
             }
-            if playing {
+            if embedded {
+                self.movieStep = .done
+            } else if playing {
                 panel.sendEvent(NSEvent.keyEvent(with:.keyDown, location:.zero, modifierFlags: [],
                     timestamp:0, windowNumber:panel.windowNumber, context:nil, characters:" ",
                     charactersIgnoringModifiers:" ", isARepeat:false, keyCode:49)!)
@@ -452,7 +454,8 @@ final class Probe {
         print("PASS link padding, sibling margin, one Tab stop, grid and nested click targets at 390 points")
 
         var movies: [String] = []
-        preview.playVideo = { movies.append($0) }
+        var movieNodes: [Int] = []
+        preview.playVideo = { node, url in movieNodes.append(node); movies.append(url) }
         preview.show(frames[13].runs,images:frames[13].images,scale:1)
         guard let poster = preview.posterBounds, poster.width == 96, poster.height == 96,
               mediaWidth("50%", intrinsic: 800, available: 320, scale: 2) == 160,
@@ -461,11 +464,23 @@ final class Probe {
             fail("Missing poster click target or wrong image width at zoom")
         }
         tap(poster.midX,poster.midY)
-        key(48); key(36); key(48); key(36)
+        key(48); key(36); key(48); key(36); key(48); key(49)
         let clip = "https://library.test/one.mp4"
-        guard movies == [clip,clip,"https://library.test/two.mp4"] else {
+        guard movies == [clip,clip,"https://library.test/two.mp4",clip],
+              movieNodes[0] == movieNodes[1], movieNodes[0] != movieNodes[3],
+              let second = preview.videoFrame(node:movieNodes[2],url:movies[2]),
+              let third = preview.videoFrame(node:movieNodes[3],url:clip),
+              second.size == CGSize(width:300,height:150), third.size == CGSize(width:280,height:160),
+              second.minY >= poster.maxY, third.minY >= second.maxY else {
             fail("Poster click or keyboard navigation picked the wrong clip")
         }
+        tap(third.midX,third.midY)
+        guard movieNodes.last == movieNodes[3], movieNodes.count == 5 else { fail("Repeated video URL") }
+        preview.show(frames[13].runs,images:[:],scale:1)
+        guard preview.videoFrame(node:movieNodes[3],url:clip)?.size == third.size,
+              preview.videoFrame(node:movieNodes[3],url:movies[2]) == nil else { fail("Posterless selection") }
+        preview.show([],images:[:],scale:1)
+        guard preview.videoFrame(node:movieNodes[3],url:clip) == nil else { fail("Stale video") }
         print("PASS poster click and one Tab stop per video")
     }
 
@@ -641,6 +656,45 @@ final class Probe {
             hit(box)
         }
         switch step {
+        case -6:
+            guard text.contains("Ny flik"), palette.isHidden else { return }
+            click("Öppna webbsida…")
+            palette.stringValue = "https://mdn.github.io/learning-area/html/multimedia-and-embedding/video-and-audio-content/extra-video-features.html"
+            guard let submit = palette.action else { fail("Missing page address action") }
+            _ = app.sendAction(submit,to:palette.target,from:palette)
+        case -5:
+            guard let page = browser.settledPage, page.address.hasSuffix("/extra-video-features.html") else { return }
+            guard page.httpStatus == 200, page.runs.filter({ $0.videoURL != nil }).count == 1,
+                  let poster = canvas.posterBounds else { fail("Missing MDN video target") }
+            capture(canvas.window?.contentView,"mdn-inline-poster")
+            hit(poster)
+        case -4:
+            guard let window = canvas.window, let box = canvas.posterBounds,
+                  let surface = canvas.subviews.first(where:{ $0.identifier?.rawValue == "QueenHiveMovieSurface" }),
+                  let layer = surface.subviews.compactMap({$0.layer as? AVPlayerLayer}).first,
+                  layer.isReadyForDisplay, let player = layer.player, let item = player.currentItem,
+                  movieStep != .capturing else { return }
+            guard surface.frame == box else { fail("Player moved off the video") }
+            if movieStep == .playing {
+                guard player.rate > 0, player.currentTime().seconds > 0.6,
+                      descendants(surface).contains(where:{ $0.toolTip == "Pausa" }) else { return }
+                captureMovie(window,layer:layer,playing:true,embedded:true)
+                return
+            }
+            guard let expand = surface.subviews.compactMap({$0 as? NSButton}).first(where:{$0.toolTip == "Helskärm"}) else {
+                fail("No fullscreen action")
+            }
+            expand.performClick(nil)
+            guard let full = surface.window, full !== window, full.contentView === surface else { fail("Fullscreen refused") }
+            full.sendEvent(NSEvent.keyEvent(with:.keyDown, location:.zero, modifierFlags:[], timestamp:0,
+                windowNumber:full.windowNumber, context:nil, characters:"", charactersIgnoringModifiers:"",
+                isARepeat:false, keyCode:53)!)
+            guard surface.superview === canvas, surface.frame == box, player.currentItem === item,
+                  layer.player === player else { fail("Fullscreen restarted the film") }
+            click("Bakåt")
+            guard surface.superview == nil, player.currentItem == nil else { fail("Player survived Back") }
+            movieStep = .playing
+            print("PASS MDN poster, inline frames, fullscreen, Escape and Back")
         case -3:
             guard text.contains("Ny flik"), palette.isHidden else { return }
             click("Öppna webbsida…")
