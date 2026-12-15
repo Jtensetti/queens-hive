@@ -449,54 +449,100 @@ def scripts(tree, address, mode, cafile, jar=None, *, policy=None, observations=
                      jar=jar, raw_keys=integrity.keys(), observations=observations, startup=startup, **options) if refs else {}
     immediate, deferred = [], []
     plan = ScriptPlan()
-    source_bytes = 0
+    # Parser-blocking/async classics use a transient pool; deferred classics
+    # and all modules use a retained pool. Bound them independently. Classic
+    # sources are evaluated one command at a time by the isolated runtime,
+    # while modules and their dependencies remain registered. Scheduling is
+    # kept separate below so async modules preserve their existing order.
+    source_bytes = {False:0, True:0}
+    limited = {False:False, True:False}
     reserved = 0
+    admitted_modules = {}
+    freeze_aliases = False
     for position,(ref, kind, attrs, kids) in enumerate(planned,1):
-        remaining = MAX_SCRIPT_BYTES-source_bytes-reserved
-        if plan.source_limit is not None:
-            if remaining<=0 or len(immediate)+len(deferred)>=MAX_SCRIPT_COMMANDS:
-                break
-            # Only recover classic scripts. A late module can invalidate an
+        retained = kind == "m" or ("defer" in attrs and "src" in attrs and "async" not in attrs)
+        remaining = MAX_SCRIPT_BYTES-source_bytes[retained]-(reserved if retained else 0)
+        # Recovery in either pool must not reorder a later source ahead of an
+        # already admitted command and thereby evict it at the global command
+        # ceiling. Before a source miss, final selection still follows normal
+        # execution order (immediate commands before deferred commands).
+        if any(limited.values()) and len(immediate)+len(deferred)>=MAX_SCRIPT_COMMANDS:
+            continue
+        if limited[retained]:
+            if remaining<=0:
+                continue
+            # Only recover classic scripts. A retained module can invalidate an
             # admitted path through an alias, even when its bytes fit.
             if kind!="s":
                 continue
         value = fetched.get(ref, "") if "src" in attrs else "".join(x for x in kids if isinstance(x,str))
         # Repeated SRI tags can share one large body. UTF-8 decoding may
         # remove a leading BOM, but cannot save more than its three bytes.
-        if plan.source_limit is not None and isinstance(value,bytes) and len(value)>remaining+3:
+        if limited[retained] and isinstance(value,bytes) and len(value)>remaining+3:
             continue
         source = _decoded_source(ref,value,integrity)
         if source is None:
             continue
         # A skipped script uses no execution bytes. Later, smaller scripts
         # still have to fit in the original remainder, in document order.
-        if plan.source_limit is not None and len(source)>remaining:
+        if limited[retained] and len(source)>remaining:
             continue
         size = len(source.encode("utf-8"))
         if size > remaining:
+            limited[retained] = True
+            freeze_aliases = True
             if plan.source_limit is None:
                 # Only the first miss. Never retain URLs, nonces or code.
                 plan.source_limit = dict(candidate=position,kind=kind,external="src" in attrs,
-                                         used_bytes=source_bytes,needed_bytes=size,max_bytes=MAX_SCRIPT_BYTES)
-                # Import bodies are charged below, after entry points have
-                # been selected. Do not spend their space on a late script.
+                                         phase="retained" if retained else "transient",
+                                         used_bytes=source_bytes[retained],needed_bytes=size,
+                                         max_bytes=MAX_SCRIPT_BYTES)
+            # Import bodies are charged below, after entry points have been
+            # selected. Do not spend their retained-pool space on another
+            # script. This must also happen when an earlier immediate miss is
+            # the privacy-safe first report.
+            if retained:
                 reserved = sum(len(closure_records[path][1].encode("utf-8"))
                                for _,path in dependency_keys if path in closure_records)
             continue
-        source_bytes += size
+        module_path = _module_path(addresses[ref]) if kind=="m" and ref in addresses else None
+        crosses_phase_boundary = sum(source_bytes.values())+size > MAX_SCRIPT_BYTES
+        # Crossing the former combined boundary closes conflicting aliases
+        # permanently, even when the candidate that crossed it is itself
+        # rejected. Otherwise a smaller third spelling could retry the same
+        # identity after the boundary-crossing alias was skipped.
+        freeze_aliases = freeze_aliases or crosses_phase_boundary
+        if freeze_aliases and module_path is not None and \
+                module_path in admitted_modules and admitted_modules[module_path] != source:
+            # Separate phase budgets must not let a later URL spelling change
+            # an already admitted module identity after their combined source
+            # passes the old single-phase boundary. Independent module paths
+            # remain eligible in their own phase.
+            continue
+        source_bytes[retained] += size
+        if module_path is not None:
+            admitted_modules.setdefault(module_path,source)
         if source.strip():
             # Classic inline scripts ignore defer. Modules and deferred external classics
             # run after the ordinary scripts and before DOMContentLoaded.
-            late = kind == "m" or ("defer" in attrs and "src" in attrs)
-            (deferred if late and "async" not in attrs else immediate).append((kind, source, ref))
+            defer_run = retained and "async" not in attrs
+            (deferred if defer_run else immediate).append((kind, source, ref))
     bindings = {}
-    for kind,source,ref in immediate + deferred:
+    registered_bytes = 0
+    immediate_count = len(immediate)
+    for execution_position,(kind,source,ref) in enumerate(immediate + deferred):
         path = _module_path(addresses[ref]) if kind=="m" and ref in addresses else None
         if path is not None and path not in bindings and len(bindings) == MAX_MODULE_PATHS:
             # Do not let a 25th identity abort the realm or block a later
             # classic script. It was fetched within the same bounded batch.
             continue
         plan.append((kind,source))
+        # Charge only commands that survived the global command and module
+        # identity ceilings. A fetched deferred source beyond that ceiling is
+        # never registered or evaluated and must not starve a dependency of
+        # an earlier admitted module.
+        if execution_position >= immediate_count or kind=="m":
+            registered_bytes += len(source.encode("utf-8"))
         if kind=="j":
             plan.data[len(plan)] = data[ref]
         if path is not None:
@@ -519,7 +565,8 @@ def scripts(tree, address, mode, cafile, jar=None, *, policy=None, observations=
                 reachable.add(dependency)
                 queue.append(dependency)
     plan.module_sources = [(path,root_sources[path]) for path in roots]
-    registered_bytes = sum(len(source.encode("utf-8")) for _,source in plan)
+    # Module sources and admitted deferred classics share the retained pool.
+    # Immediate classics use the transient pool; async modules are retained.
     for path in closure_order:
         if path in root_sources or path not in reachable or path in invalid_paths:
             continue

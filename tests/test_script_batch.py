@@ -4,6 +4,7 @@ import sys
 import threading
 import unittest
 from unittest.mock import patch
+from urllib.parse import urljoin
 
 sys.path.insert(0,str(Path(__file__).parent))
 from real_sites import record_fetches, search_probe
@@ -53,14 +54,134 @@ class ScriptBatch(unittest.TestCase):
         self.assertEqual([(r["data"],r["href"]) for r in after["runs"] if r["href"]],
                          [("Bibliotek",SITE+"article")])
 
+    def test_lund_sized_immediate_and_deferred_sources_have_independent_budgets(self):
+        bodies = {
+            "/site.js":'window.site="ready";'.ljust(772819),
+            "/search.js":'window.search="ready";'.ljust(253268),
+            "/results.js":'window.results="ready";'.ljust(757896),
+        }
+        tree = Document(SITE)
+        tree.feed('''<script src="/site.js"></script>
+                     <script defer src="/search.js"></script>
+                     <script defer src="/results.js"></script>''')
+        tree.close()
+        def loaded(refs,*args,**kwargs):
+            return {key:bodies[href] for key,href in refs}
+        with patch("script.assets",side_effect=loaded):
+            plan,_ = scripts(tree,SITE,"compatible",None)
+        self.assertEqual([len(source.encode()) for _,source in plan],
+                         [772819,253268,757896])
+        self.assertIsNone(plan.source_limit)
+
+    def test_script_phase_boundaries_and_recovery_are_independent(self):
+        def plan(bodies):
+            tree = Document(SITE)
+            tree.feed('''<script src="/immediate"></script>
+                         <script src="/immediate-late"></script>
+                         <script defer src="/deferred"></script>
+                         <script defer src="/deferred-late"></script>''')
+            tree.close()
+            def loaded(refs,*args,**kwargs):
+                return {key:bodies[href] for key,href in refs}
+            with patch("script.assets",side_effect=loaded):
+                return scripts(tree,SITE,"compatible",None)[0]
+
+        with patch("script.MAX_SCRIPT_BYTES",4):
+            exact=plan({"/immediate":"i"*4,"/immediate-late":"",
+                        "/deferred":"d"*4,"/deferred-late":""})
+        self.assertEqual(exact,[("s","i"*4),("s","d"*4)])
+        self.assertIsNone(exact.source_limit)
+        with patch("script.MAX_SCRIPT_BYTES",4):
+            recovered=plan({"/immediate":"i"*5,"/immediate-late":"i",
+                            "/deferred":"d"*5,"/deferred-late":"d"})
+        self.assertEqual(recovered,[("s","i"),("s","d")])
+        self.assertEqual(recovered.source_limit,{"candidate":1,"kind":"s","external":True,
+                                                "phase":"transient","used_bytes":0,
+                                                "needed_bytes":5,"max_bytes":4})
+
+    def test_immediate_overflow_keeps_the_module_phase_and_async_module_order(self):
+        bodies = {"/too":"xxx", "/small":"i", "/deferred":"d", "/async":"a"}
+        tree = Document(SITE)
+        tree.feed('''<script src="/too"></script>
+                     <script type="module" src="/deferred"></script>
+                     <script type="module" async src="/async"></script>
+                     <script src="/small"></script>''')
+        tree.close()
+        def loaded(refs,*args,**kwargs):
+            return {key:bodies[href] for key,href in refs}
+        with patch("script.MAX_SCRIPT_BYTES",2), patch("script.assets",side_effect=loaded):
+            plan,_ = scripts(tree,SITE,"compatible",None)
+        # Async modules keep their existing immediate scheduling, while both
+        # module sources spend the independent registry/deferred byte pool.
+        self.assertEqual(plan,[("m","a"),("s","i"),("m","d")])
+        self.assertEqual(plan.source_limit,{"candidate":1,"kind":"s","external":True,
+                                           "phase":"transient","used_bytes":0,
+                                           "needed_bytes":3,"max_bytes":2})
+
+    def test_immediate_overflow_freezes_only_a_conflicting_module_alias(self):
+        alias="https://library.test:443/same.js"
+        bodies = {"/same.js":"a", "/too":"xxxx", alias:"b", "/other.js":"c"}
+        tree = Document(SITE)
+        tree.feed(f'''<script type="module" src="/same.js"></script>
+                      <script src="/too"></script>
+                      <script type="module" src="{alias}"></script>
+                      <script type="module" src="/other.js"></script>''')
+        tree.close()
+        def loaded(refs,*args,**kwargs):
+            kwargs["module_addresses"].update((key,urljoin(SITE,href)) for key,href in refs)
+            return {key:bodies[href] for key,href in refs}
+        with patch("script.MAX_SCRIPT_BYTES",3), patch("script.assets",side_effect=loaded):
+            plan,_ = scripts(tree,SITE,"compatible",None,engine="/unused")
+        self.assertEqual(plan,[("m","a"),("m","c")])
+        self.assertEqual(list(plan.module_paths.values()),["/same.js","/other.js"])
+        self.assertEqual(plan.source_limit,{"candidate":2,"kind":"s","external":True,
+                                           "phase":"transient","used_bytes":0,
+                                           "needed_bytes":4,"max_bytes":3})
+
+    def test_boundary_rejected_alias_cannot_be_retried_with_a_third_spelling(self):
+        aliases=("https://library.test:443/same.js","https://LIBRARY.test/same.js")
+        bodies={"/same.js":"a",aliases[0]:"cc",aliases[1]:"b"}
+        tree=Document(SITE)
+        tree.feed(f'''<script type="module" src="/same.js"></script>
+                      <script>12345678</script>
+                      <script type="module" src="{aliases[0]}"></script>
+                      <script type="module" src="{aliases[1]}"></script>''')
+        tree.close()
+        def loaded(refs,*args,**kwargs):
+            kwargs["module_addresses"].update((key,urljoin(SITE,href)) for key,href in refs)
+            return {key:bodies[href] for key,href in refs}
+        with patch("script.MAX_SCRIPT_BYTES",10), patch("script.assets",side_effect=loaded):
+            plan,_=scripts(tree,SITE,"compatible",None,engine="/unused")
+        self.assertEqual(plan,[("s","12345678"),("m","a")])
+        self.assertEqual(list(plan.module_paths.values()),["/same.js"])
+        self.assertEqual(plan.module_sources,[("/same.js","a")])
+
+    def test_retained_overflow_cannot_displace_an_admitted_command_from_another_pool(self):
+        tree = Document(SITE)
+        tree.feed('''<script defer src="/first"></script>
+                     <script defer src="/too"></script>
+                     <script>later</script>''')
+        tree.close()
+        def loaded(refs,*args,**kwargs):
+            bodies={"/first":"a","/too":"12345"}
+            return {key:bodies[href] for key,href in refs}
+        with patch("script.MAX_SCRIPT_COMMANDS",1), patch("script.MAX_SCRIPT_BYTES",4), \
+                patch("script.assets",side_effect=loaded):
+            plan,_ = scripts(tree,SITE,"compatible",None)
+        self.assertEqual(plan,[("s","a")])
+        self.assertEqual(plan.source_limit,{"candidate":2,"kind":"s","external":True,
+                                           "phase":"retained","used_bytes":1,
+                                           "needed_bytes":5,"max_bytes":4})
+
     def test_large_script_does_not_starve_a_later_search_and_keeps_csp_and_sri(self):
         prefix = 'window.hits=["Bibliotek"];'
         render = 'document.querySelector("p").textContent=hits.join(", ");'
         update = 'hits.push("Malmö");'
         limit = len((prefix+update+render).encode())
-        payloads = {"/init":prefix, "/chunk?private":'hits.push("private");'.ljust(limit),
+        payloads = {"/init":prefix, "/chunk?private":'hits.push("private");'.ljust(limit+1),
                     "/view":render, "/update":update, "/extra":'hits.push("extra");',
                     "/tampered":b'hits.push("tampered");'}
+        payloads["/extra"] = payloads["/extra"].ljust(limit)
         html = """<p>Loading</p>
         <script src="/init"></script>
         <script defer src="/chunk?private"></script>
@@ -86,8 +207,8 @@ class ScriptBatch(unittest.TestCase):
         page.script_source_limit["url"] = "/private"
         record_fetches(report,page)
         self.assertEqual(report["script_source_limit"],{
-            "candidate":2, "kind":"s", "external":True, "used_bytes":len(prefix),
-            "needed_bytes":limit, "max_bytes":limit,
+            "candidate":2, "kind":"s", "external":True, "phase":"retained", "used_bytes":0,
+            "needed_bytes":limit+1, "max_bytes":limit,
         })
         self.assertNotIn("private",repr(report))
         followup = {}
@@ -102,7 +223,8 @@ class ScriptBatch(unittest.TestCase):
             plan,_ = scripts(tree,SITE,"compatible",None)
         self.assertEqual(plan,[("s","å"),("s","å")])
         self.assertEqual(plan.source_limit,{"candidate":2,"kind":"s","external":False,
-                                          "used_bytes":2,"needed_bytes":4,"max_bytes":4})
+                                          "phase":"transient","used_bytes":2,
+                                          "needed_bytes":4,"max_bytes":4})
 
     def test_raw_integrity_recovery_keeps_bom_and_does_not_rehash_oversize_duplicates(self):
         import hashlib
