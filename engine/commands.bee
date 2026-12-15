@@ -36,7 +36,8 @@ fn lookup(query: Text, tabs: List[TabInfo]) -> List[Choice] =
 
 let request: Request = read_json(read_input())
 let choices = lookup(request.query, request.tabs)
-print write_json([choices[i] for i in steps(pick_low(tally(choices), 8))])
+let visible_limit = if begins_with(strip(request.query), ":") then tally(choices) else pick_low(tally(choices), 8)
+print write_json([choices[i] for i in steps(visible_limit)])
 
 example destination("example.org") == "https://example.org"
 example destination("hive:keys") == "hive:keys"

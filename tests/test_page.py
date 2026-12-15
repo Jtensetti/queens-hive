@@ -177,6 +177,15 @@ class PaletteTests(unittest.TestCase):
                                 capture_output=True, timeout=5, check=True)
         return json.loads(output.stdout)
 
+    def test_all_local_commands_remain_reachable(self):
+        actions = [c["action"] for c in self.lookup("  : ")]
+        self.assertEqual(actions, ["new", "restore", "find", "copy", "keys", "studio",
+                                   "profiles", "vault", "saveLogin", "pin", "theme", "lock",
+                                   "strict", "hybrid", "compatible"])
+        self.assertEqual([c["action"] for c in self.lookup(":profil")],
+                         ["profiles", "theme", "lock"])
+        self.assertEqual(self.lookup(":saknas"), [])
+
     def test_tab_commands_and_address(self):
         self.assertEqual(self.lookup("@arti")[0]["index"], 0)
         self.assertEqual(self.lookup("@saknas"), [])

@@ -10,6 +10,51 @@ private func symbolButton(_ symbol: String, _ label: String, _ target: AnyObject
     return b
 }
 
+// Only materialize the bounded matches returned by Bee. Scroll the list, never the page.
+private final class PaletteRows: NSView {
+    override var isFlipped: Bool { true }
+}
+
+private final class PaletteRow: NSButton {
+    static let height: CGFloat = 36
+    let label = NSTextField(labelWithString:"")
+    let detail = NSTextField(labelWithString:"")
+
+    override func hitTest(_ point: NSPoint) -> NSView? {
+        super.hitTest(point) == nil ? nil : self
+    }
+
+    func configure(_ choice: Choice) {
+        title = ""; isBordered = false
+        wantsLayer = true; layer?.cornerRadius = 9
+        label.stringValue = choice.label; detail.stringValue = choice.detail
+        detail.font = .systemFont(ofSize:12, weight:.medium)
+        detail.alignment = .right
+        for field in [label,detail] {
+            field.maximumNumberOfLines = 1
+            field.lineBreakMode = .byTruncatingMiddle
+            field.setAccessibilityElement(false)
+            addSubview(field)
+        }
+        setAccessibilityLabel(choice.label + ", " + choice.detail)
+        toolTip = choice.label + "  " + choice.detail
+    }
+
+    override func layout() {
+        super.layout()
+        let w = min(ceil(detail.intrinsicContentSize.width) + 2, floor(bounds.width * 0.46))
+        detail.frame = NSRect(x:bounds.width-w-16,y:9,width:w,height:18)
+        label.frame = NSRect(x:14,y:8,width:max(0,detail.frame.minX-26),height:20)
+    }
+
+    func mark(_ active: Bool, tint: NSColor) {
+        layer?.backgroundColor = (active ? tint.withAlphaComponent(0.38) : NSColor.clear).cgColor
+        label.font = .systemFont(ofSize:14,weight:active ? .semibold : .regular)
+        label.textColor = ink
+        detail.textColor = active ? ink : .secondaryLabelColor
+    }
+}
+
 final class Browser: NSObject, NSApplicationDelegate, NSWindowDelegate, NSTextFieldDelegate {
     private var window: NSWindow!
     private let movie = VideoPlayerController()
@@ -50,7 +95,9 @@ final class Browser: NSObject, NSApplicationDelegate, NSWindowDelegate, NSTextFi
     private let addressBox = NSVisualEffectView()
     private lazy var go = symbolButton("arrow.right.circle.fill","Öppna",self,#selector(submit))
     private var outsideMonitor: Any?
-    private let suggestions = NSStackView()
+    private let suggestions = NSScrollView()
+    private let matches = PaletteRows()
+    private var suggestionHeight: NSLayoutConstraint!
     private var options: [Choice] = []
     private var highlighted = 0
     private var revision = 0
@@ -324,9 +371,16 @@ final class Browser: NSObject, NSApplicationDelegate, NSWindowDelegate, NSTextFi
         palette.cell?.isScrollable = true
         palette.target = self; palette.action = #selector(submit); palette.delegate = self
         palette.isHidden = true
-        suggestions.orientation = .vertical; suggestions.spacing = 2; suggestions.alignment = .leading
-        suggestions.wantsLayer = true; suggestions.layer?.backgroundColor = NSColor.windowBackgroundColor.cgColor
-        suggestions.layer?.cornerRadius = 8; suggestions.isHidden = true
+        suggestions.identifier = NSUserInterfaceItemIdentifier("QueenHiveSuggestions")
+        suggestions.documentView = matches
+        suggestions.hasVerticalScroller = true; suggestions.scrollerStyle = .overlay
+        suggestions.autohidesScrollers = true; suggestions.backgroundColor = .windowBackgroundColor
+        suggestions.wantsLayer = true; suggestions.layer?.cornerRadius = 12
+        suggestions.layer?.masksToBounds = true; suggestions.layer?.borderWidth = 1
+        suggestions.layer?.borderColor = NSColor.separatorColor.cgColor
+        suggestions.isHidden = true
+        suggestionHeight = suggestions.heightAnchor.constraint(equalToConstant:0)
+        suggestionHeight.isActive = true
         NSLayoutConstraint.activate([
             strip.leadingAnchor.constraint(equalTo:root.leadingAnchor,constant:8), strip.topAnchor.constraint(equalTo:root.topAnchor,constant:8),
             strip.bottomAnchor.constraint(equalTo:root.bottomAnchor,constant:-8), shelfWidth,
@@ -391,6 +445,7 @@ final class Browser: NSObject, NSApplicationDelegate, NSWindowDelegate, NSTextFi
     @objc private func resized() {
         guard lastViewport != scroll.contentSize || tab.address == "hive:home" else { return }
         lastViewport = scroll.contentSize
+        if !suggestions.isHidden { layoutChoices() }
         canvas.reflow()
         scheduleLayout()
     }
@@ -981,7 +1036,7 @@ final class Browser: NSObject, NSApplicationDelegate, NSWindowDelegate, NSTextFi
         providerPicker.isHidden = false; paletteEnd.constant = -120
         finding = false; palette.placeholderString = "Sök eller skriv en webbadress"
         go.setAccessibilityLabel("Öppna")
-        palette.setAccessibilityLabel("Webbadress")
+        palette.setAccessibilityLabel("Sök eller skriv en webbadress")
         addressBox.isHidden = false; palette.isHidden = false; refreshChrome(); palette.stringValue = tab.address == "hive:home" ? "" : tab.address
         window.makeFirstResponder(palette); palette.selectText(nil); refreshChoices()
     }
@@ -1010,7 +1065,7 @@ final class Browser: NSObject, NSApplicationDelegate, NSWindowDelegate, NSTextFi
             let rows = navigationChoices(query, tabs:names, provider:provider)
             DispatchQueue.main.async {
                 guard let self, self.revision == ticket, !self.palette.isHidden, !self.finding else { return }
-                self.options = Array(rows.prefix(max(1,Int((self.scroll.bounds.height/2-42)/32)))); self.showChoices()
+                self.options = rows; self.showChoices()
             }
         }
         pendingMatch = work
@@ -1018,16 +1073,36 @@ final class Browser: NSObject, NSApplicationDelegate, NSWindowDelegate, NSTextFi
     }
 
     private func showChoices() {
-        for v in suggestions.arrangedSubviews { suggestions.removeArrangedSubview(v); v.removeFromSuperview() }
+        matches.subviews.forEach { $0.removeFromSuperview() }
         suggestions.isHidden = options.isEmpty || palette.isHidden || finding
+        guard !suggestions.isHidden else { return }
         for (i,c) in options.enumerated() {
-            let b = NSButton(title:"  " + c.label + "    " + c.detail, target:self, action:#selector(pickChoice(_:)))
-            b.tag = i; b.isBordered = false; b.alignment = .left; b.lineBreakMode = .byTruncatingTail
-            b.font = .systemFont(ofSize:13,weight:i == highlighted ? .semibold : .regular)
-            b.contentTintColor = i == highlighted ? amber : ink
-            suggestions.addArrangedSubview(b)
-            b.widthAnchor.constraint(equalTo:suggestions.widthAnchor).isActive = true
-            b.heightAnchor.constraint(equalToConstant:30).isActive = true
+            let b = PaletteRow(frame:.zero)
+            b.configure(c); b.tag = i
+            b.target = self; b.action = #selector(pickChoice(_:))
+            matches.addSubview(b)
+        }
+        layoutChoices()
+    }
+
+    private func layoutChoices() {
+        let rowHeight = PaletteRow.height
+        // Center field half-height 27, gap 5, outer margin 10, inner padding 8.
+        let capacity = max(1,Int((scroll.bounds.height/2-50)/rowHeight))
+        suggestionHeight.constant = CGFloat(min(capacity,options.count))*rowHeight+8
+        let width = min(528,max(0,scroll.bounds.width-40))
+        matches.frame = NSRect(x:0,y:0,width:width,height:CGFloat(options.count)*rowHeight+8)
+        for row in matches.subviews {
+            row.frame = NSRect(x:4,y:4+CGFloat(row.tag)*rowHeight,width:max(0,width-8),height:rowHeight)
+        }
+        suggestions.layoutSubtreeIfNeeded()
+        markChoice()
+    }
+
+    private func markChoice() {
+        for case let row as PaletteRow in matches.subviews {
+            row.mark(row.tag == highlighted,tint:spaces.active.tint)
+            if row.tag == highlighted { row.scrollToVisible(row.bounds) }
         }
     }
 
@@ -1087,7 +1162,7 @@ final class Browser: NSObject, NSApplicationDelegate, NSWindowDelegate, NSTextFi
         let c = e.charactersIgnoringModifiers?.lowercased() ?? ""
         if !palette.isHidden && !finding && !options.isEmpty && [125,126].contains(e.keyCode) {
             highlighted = (highlighted + (e.keyCode == 125 ? 1 : options.count - 1)) % options.count
-            showChoices(); return true
+            markChoice(); return true
         }
         if e.keyCode == 53 {
             if mediaDownload.pending { stopVideo(); return true }

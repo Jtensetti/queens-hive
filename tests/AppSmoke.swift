@@ -718,7 +718,37 @@ final class Probe {
             click("Sök på sidan…")
             guard picker.isHidden else { fail("Page search must stay local") }
             click("Ny flik")
-            guard !palette.isHidden, let submit = palette.action else { fail("Missing new-tab palette") }
+            guard !palette.isHidden else { fail("Missing new-tab palette") }
+            palette.stringValue = ":"
+            browser.controlTextDidChange(Notification(name:NSControl.textDidChangeNotification,object:palette))
+            step = 29
+        case 30:
+            guard let list = views.compactMap({$0 as? NSScrollView}).first(where:{
+                $0.identifier?.rawValue == "QueenHiveSuggestions"
+            }), !list.isHidden, let doc = list.documentView else { return }
+            guard let window = palette.window, let root = window.contentView,
+                  doc.subviews.count == 15, let last = doc.subviews.last,
+                  last.accessibilityLabel() == "Kompatibel anslutning, Tillåt även klassiskt nyckelutbyte",
+                  let submit = palette.action else { fail("Missing local commands or accessibility labels") }
+            root.layoutSubtreeIfNeeded()
+            guard list.frame.minY >= 0, list.frame.maxY < palette.superview!.frame.minY else {
+                fail("Suggestion list outside viewport or covering input")
+            }
+            func arrow(_ code: UInt16) {
+                let key = code == 126 ? "\u{f700}" : "\u{f701}"
+                app.sendEvent(NSEvent.keyEvent(with:.keyDown, location:.zero, modifierFlags: [],
+                    timestamp:0, windowNumber:window.windowNumber, context:nil, characters:key,
+                    charactersIgnoringModifiers:key, isARepeat:false, keyCode:code)!)
+            }
+            arrow(126)
+            guard doc.visibleRect.contains(last.frame) else { fail("Last command did not scroll into view") }
+            capture(root,"commands-end")
+            arrow(125)
+            guard let first = doc.subviews.first, doc.visibleRect.contains(first.frame) else {
+                fail("First command did not scroll back into view")
+            }
+            capture(root,"commands")
+            step = 0
             palette.stringValue = "hive:keys"
             _ = app.sendAction(submit,to:palette.target,from:palette)
         case 1:
