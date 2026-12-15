@@ -33,6 +33,85 @@ cHBsAAAAAAAAAAAAAAAALGlsc3QAAAAkqXRvbwAAABxkYXRhAAAAAQAAAABMYXZmNjEuNy4xMDA=
 
 """, options: .ignoreUnknownCharacters)!
 
+// One-second H.264/AAC fixture. Regenerate with:
+// ffmpeg -f lavfi -i color=black:s=32x32:r=1:d=1 -f lavfi -i sine=frequency=440:sample_rate=44100:duration=1
+// -c:v libx264 -g 1 -pix_fmt yuv420p -c:a aac -b:a 24k -movflags +faststart -map_metadata -1 -shortest av.mp4
+private let movieWithAudio = Data(base64Encoded: """
+AAAAIGZ0eXBpc29tAAACAGlzb21pc28yYXZjMW1wNDEAAAYObW9vdgAAAGxtdmhkAAAAAAAAAAAAAAAAAAAD6AAAA+gAAQAA
+AQAAAAAAAAAAAAAAAAEAAAAAAAAAAAAAAAAAAAABAAAAAAAAAAAAAAAAAABAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA
+AAAAAwAAAjx0cmFrAAAAXHRraGQAAAADAAAAAAAAAAAAAAABAAAAAAAAA+gAAAAAAAAAAAAAAAAAAAAAAAEAAAAAAAAAAAAA
+AAAAAAABAAAAAAAAAAAAAAAAAABAAAAAACAAAAAgAAAAAAAkZWR0cwAAABxlbHN0AAAAAAAAAAEAAAPoAAAAAAABAAAAAAG0
+bWRpYQAAACBtZGhkAAAAAAAAAAAAAAAAAABAAAAAQABVxAAAAAAALWhkbHIAAAAAAAAAAHZpZGUAAAAAAAAAAAAAAABWaWRl
+b0hhbmRsZXIAAAABX21pbmYAAAAUdm1oZAAAAAEAAAAAAAAAAAAAACRkaW5mAAAAHGRyZWYAAAAAAAAAAQAAAAx1cmwgAAAA
+AQAAAR9zdGJsAAAAu3N0c2QAAAAAAAAAAQAAAKthdmMxAAAAAAAAAAEAAAAAAAAAAAAAAAAAAAAAACAAIABIAAAASAAAAAAA
+AAABFUxhdmM2MS4xOS4xMDEgbGlieDI2NAAAAAAAAAAAAAAAGP//AAAAMWF2Y0MBZBAK/+EAFGdkEAqsuS2AiAAAAwAIAAAD
+ABAgAQAGaO4PEyEw/fj4AAAAABBwYXNwAAAAAQAAAAEAAAAUYnRydAAAAAAAABPwAAAAAAAAABhzdHRzAAAAAAAAAAEAAAAB
+AABAAAAAABxzdHNjAAAAAAAAAAEAAAABAAAAAQAAAAEAAAAUc3RzegAAAAAAAAJ+AAAAAQAAABRzdGNvAAAAAAAAAAEAAAa6
+AAAC/XRyYWsAAABcdGtoZAAAAAMAAAAAAAAAAAAAAAIAAAAAAAAD6AAAAAAAAAAAAAAAAQEAAAAAAQAAAAAAAAAAAAAAAAAA
+AAEAAAAAAAAAAAAAAAAAAEAAAAAAAAAAAAAAAAAAACRlZHRzAAAAHGVsc3QAAAAAAAAAAQAAA+gAAAQAAAEAAAAAAnVtZGlh
+AAAAIG1kaGQAAAAAAAAAAAAAAAAAAKxEAACwRFXEAAAAAAAtaGRscgAAAAAAAAAAc291bgAAAAAAAAAAAAAAAFNvdW5kSGFu
+ZGxlcgAAAAIgbWluZgAAABBzbWhkAAAAAAAAAAAAAAAkZGluZgAAABxkcmVmAAAAAAAAAAEAAAAMdXJsIAAAAAEAAAHkc3Ri
+bAAAAH5zdHNkAAAAAAAAAAEAAABubXA0YQAAAAAAAAABAAAAAAAAAAAAAQAQAAAAAKxEAAAAAAA2ZXNkcwAAAAADgICAJQAC
+AASAgIAXQBUAAAAAAF3AAABalQWAgIAFEghW5QAGgICAAQIAAAAUYnRydAAAAAAAAF3AAABalQAAACBzdHRzAAAAAAAAAAIA
+AAAsAAAEAAAAAAEAAABEAAAAKHN0c2MAAAAAAAAAAgAAAAEAAAABAAAAAQAAAAIAAAAsAAAAAQAAAMhzdHN6AAAAAAAAAAAA
+AAAtAAAAfAAAAHkAAAA4AAAAOwAAADoAAAA6AAAAOAAAAEYAAAA7AAAAOAAAADUAAAA4AAAANQAAADkAAAA7AAAAOwAAADwA
+AAA9AAAAOQAAADwAAAA7AAAAQAAAADwAAABBAAAAQwAAAEQAAABEAAAAQAAAAEUAAABGAAAASgAAAEMAAABJAAAARwAAAEcA
+AABGAAAAQwAAAEYAAABHAAAARQAAAEQAAABGAAAAVAAAAFoAAAAFAAAAGHN0Y28AAAAAAAAAAgAABj4AAAk4AAAAGnNncGQB
+AAAAcm9sbAAAAAIAAAAB//8AAAAcc2JncAAAAAByb2xsAAAAAQAAAC0AAAABAAAAYXVkdGEAAABZbWV0YQAAAAAAAAAhaGRs
+cgAAAAAAAAAAbWRpcmFwcGwAAAAAAAAAAAAAAAAsaWxzdAAAACSpdG9vAAAAHGRhdGEAAAABAAAAAExhdmY2MS43LjEwMwAA
+AAhmcmVlAAAOHG1kYXTeAgBMYXZjNjEuMTkuMTAxAAJgnlHSOjsOiXnr1Ouc+rvJIkuLPKT/5sNu4H4L1XsXfaK0wV4/x6Xg
+6v/br/Bvq31b6toYGNgwMDIkSI2bNm0VChKbNmzaJEillxNm5UUssuONAg/DSqH7VLovtUyh9m9B8u9JloPxMvA4AAACYQYF
+//9d3EXpvebZSLeWLNgg2SPu73gyNjQgLSBjb3JlIDE2NCByMzEwOCAzMWUxOWY5IC0gSC4yNjQvTVBFRy00IEFWQyBjb2Rl
+YyAtIENvcHlsZWZ0IDIwMDMtMjAyMyAtIGh0dHA6Ly93d3cudmlkZW9sYW4ub3JnL3gyNjQuaHRtbCAtIG9wdGlvbnM6IGNh
+YmFjPTEgcmVmPTEgZGVibG9jaz0xOi0zOi0zIGFuYWx5c2U9MHgzOjB4MTMzIG1lPXVtaCBzdWJtZT0xMCBwc3k9MSBwc3lf
+cmQ9Mi4wMDowLjcwIG1peGVkX3JlZj0wIG1lX3JhbmdlPTI0IGNocm9tYV9tZT0xIHRyZWxsaXM9MiA4eDhkY3Q9MSBjcW09
+MCBkZWFkem9uZT0yMSwxMSBmYXN0X3Bza2lwPTEgY2hyb21hX3FwX29mZnNldD0tNCB0aHJlYWRzPTEgbG9va2FoZWFkX3Ro
+cmVhZHM9MSBzbGljZWRfdGhyZWFkcz0wIG5yPTAgZGVjaW1hdGU9MSBpbnRlcmxhY2VkPTAgYmx1cmF5X2NvbXBhdD0wIGNv
+bnN0cmFpbmVkX2ludHJhPTAgYmZyYW1lcz0wIHdlaWdodHA9MCBrZXlpbnQ9MSBrZXlpbnRfbWluPTEgc2NlbmVjdXQ9NDAg
+aW50cmFfcmVmcmVzaD0wIHJjPWNyZiBtYnRyZWU9MCBjcmY9MjMuMCBxY29tcD0wLjYwIHFwbWluPTAgcXBtYXg9NjkgcXBz
+dGVwPTQgaXBfcmF0aW89MS40MCBhcT0xOjEuMjAAgAAAABVliIQFc5/+98nvwKbr2961v2ABAPkBOJDayN1UU4spxZLhz/Pt
+rhs8f/Wv3641xr/6eP588a41/6e/8+eNdaDf62jo9kYhdAmWELP1Os3lMbc4DOcBgZ3CZgYGdwkJBgZ3CQmE2Eu/whVhup85
+cr0pW9KE3szcoSVJZg0oSEkrwNKEhLHLxDUUUUGoooo4AUDvCxpnfO/2fv7ebnThqtXV3DgkkgS67nTdmzGd9yGT4Az+4GTM
+Bn94RkzAZ/cDh8AZ/cDJmA4BBC8J4p0zK/P/9n+P/X/3u9XNVM9vt8Pf8cu+iUNdFCMCKiiiiiiihhl0GtGw9eYlMfmuUzbf
++O3U4AEELwoifTMr5//v3/+v66mtax7bzv4zn25eArQ+U85zqKeeeeec86hOc6ooal6XHnzp+V4BzxZGKZwBCC8KAo0xn2//
+ufn/1/97u9SW69d/Wevvt3VeSx8vlEs5jRRRRRRRRVRIJERWqvWJTTVSqYpQ7ZjgAQIvCYLNMx9v/77/1/8tXems6nffxznk
+8KlAS886lsz2l7SxLybPNu7VymXMI5yzYRih30/eWXgBCC8Rot0Ih0IhK+f/6vf/r/73erheM6nz96qnduuAEhITHapQSEhI
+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
+UPwX1Xneeeee/fKKLgEYgbRw
+""", options: .ignoreUnknownCharacters)!
+
 private final class VideoPage: NSView {
     override var isFlipped: Bool { true }
     override var acceptsFirstResponder: Bool { true }
@@ -46,6 +125,7 @@ struct VideoSmoke {
         try fm.createDirectory(at: dir, withIntermediateDirectories: false)
         defer { try? fm.removeItem(at: dir) }
         let file = dir.appendingPathComponent("clip.mp4")
+        let audioFile = dir.appendingPathComponent("audio.mp4")
         let alias = dir.appendingPathComponent("alias.mp4")
         let invalid = dir.appendingPathComponent("bad.mp4")
         try movie.write(to: file)
@@ -130,6 +210,32 @@ struct VideoSmoke {
         precondition(controller.window == nil)
         print("PASS fullscreen playback, pause, ±10s, mute, Escape, failure and file cleanup")
 
+        try movieWithAudio.write(to:audioFile)
+        controller.present(file:audioFile,from:source)
+        guard let audioPanel = controller.window, let audioRoot = audioPanel.contentView,
+              let audioLayer = audioRoot.subviews.compactMap({$0.layer as? AVPlayerLayer}).first,
+              let audioPlayer = audioLayer.player, let audioItem = audioPlayer.currentItem,
+              let audioControls = audioRoot.subviews.compactMap({$0 as? NSStackView}).first else {
+            fatalError("Missing audio player")
+        }
+        wait("Audio clip did not become playable") { audioItem.status == .readyToPlay }
+        precondition(audioItem.asset.tracks(withMediaType:.audio).count == 1)
+        let initialMute = audioPlayer.isMuted
+        let audioEvent = NSEvent.keyEvent(with:.keyDown, location:.zero, modifierFlags:[],
+            timestamp:0, windowNumber:audioPanel.windowNumber, context:nil, characters:"",
+            charactersIgnoringModifiers:"", isARepeat:false, keyCode:46)!
+        audioPanel.sendEvent(audioEvent)
+        precondition(audioPlayer.isMuted != initialMute && audioControls.arrangedSubviews.contains {
+            $0.toolTip == (audioPlayer.isMuted ? "Slå på ljud" : "Stäng av ljud")
+        })
+        audioPanel.sendEvent(audioEvent)
+        precondition(audioPlayer.isMuted == initialMute && audioControls.arrangedSubviews.contains {
+            $0.toolTip == (audioPlayer.isMuted ? "Slå på ljud" : "Stäng av ljud")
+        })
+        controller.close()
+        precondition(audioPlayer.currentItem == nil && !fm.fileExists(atPath:audioFile.path))
+        print("PASS AAC track and mute round trip")
+
         try movie.write(to:file)
         let host = VideoPage(frame:source.contentView!.bounds)
         source.contentView = host
@@ -157,7 +263,13 @@ struct VideoSmoke {
         let position = player.currentTime().seconds
         let muted = player.isMuted
         try captureControls("inline-260")
-        precondition(surface.bounds.contains(controls.frame) && timeline.frame.width > 0)
+        func checkStrip(_ minSeekWidth: CGFloat) {
+            let buttons = controls.arrangedSubviews.compactMap { $0 as? NSButton }
+            precondition(surface.bounds.contains(controls.frame) && timeline.frame.width >= minSeekWidth,
+                         "Player \(surface.bounds), strip \(controls.frame), seek \(timeline.frame)")
+            precondition(buttons.count == 4 && buttons.allSatisfy { !$0.isHidden && $0.frame.width >= 28 })
+        }
+        checkStrip(44)
         expand.performClick(nil)
         guard let full = controller.window, let display = full.screen else { fatalError("No fullscreen window") }
         precondition(!controller.isInline && full.frame == display.frame && full.contentView === surface)
@@ -171,9 +283,14 @@ struct VideoSmoke {
         try captureControls("inline-returned")
         controller.updateInlineFrame(CGRect(x:10,y:10,width:204,height:115))
         try captureControls("inline-small")
-        precondition(surface.bounds.contains(controls.frame) && timeline.frame.width > 0)
+        checkStrip(44)
         precondition(controller.handleInlineKey(event(3,in:source)))
         guard let again = controller.window else { fatalError("Fullscreen shortcut") }
+        surface.layoutSubtreeIfNeeded()
+        checkStrip(100)
+        precondition(controls.arrangedSubviews.compactMap { $0 as? NSButton }.allSatisfy {
+            abs($0.frame.width - 44) < 0.5
+        })
         again.sendEvent(event(3,in:again))
         precondition(controller.isInline && surface.superview === host && player.currentItem === item)
         precondition(controller.handleInlineKey(event(53,in:source)))

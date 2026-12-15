@@ -11,7 +11,7 @@ from browser import Session
 from csp import NoncePolicy, allows_embedding, split_policies
 from document import Document
 from script import scripts
-from transport import Reply
+from transport import Reply, origin
 
 ENGINE=Path(os.environ.get("HIVE_ENGINE",ROOT/".build/hive-page"))
 SITE="https://library.test/"
@@ -70,16 +70,14 @@ class Nonces(unittest.TestCase):
             self.assertFalse(policy(SITE+"other/logo.svg"))
             self.assertFalse(policy("http://library.test/assets/logo.svg"))
 
-    def test_image_upgrade_never_relaxes_other_policies_or_crosses_origins(self):
+    def test_image_upgrade_never_relaxes_other_policies(self):
         directive="upgrade-insecure-requests"
         for src,policies in (
                 ("http://library.test/a",("img-src 'self'",)),
                 ("http://library.test/a",(directive,"img-src 'none'")),
                 ("http://library.test/a",(directive+" bad-value",)),
                 ("http://library.test/a",(directive,"img-src library.test/assets/")),
-                ("http://other.test/a",(directive+"; img-src *",)),
                 ("http://user@library.test/a",(directive,)),
-                ("http://library.test:8080/a",(directive,)),
                 ("https://library.test/a",("unknown-directive x; img-src 'none'",))):
             with self.subTest(src=src,policies=policies), \
                     patch("browser.fetch",return_value=reply(f'<img src="{src}" alt="logo">',*policies)), \
@@ -88,6 +86,25 @@ class Nonces(unittest.TestCase):
                 self.addCleanup(session.close)
                 self.assertEqual(session.render()["images"],{})
                 send.assert_not_called()
+
+    def test_upgraded_cross_origin_images_are_anonymous_and_origin_bound(self):
+        directive="upgrade-insecure-requests"
+        for src,target,policies in (
+                ("http://other.test/a","https://other.test/a",(directive+"; img-src *",)),
+                ("http://library.test:8080/a","https://library.test:8080/a",(directive,))):
+            def image(address,*args,**kwargs):
+                return Reply(b"image",address,"image/png","","","")
+            with self.subTest(src=src), \
+                    patch("browser.fetch",return_value=reply(f'<img src="{src}" alt="logo">',*policies)), \
+                    patch("assets.fetch",side_effect=image) as send:
+                session=Session(SITE,"strict",ENGINE)
+                self.addCleanup(session.close)
+                self.assertEqual(len(session.render()["images"]),1)
+                send.assert_called_once()
+                self.assertEqual(send.call_args.args[0],target)
+                self.assertNotIn("jar",send.call_args.kwargs)
+                self.assertEqual(send.call_args.kwargs["within"],origin(target))
+                self.assertEqual(send.call_args.kwargs["resource_origin"],origin(SITE))
 
     def test_failed_upgrade_has_no_http_retry(self):
         page=reply('<img alt="logo" src="http://library.test/logo.png">',"upgrade-insecure-requests")

@@ -79,8 +79,9 @@ class ResponsiveMedia(unittest.TestCase):
         self.assertEqual(self.requests,[])
         self.render(CARD,policies=("img-src 'none'",))
         self.assertEqual(self.requests,[])
-        self.render(CARD.replace("medium.png","https://elsewhere.test/medium.png"))
-        self.assertEqual(self.requests,[])
+        external = "https://elsewhere.test/medium.png"
+        self.render(CARD.replace("medium.png",external))
+        self.assertEqual(self.requests,[external])
 
     def test_display_width_cascade_for_poster_and_img(self):
         markup = ('<style>.card {width:50%} video {width:20px}</style>'

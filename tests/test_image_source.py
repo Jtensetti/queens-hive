@@ -64,7 +64,7 @@ class ImageSource(unittest.TestCase):
         run, = [r for r in page["runs"] if r["kind"]=="image"]
         self.assertEqual(run["mediaWidth"], "120px")
 
-    def test_declared_but_unavailable_sources_do_not_fetch(self):
+    def test_attached_sources_fetch_and_policy_denial_still_blocks(self):
         html = """<body><script nonce="c2FmZQ==">
             for (const src of ["https://other.test/x.png","here.png"]) {
                 const pic=document.createElement("img");
@@ -75,7 +75,7 @@ class ImageSource(unittest.TestCase):
             detached.src="detached.png";
             </script></body>"""
         _, requests = self.render(html)
-        self.assertEqual(requests, [BASE+"here.png"])
+        self.assertEqual(requests, ["https://other.test/x.png",BASE+"here.png"])
         _, requests = self.render(html, policies=("script-src 'nonce-c2FmZQ=='; img-src 'none'",))
         self.assertEqual(requests, [])
 

@@ -1,4 +1,4 @@
-"""Fetch bounded assets under the active TLS policy, with anonymous www image support."""
+"""Fetch bounded assets under the active TLS policy."""
 from collections import deque
 from concurrent.futures import FIRST_COMPLETED, ThreadPoolExecutor, wait
 from http.client import HTTPException
@@ -195,11 +195,12 @@ def assets(refs, base, page, mode, cafile, *, media, count, size, jar=None, prev
         try:
             url = urljoin(base, href)
             target = origin(url)
-            # Passive media may be hosted on the www counterpart. Do not send cookies across origins.
-            counterpart = (media == IMAGES and target[1]==site[1]==443 and
-                           (target[0]=="www."+site[0] or site[0]=="www."+target[0]))
+            # Passive images may use a CDN or a dedicated media origin. They
+            # are fetched without cookies, stay on that exact origin through
+            # redirects, and remain subject to CSP and CORP below.
+            passive = media == IMAGES
             anonymous = media==JS_MEDIA and key in anonymous_keys
-            if (target == site or counterpart or anonymous) and (url in urls or len(urls) < count):
+            if (target == site or passive or anonymous) and (url in urls or len(urls) < count):
                 urls.setdefault(url, []).append(key)
         except (ValueError, UnicodeError):
             continue

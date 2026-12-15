@@ -55,10 +55,12 @@ class PictureSources(unittest.TestCase):
     def test_fallback_is_not_requested_after_a_policy_denial(self):
         self.render(CARD,policies=("img-src 'none'",))
         self.assertEqual(self.requests,[])
-        self.render(CARD.replace("portrait.png","https://other.test/card.png"))
-        self.assertEqual(self.requests,[])
         self.render(CARD.replace("<img","<img hidden"))
         self.assertEqual(self.requests,[])
+
+        external = "https://other.test/card.png"
+        self.render(CARD.replace("portrait.png",external))
+        self.assertEqual(self.requests,[external])
 
     def test_script_replaces_source_not_img(self):
         page, = self.render(CARD+"""<script>

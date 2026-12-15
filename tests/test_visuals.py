@@ -7,7 +7,7 @@ sys.path.insert(0,str(Path(__file__).resolve().parents[1]/"host"))
 from assets import assets, IMAGES
 from document import Document
 from forms import request
-from transport import Reply
+from transport import Reply, origin
 from visuals import svg_paths, inactive_search
 
 
@@ -34,15 +34,22 @@ class Visuals(unittest.TestCase):
         self.assertIsNone(svg_paths(b'<!DOCTYPE svg><svg/>'))
         self.assertIsNone(svg_paths(b'<svg viewBox="0 0 0 1"/>'))
 
-    def test_anonymous_alias_only_for_images(self):
+    def test_cross_origin_images_are_anonymous_and_other_assets_stay_same_origin(self):
         url = 'https://example.test/'
         refs = [('a','https://www.example.test/logo.png'),('b','https://other.example.test/a')]
-        with patch("assets.fetch",return_value=Reply(b'image',url,'image/png','TLS','','')) as fetch:
+        def image(address, *args, **kwargs):
+            return Reply(b'image',address,'image/png','TLS','','')
+        with patch("assets.fetch",side_effect=image) as fetch:
             opts=dict(count=2,size=300,jar=object())
-            self.assertEqual(assets(refs,url,url,'compatible',None,media=IMAGES,**opts),{'a':b'image'})
-            self.assertNotIn("jar",fetch.call_args.kwargs)
+            self.assertEqual(assets(refs,url,url,'compatible',None,media=IMAGES,**opts),
+                             {'a':b'image','b':b'image'})
+            self.assertEqual(fetch.call_count,2)
+            for call in fetch.call_args_list:
+                self.assertNotIn("jar",call.kwargs)
+                self.assertEqual(call.kwargs["resource_origin"],("example.test",443))
+                self.assertEqual(call.kwargs["within"],origin(call.args[0]))
             self.assertEqual(assets(refs,url,url,'compatible',None,media=('text/css',),**opts),{})
-            self.assertEqual(fetch.call_count,1)
+            self.assertEqual(fetch.call_count,2)
 
     def test_css_wire_budget_does_not_count_utf8_reencoding(self):
         url='https://example.test/'

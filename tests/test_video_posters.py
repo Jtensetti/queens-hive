@@ -12,7 +12,7 @@ sys.path.insert(0,str(ROOT/"host"))
 from assets import IMAGES
 from browser import Session
 from media import LABEL
-from transport import Reply
+from transport import Reply, origin
 
 ENGINE = Path(os.environ.get("HIVE_ENGINE",ROOT/".build/hive-page"))
 BASE = "https://example.test/films/"
@@ -25,18 +25,20 @@ VIDEO = '<video controls src="movie.mp4" poster="cover.png">Fallback</video>'
 class VideoPosters(unittest.TestCase):
     def render(self, markup, policies=(), *, fail=False, repeat=1):
         document = Reply(markup,BASE,"text/html","","","",bool(policies),policies)
-        image = Reply(base64.b64decode(PNG),STILL,"image/png","","","")
+        def image(address, *args, **kwargs):
+            if fail:
+                raise OSError
+            return Reply(base64.b64decode(PNG),address,"image/png","","","")
         with patch("browser.fetch",return_value=document) as navigate, \
-                patch("assets.fetch",return_value=image,side_effect=OSError if fail else None) as load, \
+                patch("assets.fetch",side_effect=image) as load, \
                 patch("media.fetch") as download, \
                 closing(Session(BASE,"compatible",ENGINE,block_js=True)) as session:
             pages = [session.render() for _ in range(repeat)]
             navigate.assert_called_once()
             download.assert_not_called()
             for request in load.call_args_list:
-                self.assertEqual(request.args[0],STILL)
                 self.assertEqual(request.kwargs["media_types"],IMAGES)
-                self.assertEqual(request.kwargs["within"],("example.test",443))
+                self.assertEqual(request.kwargs["within"],origin(request.args[0]))
             return pages,load
 
     def play_control(self, page):
@@ -113,7 +115,6 @@ class VideoPosters(unittest.TestCase):
         for markup,policies,fail in (
                 (VIDEO.replace('poster="cover.png"',''),(),False),
                 (VIDEO,("img-src 'none'",),False),
-                (VIDEO.replace("cover.png","https://other.test/cover.png"),(),False),
                 (VIDEO,(),True)):
             with self.subTest(markup=markup,policies=policies,fail=fail):
                 (page,),load = self.render(markup,policies,fail=fail)
@@ -180,7 +181,6 @@ class VideoPosters(unittest.TestCase):
         card = '<video poster="cover.png"></video>'
         for markup,policies in [(card,("img-src 'none'",)),(f"<div hidden>{card}</div>",()),
                                (f"<div inert>{card}</div>",()),(f"<template>{card}</template>",()),
-                               (card.replace("cover.png","https://other.test/x.png"),()),
                                (card.replace("cover.png","movie.mp4"),()),
                                (card.replace("</video>",'<source src="movie.webm"></video>'),())]:
             with self.subTest(markup=markup,policies=policies):
@@ -188,3 +188,10 @@ class VideoPosters(unittest.TestCase):
                 load.assert_not_called()
                 self.assertEqual(page["images"],{})
                 self.assertFalse(any("videoURL" in r for r in page["runs"]))
+
+        external = "https://other.test/x.png"
+        (page,),load = self.render(card.replace("cover.png",external))
+        load.assert_called_once()
+        self.assertNotIn("jar",load.call_args.kwargs)
+        self.assertEqual(load.call_args.kwargs["resource_origin"],("example.test",443))
+        self.assertEqual(page["images"],{external:PNG})
