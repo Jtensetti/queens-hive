@@ -91,8 +91,23 @@ _FRAME_POLICY_COUNT = 32
 _FRAME_POLICY_BYTES = 64 * 1024
 _FRAME_PAINT_WIRE = 1024 * 1024
 _FRAME_PAINT_RUNS = 36_000
+_FRAME_INERT_STYLE_TAGS = frozenset(("iframe","noscript","svg","math","object"))
 _LAYOUT_SECONDS = 15
 _LAYOUT_INPUT_PRIME_SECONDS = .01
+
+
+def _frame_style_inactive(tree,index):
+    return (index in tree.template_content or any(
+        tree.nodes[parent]["tag"] in _FRAME_INERT_STYLE_TAGS
+        for parent in tree.nodes[index]["path"][:-1]))
+
+
+def _frame_document_policies(headers,tree):
+    """Keep response policies and only active child meta policies."""
+    return split_policies(headers) + [
+        attrs.get("content","") for index,(_,tag,attrs,_) in enumerate(tree.dom)
+        if not _frame_style_inactive(tree,index) and tag=="meta" and
+        attrs.get("http-equiv","").strip().lower()=="content-security-policy"]
 
 
 def _prime_renderer_input(process,payload,deadline):
@@ -168,7 +183,7 @@ class FrameContext:
         external and inline style authority. A later removal or rewrite can
         therefore never re-enable a style capability.
         """
-        current = tuple(document_policies(self.policy_headers,tree))
+        current = tuple(_frame_document_policies(self.policy_headers,tree))
         if current!=self.style_policy_image:
             self.disable_styles()
 
@@ -667,9 +682,19 @@ class Session:
 
     @staticmethod
     def _frame_style_inactive(tree,index):
-        return (index in tree.template_content or any(tree.nodes[parent]["tag"] in (
-            "iframe","noscript","svg","math","object")
-            for parent in tree.nodes[index]["path"][:-1]))
+        return _frame_style_inactive(tree,index)
+
+    @classmethod
+    def _frame_base(cls,tree,address):
+        """Resolve the first active child base without granting inert markup authority."""
+        for index,(_,tag,attrs,_) in enumerate(tree.dom):
+            if tag!="base" or "href" not in attrs or cls._frame_style_inactive(tree,index):
+                continue
+            try:
+                return urljoin(address,attrs["href"]),True
+            except (ValueError,UnicodeError):
+                return address,True
+        return address,False
 
     @staticmethod
     def _frame_css_type(attrs):
@@ -821,6 +846,13 @@ class Session:
             return child.paint_surface
         model = child.tree.finish(self._frame_styles(child),child.width,
                                   style_entries=self._frame_style_entries(child))
+        for index,node in enumerate(model["nodes"]):
+            if (self._frame_style_inactive(child.tree,index) or
+                    child.tree.nodes[index]["tag"] in (*_FRAME_INERT_STYLE_TAGS,"template")):
+                # The shared parser retains these nodes for bounded DOM
+                # snapshots. They must not carry inline style authority into a
+                # child paint even when fallback text remains readable.
+                model["nodes"][index] = dict(node,style="")
         if not child.paint_styles:
             # An unsupported or restrictive child CSP must not become a paint
             # bypass. Preserve readable structure, hidden state and text, but
@@ -888,8 +920,9 @@ class Session:
         tree = Document(reply.address)
         tree.feed(source)
         tree.close()
-        policies = document_policies(reply.policies,tree)
-        has_csp = bool(reply.csp or policies or tree.csp)
+        tree.base,tree.has_base = self._frame_base(tree,reply.address)
+        policies = _frame_document_policies(reply.policies,tree)
+        has_csp = bool(reply.csp or policies)
         policy = NoncePolicy.from_headers(policies,tree) if has_csp else None
         loads = []
         width,height = self._frame_viewport(attrs)

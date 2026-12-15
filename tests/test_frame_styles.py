@@ -233,6 +233,49 @@ class FrameStyles(unittest.TestCase):
         self.assertEqual(session.child_frame.style_sheets,{})
         self.assertEqual(self.child_text(session.render()).get("color",""),"")
 
+    def test_inactive_bases_cannot_retarget_an_active_stylesheet(self):
+        href = "https://library.test:8080/child.css"
+        css = Reply("p{color:#123456}",href,"text/css","","","")
+        for tag in ("noscript","svg","math","object","iframe","template"):
+            with self.subTest(tag=tag):
+                source = (f'<{tag}><base href="/inert/"></{tag}>'
+                          '<link rel="stylesheet" href="/child.css"><p>child</p>')
+                child = Reply(source,FRAME,"text/html","","","")
+
+                session,calls = self.open('<iframe src="/frame"></iframe>',child,{href:css})
+                self.assertEqual([url for url,_ in calls],[SITE,FRAME,href])
+                self.assertEqual(session.child_frame.style_base,FRAME)
+                self.assertEqual(self.child_text(session.render())["color"].lower(),"#123456")
+
+    def test_inactive_inline_style_attributes_do_not_paint(self):
+        source = """<noscript><p style="color:#123456">noscript child</p></noscript>
+            <math><p style="color:#234567">math child</p></math>
+            <p style="color:#345678">active child</p>"""
+        child = Reply(source,FRAME,"text/html","","","")
+
+        session,calls = self.open('<iframe src="/frame"></iframe>',child)
+        self.assertEqual([url for url,_ in calls],[SITE,FRAME])
+        surface, = session.render()["frames"].values()
+        text = {row["data"]:row.get("color","").lower() for row in surface["runs"]
+                if row["kind"]=="text"}
+        self.assertEqual(text["noscript child"],"")
+        self.assertEqual(text["math child"],"")
+        self.assertEqual(text["active child"],"#345678")
+
+    def test_inactive_meta_csp_and_base_do_not_restrict_active_styles(self):
+        href = "https://library.test:8080/child.css"
+        policy = "base-uri 'none'; style-src 'none'"
+        source = f'''<noscript><base href="/inert/">
+            <meta http-equiv="Content-Security-Policy" content="{policy}"></noscript>
+            <link rel="stylesheet" href="/child.css"><p>child</p>'''
+        child = Reply(source,FRAME,"text/html","","","")
+        css = Reply("p{color:#123456}",href,"text/css","","","")
+
+        session,calls = self.open('<iframe src="/frame"></iframe>',child,{href:css})
+        self.assertEqual([url for url,_ in calls],[SITE,FRAME,href])
+        self.assertFalse(session.child_frame.style_policy_image)
+        self.assertEqual(self.child_text(session.render())["color"].lower(),"#123456")
+
     def test_active_inline_style_still_paints_in_a_static_child(self):
         child = Reply('<style type=" TEXT/CSS " media="screen">p{color:#123456}</style><p>child</p>',
                       FRAME,"text/html","","","")
