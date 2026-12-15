@@ -199,13 +199,32 @@ def additional_matches(session, page, query, primary):
 
 
 def scripted_search(session, page, word):
-    """Only reuse a unique, visible field that echoes an unambiguous URL value."""
+    """Return one safely reusable field that echoes an unambiguous URL value."""
     fields = {r["target"] for r in page["runs"] if r["kind"] == "input" and
-              r["target"] in session.standalone_searches and r["data"] == word}
+              r["data"] == word and (r["target"] in session.standalone_searches or
+              page["controls"].get(str(r["target"]), {}).get("kind") == "search")}
     names = {name for params in address_query_parameters(page["address"])
              for name, values in params.items() if name and values == [word]}
-    if len(fields) == len(names) == 1:
-        return fields.pop(), names.pop()
+    if len(fields) != 1 or len(names) != 1:
+        return None
+    target, url_name = fields.pop(), names.pop()
+    if target in session.standalone_searches:
+        return target, url_name, None
+    control = page["controls"].get(str(target), {})
+    form, field_name = control.get("form", -1), control.get("name", "")
+    submit = page["submitTargets"].get(str(form))
+    button = session.form_buttons.get(submit)
+    if form < 0 or not field_name or submit is None or button is None:
+        return None
+    try:
+        address, body = form_request(session.tree, form, button, session.document_url,
+                                     {str(target): word})
+    except ValueError:
+        return None
+    if (body is not None or origin(address) != origin(page["address"]) or
+            not address_has_query(address, field_name, word)):
+        return None
+    return target, url_name, field_name
 
 
 def observed_hits(session, page, query, stage, *, observer):
@@ -322,10 +341,12 @@ def address_has_query(url, name, value, *, allow_rewritten_name=False):
     )
 
 
-def submit_query(session, page, result, *, name=None):
+def submit_query(session, page, result, *, name=None, field=None):
     """Submit a visible GET search with its button or Return. Never guess an endpoint."""
     for key,control in page["controls"].items():
-        if control["kind"]!="search" or not control["name"] or (name and name!=control["name"]):
+        if (control["kind"]!="search" or not control["name"] or
+                (name and name!=control["name"]) or
+                (field is not None and str(field) != str(key))):
             continue
         form = control["form"]
         target = page["submitTargets"].get(str(form))
@@ -396,7 +417,9 @@ def change_scripted_query(session, page, previous, result):
     if not field:
         result["error"] = "MissingSearchControl"
         return None
-    target, name = field
+    target, name, form_name = field
+    if form_name is not None:
+        return submit_query(session, page, result, name=form_name, field=target)
     start = len(session.fetch_observations)
     try:
         updated = checked(session.commit_search(target, result["query"]))
