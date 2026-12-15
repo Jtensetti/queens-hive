@@ -1060,3 +1060,45 @@ Det första DOM-ID-försöket avslöjade en 32–42-procentig regression från e
 [Bild-CI 52](https://github.com/Jtensetti/queens-hive/actions/runs/49478329742) avslutades utan infrastrukturfel men bekräftar en stor C2-förlust. Crownboard fångade 85 av 100 adresser. Inget av 83 jämförbara par mot Chrome, 78 mot Chromium, 82 mot Firefox eller 84 mot WebKit nådde 98 procent. Medianerna var 3,410, 4,045, 3,385 respektive 3,160 procent. Trelleborg låg oförändrat på 4,55 procent mot Chrome. En grön workflowstatus är alltså inte visuell paritet.
 
 **Samtliga 19 slutkrav är fortsatt öppna.** Den fasta bildkorpusen, fulla kommunflöden, strikt TLS, BrowserBench, Test262, kompletta WPT-grupper, fysiska enheter och alla icke-Mac-plattformar saknar fortfarande godkänt bevis. Nästa steg är att stämma av CSP och exakt resursidentitet efter varje händelsevarv i barnet innan oförändrade stilkanaler öppnas selektivt. Därefter körs Lunds fulla beroendekedja och de låsta bild-, prestanda- och plattformsprotokollen.
+
+### 15 december 2026 • videobilder, uppspelning och sökflöden
+
+[Bygge 143](https://github.com/Jtensetti/queens-hive/actions/runs/49482738965) dokumenterade felet. I samma lokala prov visades en bild i en länk medan ett videoelement med identisk förhandsbild saknade bilden. MDN:s publika videosida visade dessutom reservtext intill spelknappen. [Ändringen i d6981f4](https://github.com/Jtensetti/queens-hive/commit/d6981f461f2f27fe2fff17068bfc5451a433c524) låter spelbara MP4-element hämta sin förhandsbild genom den vanliga bildladdaren. Samma bildbudget, turordning och CSP gäller. Reservinnehållet finns kvar i dokumentet. Förhandsbild och knapp delar en åtgärd i Mac-appen. En saknad eller blockerad bild ska fortfarande lämna knappen åtkomlig.
+
+[CI 144](https://github.com/Jtensetti/queens-hive/actions/runs/49484282297) och [rådata före och efter](results/video-posters-d6981f4.json) omfattar 739 av 739 godkända Python-tester lokalt och på Linux i CI, åtta nya prov för videobilder, 115 av 115 låsta URL-fall och jQuery 3.7.1. I det separata läsläget gick 20 av 20 lokala frågeprov per sökmotor igenom. Mojeek är fortfarande förvalt. Det mäter hur en sökning skickas. Leverantörernas resultat provades inte live på nytt.
+
+Båda Mac-jobben klarade förhandsbildens klick och ett tabbstopp per video. I både det lokala provet och MDN:s publika sida gick antalet ritade videobilder från noll till en per prov. Det separata spelartestet öppnade MDN:s fem sekunder långa MP4 via adressfältet i helskärm. Paus och uppspelning fångades i samma fönster som reglagen. Ett 25 sekunder långt lokalt klipp provade spolning ±10 sekunder och ljud. Båda Mac-jobben klarade även två sökningar med olika artiklar och Bakåt i Trelleborg.
+
+YouTube gav HTTP 200 med tom rityta och markerades som fel. Värden rapporterade att CSP stoppade skript. Vimeo gav tre videoelement med förhandsbilder i HTML, ett skriptfel, noll ritade videobilder och noll spelknappar. Det finns ingen verifierad uppspelning från någon av tjänsterna. Speedometer nådde start av första ramen. JetStream och Wikipedia gav skriptfel. Inget BrowserBench-resultat räknas.
+
+Med kompatibel transport klarade båda byggena åtta av åtta webbprov. Hybridläget klarade sex och strikt läge noll. Gränserna och certifikatkraven är oförändrade.
+
+Kontrollsummor och filjämförelser för testpaketen finns i rådata. [Apple Silicon](https://github.com/Jtensetti/queens-hive/actions/runs/49484282297/artifacts/16852729834) och [Intel](https://github.com/Jtensetti/queens-hive/actions/runs/49484282297/artifacts/16853752502) innehåller samma versioner av `host/browser.py` och `host/media.py` som d6981f4. Bilderna från [Apple Silicon](https://github.com/Jtensetti/queens-hive/actions/runs/49484282297/artifacts/16853309218), [Intel](https://github.com/Jtensetti/queens-hive/actions/runs/49484282297/artifacts/16853293412) och [de 100 adresserna](https://github.com/Jtensetti/queens-hive/actions/runs/49484282335/artifacts/16852244816) är tidsbegränsade CI-artefakter.
+
+På Linux spelades samma låsta HTML- och PNG-data från MDN upp lokalt. Crownboard gav rätt bilddata och en spelåtgärd. Chromium 158, Firefox 153 och WebKit 26.5 visade rätt bild i pixelprovet. Alla fyra dolde reservtexten. Före klick försökte referenserna förladda filmen en gång vardera. Crownboard gjorde inget filmanrop. Ingen filmdata levererades i detta prov.
+
+| Kostnad för MDN i Linux, 30 växelvisa par | b34c913 | d6981f4 |
+| --- | ---: | ---: |
+| Första renderingen, median | 14,55 ms | 16,77 ms |
+| Första renderingen, p95 | 23,12 ms | 26,76 ms |
+| Upprepad rendering, median | 13,64 ms | 11,96 ms |
+| Värdprocessens högsta RSS, median | 27 300 KiB | 28 900 KiB |
+
+Den första renderingen blev dyrare med en extra PNG. Klockan gick från sessionsstart till ritdata, utan nät, Mac-fönster och filmavkodning. RSS omfattar enbart värdprocessen. Provet kan inte avgöra vilken webbläsare som är snabbast. I CI ökade medianen för DOM-ID från 221,2 till 374,8 ns mellan byggena. Chrome gick från 48,1 till 73,4 ns. Alla fyra layoutprov tog längre tid i det senare jobbet. Jobben kördes på olika värdar, så orsaken till skillnaden är okänd.
+
+[Bildprov 53](https://github.com/Jtensetti/queens-hive/actions/runs/49482738896) och [bildprov 54](https://github.com/Jtensetti/queens-hive/actions/runs/49484282335) sparade Crownboards första vy för samma 84 av 100 adresser. GNU föll bort efter prov 52. Ingen av de jämförbara bilderna i prov 54 nådde 98 procent likhet. Trelleborg låg på 4,55 procent mot Chrome. Jämförelsen gäller pixlar i första vyn, inte användarens möjlighet att slutföra en uppgift.
+
+| Referens | Bilder | Jämförbara med Crownboard | Medianlikhet |
+| --- | ---: | ---: | ---: |
+| Chrome | 91 | 82 | 3,415 % |
+| Chromium | 85 | 77 | 3,990 % |
+| Firefox | 94 | 83 | 3,440 % |
+| WebKit | 93 | 81 | 3,140 % |
+
+Med flikens vanliga historik klarade Trelleborg, Helsingborg och Ystad två skilda artiklar med Bakåt. Malmö fick anslutningstimeout i första omgången och hoppades över i flikprovet. Lund ändrade adressen men gav två skriptfel och noll dataanrop. Trelleborgs första resultat tog 6 434 ms och Bakåt tog 6 103 ms i flikprovet. Det är en observation per steg.
+
+De separata proven utan flikhistorik börjar på resultatsidan i Trelleborg och via formulären på övriga sajter. Endast Ystad klarade serien i CI 143. I CI 144 klarade Trelleborg och Helsingborg hela serien, medan Ystad föll bort och liksom Lund nådde omdirigeringsgränsen. Det enskilda omprovet räcker inte för att avgöra orsaken till variationen.
+
+Ett separat lokalt HTTPS-prov med två ursprung och bibehållen skriptgräns skilde mellan tre stopp. Två externa skript fick HTTP 200. Med 772 819 byte för tidigare beroenden fick komponentens 757 896 byte inte plats. Även vid en bytes överskridande uteblev dataanropet. Exakt vid 1 048 576 byte gav nekad förhandsförfrågan enbart OPTIONS. Ett tillåtet svar gav OPTIONS och POST samt en synlig artikellänk. Detta isolerar gränsen i ett syntetiskt prov. Lunds riktiga beroenden och serversvar återstår att verifiera.
+
+**Alla 19 krav är öppna.** Nästa sökprov ska köra den kompletta beroendekedjan inom dokumenterade gränser och följa två artiklar utan att kringgå CORS. För video återstår bland annat strömning, textning, spelning från sidans egna kontroller och mätningar på fysiska enheter. Referensserierna på samtliga plattformar saknas.

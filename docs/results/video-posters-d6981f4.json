@@ -1,0 +1,1569 @@
+{
+  "date": "2026-12-15",
+  "branch": "ux/first-navigation",
+  "candidate": "d6981f461f2f27fe2fff17068bfc5451a433c524",
+  "coverage": [
+    "Q1",
+    "Q4",
+    "Q8",
+    "C2",
+    "C5",
+    "C6",
+    "C7",
+    "C8"
+  ],
+  "qualified_requirements": [],
+  "mac_packages": {
+    "intel": {
+      "zip_sha256": "128d55c6d38c008b3e3dd587a2fef88c00aebf6df19c3b55d82b94045ff6c566",
+      "artifact_sha256": "b783619342709213484b5736c6b8907afda0e6cfb0ef07bb9c69801db9567324",
+      "verified": [
+        "zip_crc",
+        "app_plist",
+        "Mach-O app, JS and page architecture",
+        "host/media.py and host/browser.py match source"
+      ]
+    },
+    "arm": {
+      "zip_sha256": "87e2ce9392b8244764bbbadec0419a7a79e64b60d7da67fd5f6e69dbce246aae",
+      "artifact_sha256": "5857a3777d90559f70a47a08f1b8d898ee5d3ccec6687e26a741fded0e19aada",
+      "verified": [
+        "zip_crc",
+        "app_plist",
+        "Mach-O app, JS and page architecture",
+        "host/media.py and host/browser.py match source"
+      ]
+    }
+  },
+  "host_timing": {
+    "method": "30 pairs after one warm-up pair. Alternating order, new Python 3.15 process per arm, one Linux machine. Local MDN replay with a shared unchanged hive-page. First Session + render, then repeated render. No network, imports, AppKit, video bytes or decoding timed. Peak RSS is Python process only. Candidate does more work (one additional PNG). Not a page speed ranking.",
+    "before": "b34c913",
+    "qh": "d6981f4",
+    "fields": [
+      "first_ms",
+      "repeat_ms",
+      "host_peak_rss_KiB"
+    ],
+    "pairs": [
+      {
+        "before": [
+          15.419151,
+          18.532127,
+          27292
+        ],
+        "qh": [
+          26.76013,
+          11.013612,
+          28896
+        ]
+      },
+      {
+        "qh": [
+          23.813637,
+          12.277715,
+          28960
+        ],
+        "before": [
+          15.053813,
+          14.057016,
+          27296
+        ]
+      },
+      {
+        "before": [
+          13.607912,
+          10.591053,
+          27676
+        ],
+        "qh": [
+          15.749137,
+          12.150063,
+          28960
+        ]
+      },
+      {
+        "qh": [
+          14.872591,
+          13.138773,
+          28832
+        ],
+        "before": [
+          14.327368,
+          19.130995,
+          27300
+        ]
+      },
+      {
+        "before": [
+          15.922813,
+          13.126189,
+          27300
+        ],
+        "qh": [
+          15.719212,
+          12.769193,
+          28832
+        ]
+      },
+      {
+        "qh": [
+          22.086358,
+          11.727994,
+          28832
+        ],
+        "before": [
+          13.91944,
+          12.861011,
+          27300
+        ]
+      },
+      {
+        "before": [
+          12.51438,
+          11.681466,
+          27296
+        ],
+        "qh": [
+          17.214637,
+          11.898631,
+          28832
+        ]
+      },
+      {
+        "qh": [
+          19.171356,
+          11.428078,
+          28836
+        ],
+        "before": [
+          12.563073,
+          11.680048,
+          27296
+        ]
+      },
+      {
+        "before": [
+          12.95403,
+          11.485776,
+          27300
+        ],
+        "qh": [
+          15.528916,
+          11.367138,
+          28836
+        ]
+      },
+      {
+        "qh": [
+          14.75223,
+          11.485515,
+          28964
+        ],
+        "before": [
+          13.701012,
+          20.261832,
+          27292
+        ]
+      },
+      {
+        "before": [
+          21.568665,
+          12.873249,
+          27300
+        ],
+        "qh": [
+          16.05485,
+          14.414669,
+          28832
+        ]
+      },
+      {
+        "qh": [
+          29.075522,
+          15.459737,
+          28900
+        ],
+        "before": [
+          15.679297,
+          13.368227,
+          27300
+        ]
+      },
+      {
+        "before": [
+          12.414541,
+          11.993708,
+          27064
+        ],
+        "qh": [
+          16.217912,
+          11.175519,
+          28832
+        ]
+      },
+      {
+        "qh": [
+          16.066243,
+          17.203316,
+          28904
+        ],
+        "before": [
+          16.923901,
+          14.248529,
+          27300
+        ]
+      },
+      {
+        "before": [
+          26.712098,
+          14.247212,
+          27300
+        ],
+        "qh": [
+          16.728338,
+          11.759972,
+          28900
+        ]
+      },
+      {
+        "qh": [
+          16.816099,
+          11.920068,
+          28832
+        ],
+        "before": [
+          12.949223,
+          10.743932,
+          27300
+        ]
+      },
+      {
+        "before": [
+          12.134675,
+          11.995522,
+          27296
+        ],
+        "qh": [
+          23.571257,
+          14.627934,
+          28908
+        ]
+      },
+      {
+        "qh": [
+          14.403056,
+          12.047789,
+          28960
+        ],
+        "before": [
+          15.762206,
+          15.681576,
+          27296
+        ]
+      },
+      {
+        "before": [
+          15.296567,
+          14.6856,
+          27300
+        ],
+        "qh": [
+          20.462118,
+          11.467493,
+          28900
+        ]
+      },
+      {
+        "qh": [
+          16.033304,
+          11.560588,
+          28836
+        ],
+        "before": [
+          14.347883,
+          23.333881,
+          27300
+        ]
+      },
+      {
+        "before": [
+          14.759762,
+          11.51544,
+          27300
+        ],
+        "qh": [
+          21.44548,
+          15.592432,
+          28900
+        ]
+      },
+      {
+        "qh": [
+          15.378681,
+          10.677902,
+          28832
+        ],
+        "before": [
+          13.502043,
+          11.9579,
+          27300
+        ]
+      },
+      {
+        "before": [
+          23.124951,
+          13.038236,
+          27296
+        ],
+        "qh": [
+          14.627327,
+          11.6784,
+          28900
+        ]
+      },
+      {
+        "qh": [
+          14.507693,
+          11.864624,
+          28904
+        ],
+        "before": [
+          14.327803,
+          13.910316,
+          27300
+        ]
+      },
+      {
+        "before": [
+          15.397649,
+          14.764944,
+          27296
+        ],
+        "qh": [
+          17.390603,
+          11.980532,
+          28904
+        ]
+      },
+      {
+        "qh": [
+          16.982284,
+          15.577429,
+          28960
+        ],
+        "before": [
+          14.078484,
+          17.196545,
+          27300
+        ]
+      },
+      {
+        "before": [
+          14.850658,
+          14.08278,
+          27300
+        ],
+        "qh": [
+          15.753202,
+          11.934209,
+          28832
+        ]
+      },
+      {
+        "qh": [
+          17.034352,
+          15.657395,
+          28832
+        ],
+        "before": [
+          14.099881,
+          11.809732,
+          27300
+        ]
+      },
+      {
+        "before": [
+          16.253545,
+          16.898963,
+          27296
+        ],
+        "qh": [
+          24.78863,
+          14.818389,
+          28900
+        ]
+      },
+      {
+        "qh": [
+          21.422589,
+          17.104833,
+          28904
+        ],
+        "before": [
+          21.236847,
+          25.054879,
+          27296
+        ]
+      }
+    ],
+    "summary": {
+      "first_ms": {
+        "before": {
+          "median": 14.553822499999999,
+          "p95": 23.124951
+        },
+        "qh": {
+          "median": 16.7722185,
+          "p95": 26.76013
+        }
+      },
+      "repeat_ms": {
+        "before": {
+          "median": 13.6392715,
+          "p95": 23.333881
+        },
+        "qh": {
+          "median": 11.9573705,
+          "p95": 17.104833
+        }
+      },
+      "host_peak_rss_KiB": {
+        "before": {
+          "median": 27300.0,
+          "p95": 27300
+        },
+        "qh": {
+          "median": 28900.0,
+          "p95": 28960
+        }
+      }
+    }
+  },
+  "local_script_budget_cors": {
+    "method": "Synthetic HTTPS on two TLS 1.3 origins. No budget or policy override. Padded classic scripts, one click. No live result or navigation trial.",
+    "limit": 1048576,
+    "rows": [
+      {
+        "init_bytes": 772819,
+        "component_bytes": 757896,
+        "script_status": [
+          200,
+          200
+        ],
+        "source_limit": {
+          "candidate": 2,
+          "kind": "s",
+          "external": true,
+          "used_bytes": 772819,
+          "needed_bytes": 757896,
+          "max_bytes": 1048576
+        },
+        "preflight_allows_header": true,
+        "api_methods": [],
+        "visible": [
+          "Search",
+          "waiting"
+        ],
+        "article_link": false
+      },
+      {
+        "init_bytes": 290681,
+        "component_bytes": 757896,
+        "script_status": [
+          200,
+          200
+        ],
+        "source_limit": {
+          "candidate": 2,
+          "kind": "s",
+          "external": true,
+          "used_bytes": 290681,
+          "needed_bytes": 757896,
+          "max_bytes": 1048576
+        },
+        "preflight_allows_header": true,
+        "api_methods": [],
+        "visible": [
+          "Search",
+          "waiting"
+        ],
+        "article_link": false
+      },
+      {
+        "init_bytes": 290680,
+        "component_bytes": 757896,
+        "script_status": [
+          200,
+          200
+        ],
+        "source_limit": null,
+        "preflight_allows_header": false,
+        "api_methods": [
+          "OPTIONS"
+        ],
+        "visible": [
+          "Search",
+          "blocked"
+        ],
+        "article_link": false
+      },
+      {
+        "init_bytes": 290680,
+        "component_bytes": 757896,
+        "script_status": [
+          200,
+          200
+        ],
+        "source_limit": null,
+        "preflight_allows_header": true,
+        "api_methods": [
+          "OPTIONS",
+          "POST"
+        ],
+        "visible": [
+          "Search",
+          "Bibliotek"
+        ],
+        "article_link": true
+      }
+    ]
+  },
+  "java_reader_offline": {
+    "Mojeek": 20,
+    "Qwant": 20,
+    "DuckDuckGo": 20,
+    "Google": 20,
+    "per_provider": 20
+  },
+  "scope": "MP4 poster presentation and fallback, separate native file playback. A PNG is not evidence of task success. URL subtests are not the full WPT suite.",
+  "linux_local": {
+    "python": "3.15.2",
+    "tests": 739,
+    "failures": 0,
+    "seconds": 57.794,
+    "poster_tests": 8
+  },
+  "before": {
+    "commit": "b34c9139d222c850e8ba8dfb1ec150437176133f",
+    "ci": 49482738965,
+    "visual_ci": 49482738896,
+    "artifacts": {
+      "Crownboard-live-sites": "8bb03d437e20683bff5b85025fb4dc98f6b7e15e495350245b70fd11d7f967a3",
+      "Crownboard-pages": "6061b43e186789876171d8eca7541d3858bb769df0ebb174d98a986cb28cd6bc",
+      "Fullscreen-arm64": "d2c180711160e9f3ea63c20f5e755741d2d122fe657539f662d47e25fc105caf",
+      "Fullscreen-x86_64": "da004621af7448a80ef3739da98134f4ebf20aaa141f1cb3136b297d08a3a074"
+    },
+    "linux": {
+      "wpt_url": {
+        "revision": "58cc52bbd79d7894a8783f5d7a11aab962d5c208",
+        "passed": 115,
+        "cases": 115
+      },
+      "real_sites": {
+        "compatible": {
+          "attempted": 8,
+          "passed": 8
+        },
+        "hybrid": {
+          "attempted": 8,
+          "passed": 6
+        },
+        "strict": {
+          "attempted": 8,
+          "passed": 0
+        }
+      },
+      "observer": "original",
+      "direct_result_trelleborg": {
+        "opened": false,
+        "errors": 0,
+        "listener_errors": 0,
+        "requests": 1,
+        "stages_ms": {
+          "first_results": 7068.0,
+          "first_article": 1.2
+        },
+        "second": {},
+        "complete": false
+      },
+      "forms": {
+        "https://malmo.se/": {
+          "opened": false,
+          "error": "TimeoutError",
+          "failed_stage": "home",
+          "network_phase": "connect",
+          "stages_ms": {
+            "home": 10159.3
+          },
+          "second": {},
+          "complete": false
+        },
+        "https://lund.se/": {
+          "opened": false,
+          "script_source_limit": {
+            "candidate": 50,
+            "kind": "s",
+            "external": true,
+            "used_bytes": 772819,
+            "needed_bytes": 757896,
+            "max_bytes": 1048576
+          },
+          "address_updated": true,
+          "errors": 2,
+          "listener_errors": 0,
+          "requests": 0,
+          "stages_ms": {
+            "home": 9059.7,
+            "first_results": 8856.2,
+            "first_article": 0.7
+          },
+          "second": {},
+          "complete": false
+        },
+        "https://helsingborg.se/": {
+          "opened": false,
+          "address_updated": true,
+          "errors": 2,
+          "listener_errors": 0,
+          "requests": 1,
+          "stages_ms": {
+            "home": 5374.6,
+            "expand_search": 315.1,
+            "first_results": 6727.8,
+            "first_article": 0.9
+          },
+          "second": {},
+          "complete": false
+        },
+        "https://ystad.se/": {
+          "opened": true,
+          "restored": true,
+          "address_updated": true,
+          "errors": 3,
+          "listener_errors": 0,
+          "requests": 0,
+          "stages_ms": {
+            "home": 9355.5,
+            "first_results": 7550.5,
+            "first_article": 9073.5,
+            "back": 7593.4,
+            "second_results": 7619.4,
+            "second_article": 9471.6
+          },
+          "second": {
+            "address_updated": true,
+            "opened": true,
+            "distinct": true
+          },
+          "complete": true
+        }
+      },
+      "dom_id_median_ns": {
+        "Crownboard": 221.2,
+        "Google Chrome 158.0.8127.88": 48.1
+      },
+      "layout_vs_legacy_reference": [
+        {
+          "name": "feed",
+          "samples": 11,
+          "same_render": true,
+          "wall_ms": 33.223,
+          "cpu_ms": 43.465,
+          "peak_MiB": 12.898
+        },
+        {
+          "name": "https://mdn.github.io/css-examples/css-cookbook/columns-grid--download.html",
+          "samples": 11,
+          "same_render": false,
+          "wall_ms": 7.506,
+          "cpu_ms": 7.905,
+          "peak_MiB": 7.773
+        },
+        {
+          "name": "https://news.ycombinator.com/news",
+          "samples": 11,
+          "same_render": true,
+          "wall_ms": 63.016,
+          "cpu_ms": 81.576,
+          "peak_MiB": 16.648
+        },
+        {
+          "name": "https://www.trelleborg.se/",
+          "samples": 11,
+          "same_render": false,
+          "wall_ms": 87.666,
+          "cpu_ms": 118.951,
+          "peak_MiB": 22.523
+        }
+      ]
+    },
+    "macos": {
+      "arm64": {
+        "media_screens": {
+          "mdn-video.png": "4c2a60afe0c559b93879da74c0bdbf04f76622fb2c3c475cfc173e8cf64a5eb3",
+          "seek-back-muted.png": "2b4863df2bb7d8b14b7a1ac0b30d01df9397bca817e23a8b768d3ccd4a6d4629",
+          "seek-forward.png": "defa741d621313f93f2abdcf617fd229fe24dae56b5b51a82826d55c1779d3b5",
+          "seek-paused.png": "d3a55d070163ae950b7da94ce1768185e9a689efa1b5aea7d6efab1d443b9597",
+          "video-decoded-frame.png": "d3bf8b69e9d131d5b9d41b0b8e562018672af784510b5c1df0f66ffee850a1c8",
+          "video-paused-controls.png": "67e5713805e554138c4e5aa10a4bbcf69e2380a8e844e6ea671397e9eb3bb2d7",
+          "video-paused-window.png": "b0715848c4088f129234c3fca29c26f1f062715846a2c60cb2fab29d0ffd1271",
+          "video-playing-controls.png": "93229abc2551408926425e64efa37caeac27b5c54506a88d79d9c0c3f6086ecb",
+          "video-playing-window.png": "985be2ea81008f37d24d7a5d524c60c92833ef2d599822844a8016ea905b5495",
+          "video-thumbnails.png": "a5e8ed846d3ee825057b88500d7ecdf206429da1ab26172f4450544c236d07d3"
+        },
+        "media_cases": {
+          "video-thumbnails": {
+            "kind": "offline-fixture",
+            "captured": true,
+            "image_source": "https://mdn.github.io/learning-area/html/multimedia-and-embedding/video-and-audio-content/poster.png",
+            "image_sha256": "5ee74f86b93f62e34640360ad93fc84bc4d8105ba6d3e48b8232e4a7c4e634c9",
+            "javascript": "none",
+            "script_errors": 0,
+            "listener_errors": 0,
+            "video_elements": 2,
+            "poster_attributes": 1,
+            "video_controls": 2,
+            "loaded_image_runs": 1,
+            "linked_images": 1,
+            "video_image_runs": 0
+          },
+          "mdn-video": {
+            "url": "https://mdn.github.io/learning-area/html/multimedia-and-embedding/video-and-audio-content/extra-video-features.html",
+            "http": 200,
+            "captured": true,
+            "javascript": "none",
+            "script_errors": 0,
+            "listener_errors": 0,
+            "video_elements": 1,
+            "poster_attributes": 1,
+            "video_controls": 1,
+            "loaded_image_runs": 0,
+            "linked_images": 0,
+            "video_image_runs": 0
+          }
+        },
+        "errors": [
+          {
+            "name": "jetstream",
+            "script_errors": 1,
+            "listener_errors": 0
+          },
+          {
+            "name": "wikipedia",
+            "script_errors": 1,
+            "listener_errors": 0
+          }
+        ]
+      },
+      "x86_64": {
+        "media_screens": {
+          "mdn-video.png": "cf5d530fefb06929054f5f72fb3952772857369e51a41593f2b75f1023b92853",
+          "seek-back-muted.png": "20a0b91ab772061bdb380a70a42b00f2bc534b2d0b19c1430f067255e7f9b987",
+          "seek-forward.png": "4b6764b186883f6ab10435e5222b98fc11de001ea465202c1d7bd63b62f51e64",
+          "seek-paused.png": "b91b5f5ba419fc8e90746513267244b93a42e4e508cb54d4065158e75125367d",
+          "video-decoded-frame.png": "bd9c7ba9aa74b4046d10507ea649fbb018dbf66f3efddceb03298da2e75071d9",
+          "video-paused-controls.png": "1e15f179bab1e02b953e197eb91b268e7844a11708bcd8e4f68c0c7e61a88096",
+          "video-paused-window.png": "36a06365dcf0355373c4ab0532bbd2ffa9d66db138c26b463ff9fd1f70ac532c",
+          "video-playing-controls.png": "b08316f96c5af39636c2e9ddf2dd3ddd55f178e15beb9aa9923c2465f8a3cfc3",
+          "video-playing-window.png": "a00cce6279eb16a7170b0fa1eeafbe570d1c93fce0bc0626b46643c34cb2a8f8",
+          "video-thumbnails.png": "ce91350322a24637279ef2d9b9adc59bf9ce43248cdbbbfe7ffc5d686eb3ce99"
+        },
+        "media_cases": {
+          "video-thumbnails": {
+            "kind": "offline-fixture",
+            "captured": true,
+            "image_source": "https://mdn.github.io/learning-area/html/multimedia-and-embedding/video-and-audio-content/poster.png",
+            "image_sha256": "5ee74f86b93f62e34640360ad93fc84bc4d8105ba6d3e48b8232e4a7c4e634c9",
+            "javascript": "none",
+            "script_errors": 0,
+            "listener_errors": 0,
+            "video_elements": 2,
+            "poster_attributes": 1,
+            "video_controls": 2,
+            "loaded_image_runs": 1,
+            "linked_images": 1,
+            "video_image_runs": 0
+          },
+          "mdn-video": {
+            "url": "https://mdn.github.io/learning-area/html/multimedia-and-embedding/video-and-audio-content/extra-video-features.html",
+            "http": 200,
+            "captured": true,
+            "javascript": "none",
+            "script_errors": 0,
+            "listener_errors": 0,
+            "video_elements": 1,
+            "poster_attributes": 1,
+            "video_controls": 1,
+            "loaded_image_runs": 0,
+            "linked_images": 0,
+            "video_image_runs": 0
+          }
+        },
+        "errors": [
+          {
+            "name": "jetstream",
+            "script_errors": 1,
+            "listener_errors": 0
+          },
+          {
+            "name": "wikipedia",
+            "script_errors": 1,
+            "listener_errors": 0
+          }
+        ]
+      }
+    },
+    "visual": {
+      "versions": {
+        "chrome": "158.0.8127.108",
+        "chromium": "141.0.7390.37",
+        "webkit": "26.0",
+        "firefox": "142.0.1"
+      },
+      "addresses": 100,
+      "captured": {
+        "crownboard": 84,
+        "chrome": 92,
+        "chromium": 84,
+        "webkit": 93,
+        "firefox": 92
+      },
+      "pairs": {
+        "chromium_vs_chrome": {
+          "count": 84,
+          "median": 99.76,
+          "at_least_98": 72
+        },
+        "crownboard_vs_chrome": {
+          "count": 82,
+          "median": 3.38,
+          "at_least_98": 0
+        },
+        "crownboard_vs_chromium": {
+          "count": 77,
+          "median": 3.4,
+          "at_least_98": 0
+        },
+        "crownboard_vs_firefox": {
+          "count": 81,
+          "median": 2.45,
+          "at_least_98": 0
+        },
+        "crownboard_vs_webkit": {
+          "count": 83,
+          "median": 3.14,
+          "at_least_98": 0
+        },
+        "firefox_vs_chrome": {
+          "count": 90,
+          "median": 92.025,
+          "at_least_98": 11
+        },
+        "webkit_vs_chrome": {
+          "count": 90,
+          "median": 89.33,
+          "at_least_98": 3
+        }
+      },
+      "trelleborg_vs_chrome": 4.55,
+      "crownboard_missing": {
+        "https://malmo.se": "Tidsgränsen nåddes (connect)",
+        "https://www.skane.se": "HTTP 403",
+        "https://www.1177.se": "empty document",
+        "https://sverigesradio.se": "HTTP 403",
+        "https://www.uu.se": "Server returned HTTP 502.",
+        "https://www.w3.org/TR/css-flexbox-1/": "Document exceeds the element or nesting limit.",
+        "https://www.w3.org/TR/css-color-4/": "Document exceeds the element or nesting limit.",
+        "https://html.spec.whatwg.org": "Compressed response exceeds the limit or is incomplete.",
+        "https://dom.spec.whatwg.org": "Document exceeds the element or nesting limit.",
+        "https://duckduckgo.com": "empty document",
+        "https://www.youtube.com": "empty document",
+        "https://stackoverflow.com": "HTTP 403",
+        "https://react.dev": "empty document",
+        "https://www.gnu.org": "Tidsgränsen nåddes (connect)",
+        "https://www.fsf.org": "[SSL: SSLV3_ALERT_HANDSHAKE_FAILURE] ssl/tls alert handshake failure (_ssl.c:1148)",
+        "https://www.oecd.org": "HTTP 403"
+      }
+    }
+  },
+  "after": {
+    "commit": "d6981f461f2f27fe2fff17068bfc5451a433c524",
+    "ci": 49484282297,
+    "visual_ci": 49484282335,
+    "artifacts": {
+      "Crownboard-live-sites": "4d13eca776eeff6d27756e48fec9a03901572063ebc8bda0cd4e33f149840c2b",
+      "Crownboard-pages": "1425fa6761d2e95957353b33c8a58f3bf727eb9dd5604e74351e651cbeb89e6f",
+      "Fullscreen-arm64": "39778fe7e46961a704e7caa0fc9c066050d60d3d6fbddfa5e226cdb9e2494125",
+      "Fullscreen-x86_64": "ce12514a85b384fd2f1d82f2d5e1d1b56d792dfec6ce8a640b7658e575f53dcc"
+    },
+    "linux": {
+      "wpt_url": {
+        "revision": "58cc52bbd79d7894a8783f5d7a11aab962d5c208",
+        "passed": 115,
+        "cases": 115
+      },
+      "real_sites": {
+        "compatible": {
+          "attempted": 8,
+          "passed": 8
+        },
+        "hybrid": {
+          "attempted": 8,
+          "passed": 6
+        },
+        "strict": {
+          "attempted": 8,
+          "passed": 0
+        }
+      },
+      "observer": "original+scripted-headings",
+      "direct_result_trelleborg": {
+        "opened": true,
+        "restored": true,
+        "errors": 0,
+        "listener_errors": 0,
+        "requests": 1,
+        "stages_ms": {
+          "first_results": 6030.9,
+          "first_article": 6453.4,
+          "back": 6154.8,
+          "second_results": 1268.5,
+          "second_article": 5048.8
+        },
+        "second": {
+          "address_updated": true,
+          "opened": true,
+          "distinct": true
+        },
+        "complete": true
+      },
+      "forms": {
+        "https://malmo.se/": {
+          "opened": false,
+          "error": "TimeoutError",
+          "failed_stage": "home",
+          "network_phase": "connect",
+          "stages_ms": {
+            "home": 10192.6
+          },
+          "second": {},
+          "complete": false
+        },
+        "https://lund.se/": {
+          "opened": false,
+          "error": "RedirectError",
+          "failed_stage": "home",
+          "redirect_reason": "limit",
+          "stages_ms": {
+            "home": 3957.8
+          },
+          "second": {},
+          "complete": false
+        },
+        "https://helsingborg.se/": {
+          "opened": true,
+          "restored": true,
+          "address_updated": true,
+          "errors": 2,
+          "listener_errors": 0,
+          "requests": 1,
+          "stages_ms": {
+            "home": 5405.4,
+            "expand_search": 482.5,
+            "first_results": 7089.8,
+            "first_article": 5232.0,
+            "back": 6466.0,
+            "second_results": 2380.3,
+            "second_article": 5467.0
+          },
+          "second": {
+            "address_updated": true,
+            "opened": true,
+            "distinct": true
+          },
+          "complete": true
+        },
+        "https://ystad.se/": {
+          "opened": false,
+          "error": "RedirectError",
+          "failed_stage": "home",
+          "redirect_reason": "limit",
+          "stages_ms": {
+            "home": 3863.1
+          },
+          "second": {},
+          "complete": false
+        }
+      },
+      "dom_id_median_ns": {
+        "Crownboard": 374.8,
+        "Google Chrome 158.0.8127.88": 73.4
+      },
+      "layout_vs_legacy_reference": [
+        {
+          "name": "feed",
+          "samples": 11,
+          "same_render": true,
+          "wall_ms": 51.727,
+          "cpu_ms": 65.249,
+          "peak_MiB": 12.773
+        },
+        {
+          "name": "https://mdn.github.io/css-examples/css-cookbook/columns-grid--download.html",
+          "samples": 11,
+          "same_render": false,
+          "wall_ms": 11.593,
+          "cpu_ms": 12.097,
+          "peak_MiB": 7.773
+        },
+        {
+          "name": "https://news.ycombinator.com/news",
+          "samples": 11,
+          "same_render": true,
+          "wall_ms": 96.336,
+          "cpu_ms": 120.914,
+          "peak_MiB": 16.648
+        },
+        {
+          "name": "https://www.trelleborg.se/",
+          "samples": 11,
+          "same_render": false,
+          "wall_ms": 132.728,
+          "cpu_ms": 171.392,
+          "peak_MiB": 22.648
+        }
+      ],
+      "tab_flow": {
+        "https://www.trelleborg.se/": {
+          "opened": true,
+          "restored": true,
+          "address_updated": true,
+          "errors": 0,
+          "listener_errors": 0,
+          "requests": 1,
+          "stages_ms": {
+            "home": 6087.2,
+            "first_results": 6434.1,
+            "first_article": 6652.2,
+            "back": 6102.9,
+            "second_results": 1292.7,
+            "second_article": 5011.7
+          },
+          "second": {
+            "address_updated": true,
+            "opened": true,
+            "distinct": true
+          },
+          "complete": true
+        },
+        "https://malmo.se/": {
+          "opened": false,
+          "skipped": "previous_flow_incomplete",
+          "second": {},
+          "complete": false
+        },
+        "https://lund.se/": {
+          "opened": false,
+          "script_source_limit": {
+            "candidate": 50,
+            "kind": "s",
+            "external": true,
+            "used_bytes": 772819,
+            "needed_bytes": 757896,
+            "max_bytes": 1048576
+          },
+          "address_updated": true,
+          "errors": 2,
+          "listener_errors": 0,
+          "requests": 0,
+          "stages_ms": {
+            "home": 13386.3,
+            "first_results": 14026.7,
+            "first_article": 0.8
+          },
+          "second": {},
+          "complete": false
+        },
+        "https://helsingborg.se/": {
+          "opened": true,
+          "restored": true,
+          "address_updated": true,
+          "errors": 2,
+          "listener_errors": 0,
+          "requests": 1,
+          "stages_ms": {
+            "home": 5423.1,
+            "expand_search": 468.9,
+            "first_results": 6091.8,
+            "first_article": 5329.9,
+            "back": 6610.2,
+            "second_results": 2381.5,
+            "second_article": 5678.5
+          },
+          "second": {
+            "address_updated": true,
+            "opened": true,
+            "distinct": true
+          },
+          "complete": true
+        },
+        "https://ystad.se/": {
+          "opened": true,
+          "restored": true,
+          "address_updated": true,
+          "errors": 4,
+          "listener_errors": 1,
+          "requests": 0,
+          "stages_ms": {
+            "home": 13447.4,
+            "first_results": 11779.7,
+            "first_article": 17615.6,
+            "back": 11865.8,
+            "second_results": 11920.7,
+            "second_article": 17298.3
+          },
+          "second": {
+            "address_updated": true,
+            "opened": true,
+            "distinct": true
+          },
+          "complete": true
+        }
+      }
+    },
+    "macos": {
+      "arm64": {
+        "media_screens": {
+          "mdn-video.png": "d08e8246c52015c1d5600df4586672429cbf92006eceb2b4d70d9362a138825f",
+          "seek-back-muted.png": "b5a7fda5b87c223f1e8bebc14a47de2b586aae8e5b16f54a88d6b95b6a106c6f",
+          "seek-forward.png": "d32460916ea902b8c3ae877f60df8cbc5e7e629e845cb1c509e8ecb39f9e29e7",
+          "seek-paused.png": "8566ecca0d7ab1129a22389d27f9224044df147c70e7ac15575cbd097f3bac1c",
+          "video-decoded-frame.png": "d3bf8b69e9d131d5b9d41b0b8e562018672af784510b5c1df0f66ffee850a1c8",
+          "video-paused-controls.png": "f1785504b97aefa39b75a39b42afd1209f9dca99cd210e43777cc50dc233c537",
+          "video-paused-window.png": "9e1efa84cffe0c7bce6463f414069802eb769c2377ec6eaea5ae6ecfd8828891",
+          "video-playing-controls.png": "b89a68e7bab0f602a85204a32933660feeb50817e48fa22b9615b575903b2f40",
+          "video-playing-window.png": "e955dbccb1d0d9d29c44e05055a641e6e81a8f544d8ae3824d0d0008ec850be4",
+          "video-thumbnails.png": "9913f690ba8bfd2ef63920405253c3d6d76942d1ad1d2ae7c263ab129cb59f17",
+          "vimeo.png": "4fa40b6858447ff94ff03b5a3c59181166ad41db69b9a97b51160f561b854051",
+          "youtube.png": "42cb43b1fb67f7960c6a58f3c997dce63c37996ca6c76315ebd4002826cb8bfe"
+        },
+        "media_cases": {
+          "video-thumbnails": {
+            "kind": "offline-fixture",
+            "captured": true,
+            "image_source": "https://mdn.github.io/learning-area/html/multimedia-and-embedding/video-and-audio-content/poster.png",
+            "image_sha256": "5ee74f86b93f62e34640360ad93fc84bc4d8105ba6d3e48b8232e4a7c4e634c9",
+            "javascript": "none",
+            "script_errors": 0,
+            "listener_errors": 0,
+            "video_elements": 2,
+            "poster_attributes": 1,
+            "video_controls": 2,
+            "loaded_image_runs": 2,
+            "linked_images": 1,
+            "video_image_runs": 1
+          },
+          "mdn-video": {
+            "url": "https://mdn.github.io/learning-area/html/multimedia-and-embedding/video-and-audio-content/extra-video-features.html",
+            "http": 200,
+            "captured": true,
+            "javascript": "none",
+            "script_errors": 0,
+            "listener_errors": 0,
+            "video_elements": 1,
+            "poster_attributes": 1,
+            "video_controls": 1,
+            "loaded_image_runs": 1,
+            "linked_images": 0,
+            "video_image_runs": 1
+          },
+          "youtube": {
+            "url": "https://www.youtube.com/",
+            "http": 200,
+            "captured": true,
+            "javascript": "blocked-csp",
+            "script_errors": 0,
+            "listener_errors": 0,
+            "video_elements": 0,
+            "poster_attributes": 0,
+            "video_controls": 0,
+            "loaded_image_runs": 0,
+            "linked_images": 0,
+            "video_image_runs": 0,
+            "failure": "empty"
+          },
+          "vimeo": {
+            "url": "https://vimeo.com/",
+            "http": 200,
+            "captured": true,
+            "javascript": "active",
+            "script_errors": 1,
+            "listener_errors": 0,
+            "video_elements": 3,
+            "poster_attributes": 3,
+            "video_controls": 0,
+            "loaded_image_runs": 0,
+            "linked_images": 0,
+            "video_image_runs": 0
+          }
+        },
+        "errors": [
+          {
+            "name": "jetstream",
+            "script_errors": 1,
+            "listener_errors": 0
+          },
+          {
+            "name": "wikipedia",
+            "script_errors": 1,
+            "listener_errors": 0
+          },
+          {
+            "name": "youtube",
+            "script_errors": 0,
+            "listener_errors": 0,
+            "failure": "empty"
+          },
+          {
+            "name": "vimeo",
+            "script_errors": 1,
+            "listener_errors": 0
+          }
+        ]
+      },
+      "x86_64": {
+        "media_screens": {
+          "mdn-video.png": "479159dc4aebbad20b7e5321e373a673c00cc2c0b8daf5dc16817543355042de",
+          "seek-back-muted.png": "0083228f19cdb6f1c427c5e68582a32c2445650e9e8d0d7ab768f8e07959144c",
+          "seek-forward.png": "cbcc041f4e41302c5f5512b655a623750dd68aa7e5ff5ae861af8b31424fc902",
+          "seek-paused.png": "c773999cb76cba1141b1549baeaa578a7aa24c035db180ef244ec023229b88fe",
+          "video-decoded-frame.png": "bd9c7ba9aa74b4046d10507ea649fbb018dbf66f3efddceb03298da2e75071d9",
+          "video-paused-controls.png": "7231631d35702a65ff09388d25d69b6ad2c848bad60cc4264f1a76df99f2b84c",
+          "video-paused-window.png": "80f12026cd5007dc5d64bfee657417c6fe257ab6540da4318ff95f217d4391b0",
+          "video-playing-controls.png": "d59e9a8c32a6a5c00f29183929236597f0a9fb5f539f00ffed882933d27aa048",
+          "video-playing-window.png": "55417b756c7ac24ed075d476c9452e0d2fbf4f923bd9ecc337f0d71025d67e3f",
+          "video-thumbnails.png": "5cf84594f46e5acf94cc14c7fa49313744cd8d53aade944ef1c355d8f7d25dbc",
+          "vimeo.png": "9571ecb07da719ad8083325dc2819c9d2eb48e2e1d81f9932ab6e164a2549b5f",
+          "youtube.png": "42cb43b1fb67f7960c6a58f3c997dce63c37996ca6c76315ebd4002826cb8bfe"
+        },
+        "media_cases": {
+          "video-thumbnails": {
+            "kind": "offline-fixture",
+            "captured": true,
+            "image_source": "https://mdn.github.io/learning-area/html/multimedia-and-embedding/video-and-audio-content/poster.png",
+            "image_sha256": "5ee74f86b93f62e34640360ad93fc84bc4d8105ba6d3e48b8232e4a7c4e634c9",
+            "javascript": "none",
+            "script_errors": 0,
+            "listener_errors": 0,
+            "video_elements": 2,
+            "poster_attributes": 1,
+            "video_controls": 2,
+            "loaded_image_runs": 2,
+            "linked_images": 1,
+            "video_image_runs": 1
+          },
+          "mdn-video": {
+            "url": "https://mdn.github.io/learning-area/html/multimedia-and-embedding/video-and-audio-content/extra-video-features.html",
+            "http": 200,
+            "captured": true,
+            "javascript": "none",
+            "script_errors": 0,
+            "listener_errors": 0,
+            "video_elements": 1,
+            "poster_attributes": 1,
+            "video_controls": 1,
+            "loaded_image_runs": 1,
+            "linked_images": 0,
+            "video_image_runs": 1
+          },
+          "youtube": {
+            "url": "https://www.youtube.com/",
+            "http": 200,
+            "captured": true,
+            "javascript": "blocked-csp",
+            "script_errors": 0,
+            "listener_errors": 0,
+            "video_elements": 0,
+            "poster_attributes": 0,
+            "video_controls": 0,
+            "loaded_image_runs": 0,
+            "linked_images": 0,
+            "video_image_runs": 0,
+            "failure": "empty"
+          },
+          "vimeo": {
+            "url": "https://vimeo.com/",
+            "http": 200,
+            "captured": true,
+            "javascript": "active",
+            "script_errors": 1,
+            "listener_errors": 0,
+            "video_elements": 3,
+            "poster_attributes": 3,
+            "video_controls": 0,
+            "loaded_image_runs": 0,
+            "linked_images": 0,
+            "video_image_runs": 0
+          }
+        },
+        "errors": [
+          {
+            "name": "jetstream",
+            "script_errors": 1,
+            "listener_errors": 0
+          },
+          {
+            "name": "wikipedia",
+            "script_errors": 1,
+            "listener_errors": 0
+          },
+          {
+            "name": "youtube",
+            "script_errors": 0,
+            "listener_errors": 0,
+            "failure": "empty"
+          },
+          {
+            "name": "vimeo",
+            "script_errors": 1,
+            "listener_errors": 0
+          }
+        ]
+      }
+    },
+    "visual": {
+      "versions": {
+        "chrome": "158.0.8127.108",
+        "chromium": "141.0.7390.37",
+        "webkit": "26.0",
+        "firefox": "142.0.1"
+      },
+      "addresses": 100,
+      "captured": {
+        "crownboard": 84,
+        "chrome": 91,
+        "chromium": 85,
+        "webkit": 93,
+        "firefox": 94
+      },
+      "pairs": {
+        "chromium_vs_chrome": {
+          "count": 84,
+          "median": 99.705,
+          "at_least_98": 70
+        },
+        "crownboard_vs_chrome": {
+          "count": 82,
+          "median": 3.415,
+          "at_least_98": 0
+        },
+        "crownboard_vs_chromium": {
+          "count": 77,
+          "median": 3.99,
+          "at_least_98": 0
+        },
+        "crownboard_vs_firefox": {
+          "count": 83,
+          "median": 3.44,
+          "at_least_98": 0
+        },
+        "crownboard_vs_webkit": {
+          "count": 81,
+          "median": 3.14,
+          "at_least_98": 0
+        },
+        "firefox_vs_chrome": {
+          "count": 90,
+          "median": 93.27,
+          "at_least_98": 12
+        },
+        "webkit_vs_chrome": {
+          "count": 88,
+          "median": 90.08,
+          "at_least_98": 4
+        }
+      },
+      "trelleborg_vs_chrome": 4.55,
+      "crownboard_missing": {
+        "https://malmo.se": "Tidsgränsen nåddes (connect)",
+        "https://www.skane.se": "HTTP 403",
+        "https://www.1177.se": "empty document",
+        "https://sverigesradio.se": "HTTP 403",
+        "https://www.uu.se": "Server returned HTTP 502.",
+        "https://www.w3.org/TR/css-flexbox-1/": "Document exceeds the element or nesting limit.",
+        "https://www.w3.org/TR/css-color-4/": "Document exceeds the element or nesting limit.",
+        "https://html.spec.whatwg.org": "Compressed response exceeds the limit or is incomplete.",
+        "https://dom.spec.whatwg.org": "Document exceeds the element or nesting limit.",
+        "https://duckduckgo.com": "empty document",
+        "https://www.youtube.com": "empty document",
+        "https://stackoverflow.com": "HTTP 403",
+        "https://react.dev": "empty document",
+        "https://www.gnu.org": "Tidsgränsen nåddes (connect)",
+        "https://www.fsf.org": "[SSL: SSLV3_ALERT_HANDSHAKE_FAILURE] ssl/tls alert handshake failure (_ssl.c:1148)",
+        "https://www.oecd.org": "HTTP 403"
+      }
+    }
+  },
+  "offline_comparison": {
+    "replay_sha256": "932f43623bc7d8bf2417bec1e5d1e5d6d4f5dbcd87c5c82173f30c36485582e7",
+    "platform": "Linux x86_64",
+    "playwright": "1.62.0",
+    "mdn_repository": "https://github.com/mdn/learning-area",
+    "source": {
+      "https://mdn.github.io/learning-area/html/multimedia-and-embedding/video-and-audio-content/extra-video-features.html": {
+        "bytes": 683,
+        "sha256": "bb5bc5b81edf64e9b090abbde30e200a34f117124cb05974b3b7f35448316b14",
+        "git_blob": "1070d52a83d246ec491693bccfc7e15b470a949c"
+      },
+      "https://mdn.github.io/learning-area/html/multimedia-and-embedding/video-and-audio-content/poster.png": {
+        "bytes": 31685,
+        "sha256": "5ee74f86b93f62e34640360ad93fc84bc4d8105ba6d3e48b8232e4a7c4e634c9",
+        "git_blob": "49d8eaa7abb56223dbd5a6152960c8f3411ab95c"
+      }
+    },
+    "viewport_css_px": [
+      1280,
+      800
+    ],
+    "method": [
+      "Playwright WPE WebKit 2336 headless executable selected explicitly. The initial generic Playwright startup failed due to missing libraries for its unused GTK mode. WebKit initially timed out awaiting fonts. Pixel sampling runs without waiting for fonts in all three engines; local blob URLs are internal to the engine.",
+      "Offline, exact MDN HTML and PNG only. No user actions or clip response bytes. No change to preload=auto.",
+      "Playwright headless, device scale factor 1, 1500 ms after DOMContentLoaded. Requests for video held until context closes. Count equals intercepted attempts, not downloads.",
+      "Reference poster present if >=90% of pixels in top 400 x 160 of the video rectangle match the original PNG within 8 / 255 per RGB channel. The lower area may have overlay controls. No screen captures retained.",
+      "Reference control count is visible video elements with controls enabled, not individual buttons. Fallback visibility by paragraph layout rectangle.",
+      "Crownboard Session.render first page. Count rendered videoURL controls, check image run bytes and visible text. Native AppKit pixels and playback untested."
+    ],
+    "cases": [
+      {
+        "engine": "Crownboard",
+        "host": "Queen’s Hive",
+        "python": "3.15.2",
+        "local_head": "846c992bca55be4f6ef02017632e88b15ce718cf",
+        "host_sha256": {
+          "host/browser.py": "5f8fb23ab89271e7d9b7e1b6afcd773d942a4a8bc934b90415fe055efc7783e8",
+          "host/media.py": "8c5eda35da229f6cbf6fc35b7ba75aaf14ae4e3ca9d732bc9b20a0ea1508f58b",
+          ".build/hive-page": "7d801a42f06f77a9fcf879d6fbbfaf6dfc3513b465f6d9922ab4660a9a11ad94"
+        },
+        "source_state": "Local working copy. Host blob IDs checked against source revision.",
+        "poster_present": true,
+        "poster_pixels_checked": false,
+        "poster_proof": "Exact PNG in rendered video node image run, no AppKit on Linux",
+        "video_count": 1,
+        "control_count": 1,
+        "control_labels": [
+          "Spela video i helskärm"
+        ],
+        "fallback_visible": false,
+        "script_errors": 0,
+        "poster_requests": 1,
+        "mp4_requests": 0,
+        "webm_requests": 0,
+        "request_filenames": [
+          "extra-video-features.html",
+          "poster.png"
+        ],
+        "host_git_blobs": {
+          "host/media.py": "52701ada9ae3edde23c743111c6197fdbc811eaf",
+          "host/browser.py": "6301cd9d07cf38203eefa9c2cf620cc8adc4ace3"
+        },
+        "revision": "d6981f461f2f27fe2fff17068bfc5451a433c524"
+      },
+      {
+        "engine": "chromium",
+        "version": "158.0.8127.0",
+        "video_count": 1,
+        "control_count": 1,
+        "fallback_visible": false,
+        "fallback_in_dom": true,
+        "poster_attribute": "poster.png",
+        "network_state": 2,
+        "ready_state": 0,
+        "paused": true,
+        "mp4_support": "maybe",
+        "webm_support": "maybe",
+        "client_box": {
+          "x": 8,
+          "y": 79.875,
+          "width": 400,
+          "height": 400
+        },
+        "poster_present": true,
+        "poster_pixels_checked": true,
+        "matched_fraction": 0.99936,
+        "mean_channel_error": 0.07,
+        "poster_requests": 1,
+        "mp4_requests": 1,
+        "webm_requests": 0,
+        "request_filenames": [
+          "extra-video-features.html",
+          "poster.png",
+          "rabbit320.mp4"
+        ]
+      },
+      {
+        "engine": "firefox",
+        "version": "153.0",
+        "video_count": 1,
+        "control_count": 1,
+        "fallback_visible": false,
+        "fallback_in_dom": true,
+        "poster_attribute": "poster.png",
+        "network_state": 2,
+        "ready_state": 0,
+        "paused": true,
+        "mp4_support": "maybe",
+        "webm_support": "maybe",
+        "client_box": {
+          "x": 8,
+          "y": 87.86666870117188,
+          "width": 400,
+          "height": 400
+        },
+        "poster_present": true,
+        "poster_pixels_checked": true,
+        "matched_fraction": 0.91189,
+        "mean_channel_error": 4.413,
+        "poster_requests": 1,
+        "mp4_requests": 1,
+        "webm_requests": 0,
+        "request_filenames": [
+          "extra-video-features.html",
+          "poster.png",
+          "rabbit320.mp4"
+        ]
+      },
+      {
+        "engine": "webkit",
+        "version": "26.5",
+        "video_count": 1,
+        "control_count": 1,
+        "fallback_visible": false,
+        "fallback_in_dom": true,
+        "poster_attribute": "poster.png",
+        "network_state": 2,
+        "ready_state": 0,
+        "paused": true,
+        "mp4_support": "maybe",
+        "webm_support": "maybe",
+        "client_box": {
+          "x": 8,
+          "y": 80.875,
+          "width": 400,
+          "height": 400
+        },
+        "poster_present": true,
+        "poster_pixels_checked": true,
+        "matched_fraction": 0.91841,
+        "mean_channel_error": 3.858,
+        "poster_requests": 1,
+        "mp4_requests": 1,
+        "webm_requests": 0,
+        "request_filenames": [
+          "extra-video-features.html",
+          "poster.png",
+          "rabbit320.mp4"
+        ]
+      }
+    ]
+  }
+}
