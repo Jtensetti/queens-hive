@@ -1106,14 +1106,35 @@ class Session:
         if cache_hit:
             wire = self.layout_cache[1]
         elif parallel_child:
-            with ThreadPoolExecutor(max_workers=1) as pool:
-                pending = pool.submit(subprocess.run,[self.engine],input=payload,
-                                      capture_output=True,text=True,encoding="utf-8",timeout=15)
-                try:
-                    prepared_surface = self._frame_paint(store=False)
-                except (OSError,ValueError,RecursionError,subprocess.TimeoutExpired) as exc:
-                    prepared_error = exc
-                process = pending.result()
+            # Start the parent renderer directly and finish its bounded input
+            # before rendering the isolated child on the main thread. This
+            # keeps page data in a pipe and avoids a temporary executor thread.
+            # Keep the one-shot processes separate: their models, node
+            # namespaces and failure domains must never merge.
+            started = monotonic()
+            pending = subprocess.Popen([self.engine],stdin=subprocess.PIPE,stdout=subprocess.PIPE,
+                                       stderr=subprocess.PIPE,text=True,encoding="utf-8")
+            try:
+                pending.stdin.write(payload)
+                pending.stdin.close()
+                pending.stdin = None
+            except BaseException:
+                pending.kill()
+                pending.communicate()
+                raise
+            try:
+                prepared_surface = self._frame_paint(store=False)
+            except (OSError,ValueError,RecursionError,subprocess.TimeoutExpired) as exc:
+                prepared_error = exc
+            remaining = max(.001,15-(monotonic()-started))
+            try:
+                stdout,stderr = pending.communicate(timeout=remaining)
+            except subprocess.TimeoutExpired:
+                pending.kill()
+                pending.communicate()
+                raise
+            process = subprocess.CompletedProcess(
+                pending.args,pending.returncode,stdout,stderr)
             if process.returncode:
                 raise ValueError("Bee kunde inte rendera dokumentet. " + process.stderr[:200])
             wire = process.stdout

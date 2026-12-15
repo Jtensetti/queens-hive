@@ -4,7 +4,6 @@ import json
 from pathlib import Path
 import subprocess
 import sys
-import threading
 import unittest
 from unittest.mock import patch
 
@@ -215,27 +214,41 @@ class FrameContexts(unittest.TestCase):
     def test_cold_parent_and_child_layout_start_concurrently(self):
         child = Reply("<p>parallel child</p>",FRAME,"text/html","","","")
         session,_ = self.open('<iframe src="/frame"></iframe><p>parent</p><script>0</script>',[child])
-        barrier = threading.Barrier(2)
-        callers = []
-        original = subprocess.run
+        parents = []
+        original_popen = subprocess.Popen
+        original_run = subprocess.run
 
-        def synchronized(*args,**kwargs):
-            callers.append(threading.get_ident())
-            barrier.wait(timeout=5)
-            return original(*args,**kwargs)
+        def delayed_parent(args,*rest,**kwargs):
+            command = [sys.executable,"-c",
+                       "import os,sys,time;time.sleep(.15);os.execv(sys.argv[1],sys.argv[1:])",
+                       *map(str,args)]
+            process = original_popen(command,*rest,**kwargs)
+            parents.append(process)
+            return process
 
-        with patch("browser.subprocess.run",side_effect=synchronized) as render:
+        def child_while_parent_lives(*args,**kwargs):
+            self.assertEqual(len(parents),1)
+            self.assertIsNone(parents[0].poll())
+            return original_run(*args,**kwargs)
+
+        with patch("browser.subprocess.Popen",side_effect=delayed_parent) as parent_render, \
+             patch("browser.subprocess.run",side_effect=child_while_parent_lives) as child_render:
             page = session.render()
 
-        self.assertEqual(render.call_count,2)
-        self.assertEqual(len(set(callers)),2)
+        # subprocess.run starts the child renderer through Popen as well. The
+        # direct parent Popen is nevertheless already live when that happens.
+        self.assertEqual(parent_render.call_count,2)
+        self.assertEqual(child_render.call_count,1)
+        self.assertIsNotNone(parents[0].poll())
         surface, = page["frames"].values()
         self.assertIn("parallel child","".join(run["data"] for run in surface["runs"]))
 
         # Both caches are hot on the next frame, so neither renderer restarts.
-        with patch("browser.subprocess.run",wraps=subprocess.run) as render:
+        with patch("browser.subprocess.Popen",wraps=subprocess.Popen) as parent_render, \
+             patch("browser.subprocess.run",wraps=subprocess.run) as child_render:
             repeated = session.render()
-        self.assertEqual(render.call_count,0)
+        self.assertEqual(parent_render.call_count,0)
+        self.assertEqual(child_render.call_count,0)
         self.assertEqual(repeated["frames"],page["frames"])
 
     def test_hidden_frame_ignores_speculative_paint_failure(self):
@@ -276,14 +289,16 @@ class FrameContexts(unittest.TestCase):
             '<style>iframe{display:none}</style><iframe src="/frame"></iframe>',[child])
         context = session.child_frame
 
-        with patch("browser.subprocess.run",wraps=subprocess.run) as render:
+        with patch("browser.subprocess.Popen",wraps=subprocess.Popen) as parent_render, \
+             patch("browser.subprocess.run",wraps=subprocess.run) as child_render:
             first = session.render()
-            first_calls = render.call_count
+            first_parent,first_child = parent_render.call_count,child_render.call_count
             second = session.render()
-            second_calls = render.call_count-first_calls
+            second_parent = parent_render.call_count-first_parent
+            second_child = child_render.call_count-first_child
 
-        self.assertEqual(first_calls,2)
-        self.assertEqual(second_calls,1)
+        self.assertEqual((first_parent,first_child),(2,1))
+        self.assertEqual((second_parent,second_child),(1,1))
         self.assertEqual(first["frames"],{})
         self.assertEqual(second["frames"],{})
         self.assertIs(session.child_frame,context)
@@ -294,15 +309,18 @@ class FrameContexts(unittest.TestCase):
         session,_ = self.open('<iframe src="/frame"></iframe><script>0</script>',[child])
         context = session.child_frame
         process = context.realm.process
-        original = subprocess.run
+        original_popen = subprocess.Popen
+        calls = 0
 
-        def fail_parent(*args,**kwargs):
-            model = json.loads(kwargs["input"])
-            if any(node.get("tag")=="iframe" for node in model["nodes"]):
-                return subprocess.CompletedProcess(args[0],1,"","bad parent")
-            return original(*args,**kwargs)
+        def fail_parent(args,*rest,**kwargs):
+            nonlocal calls
+            calls += 1
+            if calls == 1:
+                args = [sys.executable,"-c",
+                        "import sys;sys.stderr.write('bad parent');sys.exit(1)"]
+            return original_popen(args,*rest,**kwargs)
 
-        with patch("browser.subprocess.run",side_effect=fail_parent):
+        with patch("browser.subprocess.Popen",side_effect=fail_parent):
             with self.assertRaisesRegex(ValueError,"bad parent"):
                 session.render()
 

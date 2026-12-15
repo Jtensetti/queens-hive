@@ -48,6 +48,40 @@ def proc_rss_kib(pid):
     return None
 
 
+def parse_smaps_rollup(source):
+    wanted = {"Rss","Pss","Private_Clean","Private_Dirty","Private_Hugetlb"}
+    values = {}
+    for line in source.splitlines():
+        key = line.split(":",1)[0]
+        if key not in wanted:
+            continue
+        parts = line.split()
+        if len(parts)>=2:
+            try:
+                values[key] = int(parts[1])
+            except ValueError:
+                pass
+    private_keys = ("Private_Clean","Private_Dirty","Private_Hugetlb")
+    private = (sum(values.get(key,0) for key in private_keys)
+               if any(key in values for key in private_keys) else None)
+    return {"rss":values.get("Rss"),"pss":values.get("Pss"),"uss":private}
+
+
+def proc_memory_kib(pid):
+    """Return Linux RSS, PSS and private pages without counting shared code twice."""
+    rollup = Path(f"/proc/{pid}/smaps_rollup")
+    values = {}
+    if rollup.is_file():
+        try:
+            values = parse_smaps_rollup(rollup.read_text())
+        except OSError:
+            values = {}
+    rss = values.get("rss")
+    if rss is None:
+        rss = proc_rss_kib(pid)
+    return {"rss":rss,"pss":values.get("pss"),"uss":values.get("uss")}
+
+
 def rss_kib(pid):
     if (value := proc_rss_kib(pid)) is not None:
         return value
@@ -57,21 +91,22 @@ def rss_kib(pid):
         return None
 
 
-def aggregate_rss_kib(pids):
-    values = [rss_kib(pid) for pid in pids]
-    admitted = [value for value in values if value is not None]
-    return sum(admitted) if admitted else None
+def aggregate_memory_kib(pids):
+    rows = [proc_memory_kib(pid) for pid in pids]
+    return {key:(sum(row[key] for row in rows) if rows and
+                 all(row[key] is not None for row in rows) else None)
+            for key in ("rss","pss","uss")}
 
 
-class PeakProcessRSS:
-    """Sample the host, known Realms and instrumented cold renderers on Linux."""
+class PeakProcessMemory:
+    """Sample RSS plus proportional and private memory for the complete process set."""
     interval_seconds = .0001
 
     def __init__(self,pids,lock):
         self.pids = pids
         self.lock = lock
-        self.enabled = Path("/proc/self/status").is_file()
-        self.peak_kib = None
+        self.enabled = Path("/proc/self/smaps_rollup").is_file()
+        self.peaks = {"rss":None,"pss":None,"uss":None}
         self.max_processes = 0
         self.observed_pids = set()
         self.samples = 0
@@ -83,14 +118,18 @@ class PeakProcessRSS:
             return
         with self.lock:
             pids = tuple(self.pids)
-        measured = [(pid,proc_rss_kib(pid)) for pid in pids]
-        live = [value for _,value in measured if value is not None]
-        self.observed_pids.update(pid for pid,value in measured if value is not None)
-        value = sum(live) if live else None
-        if value is not None:
-            self.peak_kib = value if self.peak_kib is None else max(self.peak_kib,value)
+        measured = [(pid,proc_memory_kib(pid)) for pid in pids]
+        live = [(pid,row) for pid,row in measured if row["rss"] is not None]
+        self.observed_pids.update(pid for pid,_ in live)
+        if live:
             self.max_processes = max(self.max_processes,len(live))
             self.samples += 1
+            for key in self.peaks:
+                values = [row[key] for _,row in live]
+                if all(value is not None for value in values):
+                    total = sum(values)
+                    current = self.peaks[key]
+                    self.peaks[key] = total if current is None else max(current,total)
 
     def _run(self):
         while not self._stop.wait(self.interval_seconds):
@@ -156,7 +195,7 @@ def one(Session,Reply,engine,framed,sample_memory):
         stable_pids = {os.getpid(),*(process.pid for process in processes)}
         tracked_pids = set(stable_pids)
         tracked_lock = threading.Lock()
-        peak = PeakProcessRSS(tracked_pids,tracked_lock)
+        peak = PeakProcessMemory(tracked_pids,tracked_lock)
         original_popen = subprocess.Popen
 
         def tracked_popen(*args,**kwargs):
@@ -184,7 +223,7 @@ def one(Session,Reply,engine,framed,sample_memory):
             {"runs":page["runs"],"frames":page["frames"]},sort_keys=True).encode()).hexdigest()
         realm_rss = [rss_kib(process.pid) for process in processes]
         host_rss = rss_kib(os.getpid())
-        steady_rss = aggregate_rss_kib(stable_pids)
+        steady_memory = aggregate_memory_kib(stable_pids)
         expected_renderers = 2 if framed else 1
         tracked_renderers = len(tracked_pids-stable_pids) if sample_memory else None
         observed_renderers = (len((tracked_pids-stable_pids)&peak.observed_pids)
@@ -193,17 +232,26 @@ def one(Session,Reply,engine,framed,sample_memory):
                   "warm_paint_ms":warm_ns/1_000_000,
                   "processes":len(processes),
                   "realm_rss_kib":sum(value for value in realm_rss if value is not None),
-                  "host_rss_kib":host_rss,"steady_rss_kib":steady_rss,
-                  "cold_peak_rss_kib":peak.peak_kib,"peak_samples":peak.samples,
+                  "host_rss_kib":host_rss,"steady_rss_kib":steady_memory["rss"],
+                  "steady_pss_kib":steady_memory["pss"],"steady_uss_kib":steady_memory["uss"],
+                  "cold_peak_rss_kib":peak.peaks["rss"],
+                  "cold_peak_pss_kib":peak.peaks["pss"],
+                  "cold_peak_uss_kib":peak.peaks["uss"],"peak_samples":peak.samples,
                   "peak_processes":peak.max_processes,
                   "tracked_renderers":tracked_renderers,
                   "observed_renderers":observed_renderers,
                   "renderer_overlap_observed":sample_memory and
                                                peak.max_processes>=len(stable_pids)+expected_renderers,
                   "rss_complete":all(value is not None for value in realm_rss) and host_rss is not None,
-                  "peak_complete":sample_memory and peak.enabled and peak.peak_kib is not None and
+                  "peak_complete":sample_memory and peak.enabled and peak.peaks["rss"] is not None and
                                   peak.samples>0 and tracked_renderers==expected_renderers and
                                   observed_renderers==expected_renderers,
+                  "peak_pss_complete":sample_memory and peak.enabled and peak.peaks["pss"] is not None and
+                                      tracked_renderers==expected_renderers and
+                                      observed_renderers==expected_renderers,
+                  "peak_uss_complete":sample_memory and peak.enabled and peak.peaks["uss"] is not None and
+                                      tracked_renderers==expected_renderers and
+                                      observed_renderers==expected_renderers,
                   "paint_sha256":paint_sha256}
     finally:
         closing = perf_counter_ns()
@@ -218,7 +266,8 @@ def one(Session,Reply,engine,framed,sample_memory):
 def summarize(rows):
     result = {}
     for key in ("ready_ms","paint_ms","warm_paint_ms","close_ms","realm_rss_kib",
-                "host_rss_kib","steady_rss_kib","cold_peak_rss_kib","peak_samples",
+                "host_rss_kib","steady_rss_kib","steady_pss_kib","steady_uss_kib",
+                "cold_peak_rss_kib","cold_peak_pss_kib","cold_peak_uss_kib","peak_samples",
                 "peak_processes","tracked_renderers","observed_renderers"):
         values = [row[key] for row in rows]
         if all(value is not None for value in values):
@@ -227,6 +276,8 @@ def summarize(rows):
     result["processes"] = sorted(set(row["processes"] for row in rows))
     result["rss_complete"] = all(row["rss_complete"] for row in rows)
     result["peak_complete"] = all(row["peak_complete"] for row in rows)
+    result["peak_pss_complete"] = all(row["peak_pss_complete"] for row in rows)
+    result["peak_uss_complete"] = all(row["peak_uss_complete"] for row in rows)
     result["renderer_overlap_observed"] = all(row["renderer_overlap_observed"] for row in rows)
     result["paint_sha256"] = sorted(set(row["paint_sha256"] for row in rows))
     return result
@@ -239,7 +290,7 @@ def main():
                         help="Host source tree to measure with the selected engine")
     parser.add_argument("--report",type=Path,help="Write the JSON report to this path")
     parser.add_argument("--sample-memory",action="store_true",
-                        help="Instrument renderer PIDs and sample aggregate Linux RSS; perturbs timing")
+                        help="Sample Linux RSS, PSS and USS for all renderer PIDs; perturbs timing")
     parser.add_argument("--pairs",type=int,default=31)
     args = parser.parse_args()
     if not 3<=args.pairs<=101:
@@ -257,11 +308,21 @@ def main():
     realm_rss_delta = [child["realm_rss_kib"]-parent["realm_rss_kib"] for parent,child in zip(plain,framed)]
     steady_rss_delta = [child["steady_rss_kib"]-parent["steady_rss_kib"]
                         for parent,child in zip(plain,framed)]
-    peak_values = [(parent["cold_peak_rss_kib"],child["cold_peak_rss_kib"])
-                   for parent,child in zip(plain,framed)]
-    peak_rss_delta = None if (not args.sample_memory or
-                              any(parent is None or child is None for parent,child in peak_values)) else [
-        child-parent for parent,child in peak_values]
+    def paired_values(key):
+        values = [(parent[key],child[key]) for parent,child in zip(plain,framed)]
+        return None if (not args.sample_memory or
+                        any(parent is None or child is None for parent,child in values)) else [
+            child-parent for parent,child in values]
+    steady_pss_delta = paired_values("steady_pss_kib")
+    steady_uss_delta = paired_values("steady_uss_kib")
+    peak_rss_delta = paired_values("cold_peak_rss_kib")
+    peak_pss_delta = paired_values("cold_peak_pss_kib")
+    peak_uss_delta = paired_values("cold_peak_uss_kib")
+    def distribution(values,kind):
+        return {
+            f"{kind}_median":None if values is None else statistics.median(values),
+            f"{kind}_p95":None if values is None else percentile(values,.95),
+            f"{kind}_range":None if values is None else [min(values),max(values)]}
     report = {
         "kind":"synthetic incremental child-context diagnostic; not a browser score",
         "pairs":args.pairs,
@@ -270,9 +331,13 @@ def main():
         "host":{"root":str(args.host_root.resolve()),
                 "browser_sha256":sha256((args.host_root/"host"/"browser.py").read_bytes()).hexdigest()},
         "measurement_mode":"memory-sampled" if args.sample_memory else "latency",
-        "peak_sampler":{"enabled":args.sample_memory and Path("/proc/self/status").is_file(),
-                        "platform":"linux-procfs","interval_ms":PeakProcessRSS.interval_seconds*1000,
-                        "note":"PID instrumentation and sampling perturb paint latency"},
+        "peak_sampler":{"enabled":args.sample_memory and Path("/proc/self/smaps_rollup").is_file(),
+                        "platform":"linux-procfs-smaps-rollup",
+                        "interval_ms":PeakProcessMemory.interval_seconds*1000,
+                        "metrics":{"rss":"resident pages; shared pages count in every process",
+                                   "pss":"shared pages divided among mapped processes",
+                                   "uss":"Private_Clean + Private_Dirty + Private_Hugetlb"},
+                        "note":"PID instrumentation and smaps sampling perturb paint latency"},
         "fixture_sha256":sha256((PLAIN+FRAMED+CHILD).encode()).hexdigest(),
         "binaries":{name:sha256(args.engine.with_name(name).read_bytes()).hexdigest()
                     for name in ("hive-page","crownboard-js")},
@@ -293,9 +358,11 @@ def main():
             "steady_rss_kib_median":statistics.median(steady_rss_delta),
             "steady_rss_kib_p95":percentile(steady_rss_delta,.95),
             "steady_rss_kib_range":[min(steady_rss_delta),max(steady_rss_delta)],
-            "cold_peak_rss_kib_median":None if peak_rss_delta is None else statistics.median(peak_rss_delta),
-            "cold_peak_rss_kib_p95":None if peak_rss_delta is None else percentile(peak_rss_delta,.95),
-            "cold_peak_rss_kib_range":None if peak_rss_delta is None else [min(peak_rss_delta),max(peak_rss_delta)]
+            **distribution(steady_pss_delta,"steady_pss_kib"),
+            **distribution(steady_uss_delta,"steady_uss_kib"),
+            **distribution(peak_rss_delta,"cold_peak_rss_kib"),
+            **distribution(peak_pss_delta,"cold_peak_pss_kib"),
+            **distribution(peak_uss_delta,"cold_peak_uss_kib")
         }
     }
     output = json.dumps(report,indent=2)+"\n"
