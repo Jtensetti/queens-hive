@@ -1,0 +1,236 @@
+{
+  "kind": "synthetic incremental child-context diagnostic; not a browser score",
+  "pairs": 31,
+  "platform": {
+    "system": "Linux",
+    "release": "6.18.64",
+    "machine": "x86_64",
+    "python": "3.15.2"
+  },
+  "host": {
+    "root": "/workspace/scratch/124803738b39/qh-threadpool",
+    "browser_sha256": "016645483f969920693332a60575cd072456258b5febd5694715a4455c122773"
+  },
+  "measurement_mode": "latency",
+  "peak_sampler": {
+    "enabled": false,
+    "platform": "linux-procfs-smaps-rollup",
+    "interval_ms": 0.1,
+    "metrics": {
+      "rss": "resident pages; shared pages count in every process",
+      "pss": "shared pages divided among mapped processes",
+      "uss": "Private_Clean + Private_Dirty + Private_Hugetlb"
+    },
+    "note": "PID instrumentation and smaps sampling perturb paint latency"
+  },
+  "fixture_sha256": "5e833f48531f5b13b1413d66d5a731e3ba1559371f4f2078cc0ae9251c7be588",
+  "binaries": {
+    "hive-page": "7d801a42f06f77a9fcf879d6fbbfaf6dfc3513b465f6d9922ab4660a9a11ad94",
+    "crownboard-js": "4a7daaac492a68fb1c1e56dbe48132a5beac0ba7913534a74055fa67e0ccd84b"
+  },
+  "plain": {
+    "ready_ms": {
+      "median": 18.868972,
+      "p95": 24.450527,
+      "min": 17.535379,
+      "max": 25.451568
+    },
+    "paint_ms": {
+      "median": 10.602224,
+      "p95": 13.876843,
+      "min": 9.49385,
+      "max": 15.282607
+    },
+    "warm_paint_ms": {
+      "median": 0.112138,
+      "p95": 0.185489,
+      "min": 0.104837,
+      "max": 0.192008
+    },
+    "close_ms": {
+      "median": 0.387011,
+      "p95": 0.488834,
+      "min": 0.230466,
+      "max": 0.691628
+    },
+    "realm_rss_kib": {
+      "median": 3636,
+      "p95": 3668,
+      "min": 3604,
+      "max": 3672
+    },
+    "host_rss_kib": {
+      "median": 28104,
+      "p95": 28128,
+      "min": 27452,
+      "max": 28128
+    },
+    "steady_rss_kib": {
+      "median": 31724,
+      "p95": 31788,
+      "min": 31084,
+      "max": 31796
+    },
+    "steady_pss_kib": {
+      "median": 30030,
+      "p95": 30094,
+      "min": 29411,
+      "max": 30102
+    },
+    "steady_uss_kib": {
+      "median": 29912,
+      "p95": 29976,
+      "min": 29296,
+      "max": 29984
+    },
+    "peak_samples": {
+      "median": 0,
+      "p95": 0,
+      "min": 0,
+      "max": 0
+    },
+    "peak_processes": {
+      "median": 0,
+      "p95": 0,
+      "min": 0,
+      "max": 0
+    },
+    "processes": [
+      1
+    ],
+    "rss_complete": true,
+    "peak_complete": false,
+    "peak_pss_complete": false,
+    "peak_uss_complete": false,
+    "renderer_overlap_observed": false,
+    "paint_sha256": [
+      "bfd85705fb8d5d1297c533f5c5b1aa4149858f25a38a178d125f66caad25c891"
+    ]
+  },
+  "one_child": {
+    "ready_ms": {
+      "median": 38.246312,
+      "p95": 45.17931,
+      "min": 36.850958,
+      "max": 47.788975
+    },
+    "paint_ms": {
+      "median": 11.749574,
+      "p95": 15.515454,
+      "min": 10.197154,
+      "max": 17.232193
+    },
+    "warm_paint_ms": {
+      "median": 0.124137,
+      "p95": 0.196665,
+      "min": 0.115874,
+      "max": 0.243325
+    },
+    "close_ms": {
+      "median": 0.689726,
+      "p95": 0.889045,
+      "min": 0.445759,
+      "max": 0.931309
+    },
+    "realm_rss_kib": {
+      "median": 7276,
+      "p95": 7332,
+      "min": 7220,
+      "max": 7332
+    },
+    "host_rss_kib": {
+      "median": 28120,
+      "p95": 28144,
+      "min": 27796,
+      "max": 28144
+    },
+    "steady_rss_kib": {
+      "median": 35352,
+      "p95": 35444,
+      "min": 35096,
+      "max": 35452
+    },
+    "steady_pss_kib": {
+      "median": 31817,
+      "p95": 31877,
+      "min": 31544,
+      "max": 31881
+    },
+    "steady_uss_kib": {
+      "median": 30508,
+      "p95": 30568,
+      "min": 30192,
+      "max": 30572
+    },
+    "peak_samples": {
+      "median": 0,
+      "p95": 0,
+      "min": 0,
+      "max": 0
+    },
+    "peak_processes": {
+      "median": 0,
+      "p95": 0,
+      "min": 0,
+      "max": 0
+    },
+    "processes": [
+      2
+    ],
+    "rss_complete": true,
+    "peak_complete": false,
+    "peak_pss_complete": false,
+    "peak_uss_complete": false,
+    "renderer_overlap_observed": false,
+    "paint_sha256": [
+      "a440fe3d7239b3023eaae5c50e6cf2f4a5b5aca875a94316b67ea8027dc67ea3"
+    ]
+  },
+  "paired_delta": {
+    "ready_ms_median": 19.229983999999998,
+    "ready_ms_p95": 26.750899,
+    "ready_ms_range": [
+      13.227492999999996,
+      28.913334
+    ],
+    "paint_ms_median": 1.5186600000000006,
+    "paint_ms_p95": 5.776346,
+    "paint_ms_range": [
+      -3.0119039999999995,
+      6.799753999999998
+    ],
+    "warm_paint_ms_median": 0.010786000000000004,
+    "warm_paint_ms_p95": 0.091828,
+    "warm_paint_ms_range": [
+      -0.043595999999999996,
+      0.13845800000000003
+    ],
+    "realm_rss_kib_median": 3644,
+    "realm_rss_kib_p95": 3688,
+    "realm_rss_kib_range": [
+      3560,
+      3700
+    ],
+    "steady_rss_kib_median": 3664,
+    "steady_rss_kib_p95": 3712,
+    "steady_rss_kib_range": [
+      3576,
+      4044
+    ],
+    "steady_pss_kib_median": null,
+    "steady_pss_kib_p95": null,
+    "steady_pss_kib_range": null,
+    "steady_uss_kib_median": null,
+    "steady_uss_kib_p95": null,
+    "steady_uss_kib_range": null,
+    "cold_peak_rss_kib_median": null,
+    "cold_peak_rss_kib_p95": null,
+    "cold_peak_rss_kib_range": null,
+    "cold_peak_pss_kib_median": null,
+    "cold_peak_pss_kib_p95": null,
+    "cold_peak_pss_kib_range": null,
+    "cold_peak_uss_kib_median": null,
+    "cold_peak_uss_kib_p95": null,
+    "cold_peak_uss_kib_range": null
+  }
+}

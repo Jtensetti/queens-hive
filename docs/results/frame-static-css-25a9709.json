@@ -1,0 +1,164 @@
+{
+  "date": "2026-12-15",
+  "branch": "ux/first-navigation",
+  "candidate": "25a97099ad6aa0f9b68b116b8082645d16e98b22",
+  "parent": "84d0048407bee8b17de38957bc9545ddf999b012",
+  "scope": "Load and paint initial external stylesheets for one static same-origin depth-1 child document while preventing inert markup from gaining base, CSP or inline-style authority",
+  "requirement_outcome": {
+    "C2": "open: synthetic color assertions pass, but the fixed 100-page visual comparison and real child pages remain required",
+    "C3": "improved but underqualified: static child HTML can use active inline and external CSS; every child with admitted inline JavaScript or handlers remains deliberately unstyled",
+    "C4": "improved but underqualified: stylesheet requests are credentialless, same-origin HTTPS, CSP-bound, non-redirecting and share the frame request, byte and deadline budgets; independent review and broader resource support remain open",
+    "C6": "no speed claim: two reversed 101-pair diagnostics retained identical output; one order improved while the reverse order changed median by +0.66 percent and p95 by +9.19 percent",
+    "C8": "underqualified: 706 project tests and 53 focused frame/style/navigation/request tests pass locally; CI 141 repeats 706/706, 115 locked URL cases, jQuery and both Mac jobs; the known selector subset remains 147/155 and other target platforms remain untested",
+    "overall": "All 19 ELVA requirements remain open or underqualified; no 11/10 claim"
+  },
+  "implementation": {
+    "authority": "only parser-created initial link rel=stylesheet elements in the first admitted static child can authorize a request",
+    "network": "same-origin HTTPS, jar=None, text/css only, no redirects and no parent cache reuse",
+    "budgets": "the child document and its styles share 16 logical requests, 256 KiB per response, 1 MiB total and the original two second deadline; failed reads reserve their complete allowance",
+    "csp": "style-src-elem is applied to the exact initial URL; unsupported or restrictive style policy fails closed",
+    "script_boundary": "if the child has any admitted inline script or event handler, all child style authority is permanently disabled before code runs",
+    "mutation_boundary": "dynamic, rewritten, disconnected, alternate, disabled, integrity-bearing and non-CSS links cannot borrow a cached body",
+    "inactive_content": "base, meta CSP, stylesheet links, style text and inline style authority under template, iframe, noscript, SVG, MathML and object are excluded from child paint",
+    "still_closed": [
+      "external child scripts",
+      "child images and CSS image downloads",
+      "CSS @import network loads",
+      "media",
+      "nested frames",
+      "child pointer, keyboard and focus events",
+      "contentDocument and contentWindow"
+    ]
+  },
+  "security_review": {
+    "fixed_before_merge": [
+      "a child could add or transiently add a stricter meta CSP after its CSS request",
+      "a script before a later link could not stop that link's early request",
+      "styles inside inactive or foreign content leaked into the global child cascade",
+      "one logical stylesheet could follow up to five redirects without additional frame request debits",
+      "link and style type=text/plain were treated as CSS",
+      "a blocked renderer could stall while the parent model was written before its timeout",
+      "an inert base element could retarget a later active child stylesheet",
+      "inline style attributes inside inert child content could still affect paint",
+      "inert meta CSP could incorrectly restrict an otherwise active child stylesheet"
+    ],
+    "resolution": "Scripted children are fail-closed and unstyled, CSS redirects are rejected, active child base and CSP authority are rebuilt from active nodes only, inert inline declarations are neutralized before layout, MIME hints are narrowed to empty or text/css, and renderer input uses the shared absolute deadline."
+  },
+  "tests": {
+    "local_python_3_15": {"passed": 706, "failed": 0, "seconds": 54.926},
+    "focused_frame_style_navigation_requests": {"passed": 53, "failed": 0, "seconds": 1.887},
+    "locked_url_wpt": {"passed": 115, "total": 115, "incomplete_files": 0},
+    "selector_subset": {"passed": 147, "total": 155, "incomplete_files": 4, "excluded_files": 2, "known_existing_result": true},
+    "jquery_3_7_1": "passed",
+    "python_compile": "passed",
+    "parent_ci_140": {"run_id": 49464389455, "url": "https://github.com/Jtensetti/queens-hive/actions/runs/49464389455", "status": "success", "project_tests": "703/703", "locked_url_wpt": "115/115", "jquery_3_7_1": "passed", "mac_arm64": "passed", "mac_x86_64": "passed"},
+    "parent_visual_51": {"run_id": 49464389445, "url": "https://github.com/Jtensetti/queens-hive/actions/runs/49464389445", "status": "success", "interpretation": "the workflow completed, but Crownboard remained far below the visual threshold, including 4.55 percent similarity on Trelleborg versus Chrome"},
+    "candidate_ci_141": {
+      "run_id": 49465808965,
+      "url": "https://github.com/Jtensetti/queens-hive/actions/runs/49465808965",
+      "status": "success",
+      "jobs": {"engine": 152273833056, "mac_arm64": 152275845219, "mac_x86_64": 152275845129},
+      "engine": "success: 706/706 project tests, 115/115 locked URL cases and jQuery 3.7.1",
+      "mac_arm64": "success",
+      "mac_x86_64": "success",
+      "publish_jobs": "skipped as designed",
+      "artifacts": {
+        "live_sites": {"id": 16844878072, "sha256_prefix": "4231ceb8"},
+        "fullscreen_arm64": {"id": 16844664895, "sha256_prefix": "ece9f504"},
+        "app_arm64": {"id": 16845138196, "sha256_prefix": "c3712d44"},
+        "fullscreen_x86_64": {"id": 16845178104, "sha256_prefix": "42e0d09e"},
+        "app_x86_64": {"id": 16845003393, "sha256_prefix": "bbef7a84"}
+      },
+      "known_losses": [
+        "municipal live search remained incomplete",
+        "strict TLS mode passed 0 of 8 public pages and both hybrid Trelleborg cases failed the handshake",
+        "the narrow DOM ID lookup took 397.5 ns versus Chrome 158 at 73.8 ns, 5.39 times longer"
+      ]
+    },
+    "candidate_visual": {"status": "not_scheduled", "reason": "visual.yml has a path filter that does not include host/browser.py or tests/test_frame_styles.py; parent visual run 51 remains the latest fixed-corpus measurement"}
+  },
+  "parent_latency_diagnostic": {
+    "kind": "84d0048 versus e8c2f30 synthetic incremental child-context diagnostic; not a score for candidate 25a9709 or a browser score",
+    "platform": "Linux 6.18.64 x86_64, Python 3.15.2",
+    "pairs_per_series": 101,
+    "plain_output_sha256": "bfd85705fb8d5d1297c533f5c5b1aa4149858f25a38a178d125f66caad25c891",
+    "one_child_output_sha256": "a440fe3d7239b3023eaae5c50e6cf2f4a5b5aca875a94316b67ea8027dc67ea3",
+    "series_a": {
+      "e8_parent_overhead_median_ms": 1.403048,
+      "e8_parent_overhead_p95_ms": 10.384984,
+      "candidate_overhead_median_ms": 0.540902,
+      "candidate_overhead_p95_ms": 5.395306,
+      "median_change_percent": -61.4481,
+      "p95_change_percent": -48.0470
+    },
+    "series_b": {
+      "candidate_overhead_median_ms": 1.058038,
+      "candidate_overhead_p95_ms": 5.725196,
+      "e8_parent_overhead_median_ms": 1.051060,
+      "e8_parent_overhead_p95_ms": 5.243203,
+      "median_change_percent": 0.6639,
+      "p95_change_percent": 9.1927
+    },
+    "interpretation": "Order-sensitive results do not establish either a win or a regression. The reverse-order p95 increase is retained as a possible regression and requires same-device native and real-page measurement.",
+    "raw_files": [
+      {"path": "raw/frame-static-css-84d0048/frame-e8-latency-a.json", "sha256": "217bcd2be1fc2d366161a1cfb7ad511b2425298a81783502576d551169a01393"},
+      {"path": "raw/frame-static-css-84d0048/frame-84d-latency-a.json", "sha256": "134a9c7ae0a316db315946cf3bb3accbc5196267b5ccda6c0df31e556bacd770"},
+      {"path": "raw/frame-static-css-84d0048/frame-84d-latency-b.json", "sha256": "b681511c5b2fa537ca252fb5ec81b5723c2565c070debae8b3f35244b3219553"},
+      {"path": "raw/frame-static-css-84d0048/frame-e8-latency-b.json", "sha256": "d36fef1de067835bd294e30283686b15e8b924cd9c60f7b5d352d4c5f6c4f76e"}
+    ]
+  },
+  "candidate_latency_and_memory_diagnostic": {
+    "kind": "25a9709 versus 84d0048 synthetic incremental child-context diagnostic; not a browser score",
+    "platform": "Linux 6.18.64 x86_64, Python 3.15.2",
+    "latency_pairs_per_series": 101,
+    "memory_pairs": 31,
+    "plain_output_sha256": "bfd85705fb8d5d1297c533f5c5b1aa4149858f25a38a178d125f66caad25c891",
+    "one_child_output_sha256": "a440fe3d7239b3023eaae5c50e6cf2f4a5b5aca875a94316b67ea8027dc67ea3",
+    "series_a": {
+      "parent_overhead_median_ms": 0.684117,
+      "parent_overhead_p95_ms": 5.993982,
+      "candidate_overhead_median_ms": 0.783302,
+      "candidate_overhead_p95_ms": 6.458690,
+      "median_change_percent": 14.4983,
+      "p95_change_percent": 7.7529
+    },
+    "series_b": {
+      "candidate_overhead_median_ms": 0.569064,
+      "candidate_overhead_p95_ms": 4.708823,
+      "parent_overhead_median_ms": 0.792228,
+      "parent_overhead_p95_ms": 6.728913,
+      "median_change_percent": -28.1692,
+      "p95_change_percent": -30.0210
+    },
+    "memory": {
+      "parent_steady_pss_kib": 1779,
+      "candidate_steady_pss_kib": 1779,
+      "parent_steady_uss_kib": 576,
+      "candidate_steady_uss_kib": 576,
+      "candidate_steady_rss_change_kib": 4,
+      "parent_cold_pss_kib": 4571,
+      "candidate_cold_pss_kib": 4591,
+      "candidate_cold_pss_change_kib": 20,
+      "candidate_cold_rss_change_kib": -104,
+      "candidate_cold_uss_change_kib": -44
+    },
+    "interpretation": "Latency changes sign with run order and the memory differences are too small and inconsistent to establish a win or regression. Series A's possible 14.50 percent median and 7.75 percent p95 regression is retained for native and real-page follow-up.",
+    "raw_files": [
+      {"path": "raw/frame-static-css-25a9709/frame-84d-latency-a.json", "sha256": "1d861834d84ced67026861b4255abf60cfcc01559b70483716ead10b80ff7fb4"},
+      {"path": "raw/frame-static-css-25a9709/frame-25a-latency-a.json", "sha256": "49aed5b094567120225e4af2f4adae2f09eb69c95095e4ba5b1ca775949dadde"},
+      {"path": "raw/frame-static-css-25a9709/frame-25a-latency-b.json", "sha256": "cc2d6c11d6b59d63bb011a3406264b3f3a4fc7e397ee2b4a1a4f3c645493b1fc"},
+      {"path": "raw/frame-static-css-25a9709/frame-84d-latency-b.json", "sha256": "28f80df4451d4bbb8425892c59f87ca9cb0caeee0a4554b702a9e9864c3ed06e"},
+      {"path": "raw/frame-static-css-25a9709/frame-84d-memory.json", "sha256": "d88e5fc6f44805ee0d6f63b8ec35a9f67248b6c6a48c2032f6db7984908946d8"},
+      {"path": "raw/frame-static-css-25a9709/frame-25a-memory.json", "sha256": "c98ee03af49d49aba29678df361d1625dc0bf3139b367523372ffaf5e6ca1ab6"}
+    ]
+  },
+  "limitations": [
+    "This is static child CSS, not general iframe CSS or web-app compatibility.",
+    "External-only style-src 'self' without unsafe-inline remains conservatively blocked because inline, element and attribute cascades are not separated yet.",
+    "CSS redirects, SRI-bearing stylesheets, @import and image/font subresources are not supported.",
+    "The first static child's styles can consume the remaining frame budget before later frame proposals in the same batch.",
+    "JavaScript geometry does not observe the loaded CSS and child controls remain inert.",
+    "Windows, Linux GUI, iOS, Android, F-Droid and physical-device verification remain open."
+  ],
+  "next_step": "Add a monotonic child CSP activation log and separated style policy channels before enabling CSS in scripted frames; then add generation-bound child events and run the complete unmodified Speedometer workload."
+}

@@ -1,0 +1,98 @@
+{
+  "date": "2026-12-15",
+  "branch": "ux/first-navigation",
+  "candidate": "e8c2f30df5ac54ed97f68bf869f777bd726ce391",
+  "parent": "dc8cad06e326459e3b5668dea209b2ad3c27c6c0",
+  "previous_code": "993ae214a1d8421a633f74373ea0658c10b75f03",
+  "scope": "Preserve direct concurrent parent and child layout while bounding renderer input, execution and cleanup by one shared deadline",
+  "requirement_outcome": {
+    "C6": "improved but underqualified: two reversed 101-pair synthetic series reduce median incremental cold frame paint time by 32.68 and 47.38 percent and p95 by 54.76 and 30.66 percent; this is not BrowserBench or a product comparison",
+    "C7": "open with a quantified regression: the direct-pipe cold PSS delta is 4474 KiB, 2629 KiB above the sequential baseline; the new path does not solve frame-process memory",
+    "C8": "underqualified: 690 project tests and 39 focused frame tests pass locally, including two bounded-input failure tests; platform CI remains a separate requirement",
+    "overall": "All 19 ELVA requirements remain open or underqualified; no 11/10 claim"
+  },
+  "security_review": {
+    "finding": "The first direct-pipe candidate used a blocking stdin write before the remaining layout timeout was calculated. A renderer that stopped reading a sufficiently large model could therefore hang the host before the 15 second limit applied.",
+    "resolution": "The host now primes only the bytes accepted by a non-blocking anonymous pipe for at most 10 ms. subprocess.communicate writes any remainder and drains output under the same absolute 15 second deadline. Timeout kills and reaps the parent before any speculative child surface can be committed.",
+    "privacy": "Page data remains in an anonymous pipe and is never placed in a temporary file.",
+    "tests": [
+      "A two MiB model cannot block input priming when a renderer never reads stdin.",
+      "A stalled renderer is killed and reaped at a patched shared deadline and exposes no child surface."
+    ]
+  },
+  "implementation": {
+    "direct_parent_start": "subprocess.Popen starts the parent hive-page process before child layout without a ThreadPoolExecutor worker",
+    "bounded_input": "non-blocking os.write primes the anonymous pipe; communicate handles remaining input and both output pipes under the absolute deadline",
+    "bounded_completion": "the 15 second budget includes process start, input, concurrent child layout, parent completion and cleanup",
+    "unchanged_boundaries": [
+      "separate one-shot parent and child hive-page processes",
+      "separate immutable models and node namespaces",
+      "separate child Realm process",
+      "existing CSP and frame budgets",
+      "atomic child surface publication",
+      "hidden frame memoization and failure cleanup"
+    ]
+  },
+  "measurement": {
+    "kind": "synthetic incremental child-context diagnostic; not a browser score",
+    "platform": "Linux 6.18.64 x86_64, Python 3.15.2",
+    "latency_pairs_per_series": 101,
+    "memory_pairs_per_series": 31,
+    "latency_order": "Series A ran the ThreadPoolExecutor parent then the bounded direct-pipe candidate. Series B ran the candidate then the ThreadPoolExecutor parent. Plain and one-child cases alternate inside each series.",
+    "memory_order": "Separate memory-sampled runs measured the sequential baseline, previous ThreadPoolExecutor path and bounded direct-pipe candidate. Memory runs are not paired across code versions.",
+    "memory_metrics": {
+      "rss": "resident pages summed across processes; shared pages are counted repeatedly",
+      "pss": "shared pages divided proportionally among mapped processes",
+      "uss": "Private_Clean plus Private_Dirty plus Private_Hugetlb"
+    },
+    "plain_output_sha256": "bfd85705fb8d5d1297c533f5c5b1aa4149858f25a38a178d125f66caad25c891",
+    "one_child_output_sha256": "a440fe3d7239b3023eaae5c50e6cf2f4a5b5aca875a94316b67ea8027dc67ea3",
+    "raw_files": [
+      {"path": "raw/frame-pipe-e8c2f30/frame-threadpool-latency-a.json", "sha256": "489ed3aab2a65ce7998c968c7123aa8534877f05da94470e8769b52e6e85bf8b"},
+      {"path": "raw/frame-pipe-e8c2f30/frame-pipe-latency-a.json", "sha256": "682a127e35d45452d86424d117912c415cfb387d7a113482d508b075c61f9b3b"},
+      {"path": "raw/frame-pipe-e8c2f30/frame-pipe-latency-b.json", "sha256": "f35c3828661783cd169b3a6bdf8d7ca7811fb00166ad790567b77b4c075b74ff"},
+      {"path": "raw/frame-pipe-e8c2f30/frame-threadpool-latency-b.json", "sha256": "f709973cc407006a6c054067b25d7a5399bd7f412ec18356559c1417e10f8092"},
+      {"path": "raw/frame-pipe-e8c2f30/frame-sequential-memory.json", "sha256": "a759fb2393b535f66bee1651e15921b55c0cf29acf12f357386c516050ae8c88"},
+      {"path": "raw/frame-pipe-e8c2f30/frame-threadpool-memory.json", "sha256": "6815e29a47e8b8d17db0393d38c8f64c1bdeb569668e47fa125024a97039bbbc"},
+      {"path": "raw/frame-pipe-e8c2f30/frame-pipe-memory.json", "sha256": "e1c666920dfa942a3910fa0bb31f4a8c80c0d4876a54ef9e4c8a5bf740ff5445"}
+    ]
+  },
+  "latency_ms": {
+    "series_a": {
+      "threadpool": {"paired_child_overhead_median": 1.141433, "paired_child_overhead_p95": 9.887905, "one_child_cold_median": 11.421388},
+      "bounded_direct_pipe": {"paired_child_overhead_median": 0.768464, "paired_child_overhead_p95": 4.473768, "one_child_cold_median": 10.654526},
+      "incremental_overhead_reduction_percent": 32.6755,
+      "p95_reduction_percent": 54.7551
+    },
+    "series_b": {
+      "bounded_direct_pipe": {"paired_child_overhead_median": 0.714632, "paired_child_overhead_p95": 4.919455, "one_child_cold_median": 10.459302},
+      "threadpool": {"paired_child_overhead_median": 1.358129, "paired_child_overhead_p95": 7.094882, "one_child_cold_median": 11.682689},
+      "incremental_overhead_reduction_percent": 47.3811,
+      "p95_reduction_percent": 30.6619
+    }
+  },
+  "memory_kib": {
+    "sequential_baseline": {"steady_rss_delta_median": 3660, "steady_pss_delta_median": 1797, "steady_uss_delta_median": 604, "cold_peak_rss_delta_median": 3708, "cold_peak_pss_delta_median": 1845, "cold_peak_uss_delta_median": 640},
+    "threadpool_parent": {"steady_rss_delta_median": 3668, "steady_pss_delta_median": 1815, "steady_uss_delta_median": 608, "cold_peak_rss_delta_median": 11168, "cold_peak_pss_delta_median": 4699, "cold_peak_uss_delta_median": 320},
+    "bounded_direct_pipe": {"steady_rss_delta_median": 3652, "steady_pss_delta_median": 1797, "steady_uss_delta_median": 600, "cold_peak_rss_delta_median": 10764, "cold_peak_pss_delta_median": 4474, "cold_peak_uss_delta_median": 552},
+    "interpretation": "Relative to the sequential baseline, bounded direct pipe adds 2629 KiB cold PSS while summed RSS reports 7056 KiB more. Relative to ThreadPoolExecutor, cold PSS is 225 KiB lower in separate series, which is not sufficient to claim a memory win."
+  },
+  "tests": {
+    "local_python_3_15": {"passed": 690, "failed": 0, "seconds": 52.911},
+    "focused_frame": {"passed": 39, "failed": 0, "seconds": 1.483},
+    "locked_url_wpt": {"passed": 115, "total": 115, "incomplete_files": 0},
+    "selector_subset": {"passed": 147, "total": 155, "incomplete_files": 4, "known_existing_result": true},
+    "jquery_3_7_1": "passed",
+    "python_compile": "passed",
+    "ci_139": {"run_id": 49461999007, "url": "https://github.com/Jtensetti/queens-hive/actions/runs/49461999007", "status": "success", "engine": "success", "mac_arm64": "success", "mac_x86_64": "success", "publish_jobs": "skipped as designed", "artifacts": {"live_sites": 16843855880, "app_arm64": 16843053593, "fullscreen_arm64": 16843324001, "app_x86_64": 16842624329, "fullscreen_x86_64": 16842719285}}
+  },
+  "limitations": [
+    "The latency diagnostic excludes native AppKit paint and is not a product comparison.",
+    "PSS and USS are Linux procfs measurements and are unavailable on the target Apple, Windows and mobile platforms in this run.",
+    "Memory-sampled runs perturb timing and code versions are separate series rather than directly paired observations.",
+    "A safe reduction of the remaining process cost needs a paired prefork renderer or equivalent per-platform process architecture; combining parent and child in one process would weaken isolation.",
+    "No complete Speedometer, JetStream, MotionMark or same-device browser comparison exists for this candidate.",
+    "Windows, Linux GUI, iOS, Android, F-Droid and physical-device verification remain open."
+  ],
+  "next_step": "Keep the bounded direct-pipe latency win. Add credentialless same-origin child stylesheets under the existing aggregate frame budget, then design a per-platform paired-prefork renderer that preserves separate worker address spaces."
+}
