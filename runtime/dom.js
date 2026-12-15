@@ -2489,9 +2489,11 @@
             Object.defineProperty(location,key,descriptor);
         }
         Object.freeze(location);
-        Object.defineProperty(globalThis,"location",{value:location,enumerable:true});
+        Object.defineProperty(globalThis,"location",{
+            get:()=>location,set:setLocation,enumerable:true
+        });
         Object.defineProperties(document,{
-            location:{value:location},URL:{get:()=>loadURL.href},documentURI:{get:()=>loadURL.href},
+            location:{get:()=>location,set:setLocation},URL:{get:()=>loadURL.href},documentURI:{get:()=>loadURL.href},
             baseURI:{get:()=>baseURL || loadURL.href}
         });
         let saved=null, position=0, revision=0;

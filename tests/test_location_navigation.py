@@ -22,6 +22,39 @@ def control(page, kind):
 
 
 class LocationNavigationTests(unittest.TestCase):
+    def test_strict_window_and_document_location_assignments_navigate_once(self):
+        for owner in ("window", "document"):
+            with self.subTest(owner=owner):
+                destination = f"https://library.test/{owner}-result"
+                source = f'''<button type="button">Öppna</button><script>
+                    "use strict";
+                    let conversions=0;
+                    document.querySelector("button").addEventListener("click",event=>{{
+                      {owner}.location={{toString(){{conversions++;return "/{owner}-result"}}}};
+                      if (conversions!==1) throw Error("location converted more than once");
+                      event.preventDefault();
+                    }});
+                </script>'''
+
+                def network(address, *_, **__):
+                    if address == START:
+                        return Reply(source, START, "text/html", "", "", "")
+                    if address == destination:
+                        return Reply(f"<h1>{owner}</h1>", destination, "text/html", "", "", "")
+                    raise AssertionError(f"unexpected navigation: {address}")
+
+                with patch("browser.fetch", side_effect=network) as send, \
+                        closing(Session(START, "strict", ENGINE)) as session:
+                    first = session.render()
+                    button = next(run["target"] for run in first["runs"] if run["data"] == "Öppna")
+                    result = session.click(button)
+
+                    self.assertTrue(result["navigated"])
+                    self.assertEqual(result["address"], destination)
+                    self.assertEqual(result["scriptErrors"], 0)
+                    self.assertIn(owner, [run["data"] for run in result["runs"]])
+                    self.assertEqual([call.args[0] for call in send.call_args_list], [START, destination])
+
     def test_click_href_fragment_stays_in_the_current_document(self):
         source = """
             <button type="button">Hoppa</button><p id="next">Mål</p>
@@ -89,33 +122,35 @@ class LocationNavigationTests(unittest.TestCase):
             self.assertEqual([call.args[0] for call in send.call_args_list], [START, destination])
 
     def test_unsafe_click_href_is_rejected_without_falling_back_or_stopping(self):
-        for unsafe in ("http://library.test/result", "https://user:secret@library.test/result"):
-            with self.subTest(unsafe=unsafe):
-                source = f"""
-                    <button type="button">Öppna</button>
-                    <output>pending</output>
-                    <script>
-                      let conversions=0;
-                      document.querySelector("button").addEventListener("click", event=>{{
-                        location.href={{toString(){{conversions++;return {unsafe!r}}}}};
-                        document.querySelector("output").textContent=String(conversions);
-                        event.preventDefault();
-                      }});
-                    </script>
-                """
-                with patch("browser.fetch", return_value=Reply(
-                        source, START, "text/html", "", "", "")) as send, \
-                        closing(Session(START, "strict", ENGINE)) as session:
-                    first = session.render()
-                    button = next(run["target"] for run in first["runs"] if run["data"] == "Öppna")
-                    result = session.click(button)
+        for spelling in ("location.href", "window.location", "document.location"):
+            for unsafe in ("http://library.test/result", "https://user:secret@library.test/result"):
+                with self.subTest(spelling=spelling, unsafe=unsafe):
+                    source = f"""
+                        <button type="button">Öppna</button>
+                        <output>pending</output>
+                        <script>
+                          "use strict";
+                          let conversions=0;
+                          document.querySelector("button").addEventListener("click", event=>{{
+                            {spelling}={{toString(){{conversions++;return {unsafe!r}}}}};
+                            document.querySelector("output").textContent=String(conversions);
+                            event.preventDefault();
+                          }});
+                        </script>
+                    """
+                    with patch("browser.fetch", return_value=Reply(
+                            source, START, "text/html", "", "", "")) as send, \
+                            closing(Session(START, "strict", ENGINE)) as session:
+                        first = session.render()
+                        button = next(run["target"] for run in first["runs"] if run["data"] == "Öppna")
+                        result = session.click(button)
 
-                    self.assertNotIn("navigated", result)
-                    self.assertEqual(result["address"], START)
-                    self.assertEqual(result["scriptErrors"], 0)
-                    self.assertIn("1", [run["data"] for run in result["runs"]])
-                    self.assertEqual(send.call_count, 1)
-                    self.assertEqual(session.status, "active")
+                        self.assertNotIn("navigated", result)
+                        self.assertEqual(result["address"], START)
+                        self.assertEqual(result["scriptErrors"], 0)
+                        self.assertIn("1", [run["data"] for run in result["runs"]])
+                        self.assertEqual(send.call_count, 1)
+                        self.assertEqual(session.status, "active")
 
     def test_startup_and_timer_href_never_gain_a_later_click_activation(self):
         source = """
@@ -143,6 +178,59 @@ class LocationNavigationTests(unittest.TestCase):
 
             self.assertNotIn("navigated", result)
             self.assertEqual(result["address"], START)
+            self.assertEqual(result["scriptErrors"], 0)
+            self.assertEqual(send.call_count, 1)
+
+    def test_global_location_assignments_outside_click_never_gain_activation(self):
+        source = '''<button type="button">Stanna</button><output>pending</output><script>
+            "use strict";
+            let conversions=0;
+            window.location={toString(){conversions++;return "/startup"}};
+            Promise.resolve().then(()=>{
+              document.location={toString(){conversions++;return "/promise"}};
+            });
+            setTimeout(()=>{
+              window.location={toString(){conversions++;return "/timer"}};
+              document.querySelector("output").textContent=String(conversions);
+            },0);
+            document.querySelector("button").addEventListener("click",event=>event.preventDefault());
+        </script>'''
+        with patch("browser.fetch", return_value=Reply(
+                source, START, "text/html", "", "", "")) as send, \
+                closing(Session(START, "strict", ENGINE)) as session:
+            first = session.render()
+            self.assertEqual(first["address"], START)
+            self.assertNotIn("navigated", first)
+            self.assertIn("3", [run["data"] for run in first["runs"]])
+            button = next(run["target"] for run in first["runs"] if run["data"] == "Stanna")
+            result = session.click(button)
+
+            self.assertNotIn("navigated", result)
+            self.assertEqual(result["address"], START)
+            self.assertEqual(result["scriptErrors"], 0)
+            self.assertEqual(send.call_count, 1)
+
+    def test_promise_created_inside_click_cannot_navigate_after_the_handler(self):
+        source = '''<button type="button">Stanna</button><output>pending</output><script>
+            "use strict";
+            document.querySelector("button").addEventListener("click",event=>{
+              Promise.resolve().then(()=>{
+                window.location="/late";
+                document.querySelector("output").textContent="promise settled";
+              });
+              event.preventDefault();
+            });
+        </script>'''
+        with patch("browser.fetch", return_value=Reply(
+                source, START, "text/html", "", "", "")) as send, \
+                closing(Session(START, "strict", ENGINE)) as session:
+            first = session.render()
+            button = next(run["target"] for run in first["runs"] if run["data"] == "Stanna")
+            result = session.click(button)
+
+            self.assertNotIn("navigated", result)
+            self.assertEqual(result["address"], START)
+            self.assertIn("promise settled", [run["data"] for run in result["runs"]])
             self.assertEqual(result["scriptErrors"], 0)
             self.assertEqual(send.call_count, 1)
 
