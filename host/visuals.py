@@ -1,5 +1,6 @@
 """Presentation hints for native painting of semantic HTML and inline CSS."""
 import re
+from styles import screen
 import xml.etree.ElementTree as ET
 
 URL = re.compile(r"""(?:^|;)\s*(background-image|mask-image)\s*:\s*url\(\s*['"]?([^'"()\s]+)['"]?\s*\)""",re.I)
@@ -20,6 +21,30 @@ def width_srcset(value):
         if len(out)>32:
             return None
     return out if len({width for width,_ in out})==len(out) else None
+
+
+_SLOT = re.compile(r"(?:(\((?:min|max)-width\s*:\s*[0-9.]+(?:px|em|rem)\))\s+)?([0-9]{1,5}(?:\.[0-9]{1,3})?)(px|vw)",re.I|re.ASCII)
+
+
+def responsive_source(attrs, width):
+    """Select an ordinary width candidate at 1x. Unsupported sizes default to 100vw."""
+    variants = width_srcset(attrs["srcset"])
+    if not variants:
+        return None
+    size = attrs.get("sizes","")
+    slot = width
+    if len(size)<=2048 and size.count(",")<32:
+        for part in size.split(","):
+            m = _SLOT.fullmatch(part.strip())
+            if not m or (m[1] and not screen(m[1],width)):
+                continue
+            value = float(m[2]) * (width if m[3].lower()=="vw" else 100) / 100
+            if 0 < value <= 16384:
+                slot = value
+                break
+    candidates = sorted(variants)
+    url = next((url for pixels,url in candidates if pixels>=slot),candidates[-1][1])
+    return url,slot
 
 
 def svg_paths(data):

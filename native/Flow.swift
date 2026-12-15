@@ -1,5 +1,16 @@
 import Foundation
 
+// Bee resolves the cascade. The final track width and zoom are known only at reflow.
+func mediaWidth(_ value: String?, intrinsic: CGFloat, available: CGFloat, scale: CGFloat) -> CGFloat {
+    let natural = min(available, intrinsic * scale)
+    guard let value else { return natural }
+    if value == "0" { return 0 }
+    let percent = value.hasSuffix("%")
+    guard percent || value.hasSuffix("px"),
+          let n = Double(value.dropLast(percent ? 1 : 2)), n.isFinite, n >= 0, n <= 16384 else { return natural }
+    return min(available, CGFloat(n) * (percent ? available / 100 : scale))
+}
+
 // Bee assigns each item to tracks. Core Text supplies its measured height at the current width.
 struct Flow {
     private struct Frame {

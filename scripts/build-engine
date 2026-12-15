@@ -3,7 +3,7 @@ set -eu
 cd "$(dirname "$0")/.."
 root=$PWD
 mkdir -p .build
-revision=01813963b384b96652f0e5cf07e6346c2614b17c
+revision=628d879f5d884a0b9cd986594250a4cd321f06bc
 if [ -n "${BVM:-}" ]; then
     compiler=$BVM
 else

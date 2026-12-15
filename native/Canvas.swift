@@ -603,7 +603,8 @@ final class Canvas: NSView, NSTextFieldDelegate {
                 }
                 if let picture = bitmaps[r.image] {
                     flush()
-                    let w = min(measure, CGFloat(picture.width) * scale)
+                    let w = mediaWidth(r.mediaWidth, intrinsic: CGFloat(picture.width), available: measure, scale: scale)
+                    guard w > 0 else { continue }
                     let h = w * CGFloat(picture.height) / CGFloat(picture.width)
                     let box = CGRect(x:margin, y:y, width:w, height:h)
                     pictureBoxes.append((picture,box))

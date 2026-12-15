@@ -22,7 +22,7 @@ from web_storage import WebStorage
 from assets import IMAGES, AssetPool, assets
 import media
 import continuation
-from visuals import decorate, inactive_search, menu_label
+from visuals import decorate, inactive_search, menu_label, responsive_source
 from document import Document
 from styles import measurement_sheets, selector_names
 from csp import (NoncePolicy, StylePolicy, allows_embedding, document_policies,
@@ -1578,6 +1578,8 @@ class Session:
                 r["marginTop"] = margins.pop(r["node"])
             # Only send active boundaries to the UI. The common text and
             # transparent runs keep their original, compact frame format.
+            if r.get("mediaWidth","") in ("","auto"):
+                r.pop("mediaWidth",None)
             if not r.get("background"):
                 r.pop("background",None)
             if not r.get("backgroundEnd"):
@@ -1681,6 +1683,20 @@ class Session:
                     r["controlLabel"] = names[i]
         visible = {r["image"] for r in runs if r["kind"]=="image"}
         refs.update({k:v for k,v in tree.images.items() if k in visible})
+        # Select before CSP/transport and only for a visible img. Keep the
+        # original DOM and src intact so a resize can select a different file.
+        for r in runs:
+            if r["kind"] != "image" or r.get("visual")=="cover":
+                continue
+            _,tag,attrs,_ = tree.dom[r["node"]]
+            if tag=="img" and attrs.get("srcset"):
+                chosen = responsive_source(attrs,self.width)
+                if chosen:
+                    tree.responsive = True
+                    url, slot = chosen
+                    refs[r["image"]] = url
+                    if not r.get("mediaWidth"):
+                        r["mediaWidth"] = f"{slot:g}px"
         if self.nonce_policy and self.nonce_policy.upgrade_images:
             # Keep the DOM spelling intact. Cache, paint and fetch agree
             # on the upgraded URL even when both spellings occur together.

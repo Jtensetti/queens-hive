@@ -1,0 +1,73 @@
+"""Public session boundary with deterministic network responses."""
+import base64
+from contextlib import closing
+import os
+from pathlib import Path
+import sys
+import unittest
+from unittest.mock import patch
+
+ROOT = Path(__file__).resolve().parents[1]
+sys.path.insert(0,str(ROOT/"host"))
+from browser import Session
+from transport import Reply
+
+ENGINE = Path(os.environ.get("HIVE_ENGINE",ROOT/".build/hive-page"))
+BASE = "https://example.test/"
+CARD = ('<a href="/watch"><img width="160" src="placeholder.png" '
+        'srcset="big.png 1280w,small.png 320w,medium.png 640w" '
+        'sizes="(max-width: 600px) 100vw, 50vw"></a>')
+
+
+class ResponsiveMedia(unittest.TestCase):
+    def render(self, html, widths=(1024,), policies=()):
+        doc = Reply(html,BASE,"text/html","","","",bool(policies),policies)
+        def image(url,*args,**kwargs):
+            return Reply(url.encode(),url,"image/png","","","")
+        pages = []
+        with patch("browser.fetch",return_value=doc), patch("assets.fetch",side_effect=image) as load, \
+                closing(Session(BASE,"compatible",ENGINE,block_js=True,width=widths[0])) as session:
+            for width in widths:
+                pages.append(session.resize(width) if pages else session.render())
+            self.attrs = [a.copy() for _,tag,a,_ in session.tree.dom if tag=="img"]
+            self.requests = [c.args[0] for c in load.call_args_list]
+        return pages
+
+    def test_sizes_and_resize_preserve_target_source_and_pixels(self):
+        for w,expected in [(390,"medium.png"),(1024,"medium.png"),(1440,"big.png")]:
+            with self.subTest(width=w):
+                page, = self.render(CARD,[w])
+                self.assertEqual(self.requests,[BASE+expected])
+                self.assertTrue(page["responsive"])
+                run, = [r for r in page["runs"] if r["kind"]=="image"]
+                self.assertEqual((run["image"],run["href"],run["mediaWidth"]),(expected,BASE+"watch","160px"))
+                self.assertEqual(base64.b64decode(page["images"][expected]),(BASE+expected).encode())
+                self.assertEqual(self.attrs[0]["src"],"placeholder.png")
+        self.render(CARD,[390,1440,390])
+        self.assertEqual(self.requests,[BASE+"medium.png",BASE+"big.png"])
+
+    def test_srcset_only_and_unusable_candidates(self):
+        self.render('<img srcset="a.png 240w, b.png 720w" sizes="210px">')
+        self.assertEqual(self.requests,[BASE+"a.png"])
+        for bad in ("a 1x, b 2x","a 640w,b 640w","data:image/png;base64,aa 800w","a 200w, b"):
+            self.render(f'<img src="fallback" srcset="{bad}">')
+            self.assertEqual(self.requests,[BASE+"fallback"])
+        self.render(CARD.replace("<img","<img hidden"))
+        self.assertEqual(self.requests,[])
+        self.render(CARD,policies=("img-src 'none'",))
+        self.assertEqual(self.requests,[])
+        self.render(CARD.replace("medium.png","https://elsewhere.test/medium.png"))
+        self.assertEqual(self.requests,[])
+
+    def test_display_width_cascade_for_poster_and_img(self):
+        markup = ('<style>.card {width:50%} video {width:20px}</style>'
+                  '<img src="a.png" width="72"><img src="b.png" class="card" width="64">'
+                  '<video controls class="card" width="32" style="width:160px" '
+                  'src="movie.mp4" poster="c.png"></video>'
+                  '<img src="d.png" width="88" style="width:auto">')
+        page, = self.render(markup)
+        images = [r for r in page["runs"] if r["kind"]=="image"]
+        self.assertEqual([r.get("mediaWidth") for r in images],["72px","50%","160px",None])
+        self.assertEqual(images[2]["visual"],"poster")
+        self.assertEqual([r["videoURL"] for r in page["runs"] if r.get("videoURL")],[BASE+"movie.mp4"])
+        self.assertNotIn(BASE+"movie.mp4",self.requests)

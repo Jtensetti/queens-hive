@@ -75,6 +75,9 @@ def run(binary, source, output):
         command.setdefault("backgroundEnd",False)
         # Preserve the old digest for unboxed content, including inline
         # links. Every actual opening and closing boundary stays significant.
+        # Empty mediaWidth leaves the intrinsic dimensions unchanged.
+        if command.get("mediaWidth") == "":
+            del command["mediaWidth"]
         if command.get("linkBox") == "":
             del command["linkBox"]
         for track in command["tracks"]:

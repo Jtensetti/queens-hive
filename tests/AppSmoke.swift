@@ -410,7 +410,12 @@ final class Probe {
         var movies: [String] = []
         preview.playVideo = { movies.append($0) }
         preview.show(frames[13].runs,images:frames[13].images,scale:1)
-        guard let poster = preview.posterBounds else { fail("Missing poster click target") }
+        guard let poster = preview.posterBounds, poster.width == 96, poster.height == 96,
+              mediaWidth("50%", intrinsic: 800, available: 320, scale: 2) == 160,
+              mediaWidth("160px", intrinsic: 800, available: 390, scale: 2) == 320,
+              mediaWidth("640px", intrinsic: 800, available: 280, scale: 1) == 280 else {
+            fail("Missing poster click target or wrong image width at zoom")
+        }
         tap(poster.midX,poster.midY)
         key(48); key(36); key(48); key(36)
         let clip = "https://library.test/one.mp4"

@@ -6,7 +6,7 @@ from sibling_spacing import SiblingSpacing
 PROPERTIES = set("""display visibility grid-template-columns gap row-gap column-gap grid-gap grid-column-gap
 grid-row-gap flex-direction flex-wrap flex flex-grow font-family font-weight font-style font-size
 white-space text-align text-decoration text-decoration-line list-style list-style-type color
-background background-color padding""".split())
+background background-color padding width""".split())
 NUM = r"(?:\d{1,5}(?:\.\d{1,4})?|\.\d{1,4})"
 LENGTH = re.compile(rf"({NUM})(px|rem|em)")
 FONT_LENGTH = re.compile(rf"({NUM})(px|rem|vw)",re.ASCII)
@@ -369,6 +369,10 @@ def properties(text, variables, width, resolved=None, paint=None):
         if key=="visibility":
             val = val.strip().lower()
             if val not in ("visible","hidden","collapse"):
+                continue
+        if key=="width":
+            val = val.lower()
+            if not re.fullmatch(rf"(?:auto|0|{NUM}(?:px|%))",val,re.ASCII):
                 continue
         if key=="padding":
             values = val.lower().split()
@@ -844,6 +848,8 @@ def prepare(css, nodes, width, palette=None, margins=None, columns=None, *, root
     tags = {node["tag"] for node in nodes}
     ids = {node["ident"] for node in nodes}
     variables, merged, backgrounds, padding = {}, {}, {}, {}
+    media_widths = {}
+    has_media = bool(tags & {"img","video"})
     positions = {}
     spacing = SiblingSpacing() if margins is not None else None
     responsive = ("@media" in css or "auto-fit" in css or "auto-fill" in css or
@@ -921,6 +927,7 @@ def prepare(css, nodes, width, palette=None, margins=None, columns=None, *, root
             continue
         background = props.pop("background-color","")
         inset = props.pop("padding","")
+        media_width = props.pop("width","")
         for sel in admitted if admitted is not None else selectors(header):
             # A background-only rule must not reorder a previous layout rule
             # with the same selector, or vice versa.
@@ -937,6 +944,9 @@ def prepare(css, nodes, width, palette=None, margins=None, columns=None, *, root
             if background:
                 backgrounds.pop(sel,None)
                 backgrounds[sel] = index,background
+            if media_width and has_media:
+                media_widths.pop(sel,None)
+                media_widths[sel] = index,media_width
             if inset:
                 padding.pop(sel,None)
                 padding[sel] = index,inset
@@ -964,7 +974,7 @@ def prepare(css, nodes, width, palette=None, margins=None, columns=None, *, root
             budget -= size
     # Reserve both selector slots and bytes for every previously admitted rule.
     # Combine declarations only when they occurred in the same source block.
-    for key,extra in (("background-color",backgrounds),("padding",padding)):
+    for key,extra in (("background-color",backgrounds),("padding",padding),("width",media_widths)):
         for sel,(index,value) in extra.items():
             original = out.get((index,sel))
             if not original and len(out)>=cap:

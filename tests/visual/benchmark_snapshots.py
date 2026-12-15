@@ -31,7 +31,7 @@ SITES = {
 }
 
 
-def snapshot(row, session, page):
+def snapshot(row, session, page, width=1280):
     row.update(javascript=page["javascript"], script_errors=page["scriptErrors"],
                listener_errors=session.listener_errors)
     if row["name"] in ("mdn-video", "video-thumbnails", "youtube", "vimeo"):
@@ -56,7 +56,7 @@ def snapshot(row, session, page):
         work = Path(tmp) / ".build/visual"
         work.mkdir(parents=True)
         (work / "page.json").write_text(json.dumps(page), encoding="utf-8")
-        subprocess.run([BUILD / "snapshot", "1280", "page"], cwd=tmp, timeout=15,
+        subprocess.run([BUILD / "snapshot", str(width), "page"], cwd=tmp, timeout=15,
                        capture_output=True, check=True)
         (work / "page.png").replace(OUT / (row["name"] + ".png"))
         row["captured"] = True
@@ -138,6 +138,27 @@ def capture_thumbnails(Session, rows):
                 page = session.render()
                 film.assert_not_called()
                 snapshot(row, session, page)
+
+        # Test a width candidate with a tiny fallback and a poster on the
+        # same canvas. This is a controlled fixture, not a live site score.
+        from base64 import b64decode
+        tiny = b64decode("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=")
+        replies[url+"tiny.png"] = Reply(tiny,url+"tiny.png","image/png","","","")
+        for width in (390,1024,1440):
+            row = dict(name=f"responsive-{width}",kind="offline-fixture",width=width,captured=False)
+            rows.append(row)
+            fixture = """<h2>Bildlänk</h2><a href="rabbit320.mp4"><img width="160"
+                src="tiny.png" srcset="thumb.png 400w" sizes="160px" alt="Film"></a>
+                <h2>Video</h2><video controls width="160" poster="poster.png" src="rabbit320.mp4"></video>"""
+            replies[url] = Reply(fixture,url,"text/html","","","")
+            with patch("browser.fetch",replay), patch("assets.fetch",replay), patch("media.fetch") as film, closing(
+                    Session(url,"compatible",BUNDLE/"hive-page",width=width,height=800)) as session:
+                page = session.render()
+                film.assert_not_called()
+                row["pictures"] = [[r["image"],r.get("mediaWidth")] for r in page["runs"] if r["kind"]=="image"]
+                if row["pictures"] != [["thumb.png","160px"],["poster.png","160px"]]:
+                    row["failure"] = "unexpected responsive media"
+                snapshot(row,session,page,width)
     except Exception as exc:
         row["failure"] = type(exc).__name__
 
