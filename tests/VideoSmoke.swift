@@ -157,7 +157,13 @@ struct VideoSmoke {
         let position = player.currentTime().seconds
         let muted = player.isMuted
         try captureControls("inline-260")
-        precondition(surface.bounds.contains(controls.frame) && timeline.frame.width > 0)
+        func checkStrip(_ minSeekWidth: CGFloat) {
+            let buttons = controls.arrangedSubviews.compactMap { $0 as? NSButton }
+            precondition(surface.bounds.contains(controls.frame) && timeline.frame.width >= minSeekWidth,
+                         "Player \(surface.bounds), strip \(controls.frame), seek \(timeline.frame)")
+            precondition(buttons.count == 4 && buttons.allSatisfy { !$0.isHidden && $0.frame.width >= 28 })
+        }
+        checkStrip(44)
         expand.performClick(nil)
         guard let full = controller.window, let display = full.screen else { fatalError("No fullscreen window") }
         precondition(!controller.isInline && full.frame == display.frame && full.contentView === surface)
@@ -171,9 +177,12 @@ struct VideoSmoke {
         try captureControls("inline-returned")
         controller.updateInlineFrame(CGRect(x:10,y:10,width:204,height:115))
         try captureControls("inline-small")
-        precondition(surface.bounds.contains(controls.frame) && timeline.frame.width > 0)
+        checkStrip(44)
         precondition(controller.handleInlineKey(event(3,in:source)))
         guard let again = controller.window else { fatalError("Fullscreen shortcut") }
+        surface.layoutSubtreeIfNeeded()
+        checkStrip(100)
+        precondition(controls.arrangedSubviews.compactMap { $0 as? NSButton }.allSatisfy { $0.frame.width == 44 })
         again.sendEvent(event(3,in:again))
         precondition(controller.isInline && surface.superview === host && player.currentItem === item)
         precondition(controller.handleInlineKey(event(53,in:source)))

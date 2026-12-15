@@ -91,6 +91,7 @@ final class VideoPlayerController: NSObject, NSWindowDelegate {
     private let picture = AVPlayerLayer()
     private var observers: [NSObjectProtocol] = []
     private let bar = NSStackView()
+    private var transportWidths: [NSLayoutConstraint] = []
     private var exitTop: NSLayoutConstraint!
     private var controlsBottom: NSLayoutConstraint!
     private let message = NSTextField(labelWithString: "")
@@ -98,8 +99,8 @@ final class VideoPlayerController: NSObject, NSWindowDelegate {
     private lazy var timeline = NSSlider(value: 0, minValue: 0, maxValue: 1, target: self, action: #selector(scrub))
     private lazy var play = button("play.fill", "Spela", #selector(toggle))
     private lazy var audio = button("speaker.wave.2.fill", "Stäng av ljud", #selector(mute))
-    private lazy var exit = button("xmark", "Stäng videon", #selector(close))
-    private lazy var expand = button("arrow.up.left.and.arrow.down.right", "Helskärm", #selector(toggleScreen))
+    private lazy var exit = button("xmark", "Stäng videon", #selector(close), fixed: true)
+    private lazy var expand = button("arrow.up.left.and.arrow.down.right", "Helskärm", #selector(toggleScreen), fixed: true)
     private var timer: Timer?
     private var deadline: TimeInterval = 0
     private var lastInput: TimeInterval = 0
@@ -114,14 +115,16 @@ final class VideoPlayerController: NSObject, NSWindowDelegate {
             .withSymbolConfiguration(.init(pointSize: 20, weight: .medium))
     }
 
-    private func button(_ symbol: String, _ label: String, _ action: Selector) -> NSButton {
+    private func button(_ symbol: String, _ label: String, _ action: Selector, fixed: Bool = false) -> NSButton {
         let control = NSButton(title: "", target: self, action: action)
         icon(control, symbol, label)
         control.isBordered = false
         control.imagePosition = .imageOnly
         control.contentTintColor = .white
         control.translatesAutoresizingMaskIntoConstraints = false
-        control.widthAnchor.constraint(equalToConstant: 44).isActive = true
+        let width = control.widthAnchor.constraint(equalToConstant: 44)
+        width.isActive = true
+        if !fixed { transportWidths.append(width) }
         control.heightAnchor.constraint(equalToConstant: 44).isActive = true
         return control
     }
@@ -196,10 +199,12 @@ final class VideoPlayerController: NSObject, NSWindowDelegate {
         inlineFrame = frame
         guard isInline else { return }
         guard !frame.isEmpty else { close(); return }
-        // Keep the entire control strip reachable while resizing past its minimum.
-        let scale = max(1, 260 / frame.width, 146 / frame.height)
+        let scale = max(1, 196 / frame.width, 112 / frame.height)
         guard scale.isFinite else { close(); return }
         stamp.isHidden = frame.width < 416
+        // Reserve 48 pt for seeking, 16 for margins, 10 for padding and 8 for spacing.
+        let buttonWidth = max(28, min(44, floor((frame.width - 82) / 4)))
+        for width in transportWidths { width.constant = buttonWidth }
         surface.frame = frame
         surface.bounds = CGRect(x:0, y:0, width:frame.width * scale, height:frame.height * scale)
     }
@@ -237,6 +242,7 @@ final class VideoPlayerController: NSObject, NSWindowDelegate {
         surface.bounds = NSRect(origin:.zero, size:screen.frame.size)
         exitTop.constant = 36
         controlsBottom.constant = -40
+        for width in transportWidths { width.constant = 44 }
         stamp.isHidden = false
         icon(expand, "arrow.down.right.and.arrow.up.left", "Lämna helskärm")
         panel.contentView = surface
