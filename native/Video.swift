@@ -83,7 +83,9 @@ private final class MovieImage: NSView {
 // Size the actual clickable frame, not that inset alignment rectangle: a 44 pt
 // transport constraint must remain a 44 pt target after compact/fullscreen moves.
 private final class MovieButton: NSButton {
-    override var alignmentRectInsets: NSEdgeInsets { .zero }
+    override var alignmentRectInsets: NSEdgeInsets {
+        NSEdgeInsets(top: 0, left: 0, bottom: 0, right: 0)
+    }
 }
 
 final class VideoPlayerController: NSObject, NSWindowDelegate {
