@@ -232,6 +232,23 @@ def _decoded_source(ref, value, integrity):
     return value if isinstance(value,str) else None
 
 
+def _classic_input(source):
+    """Omit a whole leading comment line only from the compiler input."""
+    if not source.startswith("/*") or source.startswith(("/*#", "/*@")):
+        return source
+    end = source.find("*/", 2)
+    if end < 0 or not source.startswith(("\n", "\r\n"), end+2):
+        return source
+    header = source[:end+2]
+    if "\0" in header or "\u2028" in header or "\u2029" in header or header.count("\r") != header.count("\r\n"):
+        return source
+    # Keep line and column numbers, and never move a hashbang to byte zero.
+    tail = source[end+2:]
+    if not tail.strip():
+        return source
+    return "\n"*header.count("\n") + tail
+
+
 def _direct_classic(tree, address, attrs):
     # Avoid base-dependent resolution in the locked realm. No credentials,
     # redirects, modules or cross-origin loads, even with a matching nonce.
@@ -517,6 +534,7 @@ def scripts(tree, address, mode, cafile, jar=None, *, policy=None, observations=
     # integrity check cannot disagree between reservation and admission.
     decoded = []
     decoded_integrity = {}
+    classics = {}
     empty_responses = set()
     execution_metadata = {}
     transient_demand = 0
@@ -542,6 +560,14 @@ def scripts(tree, address, mode, cafile, jar=None, *, policy=None, observations=
             size = len(source.encode("utf-8")) if source is not None else None
         except UnicodeEncodeError:
             source = size = None
+        # Check the full response and its integrity before reducing compiler
+        # traffic. Repeated tags still pay for each execution, but share text.
+        if kind=="s" and "src" in attrs and size is not None and size<=MAX_SCRIPT_BYTES:
+            key = id(source)
+            if key not in classics:
+                compiled = _classic_input(source)
+                classics[key] = (compiled, size if compiled is source else len(compiled.encode("utf-8")))
+            source, size = classics[key]
         # A skipped classic neither spends execution bytes nor unlocks deferred
         # borrowing. Keep the candidate position and oversized-file diagnostics.
         if kind=="s" and size is not None and size<=MAX_SCRIPT_BYTES and _BLANK_CLASSIC.fullmatch(source):
