@@ -42,7 +42,9 @@ private final class PaletteRow: NSButton {
 
     override func layout() {
         super.layout()
-        let w = min(ceil(detail.intrinsicContentSize.width) + 2, floor(bounds.width * 0.46))
+        // The text field's intrinsic width already reflects truncation after
+        // a layout pass. Reserve the trailing column even for short glyphs.
+        let w = floor(bounds.width * 0.46)
         detail.frame = NSRect(x:bounds.width-w-16,y:9,width:w,height:18)
         label.frame = NSRect(x:14,y:8,width:max(0,detail.frame.minX-26),height:20)
     }
@@ -1093,9 +1095,17 @@ final class Browser: NSObject, NSApplicationDelegate, NSWindowDelegate, NSTextFi
         // Measure the actual clip, including a non-overlay system scroller.
         suggestions.superview?.layoutSubtreeIfNeeded()
         suggestions.layoutSubtreeIfNeeded()
-        let width = max(0, suggestions.contentSize.width)
-        matches.frame = NSRect(x:0,y:0,width:width,height:CGFloat(options.count)*rowHeight+8)
+        // Autohiding a legacy scroller changes the clip width *after*
+        // assigning the document height. Fit rows to this final viewport.
+        matches.autoresizingMask = [.width]
+        matches.setFrameSize(NSSize(width:suggestions.contentView.bounds.width,
+                                    height:CGFloat(options.count)*rowHeight+8))
+        suggestions.tile()
+        suggestions.layoutSubtreeIfNeeded()
+        let width = suggestions.contentView.bounds.width
+        matches.setFrameSize(NSSize(width:width,height:matches.frame.height))
         for row in matches.subviews {
+            row.autoresizingMask = [.width]
             row.frame = NSRect(x:4,y:4+CGFloat(row.tag)*rowHeight,width:max(0,width-8),height:rowHeight)
         }
         suggestions.layoutSubtreeIfNeeded()

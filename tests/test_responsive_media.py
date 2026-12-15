@@ -71,3 +71,43 @@ class ResponsiveMedia(unittest.TestCase):
         self.assertEqual(images[2]["visual"],"poster")
         self.assertEqual([r["videoURL"] for r in page["runs"] if r.get("videoURL")],[BASE+"movie.mp4"])
         self.assertNotIn(BASE+"movie.mp4",self.requests)
+
+    def test_thumbnail_click_watch_and_history_return(self):
+        # A same-document transition, including the script's own Back handler.
+        markup = '<div id="view">'+CARD+'</div>'+"""
+            <video id="film" hidden controls src="movie.mp4" width="160" poster="small.png"></video>
+            <script>
+            let view=document.getElementById("view"), film=document.getElementById("film");
+            document.querySelector("a").addEventListener("click", function(e) {
+                e.preventDefault();
+                history.pushState({watch:1}, "", "/watch");
+                view.setAttribute("hidden",""); film.removeAttribute("hidden");
+            });
+            window.addEventListener("popstate",function(){
+                film.setAttribute("hidden",""); view.removeAttribute("hidden");
+            });
+            </script>"""
+        reply = Reply(markup,BASE,"text/html","","","")
+        def image(url,*args,**kwargs):
+            return Reply(url.encode(),url,"image/png","","","")
+        for width,name in [(390,"medium.png"),(1024,"medium.png"),(1440,"big.png")]:
+            with self.subTest(width=width), patch("browser.fetch",return_value=reply) as fetch, \
+                    patch("assets.fetch",side_effect=image), patch("media.fetch") as film, \
+                    closing(Session(BASE,"compatible",ENGINE,width=width,height=800)) as session:
+                start = session.render()
+                card, = [r for r in start["runs"] if r["kind"]=="image"]
+                self.assertEqual(card["image"],name)
+                self.assertFalse(any(r.get("videoURL") for r in start["runs"]))
+                watch = session.click(card["target"])
+                self.assertEqual(watch["address"],BASE+"watch")
+                self.assertEqual([r["videoURL"] for r in watch["runs"] if r.get("videoURL")],
+                                 [BASE+"movie.mp4"])
+                self.assertEqual([r["image"] for r in watch["runs"] if r.get("visual")=="poster"],
+                                 ["small.png"])
+                back = session.traverse(-1)
+                self.assertEqual(back["address"],BASE)
+                self.assertEqual(back["runs"],start["runs"])
+                for page in [start,watch,back]:
+                    self.assertEqual((page["javascript"],page["scriptErrors"]),("active",0))
+                fetch.assert_called_once()
+                film.assert_not_called()
