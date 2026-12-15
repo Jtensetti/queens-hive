@@ -98,6 +98,55 @@ struct WebStorage: Decodable {
     }
 }
 
+struct SiteSearch: Equatable {
+    let domain: String
+    private let template: String
+    private static let slot = "{searchTerms}"
+
+    private static func authority(_ text: String) -> String? {
+        guard text.utf8.count <= 8192, text.hasPrefix("https://"),
+              text.rangeOfCharacter(from:.controlCharacters) == nil,
+              !text.contains("\\"), let url = URLComponents(string:text),
+              url.user == nil, url.password == nil, let host = url.host, !host.isEmpty,
+              host.utf8.allSatisfy({ (48...57).contains($0) || (65...90).contains($0) ||
+                  (97...122).contains($0) || $0 == 45 || $0 == 46 }),
+              (1...65535).contains(url.port ?? 443) else { return nil }
+        let raw = text.dropFirst(8).prefix { !"/?#".contains($0) }
+        let port = url.port.map { ":\($0)" } ?? ""
+        guard raw.lowercased() == (host + port).lowercased() else { return nil }
+        return host.lowercased() + (url.port == 443 ? "" : port)
+    }
+
+    init?(page: String, template: String) {
+        guard let domain = Self.authority(page), template.utf8.count <= 2048,
+              template.utf8.allSatisfy({ (33...126).contains($0) }), !template.contains("#"),
+              template.components(separatedBy:Self.slot).count == 2,
+              let split = template.firstIndex(of:"?") else { return nil }
+        var names = Set<String>(), found = false
+        for field in template[split...].dropFirst().split(separator:"&") {
+            let pair = field.split(separator:"=",maxSplits:1,omittingEmptySubsequences:false)
+            guard pair.count == 2, let key = String(pair[0]).removingPercentEncoding,
+                  !key.isEmpty, names.insert(key).inserted else { return nil }
+            if pair[1] == Self.slot { found = true }
+        }
+        let sample = template.replacingOccurrences(of:Self.slot,with:"test")
+        guard found, !sample.contains("{"), !sample.contains("}"),
+              let decoded = sample.removingPercentEncoding, decoded.rangeOfCharacter(from:.controlCharacters) == nil,
+              Self.authority(sample) == domain else { return nil }
+        self.domain = domain
+        self.template = template
+    }
+
+    func address(for input: String) -> String? {
+        guard input.utf8.count <= 8192, input.rangeOfCharacter(from:.controlCharacters) == nil else { return nil }
+        let value = input.trimmingCharacters(in:.whitespacesAndNewlines)
+        let safe = CharacterSet(charactersIn:"abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789-._~")
+        guard !value.isEmpty, let query = value.addingPercentEncoding(withAllowedCharacters:safe) else { return nil }
+        let result = template.replacingOccurrences(of:Self.slot,with:query)
+        return Self.authority(result) == domain ? result : nil
+    }
+}
+
 struct Page: Decodable {
     var webStorage, submittedStorage: WebStorage?
     let httpStatus: Int?
@@ -141,6 +190,12 @@ struct Page: Decodable {
         case "both": return "Sidan överskred gränsen både för ett enskilt skript och för skripten tillsammans."
         default: return nil
         }
+    }
+
+    var siteSearch: SiteSearch? {
+        guard let template = siteSearchTemplate, scriptSizeNotice != nil,
+              emptyNotice != nil else { return nil }
+        return SiteSearch(page:address,template:template)
     }
 
     var emptyNotice: String? {
@@ -194,6 +249,7 @@ struct Page: Decodable {
     let interactive: Bool
     let javascript: String
     let scriptSizeLimit: String?
+    let siteSearchTemplate: String?
     let scriptErrors: Int
 }
 

@@ -22,6 +22,7 @@ from web_storage import WebStorage
 from assets import IMAGES, AssetPool, assets
 import media
 import continuation
+import site_search
 from visuals import decorate, inactive_search, menu_label, picture_sources, responsive_source
 from document import Document
 from styles import measurement_sheets, selector_names
@@ -391,6 +392,9 @@ class Session:
         self._frame_policy_blocked = initial_meta_overflow
         self._observe_frame_policies(self.tree,self.base_policies)
         self.apply_base(self.tree)
+        self.search_description = None if self.local or body is not None else site_search.advertised(self.tree,address)
+        self.search_stage = "advertised" if self.search_description else "absent"
+        self.search_template = None
         self.media_policies = policies if policies or not (policy or self.tree.csp) else ["media-src 'none'"]
         self.allow_search_alias = not any(re.search(r"(?:^|;)\s*form-action\b",policy,re.I) for policy in policies)
         self.forms_allowed = all(self.permits_forms(p) for p in policies) and (not policy or bool(policies))
@@ -1849,6 +1853,7 @@ class Session:
         pictures = self.resources(((k,v) for k,v in refs.items() if v),self.pictures,IMAGES,20,2*1024*1024,
                                   preview=publish if preview else None,observations=image_observations)
         page = frame(pictures)
+        site_search.discover(self,page)
         if self.realm and self.status=="active" and not self.local and self.http_status<400:
             page.update(self.document_history)
         if self.scroll_y is not None:

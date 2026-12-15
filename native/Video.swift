@@ -115,6 +115,8 @@ final class VideoPlayerController: NSObject, NSWindowDelegate {
     private var timer: Timer?
     private var deadline: TimeInterval = 0
     private var lastInput: TimeInterval = 0
+    private var volumeUntil: TimeInterval = 0
+    private var volumePercent: Int { Int((player.volume * 100).rounded()) }
     private var finished = false
     private var priorPresentation: NSApplication.PresentationOptions?
 
@@ -161,6 +163,7 @@ final class VideoPlayerController: NSObject, NSWindowDelegate {
         timeline.setAccessibilityLabel("Spola i videon")
         timeline.toolTip = "Spola med ← och →. Tryck 0–9 för att gå till 0–90 %."
         timeline.setAccessibilityHelp(timeline.toolTip)
+        audio.setAccessibilityHelp("Ändra volymen med ↑ och ↓. Slå av eller på ljudet med M.")
         stamp.font = .monospacedDigitSystemFont(ofSize: 13, weight: .medium)
         stamp.textColor = .white
         stamp.setContentHuggingPriority(.required, for: .horizontal)
@@ -324,7 +327,13 @@ final class VideoPlayerController: NSObject, NSWindowDelegate {
                 self.failed()
             }
         ]
-        if player.status == .failed { player = AVPlayer() }
+        if player.status == .failed {
+            let replacement = AVPlayer()
+            replacement.isMuted = player.isMuted
+            replacement.volume = player.volume
+            player = replacement
+        }
+        updateAudio(notify: false)
         timeline.doubleValue = 0
         timeline.maxValue = 1
         player.allowsExternalPlayback = false
@@ -360,7 +369,7 @@ final class VideoPlayerController: NSObject, NSWindowDelegate {
     fileprivate func reveal() {
         lastInput = ProcessInfo.processInfo.systemUptime
         bar.isHidden = !message.isHidden
-        compactClock.isHidden = bar.isHidden || !stamp.isHidden
+        compactClock.isHidden = bar.isHidden || (!stamp.isHidden && lastInput >= volumeUntil)
         exit.isHidden = false
         expand.isHidden = inlineHost == nil || file == nil
     }
@@ -371,6 +380,13 @@ final class VideoPlayerController: NSObject, NSWindowDelegate {
         if stamp.stringValue != time {
             stamp.stringValue = time
             timeline.setAccessibilityValueDescription(time)
+        }
+        if ProcessInfo.processInfo.systemUptime < volumeUntil {
+            compactClock.isHidden = bar.isHidden
+            let prefix = player.isMuted ? "Tyst " : (stamp.isHidden ? "" : "Volym ")
+            let value = prefix + "\(volumePercent) %"
+            if compactStamp.stringValue != value { compactStamp.stringValue = value }
+            return
         }
         compactClock.isHidden = bar.isHidden || !stamp.isHidden
         guard stamp.isHidden, let font = compactStamp.font else { return }
@@ -445,6 +461,12 @@ final class VideoPlayerController: NSObject, NSWindowDelegate {
             if !event.isARepeat { toggle() }
         case 123: back()
         case 124: forwardTen()
+        case 125, 126:
+            guard player.currentItem?.status == .readyToPlay else { return false }
+            let level = volumePercent + (event.keyCode == 125 ? -10 : 10)
+            player.volume = Float(min(100, max(0, level))) / 100
+            volumeUntil = ProcessInfo.processInfo.systemUptime + 1.4
+            updateAudio()
         case 46: if !event.isARepeat { mute() }
         default: return false
         }
@@ -461,10 +483,25 @@ final class VideoPlayerController: NSObject, NSWindowDelegate {
         }
     }
 
+    private func updateAudio(notify: Bool = true) {
+        let silent = player.isMuted || player.volume == 0
+        icon(audio, silent ? "speaker.slash.fill" : "speaker.wave.2.fill",
+             silent ? "Slå på ljud" : "Stäng av ljud")
+        audio.setAccessibilityValueDescription("Volym \(volumePercent) %" + (player.isMuted ? ", avstängt" : ""))
+        if notify {
+            updateClock()
+            NSAccessibility.post(element: audio, notification: .valueChanged)
+        }
+    }
+
     @objc private func mute() {
-        player.isMuted.toggle()
-        icon(audio, player.isMuted ? "speaker.slash.fill" : "speaker.wave.2.fill",
-             player.isMuted ? "Slå på ljud" : "Stäng av ljud")
+        if player.volume == 0 {
+            player.volume = 0.1
+            player.isMuted = false
+        } else {
+            player.isMuted.toggle()
+        }
+        updateAudio()
     }
 
     @objc private func back() { seek(player.currentTime().seconds - 10) }
@@ -473,6 +510,7 @@ final class VideoPlayerController: NSObject, NSWindowDelegate {
 
     private func seek(_ seconds: Double) {
         guard let item = player.currentItem, let time = LocalMovie.target(seconds, duration: item.duration.seconds) else { return }
+        volumeUntil = 0
         finished = time >= item.duration.seconds
         player.seek(to: CMTime(seconds: time, preferredTimescale: 600), toleranceBefore: .zero, toleranceAfter: .zero)
         reveal()
@@ -490,6 +528,7 @@ final class VideoPlayerController: NSObject, NSWindowDelegate {
     }
 
     private func cleanup() {
+        volumeUntil = 0
         timer?.invalidate()
         timer = nil
         player.pause()

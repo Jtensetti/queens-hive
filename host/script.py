@@ -245,6 +245,31 @@ def _direct_classic(tree, address, attrs):
         return False
 
 
+_HTML_SPACE = " \t\r\n\f"
+_CLASSIC_LANGUAGES = frozenset((
+    "javascript", "ecmascript", "x-javascript", "x-ecmascript", "jscript", "livescript",
+    "javascript1.0", "javascript1.1", "javascript1.2", "javascript1.3", "javascript1.4", "javascript1.5",
+))
+
+
+def _script_kind(attrs):
+    # HTML consults language only when type is absent. Neither legacy
+    # attribute changes the permitted response MIME types or CSP grants.
+    if "type" in attrs:
+        kind = attrs["type"].strip(_HTML_SPACE).lower() if attrs["type"] else "text/javascript"
+        if kind == "module":
+            return kind
+        if kind not in JS_MEDIA:
+            return None
+    elif attrs.get("language") and attrs["language"].lower() not in _CLASSIC_LANGUAGES:
+        return None
+    if "for" in attrs and "event" in attrs:
+        if (attrs["for"].strip(_HTML_SPACE).lower() != "window" or
+                attrs["event"].strip(_HTML_SPACE).lower() not in ("onload","onload()")):
+            return None
+    return "classic"
+
+
 def scripts(tree, address, mode, cafile, jar=None, *, policy=None, observations=None, startup=None,
             engine=None, allow_external=True):
     planned = []
@@ -261,13 +286,20 @@ def scripts(tree, address, mode, cafile, jar=None, *, policy=None, observations=
         if any(tree.nodes[p]["tag"] in ("iframe", "template", "noscript", "svg", "math", "object")
                for p in tree.nodes[i]["path"][:-1]):
             continue
+        if policy is None:
+            handlers |= "onclick" in attrs or "onload" in attrs
+        if tag != "script" or "nomodule" in attrs or (attrs.get("src") and not allow_external):
+            continue
+        kind = _script_kind(attrs)
+        if kind is None:
+            continue
         source_allowed = False
         source_cross_origin = False
         if policy is not None:
-            if tag!="script" or ref in tree.ineligible_nonces:
+            if ref in tree.ineligible_nonces:
                 continue
             if policy.locked_sinks and (not policy.grants(attrs.get("nonce"))
-                    or attrs.get("type","").strip().lower() not in ("",*JS_MEDIA)
+                    or kind != "classic"
                     or ("src" in attrs and not _direct_classic(tree,address,attrs))):
                 continue
             if attrs.get("src") and attrs["src"].strip()==attrs["src"]:
@@ -278,22 +310,12 @@ def scripts(tree, address, mode, cafile, jar=None, *, policy=None, observations=
                 except ValueError:
                     pass
             if not source_allowed and not policy.grants(attrs.get("nonce")):
-                if (not allow_data or attrs.keys()-{"id","type"} or
-                        attrs.get("type","").strip().lower() not in ("",*JS_MEDIA)):
+                if not allow_data or attrs.keys()-{"id","type"} or kind != "classic":
                     continue
                 config = _literal_objects(kids)
                 if config is None:
                     continue
                 data[ref] = config
-        else:
-            handlers |= "onclick" in attrs or "onload" in attrs
-        if tag != "script" or "nomodule" in attrs:
-            continue
-        if attrs.get("src") and not allow_external:
-            continue
-        kind = attrs.get("type", "").lower().strip()
-        if kind not in ("", "module", *JS_MEDIA):
-            continue
         # Cross-origin modules, CORS-settings and SRI require response CORS
         # validation which is not yet exposed by the transport. Ordinary
         # classics are loaded credentiallessly: third-party cookies never

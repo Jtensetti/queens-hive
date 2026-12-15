@@ -9,7 +9,7 @@ import json
 import os
 import re
 from pathlib import Path
-from urllib.parse import parse_qs, urljoin, urlsplit
+from urllib.parse import parse_qs, quote, urljoin, urlsplit
 import sys
 import time
 import traceback
@@ -539,7 +539,7 @@ def source_counts(session, nodes):
     return counts
 
 
-def media_entry(url):
+def media_entry(url, *, sample=None):
     """Count only. Never persist URLs, titles, DOM, media bytes or account data."""
     session = None
     try:
@@ -556,7 +556,8 @@ def media_entry(url):
         scripts = [a for _,tag,a,_ in dom if tag=="script"]
         nodes = [a for _,tag,a,_ in dom if tag=="img"]
         images = [r for r in page["runs"] if r["kind"]=="image" and r["image"] in page["images"]]
-        return dict(http=session.http_status, redirected=session.document_url!=url,
+        row = dict(http=session.http_status, redirected=session.document_url!=url,
+                    site_search=session.search_stage, site_action=bool(page.get("siteSearchTemplate")),
                     csp=session.has_csp, policy_supported=session.nonce_policy is not None,
                     policy_obstacles=policy_obstacles(session), script_sources=source_counts(session,scripts),
                     locked_sinks=bool(session.nonce_policy and session.nonce_policy.locked_sinks),
@@ -585,6 +586,13 @@ def media_entry(url):
                     posters=sum(t=="video" and bool(a.get("poster")) for _,t,a,_ in dom),
                     controls=sum(bool(r.get("videoURL")) for r in page["runs"]),
                     playback_verified=False)
+        if sample and row["site_action"] and not row["redirected"]:
+            target=page["siteSearchTemplate"].replace("{searchTerms}",quote(sample,safe=""))
+            if origin(target)==origin(url):
+                session.close()
+                session=None
+                row["site_results"]=media_entry(target)
+        return row
     except Exception as exc:
         return dict(error=type(exc).__name__,playback_verified=False)
     finally:
@@ -634,8 +642,9 @@ if __name__=="__main__":
               sum(map(complete_search,tabs.values())), "of", len(tabs))
     event = os.environ.get("GITHUB_EVENT_PATH") if os.environ.get("GITHUB_EVENT_NAME")=="push" else None
     if args.media_entry or (event and "[media-probe]" in (json.loads(Path(event).read_text()).get("head_commit") or {}).get("message","")):
-        report["media_entry"] = {name:media_entry(url) for name,url in
-                                 (("youtube","https://www.youtube.com/"),("pornhub","https://www.pornhub.com/"))}
+        report["media_entry"] = {
+            "youtube":media_entry("https://www.youtube.com/",sample="Big Buck Bunny Blender Foundation"),
+            "pornhub":media_entry("https://www.pornhub.com/")}
         print("Video entry counts",report["media_entry"],flush=True)
     if args.report:
         args.report.write_text(json.dumps(report,indent=2,ensure_ascii=False)+"\n")

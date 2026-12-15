@@ -94,6 +94,11 @@ final class Browser: NSObject, NSApplicationDelegate, NSWindowDelegate, NSTextFi
     private let emptyPanel = NSStackView()
     private let emptyDetail = NSTextField(wrappingLabelWithString: "")
     private lazy var emptyBack = NSButton(title:"Gå tillbaka",target:self,action:#selector(back))
+    private let sitePanel = NSStackView()
+    private let siteCaption = NSTextField(labelWithString:"")
+    private let siteField = NSTextField()
+    private weak var searchTab: Tab?
+    private var siteSearch: SiteSearch?
     private let pageNotice = NSTextField(labelWithString: "")
     private let palette = NSTextField()
     private let providerPicker = NSPopUpButton(frame:.zero,pullsDown:false)
@@ -377,6 +382,33 @@ final class Browser: NSObject, NSApplicationDelegate, NSWindowDelegate, NSTextFi
         emptyPanel.layer?.backgroundColor = NSColor.windowBackgroundColor.cgColor
         emptyPanel.addArrangedSubview(heading)
         emptyPanel.addArrangedSubview(emptyDetail)
+        siteCaption.font = .systemFont(ofSize:13,weight:.medium)
+        siteCaption.lineBreakMode = .byTruncatingMiddle
+        siteCaption.alignment = .center
+        siteCaption.setContentCompressionResistancePriority(.defaultLow,for:.horizontal)
+        siteField.identifier = NSUserInterfaceItemIdentifier("QueenHiveSiteSearch")
+        siteField.controlSize = .large
+        siteField.bezelStyle = .roundedBezel
+        siteField.placeholderString = "Sökord"
+        siteField.cell?.sendsActionOnEndEditing = false
+        siteField.target = self
+        siteField.action = #selector(submitSiteSearch)
+        siteField.setContentCompressionResistancePriority(.defaultLow,for:.horizontal)
+        let search = NSButton(title:"Sök",target:self,action:#selector(submitSiteSearch))
+        search.controlSize = .large
+        search.setContentHuggingPriority(.required,for:.horizontal)
+        let row = NSStackView(views:[siteField,search])
+        sitePanel.orientation = .vertical
+        sitePanel.alignment = .centerX
+        sitePanel.spacing = 6
+        sitePanel.addArrangedSubview(siteCaption)
+        sitePanel.addArrangedSubview(row)
+        sitePanel.isHidden = true
+        let searchWidth = row.widthAnchor.constraint(equalToConstant:300)
+        searchWidth.priority = .defaultHigh
+        searchWidth.isActive = true
+        siteCaption.widthAnchor.constraint(equalTo:row.widthAnchor).isActive = true
+        emptyPanel.addArrangedSubview(sitePanel)
         emptyPanel.addArrangedSubview(NSStackView(views:[emptyBack,edit]))
         let panelWidth = emptyPanel.widthAnchor.constraint(equalToConstant:416)
         panelWidth.priority = .defaultHigh
@@ -506,6 +538,7 @@ final class Browser: NSObject, NSApplicationDelegate, NSWindowDelegate, NSTextFi
     // A scroll request is consumed once. A later resize can replace the
     // frame, so observe it at delivery rather than retaining it in Page.
     var observeScroll: ((Double)->Void)?
+    var interceptSiteSearch: ((String)->Void)?
 
     // Exercise the real controls with an offline response in a disposable tab.
     func withTestPage(_ page: Page, requested: String? = nil, check: (Tab) -> Void) {
@@ -623,6 +656,17 @@ final class Browser: NSObject, NSApplicationDelegate, NSWindowDelegate, NSTextFi
         let changed = detail != emptyDetail.stringValue
         emptyDetail.stringValue = detail
         emptyBack.isEnabled = backButton.isEnabled
+        let search = !detail.isEmpty && tab.page?.address == tab.address ? tab.page?.siteSearch : nil
+        if searchTab !== tab || search != siteSearch { clearSiteQuery() }
+        searchTab = tab
+        siteSearch = search
+        sitePanel.isHidden = search == nil
+        if let search {
+            let label = "Queen’s Hive · Sök på " + search.domain
+            siteCaption.stringValue = label
+            siteCaption.toolTip = label
+            siteField.setAccessibilityLabel(label)
+        }
         refreshRail()
         if changed && !emptyPanel.isHidden { NSAccessibility.post(element:emptyDetail,notification:.valueChanged) }
         if tab.loading && !mediaDownload.pending {
@@ -1098,7 +1142,30 @@ final class Browser: NSObject, NSApplicationDelegate, NSWindowDelegate, NSTextFi
         window.makeFirstResponder(providerPicker)
     }
 
+    private func clearSiteQuery() {
+        if siteField.currentEditor() != nil { _ = siteField.abortEditing() }
+        siteField.stringValue = ""
+    }
+
+    @objc private func submitSiteSearch() {
+        guard !siteField.isHiddenOrHasHiddenAncestor, palette.isHidden, searchTab === tab,
+              !tab.loading, !tab.waiting, tab.error == nil, let page = tab.page,
+              page.address == tab.address, let search = siteSearch, page.siteSearch == search else { return }
+        guard let address = search.address(for:siteField.stringValue) else {
+            window.makeFirstResponder(siteField)
+            siteField.selectText(nil)
+            return
+        }
+        clearSiteQuery()
+        window.makeFirstResponder(canvas)
+        #if QH_SMOKE
+        if let interceptSiteSearch { interceptSiteSearch(address); return }
+        #endif
+        visit(address,fromPage:true)
+    }
+
     @objc private func openPalette() {
+        clearSiteQuery()
         providerPicker.isHidden = false; paletteEnd.constant = -120
         finding = false; palette.placeholderString = "Sök eller skriv en webbadress"
         go.setAccessibilityLabel("Öppna")
@@ -1107,6 +1174,7 @@ final class Browser: NSObject, NSApplicationDelegate, NSWindowDelegate, NSTextFi
         window.makeFirstResponder(palette); palette.selectText(nil); refreshChoices()
     }
     @objc private func openFind() {
+        clearSiteQuery()
         providerPicker.isHidden = true; paletteEnd.constant = -6
         palette.setAccessibilityLabel("Sök på sidan"); go.setAccessibilityLabel("Sök på sidan")
         suggestions.isHidden = true; finding = true; palette.placeholderString = "Sök på sidan…"; palette.stringValue = ""

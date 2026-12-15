@@ -74,7 +74,8 @@ def media_frame(session, row):
     denied = Counter(str(r["status"]) for r in requests
                      if r.get("network_phase") == "status" and "status" in r)
     limit = session.script_source_limit
-    row.update(frame="final", playback_verified=False, redirected=session.document_url != row["url"],
+    row.update(frame="final", playback_verified=False, site_search=session.search_stage,
+               site_action=bool(page.get("siteSearchTemplate")), redirected=session.document_url != row["url"],
                script_size_limit=page["scriptSizeLimit"], script_requests=len(session.script_loads),
                script_ok=sum(r.get("status") == 200 for r in session.script_loads),
                script_misses=[{k: r[k] for k in ("id", "status", "network_phase") if k in r}

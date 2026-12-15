@@ -14,6 +14,15 @@ final class Probe {
     private enum MovieStep { case playing, capturing, paused, done }
     private var movieStep = MovieStep.playing
 
+    private func requestedMediaProbe() -> Bool {
+        guard let path = ProcessInfo.processInfo.environment["GITHUB_EVENT_PATH"],
+              let data = try? Data(contentsOf:URL(fileURLWithPath:path)),
+              let event = try? JSONSerialization.jsonObject(with:data) as? [String:Any],
+              let commit = event["head_commit"] as? [String:Any],
+              let message = commit["message"] as? String else { return false }
+        return message.contains("[media-probe]")
+    }
+
     private func fail(_ message: String) -> Never {
         FileHandle.standardError.write(Data(("UI step \(step): \(message)\n").utf8))
         exit(1)
@@ -185,6 +194,44 @@ final class Probe {
             undo.performClick(nil)
             guard sample.address == "hive:home", panel.isHidden else { fail("Size notice survived Back") }
         }
+        limited["siteSearchTemplate"] = "https://media.test/find?q={searchTerms}"
+        guard let searchData = try? JSONSerialization.data(withJSONObject:limited),
+              let searchable = try? JSONDecoder().decode(Page.self,from:searchData) else { fail("Invalid search frame") }
+        browser.withTestPage(searchable) { sample in
+            var destinations: [String] = []
+            browser.interceptSiteSearch = { destinations.append($0) }
+            defer { browser.interceptSiteSearch = nil }
+            root.layoutSubtreeIfNeeded()
+            let controls = descendants(panel)
+            guard let field = controls.compactMap({$0 as? NSTextField}).first(where:{
+                $0.identifier?.rawValue == "QueenHiveSiteSearch"
+            }), !field.isHiddenOrHasHiddenAncestor, root.bounds.contains(panel.frame),
+                field.accessibilityLabel()?.contains("media.test") == true, let submit = field.action,
+                let search = controls.compactMap({$0 as? NSButton}).first(where:{ $0.title == "Sök" })
+                else { fail("Missing site search") }
+            capture(root,"empty-site-search")
+            field.stringValue = "hav + skog"
+            _ = NSApp.sendAction(submit,to:field.target,from:field)
+            field.stringValue = ":flik"
+            search.performClick(nil)
+            guard destinations == ["https://media.test/find?q=hav%20%2B%20skog","https://media.test/find?q=%3Aflik"],
+                  field.stringValue.isEmpty, palette.isHidden, picker.titleOfSelectedItem == original,
+                  sample.task == nil, !sample.loading else { fail("Incorrect site search destination") }
+            field.stringValue = "draft"
+            browser.withTestPage(capped) { _ in
+                guard field.stringValue.isEmpty, field.isHiddenOrHasHiddenAncestor else {
+                    fail("Site search leaked to a different tab")
+                }
+            }
+            field.stringValue = "draft"
+            guard field.window?.makeFirstResponder(field) == true else { fail("Site search keyboard focus") }
+            edit.performClick(nil)
+            guard panel.isHidden, !palette.isHidden, palette.stringValue == sample.address,
+                  field.stringValue.isEmpty, destinations.count == 2, sample.task == nil else {
+                fail("Editing an address submitted or retained a site query")
+            }
+        }
+        print("PASS explicit same-origin site search, address overlay and provider isolation")
         var failed = empty
         failed["javascript"] = "active"
         failed["scriptErrors"] = 1
@@ -659,9 +706,11 @@ final class Probe {
         if let message = views.compactMap({$0 as? NSTextField}).first(where:{
             !$0.isHidden && $0.stringValue.hasPrefix("Sidan kunde inte öppnas.")
         }) {
+            if step >= 100 { print("MEDIA navigation unavailable at step \(step)"); exit(0) }
             fail("Navigation failed on public test page: " + (message.toolTip ?? message.stringValue))
         }
         if Date() > deadline {
+            if step >= 100 { print("MEDIA timeout at step \(step)"); exit(0) }
             // Hidden controls contain stale notices and sometimes user input.
             // Report the actual settled frame without echoing any field values.
             if let page = (app.delegate as? Browser)?.settledPage {
@@ -1100,9 +1149,36 @@ final class Probe {
             capture(canvas.window?.contentView,step == 18 ? "first-article" : "second-article")
             if step == 21 {
                 print("PASS public search, first article, Back, second search and distinct article in the Mac window")
-                exit(0)
+                guard requestedMediaProbe() else { exit(0) }
+                click("Öppna webbsida…")
+                palette.stringValue = "https://www.youtube.com/"
+                guard let submit = palette.action else { fail("Missing navigation action") }
+                _ = app.sendAction(submit,to:palette.target,from:palette)
+                step = 100
+                deadline = Date().addingTimeInterval(32)
+                return
             }
             click("Bakåt")
+        case 100,101:
+            guard let page = browser.settledPage, palette.isHidden else { return }
+            guard Workspaces.site(page.address) == "https://www.youtube.com", page.httpStatus == 200,
+                  page.refusal == nil else { print("MEDIA no verified same-site document"); exit(0) }
+            let linked = page.runs.filter { $0.kind == "image" && !$0.image.isEmpty && !$0.href.isEmpty }
+            print("MEDIA step \(step) linked images \(linked.count), players \(page.runs.filter { $0.videoURL != nil }.count)")
+            if step == 101 {
+                guard page.address == expectedHit else { print("MEDIA destination changed"); exit(0) }
+                capture(canvas.window?.contentView,"youtube-search-window")
+                exit(0)
+            }
+            capture(canvas.window?.contentView,"youtube-entry-window")
+            let query = "Big Buck Bunny Blender Foundation"
+            guard page.address == "https://www.youtube.com/", let target = page.siteSearch?.address(for:query)
+                else { print("MEDIA no site search offered"); exit(0) }
+            guard let field = views.compactMap({ $0 as? NSTextField }).first(where: {
+                $0.identifier?.rawValue == "QueenHiveSiteSearch" && !$0.isHiddenOrHasHiddenAncestor
+            }) else { fail("Missing advertised site search") }
+            expectedHit = target
+            submitSearch(query,in:field)
         case 19:
             guard let page = browser.settledPage, palette.isHidden else { return }
             guard page.address == savedResults, savedResultsY > 0, abs(canvas.visibleRect.minY - savedResultsY) < 1 else {

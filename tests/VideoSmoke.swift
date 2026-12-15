@@ -165,11 +165,12 @@ struct VideoSmoke {
             }
             precondition(condition(), "\(reason), timeline \(timeline.doubleValue)/\(timeline.maxValue), \(root.subviews.compactMap { ($0 as? NSTextField)?.stringValue })")
         }
-        func key(_ code: UInt16) {
-            panel.sendEvent(NSEvent.keyEvent(with:.keyDown, location:.zero, modifierFlags: [],
-                timestamp:0, windowNumber:panel.windowNumber, context:nil, characters:"",
-                charactersIgnoringModifiers:"", isARepeat:false, keyCode:code)!)
+        func event(_ code: UInt16, in window: NSWindow, text: String = "", flags: NSEvent.ModifierFlags = []) -> NSEvent {
+            NSEvent.keyEvent(with:.keyDown, location:.zero, modifierFlags:flags, timestamp:0,
+                windowNumber:window.windowNumber, context:nil, characters:text, charactersIgnoringModifiers:text,
+                isARepeat:false, keyCode:code)!
         }
+        func key(_ code: UInt16) { panel.sendEvent(event(code, in:panel)) }
         // The local timing clip is deliberately black. Record the actual UI
         // and timestamps separately from the public film in AppSmoke.
         func captureControls(_ name: String) throws {
@@ -221,9 +222,9 @@ struct VideoSmoke {
         wait("Audio clip did not become playable") { audioItem.status == .readyToPlay }
         precondition(audioItem.asset.tracks(withMediaType:.audio).count == 1)
         let initialMute = audioPlayer.isMuted
-        let audioEvent = NSEvent.keyEvent(with:.keyDown, location:.zero, modifierFlags:[],
-            timestamp:0, windowNumber:audioPanel.windowNumber, context:nil, characters:"",
-            charactersIgnoringModifiers:"", isARepeat:false, keyCode:46)!
+        let audioEvent = event(46,in:audioPanel)
+        audioPanel.sendEvent(event(125,in:audioPanel))
+        precondition(abs(audioPlayer.volume - 0.9) < 0.001 && audioPlayer.isMuted == initialMute)
         audioPanel.sendEvent(audioEvent)
         precondition(audioPlayer.isMuted != initialMute && audioControls.arrangedSubviews.contains {
             $0.toolTip == (audioPlayer.isMuted ? "Slå på ljud" : "Stäng av ljud")
@@ -232,6 +233,9 @@ struct VideoSmoke {
         precondition(audioPlayer.isMuted == initialMute && audioControls.arrangedSubviews.contains {
             $0.toolTip == (audioPlayer.isMuted ? "Slå på ljud" : "Stäng av ljud")
         })
+        precondition(abs(audioPlayer.volume - 0.9) < 0.001)
+        for _ in 0..<2 { audioPanel.sendEvent(event(126,in:audioPanel)) }
+        precondition(audioPlayer.volume == 1 && audioPlayer.isMuted == initialMute)
         controller.close()
         precondition(audioPlayer.currentItem == nil && !fm.fileExists(atPath:audioFile.path))
         print("PASS AAC track and mute round trip")
@@ -246,15 +250,11 @@ struct VideoSmoke {
               let player = layer.player, let item = player.currentItem,
               let expand = surface.subviews.compactMap({$0 as? NSButton}).first(where:{$0.toolTip == "Helskärm"})
               else { fatalError("Missing embedded player") }
-        func event(_ code: UInt16, in window: NSWindow, text: String = "", flags: NSEvent.ModifierFlags = []) -> NSEvent {
-            NSEvent.keyEvent(with:.keyDown, location:.zero, modifierFlags:flags, timestamp:0,
-                windowNumber:window.windowNumber, context:nil, characters:text, charactersIgnoringModifiers:text,
-                isARepeat:false, keyCode:code)!
-        }
         precondition(controller.isInline && controller.window == nil && surface.frame == rect)
         wait("Embedded clip did not start") { timeline.maxValue == 25 && timeline.doubleValue > 0 && layer.isReadyForDisplay }
         precondition(source.makeFirstResponder(host))
         precondition(!controller.handleInlineKey(event(49,in:source)) && player.rate > 0)
+        precondition(!controller.handleInlineKey(event(125,in:source)) && player.volume == 1)
         precondition(!controller.handleInlineKey(event(23,in:source,text:"5")))
         precondition(source.makeFirstResponder(surface))
         precondition(controller.handleInlineKey(event(49,in:source)))
@@ -304,12 +304,23 @@ struct VideoSmoke {
         controller.updateInlineFrame(CGRect(x:10,y:10,width:204,height:115))
         try captureControls("inline-small")
         checkStrip(44)
+        precondition(!controller.handleInlineKey(event(125,in:source,flags:.option)) && player.volume == 1)
+        precondition(controller.handleInlineKey(event(125,in:source)))
+        precondition(abs(player.volume - 0.9) < 0.001 && player.rate == 0 && player.isMuted == muted)
+        guard let badge = surface.subviews.first(where: { $0.identifier?.rawValue == "QueenHiveCompactClock" }) as? NSStackView,
+              let label = badge.arrangedSubviews.first as? NSTextField,
+              let audio = controls.arrangedSubviews.last as? NSButton else { fatalError("Missing volume controls") }
+        precondition(!badge.isHidden && label.stringValue.contains("90 %"))
+        precondition(audio.accessibilityValueDescription()?.contains("90 %") == true)
+        try captureControls("inline-volume")
+        wait("Volume should give way to elapsed time") { label.stringValue.contains(":") }
         precondition(!controller.handleInlineKey(event(23,in:source,text:"5",flags:.command)))
         precondition(controller.handleInlineKey(event(23,in:source,text:"5")))
         wait("Embedded half seek") { abs(timeline.doubleValue - 12.5) < 0.1 }
         precondition(player.rate == 0 && player.isMuted == muted)
         precondition(controller.handleInlineKey(event(3,in:source)))
         guard let again = controller.window else { fatalError("Fullscreen shortcut") }
+        precondition(abs(player.volume - 0.9) < 0.001)
         surface.layoutSubtreeIfNeeded()
         checkStrip(100)
         let fullscreenButtons = controls.arrangedSubviews.compactMap { $0 as? NSButton }
@@ -322,8 +333,16 @@ struct VideoSmoke {
         precondition(fullscreenButtons.allSatisfy { abs($0.frame.width - 44) < 0.01 },
                      "Fullscreen button frames \(fullscreenButtons.map { $0.frame.width }); " +
                      "alignment insets \(fullscreenButtons.map { $0.alignmentRectInsets })")
+        again.sendEvent(event(125,in:again))
+        precondition(abs(player.volume - 0.8) < 0.001 && !badge.isHidden && label.stringValue.contains("80 %"))
         again.sendEvent(event(3,in:again))
         precondition(controller.isInline && surface.superview === host && player.currentItem === item)
+        precondition(abs(player.volume - 0.8) < 0.001 && player.isMuted == muted && player.rate == 0)
+        for _ in 0..<9 { precondition(controller.handleInlineKey(event(125,in:source))) }
+        precondition(player.volume == 0 && audio.toolTip == "Slå på ljud")
+        audio.performClick(nil)
+        precondition(!player.isMuted && abs(player.volume - 0.1) < 0.001 && audio.toolTip == "Stäng av ljud")
+        print("PASS volume bounds, focus, accessible feedback and inline/fullscreen round trip")
         precondition(controller.handleInlineKey(event(53,in:source)))
         precondition(!controller.isInline && surface.superview == nil && !fm.fileExists(atPath:file.path))
         print("PASS embedded player, focus, seek, fullscreen round trips and file lifetime")

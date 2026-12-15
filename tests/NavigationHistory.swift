@@ -43,6 +43,25 @@ import Foundation
 
     static func main() throws {
         let address = "https://library.test/search?q=books"
+        let template = "https://library.test:443/find?lang=sv&q={searchTerms}&page=1"
+        let search = SiteSearch(page:address,template:template)
+        precondition(search?.domain == "library.test")
+        precondition(search?.address(for:"  Å +&=?#  ") ==
+                     "https://library.test:443/find?lang=sv&q=%C3%85%20%2B%26%3D%3F%23&page=1")
+        for invalid in [" ", "bad\nterm", String(repeating:"Å",count:2000)] {
+            precondition(search?.address(for:invalid) == nil)
+        }
+        for prefix in ["http://library.test", "https://library.test:444", "https://x.library.test",
+                       "https://library.test@evil.test","https://user:pass@library.test",
+                       "https://library.test\\evil.test","https://library.test\n","https://%6cibrary.test"] {
+            precondition(SiteSearch(page:prefix,template:template) == nil)
+            precondition(SiteSearch(page:address,template:prefix+"/?q={searchTerms}") == nil)
+        }
+        for invalid in ["{searchTerms}?q=test","?q=x{searchTerms}","?q={searchTerms}#fragment",
+                        "?q={searchTerms}&q={searchTerms}","?{searchTerms}=q","?q=constant",
+                        "?q={searchTerms}&%71=doubled","?q={searchTerms}&x=%0A"] {
+            precondition(SiteSearch(page:address,template:"https://library.test/"+invalid) == nil)
+        }
         func row(_ data: String, kind: String = "text", href: String = "") -> [String:Any] {
             ["kind":kind,"data":data,"target":-1,"tracks":[],"href":href,"color":"inherit",
              "size":"normal","anchor":"","align":"start","family":"","image":"","indent":0,
@@ -67,8 +86,13 @@ import Foundation
             for (limit, phrase) in [("file","större"),("total","sammanlagda"),("both","tillsammans")] {
                 var limited = failed
                 limited["scriptSizeLimit"] = limit
+                limited["siteSearchTemplate"] = template
                 limited["scriptErrors"] = 0
                 let result = try JSONDecoder().decode(Page.self,from:JSONSerialization.data(withJSONObject:limited))
+                precondition((result.siteSearch != nil) == showsPolicy)
+                limited["title"] = "Verify you are human"
+                let check = try JSONDecoder().decode(Page.self,from:JSONSerialization.data(withJSONObject:limited))
+                precondition(check.siteSearch == nil)
                 precondition((result.emptyNotice?.contains(phrase) == true) == showsPolicy)
                 precondition((result.scriptSizeNotice != nil) == (status == 200 && !provisional))
                 if !showsPolicy { precondition(result.emptyNotice == result.accessNotice) }

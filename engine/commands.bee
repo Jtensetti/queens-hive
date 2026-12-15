@@ -34,10 +34,27 @@ fn lookup(query: Text, tabs: List[TabInfo]) -> List[Choice] =
     else if command_search then picks
     else [Choice(action: "open", label: q, detail: "Öppna adress", target: destination(q), index: -1)]
 
-let request: Request = read_json(read_input())
-let choices = lookup(request.query, request.tabs)
-let visible_limit = if begins_with(strip(request.query), ":") then tally(choices) else pick_low(tally(choices), 8)
-print write_json([choices[i] for i in steps(visible_limit)])
+record Parameter { key: Text, value: Text }
+
+fn search_query(source: Text) -> Text =
+    let params: List[Parameter] = read_json(source)
+    let keys = [p.key for p in params]
+    let unique = if tally(keys) > 16 then false else tally([k for k in keys where tally([v for v in keys where v == k]) != 1]) == 0
+    let terms = tally([p for p in params where p.value == "{searchTerms}"])
+    let optional = ["{startPage?}","{startIndex?}","{count?}","{language?}","{inputEncoding?}","{outputEncoding?}"]
+    let kept = [p for p in params where not (p.value in optional)]
+    let invalid = [p for p in kept where p.value != "{searchTerms}" and (has_text(p.value,"{") or has_text(p.value,"}"))]
+    if not unique or terms != 1 or tally(invalid) != 0 then ""
+    else stitch([p.key + "=" + p.value for p in kept], "&")
+
+fn palette(source: Text) -> Text =
+    let request: Request = read_json(source)
+    let choices = lookup(request.query, request.tabs)
+    let visible_limit = if begins_with(strip(request.query), ":") then tally(choices) else pick_low(tally(choices), 8)
+    write_json([choices[i] for i in steps(visible_limit)])
+
+let source = read_input()
+print if begins_with(strip(source), "[") then write_json(search_query(source)) else palette(source)
 
 example destination("example.org") == "https://example.org"
 example destination("hive:keys") == "hive:keys"
