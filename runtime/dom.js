@@ -1870,6 +1870,72 @@
         set value(v) { if (isCheckable(this)) this.setAttribute("value",v); else super.value=v; }
         get form() { return formOwner(this); }
     }
+    function mediaURL(node,name) {
+        const value=state(node).attrs[name];
+        if (value===undefined) return "";
+        try { return new PageURL(value,state(node).owner.baseURI).href; }
+        catch (_) { return value; }
+    }
+    class HTMLVideoElement extends Element {
+        constructor(token,id) {
+            if (token!==inputToken) throw new TypeError("Illegal constructor");
+            super("video",id);
+        }
+        get src() { return mediaURL(this,"src"); }
+        set src(value) { invoke(setAttribute,this,["src",tokenString(value)]); }
+        get poster() { return mediaURL(this,"poster"); }
+        set poster(value) { invoke(setAttribute,this,["poster",tokenString(value)]); }
+        get controls() { return state(this).attrs.controls!==undefined; }
+        set controls(value) {
+            if (value) invoke(setAttribute,this,["controls",""]);
+            else invoke(removeAttribute,this,["controls"]);
+        }
+        get width() { return imageDimension(state(this).attrs.width); }
+        set width(value) { invoke(setAttribute,this,["width",value>>>0]); }
+        get height() { return imageDimension(state(this).attrs.height); }
+        set height(value) { invoke(setAttribute,this,["height",value>>>0]); }
+    }
+    class HTMLSourceElement extends Element {
+        constructor(token,id) {
+            if (token!==inputToken) throw new TypeError("Illegal constructor");
+            super("source",id);
+        }
+        get src() { return mediaURL(this,"src"); }
+        set src(value) { invoke(setAttribute,this,["src",tokenString(value)]); }
+        get type() { return state(this).attrs.type ?? ""; }
+        set type(value) { invoke(setAttribute,this,["type",tokenString(value)]); }
+    }
+    // The host selects a visible candidate and applies its normal image policy.
+    class HTMLImageElement extends Element {
+        constructor(token,id) {
+            if (token!==inputToken) throw new TypeError("Illegal constructor");
+            super("img",id);
+        }
+        get src() { return mediaURL(this,"src"); }
+        set src(value) { invoke(setAttribute,this,["src",tokenString(value)]); }
+        get srcset() { return state(this).attrs.srcset ?? ""; }
+        set srcset(value) { invoke(setAttribute,this,["srcset",tokenString(value)]); }
+        get sizes() { return state(this).attrs.sizes ?? ""; }
+        set sizes(value) { invoke(setAttribute,this,["sizes",tokenString(value)]); }
+        get alt() { return state(this).attrs.alt ?? ""; }
+        set alt(value) { invoke(setAttribute,this,["alt",tokenString(value)]); }
+        get width() { return imageDimension(state(this).attrs.width); }
+        set width(value) { invoke(setAttribute,this,["width",value>>>0]); }
+        get height() { return imageDimension(state(this).attrs.height); }
+        set height(value) { invoke(setAttribute,this,["height",value>>>0]); }
+    }
+    function imageDimension(value) {
+        const n=parseInt(value,10);
+        return n>=0 && n<=4294967295 ? n : 0;
+    }
+    function Image(width=undefined,height=undefined) {
+        if (!new.target) throw new TypeError("Expected new Image()");
+        const image=new HTMLImageElement(inputToken);
+        if (width!==undefined) image.width=width;
+        if (height!==undefined) image.height=height;
+        return image;
+    }
+    Image.prototype=HTMLImageElement.prototype;
     // URL reflection only. A src attribute never authorizes a request or
     // creates a child realm, and no synthetic load event is dispatched.
     class HTMLIFrameElement extends Element {
@@ -1898,6 +1964,9 @@
     }
     function makeElement(tag,id,validate=false) {
         tag=tagInfo(String(tag),validate).local;
+        if (tag==="video") return new HTMLVideoElement(inputToken,id);
+        if (tag==="source") return new HTMLSourceElement(inputToken,id);
+        if (tag==="img") return new HTMLImageElement(inputToken,id);
         if (tag==="input") return new HTMLInputElement(inputToken,id);
         if (tag==="form") return new HTMLFormElement(inputToken,id);
         if (tag==="iframe") return new HTMLIFrameElement(inputToken,id);
@@ -2077,6 +2146,7 @@
     class Document extends Node {
         constructor() {super(9); this.readyState="loading";}
         get implementation() { return state(this).implementation ??= new DOMImplementation(docToken); }
+        get images() { return state(this).images ??= liveDescendants(this,n=>n.localName==="img"); }
         get doctype() { return children(this).find(n=>n.nodeType===10) ?? null; }
         get defaultView() { return this===document ? globalThis : null; }
         get location() { return null; }
@@ -3181,7 +3251,8 @@
         areas.set(proxy,data);
         return proxy;
     }
-    Object.assign(globalThis,{requestAnimationFrame,cancelAnimationFrame,setTimeout,clearTimeout,btoa,atob,DOMTokenList});
+    Object.assign(globalThis,{requestAnimationFrame,cancelAnimationFrame,setTimeout,clearTimeout,btoa,atob,DOMTokenList,
+        HTMLImageElement,Image,HTMLVideoElement,HTMLSourceElement});
     for (const k of ["addEventListener","removeEventListener","dispatchEvent"])
         globalThis[k]=EventTarget.prototype[k].bind(globalThis);
     Object.assign(globalThis,{window:globalThis,self:globalThis,parent:globalThis,customElements,Node,Element,HTMLElement:Element,HTMLInputElement,HTMLFormElement,HTMLIFrameElement,Document,DocumentType,DOMImplementation,DOMParser,DocumentFragment,Event,EventTarget,Request,Response,fetch,XMLHttpRequest,

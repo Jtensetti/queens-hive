@@ -7,6 +7,7 @@ final class Probe {
     private var step = ProcessInfo.processInfo.environment["QH_SMOKE_LIVE"] == "1" ? -3 : 0
     private var entered = false
     private var savedResults = ""
+    private var savedResultsY: CGFloat = 0
     private var expectedHit = ""
     private var scrollRequests = [Double]()
     private var deadline = Date().addingTimeInterval(30)
@@ -145,6 +146,26 @@ final class Probe {
         }
         print("PASS 403, 429 and 202 verification, edit query and switch provider without sending a request")
         guard let root = palette.window?.contentView as? ChromeRoot else { fail("Missing search window") }
+        guard let back = descendants(root).compactMap({ $0 as? NSButton }).first(where: {
+            $0.toolTip == "Bakåt (⌘[)"
+        }) else { fail("Missing back control") }
+        let empty: [String:Any] = ["address":"https://media.test/","httpStatus":200,"title":"Media",
+            "interactive":false,"javascript":"blocked-csp","scriptErrors":0,"security":"TLS",
+            "controls":[String:Any](),"cookies":[],"images":[String:String](),"runs":[]]
+        guard let bytes = try? JSONSerialization.data(withJSONObject:empty),
+              let blocked = try? JSONDecoder().decode(Page.self,from:bytes) else { fail("Invalid empty page") }
+        root.move(nil)
+        browser.withTestPage(blocked) { sample in
+            guard !back.isHiddenOrHasHiddenAncestor, back.isEnabled, button.isHidden,
+                  descendants(root).contains(where: { !$0.isHiddenOrHasHiddenAncestor &&
+                      ($0 as? NSTextField)?.stringValue.contains("sidans säkerhetsregler") == true })
+                else { fail("Missing empty document recovery") }
+            capture(root,"empty-script-policy")
+            back.performClick(nil)
+            guard sample.address == "hive:home", back.isHiddenOrHasHiddenAncestor else {
+                fail("Back did not clear the recovery controls")
+            }
+        }
         var text = verification
         text["data"] = "Sökresultat"
         for (url,script,available) in [(address,"blocked-csp",true),(address,"blocked-profile",true),
@@ -157,7 +178,7 @@ final class Probe {
             guard let data = try? JSONSerialization.data(withJSONObject:frame),
                   let page = try? JSONDecoder().decode(Page.self,from:data) else { fail("Invalid search frame") }
             browser.withTestPage(page) { sample in
-                guard button.isHidden, sample.error == nil else { fail("Mislabelled a page with limited scripts") }
+                guard button.isHidden, sample.error == nil, page.emptyNotice == nil else { fail("Mislabelled a page with limited scripts") }
                 root.move(CGPoint(x:root.bounds.midX,y:root.bounds.maxY-2))
                 root.layoutSubtreeIfNeeded()
                 let change = descendants(root).compactMap { $0 as? NSButton }.first {
@@ -946,8 +967,10 @@ final class Probe {
                 fail("Second search led to the same article")
             }
             expectedHit = link.href
+            if step == 17 { canvas.scroll(NSPoint(x:0,y:96)) }
             canvas.scrollToVisible(link.box)
             guard canvas.visibleRect.contains(CGPoint(x:link.box.midX,y:link.box.midY)) else { fail("Hit is off screen") }
+            if step == 17 { savedResultsY = canvas.visibleRect.minY }
             hit(link.box)
         case 18, 21:
             guard let page = browser.settledPage, palette.isHidden else { return }
@@ -964,7 +987,9 @@ final class Probe {
             click("Bakåt")
         case 19:
             guard let page = browser.settledPage, palette.isHidden else { return }
-            guard page.address == savedResults else { fail("Back lost the search address") }
+            guard page.address == savedResults, savedResultsY > 0, abs(canvas.visibleRect.minY - savedResultsY) < 1 else {
+                fail("Back lost the search address or scroll position")
+            }
             _ = resultLink("bibliotek",on:page,canvas:canvas,text:text,restoring:true)
             guard let field = searchField(on:page,in:canvas,value:"bibliotek") else {
                 fail("Back did not restore the submitted search field")

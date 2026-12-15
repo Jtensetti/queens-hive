@@ -8,7 +8,7 @@ import json
 import os
 import re
 from pathlib import Path
-from urllib.parse import parse_qs, urlsplit
+from urllib.parse import parse_qs, urljoin, urlsplit
 import sys
 import time
 import traceback
@@ -469,6 +469,45 @@ def tab_probe(job, *, structured=False):
     return search_probe(home,tab=True,structured=structured)
 
 
+def policy_obstacles(session):
+    """Fixed labels only. Never copy directive names, tokens or endpoints."""
+    if not session.has_csp or session.nonce_policy is not None:
+        return []
+    from csp import NoncePolicy, _KNOWN, _parse
+    reasons = set()
+    for raw in session.base_policies:
+        names = [words[0].lower() for part in raw.split(";") if (words := part.split())]
+        if len(set(names)) < len(names):
+            reasons.add("duplicate")
+        for name in set(names) - _KNOWN:
+            reasons.add(name if name in {"sandbox","trusted-types","require-trusted-types-for"} else "unknown")
+        policy = _parse(raw)
+        if policy:
+            if "base-uri" in policy and session.tree.has_base:
+                reasons.add("base")
+            elif NoncePolicy.from_headers([raw],session.tree) is None:
+                reasons.add("inline-style")
+    return sorted(reasons or {"invalid"})
+
+
+def source_counts(session, nodes):
+    counts = dict(missing=0, same_origin=0, cross_origin=0, data=0, invalid=0)
+    for attrs in nodes:
+        src = attrs.get("src","").strip()
+        if not src:
+            counts["missing"] += 1
+        elif src[:5].lower()=="data:":
+            counts["data"] += 1
+        else:
+            try:
+                same = origin(urljoin(session.tree.base,src))==origin(session.document_url)
+            except ValueError:
+                counts["invalid"] += 1
+            else:
+                counts["same_origin" if same else "cross_origin"] += 1
+    return counts
+
+
 def media_entry(url):
     """Count only. Never persist URLs, titles, DOM, media bytes or account data."""
     session = None
@@ -478,15 +517,20 @@ def media_entry(url):
         page = session.render()
         dom = session.tree.dom
         scripts = [a for _,tag,a,_ in dom if tag=="script"]
+        nodes = [a for _,tag,a,_ in dom if tag=="img"]
         images = [r for r in page["runs"] if r["kind"]=="image" and r["image"] in page["images"]]
         return dict(http=session.http_status, redirected=session.document_url!=url,
                     csp=session.has_csp, policy_supported=session.nonce_policy is not None,
+                    policy_obstacles=policy_obstacles(session), script_sources=source_counts(session,scripts),
                     javascript=page["javascript"], errors=page["scriptErrors"],
                     scripts=len(scripts), nonce_scripts=sum(bool(a.get("nonce")) for a in scripts),
                     script_requests=len(session.script_loads), script_limit=bool(session.script_source_limit),
                     titles_or_text=any(r["kind"]=="text" and r["data"].strip() for r in page["runs"]),
                     search_inputs=sum(c["kind"]=="search" for c in page["controls"].values()),
-                    image_nodes=sum(t=="img" for _,t,_,_ in dom), loaded_images=len(images),
+                    image_nodes=len(nodes), image_sources=source_counts(session,nodes),
+                    srcsets=sum(bool(a.get("srcset")) for a in nodes),
+                    image_runs=sum(r["kind"]=="image" for r in page["runs"]),
+                    cached_images=len(session.pictures), loaded_images=len(images),
                     linked_images=sum(bool(r.get("href")) for r in images),
                     videos=sum(t=="video" for _,t,_,_ in dom),
                     posters=sum(t=="video" and bool(a.get("poster")) for _,t,a,_ in dom),

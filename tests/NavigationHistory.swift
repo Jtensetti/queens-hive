@@ -48,6 +48,19 @@ import Foundation
              "size":"normal","anchor":"","align":"start","family":"","image":"","indent":0,
              "bold":false,"italic":false,"mono":false,"pre":false]
         }
+        for (status,provisional,runs,showsPolicy) in [
+            (200,false,[row("  ")],true), (200,true,[],false), (403,false,[],false),
+            (200,false,[row("Spela")],false), (200,false,[row("",kind:"input")],false),
+            (200,false,[row("Förhandsbild",kind:"image")],false)
+        ] {
+            let frame: [String:Any] = ["address":address,"httpStatus":status,"provisional":provisional,
+                "title":"Media","interactive":false,"javascript":"blocked-csp","scriptErrors":0,
+                "security":"TLS","controls":[String:Any](),"cookies":[],"images":[String:String](),"runs":runs]
+            let page = try JSONDecoder().decode(Page.self,from:JSONSerialization.data(withJSONObject:frame))
+            precondition((page.emptyNotice?.contains("säkerhetsregler") == true) == showsPolicy)
+            if !showsPolicy { precondition(page.emptyNotice == page.accessNotice) }
+        }
+        print("PASS restricted script notice only on empty final documents")
         let split = [row("Veri"), row("fy you\n"), row("are\u{00a0}human")]
         let cases: [(Int,String,[[String:Any]],Bool)] = [
             (403,"Response",[],false), (429,"Response",[],false),
@@ -93,11 +106,40 @@ import Foundation
             precondition(tab.beginLoad(restoring:true))
             precondition(Tab().beginLoad(restoring:true))
         }
+        checkScrollHistory()
         try redirectedSearch()
         print("PASS history and explicit retry after 403, 429, verification and ordinary responses")
         try checkDocumentHistory()
         try checkStorage()
         try checkSubmittedStorage()
+    }
+
+    static func checkScrollHistory() {
+        let tab = Tab()
+        let results = "https://library.test/results"
+        tab.visit(results)
+        tab.y = 760
+        tab.visit("https://library.test/movie")
+        precondition(tab.y == 0)
+        tab.y = 32
+        tab.visit(results)
+        tab.y = 84
+        tab.index -= 1
+        precondition(tab.y == 32)
+        tab.index -= 1
+        precondition(tab.beginLoad(restoring:true) && tab.y == 760)
+        tab.zoom = 1.5
+        precondition(tab.y == 1140)
+        tab.index += 1
+        precondition(tab.y == 48)
+        tab.visit("https://library.test/other")
+        precondition(tab.y == 0 && tab.historyStep(1) == nil)
+        tab.y = 16
+        tab.visit(results,replacing:true)
+        precondition(tab.y == 0)
+        tab.index -= 1
+        precondition(tab.y == 48)
+        print("PASS scroll position across repeated URLs, Back, Forward, zoom and replacement")
     }
 
     static func checkDocumentHistory() throws {

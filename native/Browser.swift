@@ -82,6 +82,7 @@ final class Browser: NSObject, NSApplicationDelegate, NSWindowDelegate, NSTextFi
     private var toolbarHot = false
     private let scroll = NSScrollView()
     private let canvas = Canvas()
+    private var previewY: CGFloat?
     private var filterFocus: (request: Int, node: Int)?
     private let origin = NSTextField(labelWithString: "")
     private let status = NSTextField(labelWithString: "")
@@ -343,7 +344,8 @@ final class Browser: NSObject, NSApplicationDelegate, NSWindowDelegate, NSTextFi
         changeSearch.identifier = NSUserInterfaceItemIdentifier("QueenHiveChangeSearch")
         changeSearch.controlSize = .large
         changeSearch.toolTip = "Välj sökmotor och tryck på returtangenten för att söka igen."
-        errorLabel.textColor = ink; errorLabel.font = .systemFont(ofSize: 16)
+        errorLabel.textColor = .labelColor; errorLabel.font = .systemFont(ofSize: 16)
+        errorLabel.drawsBackground = true; errorLabel.backgroundColor = .windowBackgroundColor
         errorLabel.isSelectable = true; errorLabel.isHidden = true
         pageNotice.isBezeled = true; pageNotice.bezelStyle = .roundedBezel
         pageNotice.drawsBackground = true; pageNotice.backgroundColor = .controlBackgroundColor
@@ -547,7 +549,6 @@ final class Browser: NSObject, NSApplicationDelegate, NSWindowDelegate, NSTextFi
         filterFocus = nil
         if !mediaDownload.pending { pageNotice.isHidden = true }
         refreshProvider()
-        refreshRail()
         backButton.isEnabled = tab.historyStep(-1) != nil
         forwardButton.isEnabled = tab.historyStep(1) != nil
         let u = URL(string:tab.address)
@@ -565,14 +566,9 @@ final class Browser: NSObject, NSApplicationDelegate, NSWindowDelegate, NSTextFi
         window.title = (tab.address.hasPrefix("hive:") ? "Queen’s Hive" : origin.stringValue) + "   ·   " + spaces.active.name
         connectionChoice.isHidden = !tab.canChooseConnection
         errorLabel.toolTip = tab.errorDetail
-        let empty = tab.page.map { page in
-            (page.frames?.isEmpty ?? true) && !page.runs.contains { run in
-                run.kind == "input" || run.kind == "toggle" || (run.kind == "image" && !run.image.isEmpty) ||
-                (run.kind == "text" && !run.data.trimmingCharacters(in:.whitespacesAndNewlines).isEmpty)
-            }
-        } ?? false
+        let emptyMessage = tab.page?.emptyNotice
         let blockedSearch = tab.page?.accessNotice != nil || tab.page?.verificationPrompt == true
-        let needsRecovery = blockedSearch || empty || tab.error != nil
+        let needsRecovery = blockedSearch || emptyMessage != nil || tab.error != nil
         // Script restrictions do not establish that a search failed. Only offer
         // a neutral action in the transient toolbar, never overlay the results.
         let limitedScripts = tab.page.map { page in
@@ -583,9 +579,9 @@ final class Browser: NSObject, NSApplicationDelegate, NSWindowDelegate, NSTextFi
             && editableSearch(tab.requestAddress,provider:spaces.active.searchProvider) != nil
         changeSearch.isHidden = !canEdit || !needsRecovery
         switchSearch.isHidden = !canEdit || needsRecovery || !limitedScripts
-        let emptyMessage = tab.page?.accessNotice ?? "Queen’s Hive kunde inte visa innehållet på den här sidan. Tryck ⌘R för att försöka igen eller ⌘L för att öppna en annan sida."
-        errorLabel.stringValue = tab.error ?? (empty ? emptyMessage : "")
-        errorLabel.isHidden = tab.loading || (tab.error == nil && !empty)
+        errorLabel.stringValue = tab.error ?? emptyMessage ?? ""
+        errorLabel.isHidden = tab.loading || errorLabel.stringValue.isEmpty
+        refreshRail()
         if tab.loading && !mediaDownload.pending {
             pageNotice.stringValue = tab.page?.provisional == true ? "Hämtar bilder…" : "Öppnar " + origin.stringValue + "…"
             pageNotice.toolTip = pageNotice.stringValue
@@ -599,6 +595,7 @@ final class Browser: NSObject, NSApplicationDelegate, NSWindowDelegate, NSTextFi
         let target = NSRect(origin:NSPoint(x:0,y:tab.y),size:clip.bounds.size)
         clip.scroll(to:clip.constrainBoundsRect(target).origin)
         scroll.reflectScrolledClipView(clip)
+        previewY = tab.page?.provisional == true ? clip.bounds.minY : nil
         scheduleLayout()
     }
 
@@ -773,6 +770,7 @@ final class Browser: NSObject, NSApplicationDelegate, NSWindowDelegate, NSTextFi
         let first = t.page == nil
         let login = t.pendingLogin
         t.pendingLogin = nil
+        if t === tab { rememberScroll() }
         if page.navigated == true {
             if t === tab { stopVideo(); hideTransientControls() }
             t.visit(page.address); t.edits = [:]
@@ -785,7 +783,6 @@ final class Browser: NSObject, NSApplicationDelegate, NSWindowDelegate, NSTextFi
         if !first, let url = page.follow {
             t.initiator = Workspaces.site(t.address) ?? ""; t.visit(url); load(t); return
         }
-        if !first && t === tab && page.navigated != true { t.y = scroll.contentView.bounds.origin.y }
         if page.scrollIndex == nil, let y = page.scrollY, y.isFinite, y >= 0, y <= 16_777_216 {
             t.y = CGFloat(y) * t.zoom
             #if QH_SMOKE
@@ -895,6 +892,13 @@ final class Browser: NSObject, NSApplicationDelegate, NSWindowDelegate, NSTextFi
         }
     }
 
+    private func rememberScroll() {
+        // A shorter preview can clamp the restored offset until its images arrive.
+        let y = scroll.contentView.bounds.minY
+        guard tab.page != nil, tab.error == nil, y != previewY else { return }
+        tab.y = y
+    }
+
     private func visit(_ address: String, fromPage: Bool = false) {
         if !fromPage, let url = URL(string:address), url.scheme == "https", url.pathExtension.lowercased() == "mp4" {
             startVideo(page:address,url:address)
@@ -902,13 +906,14 @@ final class Browser: NSObject, NSApplicationDelegate, NSWindowDelegate, NSTextFi
         }
         tab.initiator = fromPage ? Workspaces.site(tab.address) ?? "" : ""
         let replacing = fromPage && tab.page?.continuation == address
+        rememberScroll()
         tab.visit(address,replacing:replacing); load(tab)
     }
     private func select(_ i: Int) {
         guard tabs.indices.contains(i), i != selected else { return }
         stopVideo()
         tab.pendingClick = nil
-        tab.y = scroll.contentView.bounds.origin.y
+        rememberScroll()
         selected = i; dismiss(); display()
     }
     @objc private func choose(_ b: NSButton) { select(b.tag) }
@@ -925,12 +930,12 @@ final class Browser: NSObject, NSApplicationDelegate, NSWindowDelegate, NSTextFi
     @objc private func newTab() {
         stopVideo()
         tab.pendingClick = nil
-        tab.y = scroll.contentView.bounds.origin.y
+        rememberScroll()
         tabs.append(freshTab()); selected = tabs.count - 1; load(tab); openPalette()
     }
     @objc private func closeTab() {
         stopVideo()
-        tab.y = scroll.contentView.bounds.origin.y
+        rememberScroll()
         tab.discardSession(); recentlyClosed.append(tab)
         if recentlyClosed.count > 16 { recentlyClosed.removeFirst() }
         tabs.remove(at:selected)
@@ -941,7 +946,7 @@ final class Browser: NSObject, NSApplicationDelegate, NSWindowDelegate, NSTextFi
         guard let restored = recentlyClosed.popLast() else { return }
         stopVideo()
         tab.pendingClick = nil
-        tab.y = scroll.contentView.bounds.origin.y
+        rememberScroll()
         tabs.append(restored); selected = tabs.count - 1; dismiss()
         if restored.task == nil || restored.page == nil { load(restored,restoring:true) } else { display() }
     }
@@ -956,8 +961,8 @@ final class Browser: NSObject, NSApplicationDelegate, NSWindowDelegate, NSTextFi
                 forwardButton.isEnabled = false
             }
         case .load:
+            rememberScroll()
             tab.index += delta
-            tab.y = 0
             load(tab,restoring:true)
         }
     }
@@ -1217,7 +1222,7 @@ final class Browser: NSObject, NSApplicationDelegate, NSWindowDelegate, NSTextFi
         case "[": back()
         case "]": forward()
         case "+","=","-","0":
-            tab.y = scroll.contentView.bounds.origin.y
+            rememberScroll()
             tab.zoom = c == "0" ? 1 : min(2.5,max(0.65,tab.zoom + (c == "-" ? -0.15 : 0.15))); display()
         default: return false
         }
@@ -1240,7 +1245,7 @@ extension Browser {
         handle.isHidden = true
         handle.layer?.backgroundColor = spaces.active.tint.blended(withFraction:0.36,of:ink)?.cgColor
         viewportLeft.constant = pinned ? shelfWidth.constant + 16 : 0
-        toolbar.isHidden = (!toolbarHot && tab.error == nil) || !palette.isHidden || (!shelf.isHidden && !spaces.active.pinned)
+        toolbar.isHidden = (!toolbarHot && errorLabel.isHidden) || !palette.isHidden || (!shelf.isHidden && !spaces.active.pinned)
     }
     @objc private func toggleShelf() {
         var p = spaces.active; p.pinned.toggle(); spaces.update(p)

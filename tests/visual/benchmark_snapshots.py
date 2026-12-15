@@ -159,6 +159,29 @@ def capture_thumbnails(Session, rows):
                 if row["pictures"] != [["thumb.png","160px"],["poster.png","160px"]]:
                     row["failure"] = "unexpected responsive media"
                 snapshot(row,session,page,width)
+
+        for width in (390,1024,1440):
+            reference = (OUT / f"responsive-{width}.png").read_bytes()
+            row = dict(name=f"scripted-{width}",kind="offline-fixture",width=width,captured=False)
+            rows.append(row)
+            scripted = fixture.replace('srcset="thumb.png 400w"', 'data-srcset="thumb.png 400w"') + """
+                <script>
+                const pic=document.images[0];
+                pic.srcset=pic.dataset.srcset;
+                pic.addEventListener("click",()=>{document.title="Clicked";});
+                </script>"""
+            replies[url] = Reply(scripted,url,"text/html","","","")
+            with patch("browser.fetch",replay), patch("assets.fetch",replay), patch("media.fetch") as film, closing(
+                    Session(url,"compatible",BUNDLE/"hive-page",width=width,height=800)) as session:
+                page = session.render()
+                snapshot(row,session,page,width)
+                row["same_png"] = reference == (OUT / (row["name"] + ".png")).read_bytes()
+                card = next((r for r in page["runs"] if r["kind"]=="image" and r["image"]=="thumb.png"),None)
+                opened = session.click(card["target"]) if card and card["target"]>=0 else {}
+                row["click"] = opened.get("title")=="Clicked" and opened.get("follow")==url+"rabbit320.mp4"
+                if not row["same_png"] or not row["click"] or page["scriptErrors"] or "thumb.png" not in page["images"]:
+                    row["failure"] = "scripted thumbnail mismatch"
+                film.assert_not_called()
     except Exception as exc:
         row["failure"] = type(exc).__name__
 

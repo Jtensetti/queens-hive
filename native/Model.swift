@@ -131,6 +131,20 @@ struct Page: Decodable {
         }
     }
 
+    var emptyNotice: String? {
+        guard provisional != true, (frames?.isEmpty ?? true), !runs.contains(where: { run in
+            if run.kind == "input" || run.kind == "toggle" { return true }
+            if run.kind == "image" && !run.image.isEmpty { return true }
+            return (run.kind == "text" || run.kind == "image") &&
+                !run.data.trimmingCharacters(in:.whitespacesAndNewlines).isEmpty
+        }) else { return nil }
+        if let refusal { return refusal }
+        if httpStatus == 200 && javascript == "blocked-csp" {
+            return "Sidan är tom. Queen’s Hive kunde inte köra skripten med sidans säkerhetsregler. Gå tillbaka eller öppna en annan sida med ⌘L."
+        }
+        return "Queen’s Hive kunde inte visa innehållet på den här sidan. Tryck ⌘R för att försöka igen eller ⌘L för att öppna en annan sida."
+    }
+
     var refusal: String? {
         accessNotice ?? (verificationPrompt ? "Webbplatsen kräver verifiering." : nil)
     }
@@ -180,7 +194,8 @@ enum Policy: String, CaseIterable {
 final class Tab {
     enum HistoryStep { case traverse, load }
 
-    var history = ["hive:home"]
+    private(set) var history = ["hive:home"]
+    private var offsets: [CGFloat] = [0]
     var index = 0
     var requestAddress: String { history[index] }
     // The displayed document always owns its real origin. A redirected
@@ -225,7 +240,7 @@ final class Tab {
            previous.address == requestAddress, response.navigated != true,
            response.documentHistory != nil, let revision = response.documentRevision,
            revision > (previous.documentRevision ?? 0) {
-            history.removeSubrange((index + 1)..<history.endIndex)
+            pruneForward()
             refusals = refusals.filter { $0.key <= index }
         }
         // Wait for the final frame before committing a search redirect.
@@ -264,7 +279,10 @@ final class Tab {
     }
     var mode: Policy = .strict
     var zoom: CGFloat = 1
-    var y: CGFloat = 0
+    var y: CGFloat {
+        get { offsets[index] * zoom }
+        set { offsets[index] = max(0, newValue / zoom) }
+    }
     var sequence = 0
     var loading = false
     var task: Process?
@@ -277,6 +295,12 @@ final class Tab {
     var pendingClick: Int?
     var title: String { page?.title ?? (URL(string: address)?.host ?? "Ny flik") }
 
+    private func pruneForward() {
+        let forward = (index + 1)..<history.endIndex
+        offsets.removeSubrange(forward)
+        history.removeSubrange(forward)
+    }
+
     func visit(_ address: String, replacing: Bool = false) {
         redirectedSearchIndex = nil
         if !refusals.isEmpty && (replacing || requestAddress != address) {
@@ -284,11 +308,12 @@ final class Tab {
             refusals = refusals.filter { $0.key <= last }
         }
         if replacing {
-            history.removeSubrange((index + 1)..<history.endIndex)
+            pruneForward()
             history[index] = address
         } else if requestAddress != address {
-            history.removeSubrange((index + 1)..<history.endIndex)
+            pruneForward()
             history.append(address)
+            offsets.append(0)
             index += 1
         }
         y = 0

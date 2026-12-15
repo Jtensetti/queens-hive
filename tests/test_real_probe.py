@@ -237,6 +237,23 @@ class FailureReport(unittest.TestCase):
 
 
 class MediaEntry(unittest.TestCase):
+    def test_distinguishes_policy_layout_and_source_without_recording_values(self):
+        from real_sites import media_entry
+        url="https://example.test/"
+        html="""<img hidden src="private.png"><img src="//private.test/x">
+                <img src="data:image/png;base64,private"><img srcset="private.png 100w">
+                <script nonce="private">throw 1</script>"""
+        policy="require-trusted-types-for 'script'; trusted-types private; private-unknown value"
+        with patch("browser.fetch",return_value=Reply(html,url,"text/html","","","",True,(policy,))), \
+                patch("assets.fetch") as network:
+            row=media_entry(url)
+        network.assert_not_called()
+        self.assertNotIn("private",str(row))
+        self.assertEqual(row["policy_obstacles"],["require-trusted-types-for","trusted-types","unknown"])
+        self.assertEqual(row["image_sources"],dict(same_origin=1,cross_origin=1,missing=1,data=1,invalid=0))
+        self.assertEqual((row["image_nodes"],row["image_runs"],row["loaded_images"]),(4,3,0))
+        self.assertEqual(row["javascript"],"blocked-csp")
+
     def test_only_aggregate_data_survives(self):
         from real_sites import media_entry
         url="https://example.test/"
