@@ -22,6 +22,35 @@ class MutationObservers(unittest.TestCase):
     def js(self, source):
         self.assertIs(self.page.command(source,"s"),True)
 
+    def test_character_data_edits_use_utf16_and_notify_on_the_original_node(self):
+        self.js("""
+            const text=p.firstChild, observer=new MutationObserver(()=>{});
+            check(text instanceof Text && text instanceof CharacterData && text instanceof Node);
+            check(new Text().data==="" && text.nodeValue==="First" && text.length===5);
+            observer.observe(p,{subtree:true,characterDataOldValue:true,childList:true});
+            text.replaceData(1,3,"🐝");
+            check(text.data==="F🐝t" && text.length===4 && text.substringData(1,2)==="🐝");
+            text.insertData(3,"s");
+            text.deleteData(0,1);
+            text.appendData("!");
+            check(text.nodeValue==="🐝st!" && text.substringData(2,100)==="st!");
+            const tail=text.splitText(2);
+            check(text.data==="🐝" && tail.data==="st!" && tail.previousSibling===text);
+            check(tail instanceof Text && tail.ownerDocument===document && p.textContent==="🐝st!");
+            const records=observer.takeRecords();
+            check(records.length===6 && records[4].type==="childList" && records[4].addedNodes[0]===tail);
+            check(records[0].target===text && records[0].oldValue==="First" && records[5].oldValue==="🐝st!");
+            let errors=0;
+            for (const op of [()=>text.insertData(-1,"x"),()=>text.deleteData(3,1),
+                              ()=>text.splitText(4),()=>text.substringData(8,0)]) {
+                try { op(); } catch(e) { if(e.name==="IndexSizeError") errors++; }
+            }
+            check(errors===4 && !observer.takeRecords().length);
+            text.nodeValue=null;
+            check(text.data==="" && tail.data==="st!");
+            check(document.createTextNode("x") instanceof CharacterData);
+        """)
+
     def test_module_preload_pattern_and_microtask_order(self):
         self.js("""
             new MutationObserver(function(records,observer){

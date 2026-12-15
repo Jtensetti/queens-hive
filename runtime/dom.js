@@ -125,7 +125,7 @@
     }
     function upgradeElement(node, def) {
         const s=state(node);
-        if (!def || s.definition || s.attempted) return;
+        if (!def || s.namespace || s.definition || s.attempted) return;
         s.attempted=true;
         const attrs=Object.entries(s.attrs);
         const frame={node,used:false};
@@ -656,16 +656,32 @@
         }
         return first ? null : found;
     }
+    const dispatching=new WeakSet(), uninitializedEvents=new WeakSet();
+    function initializeEvent(event,type,bubbles,cancelable) {
+        if (dispatching.has(event)) return false;
+        event.type=type;
+        event.bubbles=!!bubbles;
+        event.cancelable=!!cancelable;
+        event.target=null;
+        event.defaultPrevented=event.cancelBubble=event.immediate=false;
+        uninitializedEvents.delete(event);
+        return true;
+    }
     class Event {
         constructor(type, options = {}) {
-            this.type = String(type); this.bubbles = !!options.bubbles; this.cancelable = !!options.cancelable;
-            this.defaultPrevented = false; this.cancelBubble = false;
+            initializeEvent(this,tokenString(type),options?.bubbles,options?.cancelable);
+            this.currentTarget=null;
+            this.composed=!!options?.composed;
+            primordialDefine(this,"isTrusted",{value:false,enumerable:true});
+        }
+        initEvent(type, bubbles=false, cancelable=false) {
+            if (!arguments.length) throw new TypeError("Event requires a type");
+            initializeEvent(this,tokenString(type),bubbles,cancelable);
         }
         preventDefault() { if (this.cancelable) this.defaultPrevented = true; }
         stopPropagation() { this.cancelBubble = true; }
         stopImmediatePropagation() { this.cancelBubble = this.immediate = true; }
     }
-    const dispatching=new WeakSet();
     class CustomEvent extends Event {
         #detail;
         constructor(type, options={}) {
@@ -673,9 +689,6 @@
             if (options!=null && typeof options!=="object" && typeof options!=="function")
                 throw new TypeError("Expected an event options dictionary");
             super(`${type}`,options ?? {});
-            this.composed=!!options?.composed;
-            this.target=this.currentTarget=null;
-            Object.defineProperty(this,"isTrusted",{value:false,enumerable:true});
             // Components may pass the original click event or cyclic page objects.
             // Keep the value in this realm and preserve object identity.
             this.#detail=options?.detail ?? null;
@@ -683,17 +696,89 @@
         get detail() { return this.#detail; }
         initCustomEvent(type, bubbles=false, cancelable=false, detail=null) {
             if (!arguments.length) throw new TypeError("CustomEvent requires a type");
-            if (dispatching.has(this)) return;
-            this.type=`${type}`;
-            this.bubbles=!!bubbles;
-            this.cancelable=!!cancelable;
-            this.target=null;
-            this.defaultPrevented=this.cancelBubble=this.immediate=false;
-            this.#detail=detail;
+            if (initializeEvent(this,tokenString(type),bubbles,cancelable)) this.#detail=detail;
         }
     }
     Object.defineProperty(CustomEvent.prototype,Symbol.toStringTag,{value:"CustomEvent",configurable:true});
     Object.defineProperty(globalThis,"CustomEvent",{value:CustomEvent,writable:true,configurable:true});
+    function eventView(value) {
+        if (value!=null && value!==globalThis) throw new TypeError("Expected this window");
+        return value ?? null;
+    }
+    class UIEvent extends Event {
+        #view;
+        #detail;
+        constructor(type,options={}) {
+            if (!arguments.length) throw new TypeError("UIEvent requires a type");
+            if (options!=null && typeof options!=="object" && typeof options!=="function")
+                throw new TypeError("Expected an event options dictionary");
+            super(type,options);
+            this.#view=eventView(options?.view);
+            this.#detail=options?.detail|0;
+        }
+        get view() { return this.#view; }
+        get detail() { return this.#detail; }
+        initUIEvent(type,bubbles=false,cancelable=false,view=null,detail=0) {
+            if (!arguments.length) throw new TypeError("UIEvent requires a type");
+            type=tokenString(type);
+            view=eventView(view);
+            detail=detail|0;
+            if (initializeEvent(this,type,bubbles,cancelable)) {
+                this.#view=view;
+                this.#detail=detail;
+            }
+        }
+    }
+    const mouseEvents=new WeakMap();
+    function mouseData(options) {
+        const relatedTarget=options.relatedTarget ?? null;
+        if (relatedTarget!==null && relatedTarget!==globalThis && !(relatedTarget instanceof EventTarget))
+            throw new TypeError("Expected an event target");
+        return {
+            screenX:options.screenX|0, screenY:options.screenY|0,
+            clientX:options.clientX|0, clientY:options.clientY|0,
+            ctrlKey:!!options.ctrlKey, altKey:!!options.altKey,
+            shiftKey:!!options.shiftKey, metaKey:!!options.metaKey,
+            button:options.button<<16>>16, buttons:options.buttons&65535, relatedTarget
+        };
+    }
+    class MouseEvent extends UIEvent {
+        constructor(type,options={}) {
+            if (!arguments.length) throw new TypeError("MouseEvent requires a type");
+            super(type,options);
+            mouseEvents.set(this,mouseData(options ?? {}));
+        }
+        get x() { return this.clientX; }
+        get y() { return this.clientY; }
+        getModifierState(key) {
+            if (!arguments.length) throw new TypeError("Expected a modifier");
+            switch (tokenString(key)) {
+                case "Control": return this.ctrlKey;
+                case "Shift": return this.shiftKey;
+                case "Alt": return this.altKey;
+                case "Meta": return this.metaKey;
+                default: return false;
+            }
+        }
+        initMouseEvent(type,bubbles=false,cancelable=false,view=null,detail=0,
+                       screenX=0,screenY=0,clientX=0,clientY=0,ctrlKey=false,
+                       altKey=false,shiftKey=false,metaKey=false,button=0,relatedTarget=null) {
+            if (!arguments.length) throw new TypeError("MouseEvent requires a type");
+            const data=mouseData({screenX,screenY,clientX,clientY,ctrlKey,altKey,
+                                  shiftKey,metaKey,button,buttons:0,relatedTarget});
+            if (dispatching.has(this)) return;
+            super.initUIEvent(type,bubbles,cancelable,view,detail);
+            mouseEvents.set(this,data);
+        }
+    }
+    for (const key of ["screenX","screenY","clientX","clientY","ctrlKey","altKey",
+                       "shiftKey","metaKey","button","buttons","relatedTarget"])
+        primordialDefine(MouseEvent.prototype,key,{enumerable:true,configurable:true,
+            get() { return weakGet(mouseEvents,this)[key]; }});
+    for (const ctor of [UIEvent,MouseEvent]) {
+        primordialDefine(ctor.prototype,Symbol.toStringTag,{value:ctor.name,configurable:true});
+        primordialDefine(globalThis,ctor.name,{value:ctor,writable:true,configurable:true});
+    }
     class ToggleEvent extends Event {
         constructor(type,options={}) {
             super(type,options ?? {});
@@ -736,7 +821,8 @@
         }
         dispatchEvent(event) {
             if (!(event instanceof Event)) throw new TypeError("Expected an Event");
-            if (dispatching.has(event)) throw new DOMException("Event already dispatching","InvalidStateError");
+            if (uninitializedEvents.has(event) || dispatching.has(event))
+                throw new DOMException("Event not ready for dispatch","InvalidStateError");
             const path = [this];
             for (let p = this.parentNode; p; p = p.parentNode) path.push(p);
             if (path.at(-1) === document) path.push(globalThis);
@@ -1097,9 +1183,10 @@
             const s=state(this);
             if (s.type===9) throw new Error("NotSupportedError");
             const copy=s.type===10 ? new DocumentType(docToken) : s.type===3 ? new TextNode(this.data) :
-                s.type===11 ? new DocumentFragment() : makeElement(this.localName);
+                s.type===11 ? new DocumentFragment() : makeElement(this.localName,undefined,false,s.namespace);
             state(copy).owner=s.owner;
             if (s.type===1) {
+                if (s.namespace) state(copy).namespace=s.namespace;
                 for (const [k,v] of Object.entries(s.attrs)) writeAttribute(copy,k,v);
                 if (s.value!==undefined) state(copy).value=s.value;
                 if (this instanceof HTMLInputElement)
@@ -1253,18 +1340,68 @@
         primordialDefine(Node,name,{value,enumerable:true});
         primordialDefine(Node.prototype,name,{value,enumerable:true});
     }
-    class TextNode extends Node {
-        constructor(value) { super(3); state(this).data=String(value); }
-        get data() { return state(this).data; }
-        set data(value) {
-            const next=String(value), s=state(this), old=s.data;
-            s.data=next; geometry.invalidate(this);
-            mutation(this,"characterData",null,old);
-        }
-        get textContent() { return this.data; }
-        set textContent(value) { this.data = String(value); }
-        get nodeName() { return "#text"; }
+    const textToken=Symbol();
+    function textAt(node,offset) {
+        const data=state(node)?.data;
+        if (typeof data!=="string") throw new TypeError("Expected character data");
+        if (offset>data.length) throw new DOMException("Offset exceeds text length","IndexSizeError");
+        return data;
     }
+    function replaceText(node,offset,count,value) {
+        const old=textAt(node,offset);
+        state(node).data=old.slice(0,offset)+value+old.slice(offset+count);
+        geometry.invalidate(node);
+        mutation(node,"characterData",null,old);
+    }
+    class CharacterData extends Node {
+        constructor(token,value) {
+            if (token!==textToken) throw new TypeError("Illegal constructor");
+            super(3);
+            state(this).data=value;
+        }
+        get data() { return state(this).data; }
+        set data(value) { replaceText(this,0,Infinity,tokenString(value ?? "")); }
+        get length() { return state(this).data.length; }
+        get nodeValue() { return this.data; }
+        set nodeValue(value) { this.data=value; }
+        get textContent() { return this.data; }
+        set textContent(value) { this.data=value; }
+        substringData(offset,count) {
+            if (arguments.length<2) throw new TypeError("Expected offset and count");
+            offset>>>=0; count>>>=0;
+            return textAt(this,offset).slice(offset,offset+count);
+        }
+        appendData(value) {
+            if (!arguments.length) throw new TypeError("Expected data");
+            const text=tokenString(value);
+            replaceText(this,state(this).data.length,0,text);
+        }
+        insertData(offset,value) {
+            if (arguments.length<2) throw new TypeError("Expected offset and data");
+            replaceText(this,offset>>>0,0,tokenString(value));
+        }
+        deleteData(offset,count) {
+            if (arguments.length<2) throw new TypeError("Expected offset and count");
+            replaceText(this,offset>>>0,count>>>0,"");
+        }
+        replaceData(offset,count,value) {
+            if (arguments.length<3) throw new TypeError("Expected offset, count and data");
+            replaceText(this,offset>>>0,count>>>0,tokenString(value));
+        }
+    }
+    const TextNode=class Text extends CharacterData {
+        constructor(value="") { super(textToken,tokenString(value)); }
+        get nodeName() { return "#text"; }
+        splitText(offset) {
+            if (!arguments.length) throw new TypeError("Expected offset");
+            offset>>>=0;
+            const data=textAt(this,offset), tail=new TextNode(data.slice(offset)), s=state(this);
+            state(tail).owner=s.owner;
+            if (s.parent) s.parent.insertBefore(tail,sibling(this,1));
+            replaceText(this,offset,Infinity,"");
+            return tail;
+        }
+    };
     function cssStyle(node) {
         const read = () => Object.fromEntries((node.getAttribute("style") || "").split(";").flatMap(d=>{
             const i=d.indexOf(":"); return i<1 ? [] : [[d.slice(0,i).trim(),d.slice(i+1).trim()]];
@@ -1500,7 +1637,8 @@
     // DOM local names permit a wider suffix after an ASCII letter.
     // https://dom.spec.whatwg.org/#valid-element-local-name
     const validElementName=/^(?:[A-Za-z][^\0\t\n\f\r />]*|[:_\u0080-\u{10ffff}][A-Za-z0-9._:\u0080-\u{10ffff}-]*)$/u;
-    const tagNames=new Map();
+    const tagNames=new Map(), htmlNamespace="http://www.w3.org/1999/xhtml";
+    const svgNamespace="http://www.w3.org/2000/svg", mathNamespace="http://www.w3.org/1998/Math/MathML";
     function tagInfo(name,validate=false) {
         const known=tagNames.get(name);
         if (known) return known;
@@ -1531,7 +1669,7 @@
             // rewrite with assignment or Object.defineProperty.
             primordialDefines(this,{
                 localName:{value:info.local,enumerable:true},
-                tagName:{value:info.upper,enumerable:true}
+                tagName:{value:new.target===SVGElement ? info.local : info.upper,enumerable:true}
             });
             const own=state(this);
             own.id=id;
@@ -1579,6 +1717,8 @@
             return s.internals=Object.freeze({states:new Set()});
         }
         get nodeName() { return this.tagName; }
+        get namespaceURI() { return state(this).namespace ?? htmlNamespace; }
+        get prefix() { return null; }
         get dataset() { return state(this).dataset ??= dataMap(this); }
         getAttribute(k) { return state(this).attrs[attributeName(k)] ?? null; }
         hasAttribute(k) { return this.getAttribute(k)!==null; }
@@ -1997,6 +2137,23 @@
         try { return new PageURL(value,state(node).owner.baseURI).href; }
         catch (_) { return value; }
     }
+    class HTMLCanvasElement extends Element {
+        constructor(token,id) {
+            if (token!==inputToken) throw new TypeError("Illegal constructor");
+            super("canvas",id);
+        }
+        get width() { return imageDimension(state(this).attrs.width,300); }
+        set width(value) { invoke(setAttribute,this,["width",value>>>0]); }
+        get height() { return imageDimension(state(this).attrs.height,150); }
+        set height(value) { invoke(setAttribute,this,["height",value>>>0]); }
+        getContext(contextId) {
+            if (!arguments.length || !(this instanceof HTMLCanvasElement))
+                throw new TypeError("Expected canvas and context identifier");
+            tokenString(contextId);
+            // No canvas bitmap backend is available in this realm.
+            return null;
+        }
+    }
     class HTMLVideoElement extends Element {
         constructor(token,id) {
             if (token!==inputToken) throw new TypeError("Illegal constructor");
@@ -2045,9 +2202,9 @@
         get height() { return imageDimension(state(this).attrs.height); }
         set height(value) { invoke(setAttribute,this,["height",value>>>0]); }
     }
-    function imageDimension(value) {
+    function imageDimension(value,fallback=0) {
         const n=parseInt(value,10);
-        return n>=0 && n<=4294967295 ? n : 0;
+        return n>=0 && n<=4294967295 ? n : fallback;
     }
     function Image(width=undefined,height=undefined) {
         if (!new.target) throw new TypeError("Expected new Image()");
@@ -2104,9 +2261,23 @@
         get text() { return this.textContent; }
         set text(_) { rejectString(); }
     }
-    function makeElement(tag,id,validate=false) {
+    class SVGElement extends Element {
+        constructor(token,tag,id) {
+            if (token!==inputToken) throw new TypeError("Illegal constructor");
+            super(tag,id);
+            state(this).namespace=svgNamespace;
+        }
+        get ownerSVGElement() {
+            for (let n=state(this).parent;n;n=state(n).parent)
+                if (state(n).namespace===svgNamespace && state(n).tag==="svg") return n;
+            return null;
+        }
+    }
+    function makeElement(tag,id,validate=false,namespace=htmlNamespace) {
         tag=tagInfo(String(tag),validate).local;
         if (tag==="script" && lockParserSinks) return new LockedScriptElement(tag,id);
+        if (namespace===svgNamespace) return new SVGElement(inputToken,tag,id);
+        if (tag==="canvas") return new HTMLCanvasElement(inputToken,id);
         if (tag==="video") return new HTMLVideoElement(inputToken,id);
         if (tag==="source") return new HTMLSourceElement(inputToken,id);
         if (tag==="img") return new HTMLImageElement(inputToken,id);
@@ -2192,7 +2363,8 @@
         // A label can be outside an inactive panel. Check again when
         // forwarding native clicks, while preserving scripted .click().
         if (fromCanvas && inactiveForUser(n)) return false;
-        const event=new Event("click",{bubbles:true,cancelable:true});
+        const event=new MouseEvent("click",{bubbles:true,cancelable:true,composed:true,
+                                            view:globalThis,detail:fromCanvas ? 1 : 0});
         if (!isCheckable(n)) {
             const button=n.closest?.("button,input");
             if (button && popoverButton(button)) {
@@ -2287,6 +2459,12 @@
             return doc;
         }
     }
+    function createHTMLElement(owner,tag) {
+        const n=makeElement(tag,undefined,true);
+        state(n).owner=owner;
+        if (owner===document) upgradeElement(n,definitions.get(n.localName));
+        return n;
+    }
     class Document extends Node {
         constructor() {super(9); this.readyState="loading";}
         get implementation() { return state(this).implementation ??= new DOMImplementation(docToken); }
@@ -2319,14 +2497,45 @@
             return null;
         }
         createDocumentFragment() { const n=new DocumentFragment(); state(n).owner=this; return n; }
+        createEvent(name) {
+            if (!arguments.length) throw new TypeError("Expected an event interface");
+            let event;
+            switch (attributeName(tokenString(name))) {
+                case "event": case "events": case "htmlevents": event=new Event(""); break;
+                case "customevent": event=new CustomEvent(""); break;
+                case "uievent": case "uievents": event=new UIEvent(""); break;
+                case "mouseevent": case "mouseevents": event=new MouseEvent(""); break;
+                default: throw new DOMException("Unsupported event interface","NotSupportedError");
+            }
+            uninitializedEvents.add(event);
+            return event;
+        }
         createElement(tag) {
             if (!arguments.length) throw new TypeError("Expected an element name");
-            const n=makeElement(tokenString(tag),undefined,true);
+            return createHTMLElement(this,tokenString(tag));
+        }
+        createElementNS(namespace,qualifiedName) {
+            if (arguments.length<2) throw new TypeError("Expected a namespace and element name");
+            const ns=namespace==null ? "" : tokenString(namespace);
+            const name=tokenString(qualifiedName), colon=name.indexOf(":");
+            if (!validElementName.test(name) || colon===0 || name.endsWith(":"))
+                throw new DOMException("Invalid element name","InvalidCharacterError");
+            const prefix=colon<0 ? null : name.slice(0,colon);
+            if ((prefix && !ns) || (prefix==="xml" && ns!=="http://www.w3.org/XML/1998/namespace") ||
+                    ((name==="xmlns" || prefix==="xmlns") !== (ns==="http://www.w3.org/2000/xmlns/")))
+                throw new DOMException("Invalid namespace","NamespaceError");
+            // The snapshot transports unqualified, ASCII-folded HTML names.
+            // Never project a foreign or case-sensitive name onto an active HTML tag.
+            if (ns!==htmlNamespace || prefix || /[A-Z]/.test(name))
+                throw new DOMException("Unsupported element namespace or spelling","NotSupportedError");
+            return createHTMLElement(this,name);
+        }
+        createTextNode(s) {
+            if (!arguments.length) throw new TypeError("Expected text");
+            const n=new TextNode(tokenString(s));
             state(n).owner=this;
-            if (this===document) upgradeElement(n,definitions.get(n.localName));
             return n;
         }
-        createTextNode(s) { const n=new TextNode(s); state(n).owner=this; return n; }
     }
     const parsers=new WeakSet();
     class DOMParser {
@@ -2421,15 +2630,23 @@
         get previousElementSibling() { return sibling(this,-1,true); },
         get nextElementSibling() { return sibling(this,1,true); }
     });
-    for (const ctor of [Element,TextNode])
+    for (const ctor of [Element,CharacterData])
         Object.defineProperties(ctor.prototype,siblingTraversal);
-    function unpack(row) {
+    function unpack(row,namespace=htmlNamespace) {
         if(typeof row==="string") return new TextNode(row);
-        const [id,tag,attrs,kids]=row, n=makeElement(tag,id);
+        const [id,tag,attrs,kids]=row;
+        if (namespace===htmlNamespace) {
+            if (tag==="svg") namespace=svgNamespace;
+            if (tag==="math") namespace=mathNamespace;
+        }
+        const n=makeElement(tag,id,false,namespace);
+        if (namespace!==htmlNamespace) state(n).namespace=namespace;
+        if (namespace===svgNamespace && (tag==="foreignobject" || tag==="title" || tag==="desc"))
+            namespace=htmlNamespace;
         nextId=Math.max(nextId,id+1);
         if (tag==="script") parserScripts.set(id,n);
         for(const [k,v] of Object.entries(attrs)) n.setAttribute(k,v);
-        for(const k of kids) (state(n).content ?? n).appendChild(unpack(k));
+        for(const k of kids) (state(n).content ?? n).appendChild(unpack(k,namespace));
         // Collect candidates without spending the actual navigation queue.
         // Connection and srcdoc are only authoritative after the complete
         // parser tree, including template contents, has been reconstructed.
@@ -2486,7 +2703,7 @@
     const PageURL=URL;
     function scheduleFrame(node) {
         const s=state(node);
-        if (!s.connected || s.owner!==document || !s.attrs.src || s.attrs.srcdoc!=null) {
+        if (s.namespace || !s.connected || s.owner!==document || !s.attrs.src || s.attrs.srcdoc!=null) {
             pendingFrames.delete(node);
             s.frameURL=undefined;
             return;
@@ -3493,7 +3710,7 @@
         return proxy;
     }
     Object.assign(globalThis,{requestAnimationFrame,cancelAnimationFrame,setTimeout,clearTimeout,btoa,atob,DOMTokenList,
-        HTMLImageElement,Image,HTMLVideoElement,HTMLSourceElement});
+        HTMLImageElement,Image,HTMLVideoElement,HTMLSourceElement,HTMLCanvasElement,CharacterData,Text:TextNode,SVGElement});
     for (const k of ["addEventListener","removeEventListener","dispatchEvent"])
         globalThis[k]=EventTarget.prototype[k].bind(globalThis);
     Object.assign(globalThis,{window:globalThis,self:globalThis,parent:globalThis,customElements,Node,Element,HTMLElement:Element,HTMLInputElement,HTMLFormElement,HTMLIFrameElement,HTMLScriptElement,Document,DocumentType,DOMImplementation,DOMParser,DocumentFragment,Event,EventTarget,Request,Response,fetch,XMLHttpRequest,

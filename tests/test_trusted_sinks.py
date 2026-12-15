@@ -20,6 +20,40 @@ class TrustedSinks(unittest.TestCase):
             network.assert_not_called()
             return page
 
+    def test_xhtml_factory_keeps_the_document_and_script_restrictions(self):
+        body = """<title>before</title><svg><path></path></svg><script nonce="Y29kZQ==">
+        const html="http://www.w3.org/1999/xhtml";
+        const path=document.querySelector("path").cloneNode();
+        if (path.namespaceURI!=="http://www.w3.org/2000/svg") throw Error();
+        const box=document.createElementNS(html,"div");
+        box.style.opacity="0.5";
+        if (box.namespaceURI!==html || box.prefix!==null || box.localName!=="div" ||
+            box.tagName!=="DIV" || box.style.opacity!=="0.5") throw Error();
+        const detached=document.implementation.createHTMLDocument();
+        const video=detached.createElementNS(html,"video");
+        if (video.ownerDocument!==detached || !(video instanceof HTMLVideoElement)) throw Error();
+        const script=document.createElementNS(html,"script");
+        for (const op of [()=>script.src="bad.js",()=>script.text="bad",
+                          ()=>script.cloneNode().setAttribute("src","bad.js"),
+                          ()=>document.createElementNS(html,"iframe").srcdoc="bad"]) {
+            let blocked=false;
+            try { op(); } catch(e) { blocked=e instanceof TypeError; }
+            if (!blocked) throw Error();
+        }
+        for (const [args,error] of [
+            [[html],"TypeError"], [[html,"bad name"],"InvalidCharacterError"],
+            [[null,"x:script"],"NamespaceError"], [[html,"xml:lang"],"NamespaceError"],
+            [["urn:other","script"],"NotSupportedError"], [[html,"SCRIPT"],"NotSupportedError"]
+        ]) {
+            let rejected=false;
+            try { document.createElementNS(...args); } catch(e) { rejected=e.name===error; }
+            if (!rejected) throw Error();
+        }
+        document.title="ready";
+        </script>"""
+        page=self.open(body,POLICY)
+        self.assertEqual((page["javascript"],page["title"],page["scriptErrors"]),("active","ready",0))
+
     def test_locked_sinks_preserve_safe_dom_and_reject_strings(self):
         html = """<title>before</title><p id="status">initial</p>
         <script nonce="Y29kZQ==">

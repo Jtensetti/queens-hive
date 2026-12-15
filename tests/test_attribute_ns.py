@@ -6,7 +6,8 @@ from script import Realm
 
 SITE = "https://library.test/"
 HTML = """<!doctype html><html><head><style>.wide{width:93px}</style></head>
-<body><div class="tile" id="box"></div><svg><g class="a"></g></svg></body></html>"""
+<body><div class="tile" id="box"></div><svg><g class="a"></g>
+<foreignObject><p>HTML</p></foreignObject></svg></body></html>"""
 SCRIPT = """
 const check = ok => { if (!ok) throw Error("check failed") };
 const box = document.getElementById("box");
@@ -39,6 +40,22 @@ class AttributeNS(unittest.TestCase):
             const records=observer.takeRecords();
             check(records.length===3 && records.every(r=>r.attributeNamespace===null));
             check(records.map(r=>r.oldValue).join()==="tile,box,wide");
+        """)
+
+    def test_parsed_svg_keeps_namespace_and_owner_across_clone_and_move(self):
+        self.execute("""
+            const root=document.querySelector("svg"), group=root.firstElementChild;
+            check(root instanceof SVGElement && group instanceof SVGElement && group instanceof Element);
+            check(!(box instanceof SVGElement) && !root.ownerSVGElement && group.ownerSVGElement===root);
+            check(group.tagName==="g" && group.namespaceURI==="http://www.w3.org/2000/svg");
+            const paragraph=root.querySelector("p");
+            check(!(paragraph instanceof SVGElement) && paragraph.namespaceURI===box.namespaceURI);
+            const clone=root.cloneNode(true), child=clone.firstElementChild;
+            check(child instanceof SVGElement && child.ownerSVGElement===clone);
+            child.remove();
+            check(child.ownerSVGElement===null && child.namespaceURI===group.namespaceURI);
+            root.appendChild(child);
+            check(child.ownerSVGElement===root && child.matches(".a"));
         """)
 
     def test_exact_case_empty_namespace_clone_and_dataset(self):

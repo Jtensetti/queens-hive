@@ -299,7 +299,7 @@ final class Probe {
         let path = URL(fileURLWithPath:".build/filter-frames.json")
         guard let data = try? Data(contentsOf:path),
               let frames = try? JSONDecoder().decode([Page].self,from:data),
-              frames.count == 14 else { fail("Missing packaged controls") }
+              frames.count == 16 else { fail("Missing packaged controls") }
         let scroll = NSScrollView(frame:NSRect(x:0,y:0,width:390,height:190))
         let preview = Canvas()
         scroll.documentView = preview
@@ -452,6 +452,21 @@ final class Probe {
             fail("Padding did not dispatch to the anchor or masked its child")
         }
         print("PASS link padding, sibling margin, one Tab stop, grid and nested click targets at 390 points")
+
+        for page in frames[14...15] {
+            preview.show(page.runs,images:page.images,scale:1)
+            guard let card = page.runs.first(where: { $0.marginTop == -80 }),
+                  let box = preview.linkBounds(for:card,below:0),
+                  (90...150).contains(box.minY) else { fail("Missing overlap over image") }
+            let x = box.minX+6
+            sampleColor(x,box.minY-8,0,0,0,"exposed image")
+            sampleColor(x,box.minY+6,255,235,35,"overlapping card")
+            followed.removeAll()
+            tap(x,box.minY-8)
+            tap(x,box.minY+6)
+            guard followed == ["https://library.test/cover",firstURL] else { fail("Overlapping click targets") }
+        }
+        print("PASS card background and hit order across cover and inline images")
 
         var movies: [String] = []
         var movieNodes: [Int] = []

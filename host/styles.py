@@ -1,12 +1,13 @@
 """Bounded preprocessing for screen styles before Bee computes the cascade."""
 from itertools import islice
 import re
+from css_declarations import declarations as _declarations
 from sibling_spacing import SiblingSpacing
 
 PROPERTIES = set("""display visibility grid-template-columns gap row-gap column-gap grid-gap grid-column-gap
 grid-row-gap flex-direction flex-wrap flex flex-grow font-family font-weight font-style font-size
 white-space text-align text-decoration text-decoration-line list-style list-style-type color
-background background-color padding width height aspect-ratio""".split())
+background background-color padding margin margin-top width height aspect-ratio""".split())
 NUM = r"(?:\d{1,5}(?:\.\d{1,4})?|\.\d{1,4})"
 LENGTH = re.compile(rf"({NUM})(px|rem|em)")
 FONT_LENGTH = re.compile(rf"({NUM})(px|rem|vw)",re.ASCII)
@@ -95,31 +96,6 @@ def _background(key, value):
     if value in ("initial","unset","revert") or (key=="background" and value=="none"):
         return "transparent"
     return _color(value)
-
-
-def _declarations(text):
-    """Keep semicolons in strings and functions (including data URLs) in their value."""
-    if not any(ch in text for ch in ("(", "'", '"', "\\", "/*")):
-        return text.split(";")
-    parts = []
-    start = depth = 0
-    quote = None
-    for token in re.finditer(r"""\\.|/\*|\*/|['"();]""", text, re.S):
-        mark = token[0]
-        if quote:
-            if mark==quote:
-                quote = None
-        elif mark in ("'", '"', "/*"):
-            quote = "*/" if mark=="/*" else mark
-        elif mark=="(":
-            depth += 1
-        elif mark==")" and depth:
-            depth -= 1
-        elif mark==";" and depth==0:
-            parts.append(text[start:token.start()])
-            start = token.end()
-    parts.append(text[start:])
-    return parts
 
 
 def inline_backgrounds(style: str) -> str:
@@ -343,8 +319,9 @@ def properties(text, variables, width, resolved=None, paint=None):
         if key=="text-decoration":
             key="text-decoration-line"
         background = key in ("background","background-color")
+        margin_important = IMPORTANT.search(val) if key in ("margin", "margin-top") else None
         if not background:
-            val = val.replace("!important","").strip()
+            val = (val[:margin_important.start()] if margin_important else val.replace("!important","")).strip()
         expression = val
         if "var(" in val.lower():
             # A utility sheet often uses the same palette in many rules.
@@ -384,6 +361,23 @@ def properties(text, variables, width, resolved=None, paint=None):
                     v=="0" or re.fullmatch(rf"{NUM}(?:px|rem)",v,re.ASCII) for v in values):
                 continue
             val = " ".join(values)
+        if key in ("margin", "margin-top"):
+            if not margin_important and result.get("margin-top","").endswith("!"):
+                continue
+            # Preserve one bounded block offset. Horizontal margins and
+            # margin collapse remain outside this compact painter.
+            raw = val.lower().split()[0] if key=="margin" and val.split() else val.lower()
+            match = re.fullmatch(rf"([+-]?{NUM})(px|rem)",raw,re.ASCII)
+            if raw=="0":
+                number = 0.0
+            elif match:
+                number = float(match[1]) * (16 if match[2]=="rem" else 1)
+            else:
+                continue
+            if not -2048 <= number <= 2048:
+                continue
+            key = "margin-top"
+            val = f"{number:.4f}".rstrip("0").rstrip(".") + ("!" if margin_important else "")
         if key=="font-size":
             val = font_size(val,width)
         if key in ("gap","column-gap","row-gap","grid-template-columns"):
@@ -555,6 +549,51 @@ def _root_variables(rules, root=None):
 _SCOPE = re.compile(r"([a-zA-Z][\w-]*)?([.#][\w-]+)?")
 _COLOR_USE = re.compile(r"(?:^|;)\s*(?:background(?:-color)?|color)\s*:\s*([^;]{1,512})(?=;|$)",re.I)
 _COLOR_VARIABLE = re.compile(r"var\(\s*(--[\w-]+)",re.I)
+
+_OFFSET_SCOPE = re.compile(r"(?:[a-zA-Z][\w-]*)?(?:[.#][\w-]+)*")
+
+
+def _top_offsets(rules, nodes):
+    """Resolve bounded top margins for simple compounds outside the Bee wire."""
+    compiled = []
+    for (order,selector),props in sorted(rules.items()):
+        value = props.pop("margin-top",None)
+        if value is None or not _OFFSET_SCOPE.fullmatch(selector) or not selector:
+            continue
+        important = value.endswith("!")
+        try:
+            offset = float(value.removesuffix("!"))
+        except ValueError:
+            continue
+        tokens = _CSS_TOKENS.findall(selector)
+        rank = sum(100 if prefix=="#" else 10 if prefix=="." else 1 for prefix,_ in tokens)
+        compiled.append((bool(important),rank,order,tokens,offset))
+    inline_nodes = {i for i,node in enumerate(nodes) if "margin" in node["style"].lower()}
+    if not compiled and not inline_nodes:
+        return {}
+    winners = {}
+    cost = 0
+    for i,node in enumerate(nodes):
+        names = set(node["classes"])
+        for important,rank,order,tokens,offset in compiled:
+            cost += len(tokens)
+            if cost>32768:
+                return {}
+            if not all(name.lower()==node["tag"] if not prefix else
+                       name==node["ident"] if prefix=="#" else name in names
+                       for prefix,name in tokens):
+                continue
+            priority = important,rank,order
+            if i not in winners or priority>=winners[i][0]:
+                winners[i] = priority,offset
+        inline = properties(node["style"],{},1280).get("margin-top") if i in inline_nodes else None
+        if inline is not None:
+            important = inline.endswith("!")
+            offset = float(inline.removesuffix("!"))
+            priority = important,1000,1 << 30
+            if i not in winners or priority>=winners[i][0]:
+                winners[i] = priority,offset
+    return winners
 
 
 def _local_colors(rules, nodes, root, palette, selectors):
@@ -911,8 +950,8 @@ def prepare(css, nodes, width, palette=None, margins=None, columns=None, *, root
             paint = _local_colors(rules,nodes,variables,palette,selectors)
     resolved = {}
     for index,(header,body) in enumerate(rules):
-        if spacing is not None and ">" in header:
-            spacing.add(header,body)
+        if spacing is not None and (">" in header or "+" in header or "~" in header):
+            spacing.add(header,body,variables,order=index)
         admitted = None
         lowered = body.lower() if wrapping is not None or paint else ""
         inspect_row = wrapping is not None and any(k in lowered for k in ("flex","width","gap","display","--"))
@@ -939,13 +978,17 @@ def prepare(css, nodes, width, palette=None, margins=None, columns=None, *, root
             # with the same selector, or vice versa.
             if props:
                 previous, old = merged.pop(sel,(None,{}))
+                incoming = props
+                if (old.get("margin-top","").endswith("!") and "margin-top" in props
+                        and not props["margin-top"].endswith("!")):
+                    incoming = {key:value for key,value in props.items() if key!="margin-top"}
                 # Compact repeated selectors for admission, but preserve the
                 # last source position of each surviving declaration.
                 if old and previous != index:
                     if sel not in positions:
                         positions[sel] = dict.fromkeys(old,previous)
-                    positions[sel].update(dict.fromkeys(props,index))
-                old.update(props)
+                    positions[sel].update(dict.fromkeys(incoming,index))
+                old.update(incoming)
                 merged[sel] = index,old
             if background:
                 backgrounds.pop(sel,None)
@@ -1016,14 +1059,16 @@ def prepare(css, nodes, width, palette=None, margins=None, columns=None, *, root
         for index,props in earlier.items():
             out[index,sel] = props | out.get((index,sel),{})
         budget -= cost
+    offsets = _top_offsets(out,nodes) if margins is not None else {}
     if wrapping:
         columns.update(_wrapping_rows(wrapping,nodes))
     if spacing is not None:
-        margins.update(spacing.resolve(nodes))
+        margins.update({i:value for i,(_,value) in offsets.items()})
+        margins.update(spacing.resolve(nodes,offsets))
     if root_marker is not None:
         i = root[0]
         nodes[i] = dict(nodes[i],classes=[*nodes[i]["classes"],root_marker])
-    return "".join(encode(sel,out[i,sel]) for i,sel in sorted(out,key=lambda item:item[0])),responsive
+    return "".join(encode(sel,out[i,sel]) for i,sel in sorted(out,key=lambda item:item[0]) if out[i,sel]),responsive
 
 
 # This is a separate allow-list from the painter. The isolated script process

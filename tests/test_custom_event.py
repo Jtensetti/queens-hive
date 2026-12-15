@@ -34,6 +34,41 @@ class CustomEvents(unittest.TestCase):
         doc=Document.from_snapshot(URL,snap)
         self.assertTrue(any(attrs.get("id")=="out" and kids==["passed"] for _,_,attrs,kids in doc.dom))
 
+    def test_create_event_requires_initialization_and_resets_cancellation(self):
+        self.check_script("""
+            for (const name of ["Event","EVENTS","HTMLEvents"]) {
+                const e=document.createEvent(name);
+                check(e instanceof Event && e.type==="" && !e.bubbles && !e.cancelable);
+                check(e.target===null && !e.composed && !Reflect.set(e,"isTrusted",true));
+                let rejected=false;
+                try { pager.dispatchEvent(e); } catch (err) { rejected=err.name==="InvalidStateError"; }
+                check(rejected);
+                e.initEvent("open",true,true);
+                let received=0;
+                parentNode.addEventListener("open",ev=>{
+                    ev.initEvent("ignored");
+                    check(ev.type==="open" && ev.target===pager);
+                    ev.preventDefault();
+                    received++;
+                },{once:true});
+                check(!pager.dispatchEvent(e) && e.defaultPrevented && received===1);
+                e.initEvent("close");
+                check(!e.defaultPrevented && !e.bubbles && !e.cancelable && e.target===null);
+                check(pager.dispatchEvent(e));
+            }
+            const event=document.createEvent("customEvent"), data={page:2};
+            check(event instanceof CustomEvent && event.detail===null);
+            event.initCustomEvent("change",false,true,data);
+            check(pager.dispatchEvent(event) && event.detail===data);
+            event.initEvent("");
+            check(event.detail===data && pager.dispatchEvent(event));
+            let errors=0;
+            try { document.createEvent("unknown"); } catch (e) { if(e.name==="NotSupportedError") errors++; }
+            try { document.createEvent(); } catch (e) { if(e instanceof TypeError) errors++; }
+            try { event.initEvent(); } catch (e) { if(e instanceof TypeError) errors++; }
+            check(errors===3);
+        """)
+
     def test_pagination_event_carries_original_click(self):
         self.check_script("""
             let page=1, click, received, bubbled=0;
