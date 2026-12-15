@@ -97,6 +97,7 @@ final class VideoPlayerController: NSObject, NSWindowDelegate {
     var isInline: Bool { inlineHost != nil && window == nil }
     private var file: URL?
     private var player = AVPlayer()
+    private var userMuted = false
     private let picture = AVPlayerLayer()
     private var observers: [NSObjectProtocol] = []
     private let bar = NSStackView()
@@ -319,7 +320,8 @@ final class VideoPlayerController: NSObject, NSWindowDelegate {
 
     /// Takes ownership of the app's temporary MP4, including on failure. The caller
     /// keeps this controller alive and calls close() before locking or terminating.
-    func present(file: URL, from source: NSWindow, inlineIn host: NSView? = nil, frame: CGRect = .zero) {
+    func present(file: URL, from source: NSWindow, inlineIn host: NSView? = nil, frame: CGRect = .zero,
+                 muted: Bool = false) {
         close()
         guard LocalMovie.temporaryFile(file) else { return }
         self.file = file
@@ -356,10 +358,12 @@ final class VideoPlayerController: NSObject, NSWindowDelegate {
         ]
         if player.status == .failed {
             let replacement = AVPlayer()
-            replacement.isMuted = player.isMuted
             replacement.volume = player.volume
             player = replacement
         }
+        // A page may start this clip muted, but cannot undo the user's mute
+        // or silently change the audio preference for the next clip.
+        player.isMuted = userMuted || muted
         updateAudio(notify: false)
         timeline.doubleValue = 0
         timeline.maxValue = 1
@@ -543,6 +547,7 @@ final class VideoPlayerController: NSObject, NSWindowDelegate {
         } else {
             player.isMuted.toggle()
         }
+        userMuted = player.isMuted
         updateAudio()
     }
 

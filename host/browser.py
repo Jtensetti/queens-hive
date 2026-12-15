@@ -1682,6 +1682,8 @@ class Session:
             if r["node"] in videos and r["kind"]=="video":
                 box = json.loads(r["data"])
                 r.update(kind="text",data=media.LABEL+box["name"],videoURL=videos[r["node"]],target=-1,href="")
+                if box["muted"]:
+                    r["videoMuted"] = True
                 if box["height"]:
                     r["mediaHeight"] = box["height"]
                 if box["aspect"]:

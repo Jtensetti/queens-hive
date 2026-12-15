@@ -92,8 +92,10 @@ def insert_controls(tree, model, videos):
         atoms.append(atom)
         if atom["kind"]=="open" and i in videos:
             attrs = tree.dom[i][2]
-            names = [attrs.get(key,"")[:160] for key in ("aria-label","title")]
-            atoms.append(dict(kind="video",node=i,data=json.dumps(names,ensure_ascii=False)))
+            fields = [attrs.get(key,"")[:160] for key in ("aria-label","title")]
+            if tree.video_muted.get(i,"muted" in attrs):
+                fields.append("muted")
+            atoms.append(dict(kind="video",node=i,data=json.dumps(fields,ensure_ascii=False)))
     model["atoms"] = atoms
 
 
@@ -126,6 +128,7 @@ def insert_posters(tree, runs, refs, videos, policy):
         # A failed image leaves the one accessible play action intact.
         image = dict(control, kind="image", visual="poster", image=key, data="")
         del image["videoURL"]
+        image.pop("videoMuted",None)
         painted[-1] = image
         painted.append(control)
     if len(painted) != len(runs):

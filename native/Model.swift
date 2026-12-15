@@ -69,6 +69,7 @@ struct Run: Decodable {
     var controlLabel: String? = nil
     var submitTarget: Int? = nil
     let videoURL: String?
+    var videoMuted: Bool? = nil
     let banner: Int?
     let visual, accent: String?
     let menu: [PageLink]?

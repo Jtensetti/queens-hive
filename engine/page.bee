@@ -9,7 +9,8 @@ record Rule { keys: List[Text], selectors: List[Selector], props: Dict[Text, Tex
 record Match { rank: Int, props: Dict[Text, Text] }
 record Track { owner: Int, child: Int, row: Int, column: Int, cols: Int, offset: Int, weight: Int, units: Int, beforePixels: Int, pixels: Int, totalPixels: Int, beforePercent: Int, percent: Int, totalPercent: Int, gap: Text, rowgap: Text }
 record Tracks { order: Dict[Text, Int], fractionEnds: List[Int], pixelEnds: List[Int], percentEnds: List[Int], gap: Text, rowgap: Text }
-record VideoBox { height: Text, aspect: Text, name: Text }
+record VideoBox { height: Text, aspect: Text }
+record VideoControl { height: Text, aspect: Text, name: Text, muted: Bool }
 record Style { clipped: Bool, visibility: Text, mediaWidth: Text, videoBox: VideoBox, padding: Text, marker: Text, editable: Bool, tag: Text, display: Text, background: Text, color: Text, weight: Text, slant: Text, lines: Int, size: Text, href: Text, family: Text, whitespace: Text, align: Text, ordinal: Int, hidden: Bool, ident: Text, ref: Int, listener: Bool, columns: Text, direction: Text, gap: Text, rowgap: Text, grow: Text }
 record Run { mediaWidth: Text, linkBox: Text, node: Int, background: Text, backgroundEnd: Bool, kind: Text, data: Text, href: Text, color: Text, size: Text, bold: Bool, medium: Bool, italic: Bool, textLines: Int, mono: Bool, pre: Bool, anchor: Text, indent: Int, align: Text, family: Text, image: Text, target: Int, tracks: List[Track] }
 
@@ -147,7 +148,7 @@ fn media_width(tag: Text, inline: Dict[Text, Text], ms: List[Match]) -> Text =
     if tag != "img" and tag != "video" then ""
     else quiet(inline["width"] ?? property(ms, "width", inline["-qh-source-width"] ?? (inline["-qh-media-width"] ?? "")))
 
-let empty_video = VideoBox(height:"", aspect:"", name:"")
+let empty_video = VideoBox(height:"", aspect:"")
 
 fn video_box(inline: Dict[Text, Text], ms: List[Match]) -> VideoBox =
     let w = inline["-qh-media-width"] ?? ""
@@ -155,7 +156,7 @@ fn video_box(inline: Dict[Text, Text], ms: List[Match]) -> VideoBox =
     let intrinsic = if w != "" and h != "" then (cut_text(w,"px")[0] ?? "") + "/" + (cut_text(h,"px")[0] ?? "") else ""
     let ratio = quiet(inline["aspect-ratio"] ?? property(ms, "aspect-ratio", intrinsic))
     let height = quiet(inline["height"] ?? property(ms, "height", h))
-    VideoBox(name: "", height: if height == "auto" then "" else height, aspect: if ratio == "auto" then "" else stitch(layout.words(ratio), ""))
+    VideoBox(height: if height == "auto" then "" else height, aspect: if ratio == "auto" then "" else stitch(layout.words(ratio), ""))
 
 fn clipped_link(e: Element, ms: List[Match], inline: Dict[Text, Text]) -> Bool =
     e.tag == "a" and e.href != "" and quiet(inline["position"] ?? property(ms, "position", "")) in ["absolute","fixed"] and stitch(layout.words(quiet(inline["clip-path"] ?? property(ms, "clip-path", ""))), "") == "inset(50%)"
@@ -321,11 +322,12 @@ let players = if "video" in kinds then [(doc.atoms[i] ?? empty_atom).node for i 
 
 fn video_control(a: Atom) -> Text =
     let box = (styles[a.node] ?? empty).videoBox
-    let labels: List[Text] = read_json(if a.data == "" then "[]" else a.data)
-    let aria = stitch(layout.words(labels[0] ?? ""), " ")
-    let title = if aria != "" then aria else stitch(layout.words(labels[1] ?? ""), " ")
+    let fields: List[Text] = read_json(if a.data == "" then "[]" else a.data)
+    let aria = stitch(layout.words(fields[0] ?? ""), " ")
+    let title = if aria != "" then aria else stitch(layout.words(fields[1] ?? ""), " ")
     let number = if tally(players) > 1 then " " + spell_value(1 + tally([i for i in players where i < a.node])) else ""
-    write_json(box with {name: number + (if title == "" then "" else ", " + title)})
+    let name = number + (if title == "" then "" else ", " + title)
+    write_json(VideoControl(height: box.height, aspect: box.aspect, name: name, muted: (fields[2] ?? "") == "muted"))
 
 fn paint_atom(a: Atom, k: Text) -> Run =
     let base = paints[a.node] ?? fallback_paint

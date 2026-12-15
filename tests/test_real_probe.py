@@ -311,7 +311,7 @@ class MediaEntry(unittest.TestCase):
                     with patch("real_sites.media_entry",side_effect=visit):
                         rows=media_probes()
                     self.assertEqual(len(calls),2 if changes else 3)
-                    self.assertEqual(calls[-1],("https://www.pornhub.com/",{}))
+                    self.assertEqual(calls[-1],("https://www.pornhub.com/",{"first_card":False}))
                     self.assertNotIn("watch_control",rows["youtube"]["site_results"])
                     if changes:
                         self.assertNotIn("watch_control",rows["youtube"])
@@ -411,3 +411,32 @@ class MediaEntry(unittest.TestCase):
             film.assert_not_called()
         with patch("browser.fetch",side_effect=TimeoutError("private")):
             self.assertEqual(media_entry(url),{"error":"TimeoutError","playback_verified":False})
+
+
+class FirstCardDiagnostics(unittest.TestCase):
+    def probe(self, entry):
+        from real_sites import media_entry
+        home="https://www.pornhub.com/"
+        target=home+"view_video.php?viewkey=test_private"
+        def reply(url,*a,**kw):
+            if url==home:
+                return Reply(entry,url,"text/html","","","")
+            self.assertEqual(url,target)
+            return Reply('<title>private</title><video src="private.mp4"></video>',url,"text/html","","","")
+        with patch("browser.fetch",side_effect=reply) as fetch,patch("media.fetch") as film:
+            row=media_entry(home, first_card=True)
+            self.assertNotIn("private",repr(row))
+            film.assert_not_called()
+            return row["first_card"],fetch.call_count
+
+    def test_only_first_rendered_card_is_measured_without_its_contents(self):
+        row,count=self.probe('<a href="/view_video.php?viewkey=test_private">private</a>'
+                             '<a href="/view_video.php?viewkey=second">second</a>')
+        self.assertEqual((count,row["http"],row["videos"],row["controls"],row["playback_verified"]),(2,200,1,1,False))
+
+    def test_no_retry_or_access_actions(self):
+        for before in ('<p>Verify your age</p>','<p>Sign in to continue</p>',
+                       '<a href="/view_video.php?viewkey=bad&amp;x=private">one</a>'):
+            row,count=self.probe(before+'<a href="/view_video.php?viewkey=test_private">two</a>')
+            self.assertEqual(count,1)
+            self.assertIn(row["stop"],("access","ineligible"))

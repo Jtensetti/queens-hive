@@ -224,6 +224,7 @@ struct VideoSmoke {
         wait("Audio clip did not become playable") { audioItem.status == .readyToPlay }
         precondition(audioItem.asset.tracks(withMediaType:.audio).count == 1)
         let initialMute = audioPlayer.isMuted
+        precondition(initialMute, "A new clip must respect the user's earlier mute")
         let audioEvent = event(46,in:audioPanel)
         audioPanel.sendEvent(event(125,in:audioPanel))
         precondition(abs(audioPlayer.volume - 0.9) < 0.001 && audioPlayer.isMuted == initialMute)
@@ -373,5 +374,23 @@ struct VideoSmoke {
         precondition(!louder())
         print("PASS volume slider, compact speaker menu, accessibility action and playback position")
         print("PASS embedded player, focus, seek, fullscreen round trips and file lifetime")
+
+        try movieWithAudio.write(to:audioFile)
+        controller.present(file:audioFile,from:source,inlineIn:host,frame:rect,muted:true)
+        precondition(layer.player === player && player.isMuted && audio.toolTip == "Slå på ljud")
+        wait("Muted AAC clip did not start") {
+            player.currentItem?.status == .readyToPlay && !expand.isHidden
+        }
+        expand.performClick(nil)
+        guard let mutedPanel = controller.window else { fatalError("Missing muted fullscreen window") }
+        precondition(player.isMuted && abs(player.volume - 0.1) < 0.001)
+        mutedPanel.sendEvent(event(53,in:mutedPanel))
+        precondition(controller.isInline && player.isMuted)
+        controller.close()
+        try movie.write(to:file)
+        controller.present(file:file,from:source)
+        precondition(layer.player === player && !player.isMuted && abs(player.volume - 0.1) < 0.001)
+        controller.close()
+        print("PASS initial muted attribute, fullscreen and independent user audio settings")
     }
 }

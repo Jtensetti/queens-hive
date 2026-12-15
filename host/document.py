@@ -129,6 +129,7 @@ class Document(HTMLParser):
         self.inactive = set()
         self.component_states = {}
         self.form_values = {}
+        self.video_muted = {}
         self.ids = {}
         self.toggles = {}
         self.mixed_inputs = set()
@@ -186,6 +187,10 @@ class Document(HTMLParser):
                                parent=parent, children=[], path=self.stack.copy()))
         if tag == "input" and value is not None:
             self.form_values[ref] = value
+        if tag == "video" and value is not None:
+            if value not in ("muted", "audible"):
+                raise ValueError("Invalid live video state.")
+            self.video_muted[index] = value=="muted"
         if tag == "img" and attrs.get("src") and index not in self.template_content:
             self.images[str(self.stack[-1])] = attrs["src"]
         content = (attrs.get("value", "") if value is None else value) if editable else ""

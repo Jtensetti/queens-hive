@@ -2311,20 +2311,76 @@
             return null;
         }
     }
-    class HTMLVideoElement extends Element {
-        constructor(token,id) {
+    // Report only the MP4 path backed by the native H.264/AAC player.
+    // Format support never authorizes a request or implies autoplay.
+    function videoSupport(type) {
+        if (type.length>256) return "";
+        const [essence,...params]=type.split(";");
+        if (lower(essence.trim())!=="video/mp4") return "";
+        let codecs;
+        for (const param of params) {
+            if (!param.trim()) continue;
+            const key=param.indexOf("=");
+            if (key<1) return "";
+            if (lower(param.slice(0,key).trim())!=="codecs") continue;
+            if (codecs!==undefined) return "";
+            codecs=param.slice(key+1).trim();
+            if (codecs.startsWith('"')) {
+                if (codecs.length<2 || !codecs.endsWith('"')) return "";
+                codecs=codecs.slice(1,-1);
+            } else if (!/^[a-zA-Z0-9.]+$/.test(codecs)) return "";
+        }
+        if (!codecs) return "maybe";
+        let video=false, audio=false;
+        for (const part of codecs.split(",")) {
+            const codec=part.trim();
+            if (!audio && codec==="mp4a.40.2") audio=true;
+            else {
+                // Baseline, Main and High profiles through H.264 level 5.2.
+                const avc=/^avc1\.(?:42|4[dD]|64)[a-fA-F0-9]{2}([a-fA-F0-9]{2})$/.exec(codec);
+                if (video || !avc || ![10,11,12,13,20,21,22,30,31,32,40,41,42,50,51,52].includes(parseInt(avc[1],16)))
+                    return "";
+                video=true;
+            }
+        }
+        return "probably";
+    }
+    class HTMLMediaElement extends Element {
+        constructor(token,tag,id) {
             if (token!==inputToken) throw new TypeError("Illegal constructor");
-            super("video",id);
+            super(tag,id);
+            primordialDefine(state(this),"muted",{value:undefined,writable:true});
+        }
+        canPlayType(type) {
+            const s=state(this);
+            if (!arguments.length || s?.tag!=="video" || s.namespace)
+                throw new TypeError("Expected media element and content type");
+            return videoSupport(tokenString(type));
         }
         get src() { return mediaURL(this,"src"); }
         set src(value) { invoke(setAttribute,this,["src",tokenString(value)]); }
-        get poster() { return mediaURL(this,"poster"); }
-        set poster(value) { invoke(setAttribute,this,["poster",tokenString(value)]); }
+        get defaultMuted() { return state(this).attrs.muted!==undefined; }
+        set defaultMuted(value) {
+            if (value) invoke(setAttribute,this,["muted",""]);
+            else invoke(removeAttribute,this,["muted"]);
+        }
+        get muted() {
+            const s=state(this);
+            return s.muted ?? (s.attrs.muted!==undefined);
+        }
+        set muted(value) { state(this).muted=!!value; }
         get controls() { return state(this).attrs.controls!==undefined; }
         set controls(value) {
             if (value) invoke(setAttribute,this,["controls",""]);
             else invoke(removeAttribute,this,["controls"]);
         }
+    }
+    class HTMLVideoElement extends HTMLMediaElement {
+        constructor(token,id) {
+            super(token,"video",id);
+        }
+        get poster() { return mediaURL(this,"poster"); }
+        set poster(value) { invoke(setAttribute,this,["poster",tokenString(value)]); }
         get width() { return imageDimension(state(this).attrs.width); }
         set width(value) { invoke(setAttribute,this,["width",value>>>0]); }
         get height() { return imageDimension(state(this).attrs.height); }
@@ -2892,7 +2948,11 @@
             if (s.checked) attrs.checked=""; else delete attrs.checked;
         }
         const packed=packChildren(n);
-        const value=s.tag==="input" ? (checkable ? s.attrs.value ?? "on" : s.value ?? s.attrs.value ?? "") : null;
+        let value=null;
+        if (s.tag==="input") value=checkable ? s.attrs.value ?? "on" : s.value ?? s.attrs.value ?? "";
+        // Keep the live property separate from the attribute used by CSS.
+        if (s.tag==="video" && !s.namespace && s.muted!==undefined)
+            value=s.muted ? "muted" : "audible";
         return wireArray([s.id,s.tag,attrs,packed,clickable || snapshotPopoverButton(n,s),value]);
     }
     // Each realm owns only its live document's entries. State objects never
@@ -3907,7 +3967,7 @@
         return proxy;
     }
     Object.assign(globalThis,{requestAnimationFrame,cancelAnimationFrame,setTimeout,clearTimeout,btoa,atob,DOMTokenList,
-        HTMLImageElement,Image,HTMLVideoElement,HTMLSourceElement,HTMLCanvasElement,CharacterData,Text:TextNode,
+        HTMLImageElement,Image,HTMLMediaElement,HTMLVideoElement,HTMLSourceElement,HTMLCanvasElement,CharacterData,Text:TextNode,
         Comment,ProcessingInstruction,CDATASection,SVGElement});
     class Window extends EventTarget {
         constructor() { throw new TypeError("Illegal constructor"); }

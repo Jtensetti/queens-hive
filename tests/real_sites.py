@@ -539,7 +539,29 @@ def source_counts(session, nodes):
     return counts
 
 
-def media_entry(url, *, sample=None):
+def first_card_probe(page, row):
+    # Independent engine diagnostic. Only the Mac test exercises the actual hit.
+    home="https://www.pornhub.com/"
+    if row["http"]!=200 or row["redirected"] or page["address"]!=home:
+        return {"stop":"access"}
+    text=" ".join([page["title"],*(r["data"] for r in page["runs"] if r["kind"]=="text")])
+    words=" ".join(text.casefold().split())
+    if any(prompt in words for prompt in (
+            "verify your age", "confirm your age", "age verification required", "age restricted",
+            "i am 18", "i am over 18", "verifiera din ålder", "bekräfta din ålder",
+            "sign in to continue", "log in to continue", "verify you are human", "captcha")):
+        return {"stop":"access"}
+    prefix=home+"view_video.php?"
+    link=next((r["href"] for r in page["runs"] if r.get("href","").startswith(prefix)),"")
+    if not re.fullmatch(re.escape(prefix)+r"viewkey=[A-Za-z0-9_-]{1,80}",link):
+        return {"stop":"ineligible"}
+    result=media_entry(link)
+    return {k:result[k] for k in ("http","redirected","videos","posters","controls","javascript",
+            "errors","failures","script_requests","script_sources","first_script_limit","playback_verified")
+            if k in result} if "error" not in result else {"stop":"navigation"}
+
+
+def media_entry(url, *, sample=None, first_card=False):
     """Count only. Never persist URLs, titles, DOM, media bytes or account data."""
     session = None
     try:
@@ -590,6 +612,8 @@ def media_entry(url, *, sample=None):
                     posters=sum(t=="video" and bool(a.get("poster")) for _,t,a,_ in dom),
                     controls=sum(bool(r.get("videoURL")) for r in page["runs"]),
                     playback_verified=False)
+        if first_card:
+            row["first_card"]=first_card_probe(page,row)
         if sample and row["site_action"] and not row["redirected"]:
             target=page["siteSearchTemplate"].replace("{searchTerms}",quote(sample,safe=""))
             if origin(target)==origin(url):
@@ -604,14 +628,15 @@ def media_entry(url, *, sample=None):
             session.close()
 
 
-def media_probes():
+def media_probes(*, first_card=False):
     entry = media_entry("https://www.youtube.com/",sample="Big Buck Bunny Blender Foundation")
     results = entry.get("site_results",{})
     # An independent fixed control, never evidence of a click in the results.
     if all(r.get("http")==200 and r.get("redirected") is False and r.get("site_action")
            for r in (entry,results)):
         entry["watch_control"] = media_entry("https://www.youtube.com/watch?v=aqz-KE-bpKQ")
-    return {"youtube":entry,"pornhub":media_entry("https://www.pornhub.com/")}
+    private=media_entry("https://www.pornhub.com/",first_card=first_card)
+    return {"youtube":entry,"pornhub":private}
 
 
 def probe_sites(sites):
@@ -655,8 +680,9 @@ if __name__=="__main__":
         print("Homepage, search, article, Back, second search and distinct article:",
               sum(map(complete_search,tabs.values())), "of", len(tabs))
     event = os.environ.get("GITHUB_EVENT_PATH") if os.environ.get("GITHUB_EVENT_NAME")=="push" else None
-    if args.media_entry or (event and "[media-probe]" in (json.loads(Path(event).read_text()).get("head_commit") or {}).get("message","")):
-        report["media_entry"] = media_probes()
+    message=(json.loads(Path(event).read_text()).get("head_commit") or {}).get("message","") if event else ""
+    if args.media_entry or "[media-probe]" in message:
+        report["media_entry"] = media_probes(first_card="[media-probe]" in message and "[media-first]" in message)
         print("Video entry counts",report["media_entry"],flush=True)
     if args.report:
         args.report.write_text(json.dumps(report,indent=2,ensure_ascii=False)+"\n")

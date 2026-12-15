@@ -989,18 +989,22 @@ final class Browser: NSObject, NSApplicationDelegate, NSWindowDelegate, NSTextFi
                 self.showPageNotice("Videon kunde inte öppnas. Välj en tillgänglig MP4-fil på högst 32 MiB.", in:current)
                 return
             }
+            var muted = false
             if let node {
-                guard current.address == page, let box = self.canvas.videoFrame(node:node,url:url) else {
+                guard current.address == page,
+                      let control = current.page?.runs.first(where: { $0.node == node && $0.videoURL == url }),
+                      let box = self.canvas.videoFrame(node:node,url:url) else {
                     try? FileManager.default.removeItem(at:file)
                     self.videoTarget = nil
                     return
                 }
+                muted = control.videoMuted == true
                 if box.width >= 260 && box.height >= 146 {
-                    self.movie.present(file:file,from:self.window,inlineIn:self.canvas,frame:box)
+                    self.movie.present(file:file,from:self.window,inlineIn:self.canvas,frame:box,muted:muted)
                     return
                 }
             }
-            self.movie.present(file:file,from:self.window)
+            self.movie.present(file:file,from:self.window,muted:muted)
         }
     }
 
