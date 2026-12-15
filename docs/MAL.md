@@ -1102,3 +1102,13 @@ De separata proven utan flikhistorik börjar på resultatsidan i Trelleborg och 
 Ett separat lokalt HTTPS-prov med två ursprung och bibehållen skriptgräns skilde mellan tre stopp. Två externa skript fick HTTP 200. Med 772 819 byte för tidigare beroenden fick komponentens 757 896 byte inte plats. Även vid en bytes överskridande uteblev dataanropet. Exakt vid 1 048 576 byte gav nekad förhandsförfrågan enbart OPTIONS. Ett tillåtet svar gav OPTIONS och POST samt en synlig artikellänk. Detta isolerar gränsen i ett syntetiskt prov. Lunds riktiga beroenden och serversvar återstår att verifiera.
 
 **Alla 19 krav är öppna.** Nästa sökprov ska köra den kompletta beroendekedjan inom dokumenterade gränser och följa två artiklar utan att kringgå CORS. För video återstår bland annat strömning, textning, spelning från sidans egna kontroller och mätningar på fysiska enheter. Referensserierna på samtliga plattformar saknas.
+
+### 15 december 2026 • bildval, kommandon och två Bee-kandidater
+
+[Protokoll, bilder och resultat](RESPONSIVE-MEDIA.md) · [Rådata](results/responsive-e47b8e1.json) · [Media och historik](results/media-history-7a34574.json) · [CI 150](https://github.com/Jtensetti/queens-hive/actions/runs/49495791613)
+
+Fortsätt från dev/crownboard-responsive-media vid 7a34574 eller senare. Den innehåller b44ecff från ux/first-navigation. Kontrollera efterföljande ändringar där, särskilt aa8ff74 och Lundprovet, innan grenarna kombineras. Bee i scripts/build-engine är 628d879f. Nästa kandidat c8e67d3c ligger på dev/bee-dense-layout-20261215 i B och har prövats i en separat Linuxkopia.
+
+Q1, Q8 och Q9 fick 15 nåbara kommandon och ett fungerande tangentbordsprov på Apple Silicon och Intel. Q4 nådde 3/5 kommunflöden. C2 och C5 fick bildval efter fönsterbredd och storlek i Bee. Loggan på Hacker News gick från 600 till 18 px. C3 saknar fortfarande stöd för att skapa videokort via innerHTML. C6 och C7 har både förbättringar och förluster. C8 har 753 lokala prov och 115 låsta URL-fall. Ingen av de 19 raderna är färdig.
+
+Följ upp klippning, fokus och tangentbord med det frysta hopplänksfallet. Kontrollera sökning, bildkort, uppspelning och Bakåt i samma appsession. Behåll Mojeek, valda söktjänster, ursprungsgränser och CSP. Alla mänskliga prov, plattformsjämförelser och tre obrutna kandidater återstår.

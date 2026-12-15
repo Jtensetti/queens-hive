@@ -1,0 +1,3977 @@
+{
+  "date": "2026-12-15",
+  "protocol": "../RESPONSIVE-MEDIA.md",
+  "qh": {
+    "before": "ce935ab6f1475e2d984ebfa969361c562a0984a6",
+    "ui": "5c9f39edcb563b547b2a9194adf55f4db82fadd8",
+    "media": "e47b8e1134e710ecbc4831319d03b5953ff78de9",
+    "integrated": "ec96d7e06651b5a34788c68b8dc6d1713f2b671d",
+    "integrated_tree": "e108933d67b12659e36dfcd8ab36a71e2da7e16d",
+    "mac_fix": "7a34574ae4cfe31235f698ad9c0f631154ef9d49",
+    "mac_tree": "edac672f61e372f6e3d3e4b82e4f797a75ed37f8",
+    "mac_screens_baseline": "d6981f461f2f27fe2fff17068bfc5451a433c524",
+    "branch": "dev/crownboard-responsive-media"
+  },
+  "bee": {
+    "before": "01813963b384b96652f0e5cf07e6346c2614b17c",
+    "main": "3902a7fe3c38111421e149b3e916a9a7dea5cc6d",
+    "candidate": "628d879f5d884a0b9cd986594250a4cd321f06bc",
+    "edition": "0.38",
+    "runtime_protocol": "https://github.com/Jtensetti/B/blob/73ff906335735ce91530065e6705fc8f3227534a/experiments/browser-layout/DICTIONARIES.md",
+    "raw": "https://github.com/Jtensetti/B/blob/73ff906335735ce91530065e6705fc8f3227534a/experiments/browser-layout/results/628d879f.json",
+    "experiment": "c8e67d3c63572b6c20d3d0401f03b66fcad2497b",
+    "evidence": "https://github.com/Jtensetti/B/tree/a283fae208c4837405b21675d2547a331f225c45/experiments/browser-layout/warehouse"
+  },
+  "shared_host": "linux amd64 AMD EPYC 9V74, Go 1.25.14, CPython 3.15.2, CGO_ENABLED=0",
+  "baseline_visual_54": {
+    "archive_sha256": "1425fa6761d2e95957353b33c8a58f3bf727eb9dd5604e74351e651cbeb89e6f",
+    "summary": {
+      "versions": {
+        "chrome": "158.0.8127.108",
+        "chromium": "141.0.7390.37",
+        "webkit": "26.0",
+        "firefox": "142.0.1"
+      },
+      "addresses": 100,
+      "captured": {
+        "crownboard": 84,
+        "chrome": 91,
+        "chromium": 85,
+        "webkit": 93,
+        "firefox": 94
+      },
+      "pairs": {
+        "chromium_vs_chrome": {
+          "count": 84,
+          "median": 99.705,
+          "at_least_98": 70
+        },
+        "crownboard_vs_chrome": {
+          "count": 82,
+          "median": 3.415,
+          "at_least_98": 0
+        },
+        "crownboard_vs_chromium": {
+          "count": 77,
+          "median": 3.99,
+          "at_least_98": 0
+        },
+        "crownboard_vs_firefox": {
+          "count": 83,
+          "median": 3.44,
+          "at_least_98": 0
+        },
+        "crownboard_vs_webkit": {
+          "count": 81,
+          "median": 3.14,
+          "at_least_98": 0
+        },
+        "firefox_vs_chrome": {
+          "count": 90,
+          "median": 93.27,
+          "at_least_98": 12
+        },
+        "webkit_vs_chrome": {
+          "count": 88,
+          "median": 90.08,
+          "at_least_98": 4
+        }
+      }
+    },
+    "trelleborg_diagnostic": {
+      "full_score": 4.55,
+      "band": [
+        210,
+        420
+      ],
+      "best_y_shift_within_90_px": -44,
+      "percent_rgb_max_delta_16_after_alignment": 94.68,
+      "score_unchanged": true
+    }
+  },
+  "card": {
+    "markup": "<a href=\"/watch\"><img width=\"160\" src=\"placeholder.png\" srcset=\"big.png 1280w,small.png 320w,medium.png 640w\" sizes=\"(max-width: 600px) 100vw, 50vw\"></a>",
+    "before": {
+      "390": {
+        "requests": [
+          "placeholder.png"
+        ],
+        "pixels": [
+          16,
+          16
+        ],
+        "link": "https://example.test/watch",
+        "source": "placeholder.png",
+        "width": null,
+        "hash": "77d0134599b6b972fb3c77e0035eb702eb146851870475742d4897743ac21ca3"
+      },
+      "1024": {
+        "requests": [
+          "placeholder.png"
+        ],
+        "pixels": [
+          16,
+          16
+        ],
+        "link": "https://example.test/watch",
+        "source": "placeholder.png",
+        "width": null,
+        "hash": "77d0134599b6b972fb3c77e0035eb702eb146851870475742d4897743ac21ca3"
+      },
+      "1440": {
+        "requests": [
+          "placeholder.png"
+        ],
+        "pixels": [
+          16,
+          16
+        ],
+        "link": "https://example.test/watch",
+        "source": "placeholder.png",
+        "width": null,
+        "hash": "77d0134599b6b972fb3c77e0035eb702eb146851870475742d4897743ac21ca3"
+      }
+    },
+    "after": {
+      "390": {
+        "requests": [
+          "medium.png"
+        ],
+        "pixels": [
+          640,
+          640
+        ],
+        "link": "https://example.test/watch",
+        "source": "placeholder.png",
+        "width": "160px",
+        "hash": "959dc2df34010c9b68a433c1ae7ecc36c06a729edb05bc60166e0d4159df60d1"
+      },
+      "1024": {
+        "requests": [
+          "medium.png"
+        ],
+        "pixels": [
+          640,
+          640
+        ],
+        "link": "https://example.test/watch",
+        "source": "placeholder.png",
+        "width": "160px",
+        "hash": "959dc2df34010c9b68a433c1ae7ecc36c06a729edb05bc60166e0d4159df60d1"
+      },
+      "1440": {
+        "requests": [
+          "big.png"
+        ],
+        "pixels": [
+          1280,
+          1280
+        ],
+        "link": "https://example.test/watch",
+        "source": "placeholder.png",
+        "width": "160px",
+        "hash": "c77a27b48c6a427e3540d00aa6f7e429126133412d13dc69c6c972830e44df56"
+      }
+    },
+    "sha256_three_engines": [
+      "c0f2a2482404ff2d44bdc97b1a168f97989725fac7e8ab9e5952fa302930ec75",
+      "c0f2a2482404ff2d44bdc97b1a168f97989725fac7e8ab9e5952fa302930ec75",
+      "c0f2a2482404ff2d44bdc97b1a168f97989725fac7e8ab9e5952fa302930ec75"
+    ],
+    "ref_format": [
+      "currentSrc",
+      "cssWidth",
+      "cssHeight",
+      "originalSrc",
+      "clickedLocation"
+    ],
+    "references": {
+      "chromium": {
+        "version": "158.0.8127.0",
+        "390": [
+          "https://example.test/medium.png",
+          160,
+          160,
+          "placeholder.png",
+          "https://example.test/watch"
+        ],
+        "1024": [
+          "https://example.test/medium.png",
+          160,
+          160,
+          "placeholder.png",
+          "https://example.test/watch"
+        ],
+        "1440": [
+          "https://example.test/big.png",
+          160,
+          160,
+          "placeholder.png",
+          "https://example.test/watch"
+        ]
+      },
+      "firefox": {
+        "version": "153.0",
+        "390": [
+          "https://example.test/medium.png",
+          160,
+          160,
+          "placeholder.png",
+          "https://example.test/watch"
+        ],
+        "1024": [
+          "https://example.test/medium.png",
+          160,
+          160,
+          "placeholder.png",
+          "https://example.test/watch"
+        ],
+        "1440": [
+          "https://example.test/big.png",
+          160,
+          160,
+          "placeholder.png",
+          "https://example.test/watch"
+        ]
+      },
+      "webkit": {
+        "version": "26.5",
+        "390": [
+          "https://example.test/medium.png",
+          160,
+          160,
+          "placeholder.png",
+          "https://example.test/watch"
+        ],
+        "1024": [
+          "https://example.test/medium.png",
+          160,
+          160,
+          "placeholder.png",
+          "https://example.test/watch"
+        ],
+        "1440": [
+          "https://example.test/big.png",
+          160,
+          160,
+          "placeholder.png",
+          "https://example.test/watch"
+        ]
+      }
+    },
+    "webkit_initial_failure": "default Playwright dependencies check; relaunched via installed pw_run.sh",
+    "first_host_replay": "Python 3.12 missing SSLContext.set_groups. Used Python 3.15.2 and read PNG IHDR."
+  },
+  "functional": {
+    "initial_media_test_failures": 6,
+    "media_suite": 743,
+    "integration_suite": 752,
+    "wpt_url": 115,
+    "wpt_revision": "58cc52bbd79d7894a8783f5d7a11aab962d5c208",
+    "jquery": "3.7.1",
+    "verify_py": {
+      "valid": 128,
+      "rejected": 16,
+      "engines": 3,
+      "inputs_sha256": "d4aabbca0c0b32b0cb4189ea22f30f4e40b5be18172ba1340c24505ca00c1a4a",
+      "same_bytes_within_each_qh": true
+    },
+    "final_local_linux": {
+      "pin_628d879f": 753,
+      "experimental_c8e67d3c": 753
+    },
+    "history": "media-history-7a34574.json"
+  },
+  "timing": {
+    "fixture": "150 consecutive copies of card.markup at width 1024, Document.finish(), json.dumps defaults; fresh child with files, rotate arm order, 1 warmup then 30 timed, ms, nearest rank p95. Compare only within each series.",
+    "before_note": "Direct Python wait4 has inherited 21424 KiB RSS floor, invalid for memory comparison.",
+    "after_note": "peak.c from Bee measures only child RSS via fork/exec. Wrapper startup included in every time.",
+    "before": {
+      "input_sha256": "6ed3f52ca90276cc1ca6873de609ff8167189ddeec79860c3bcc4f71e5079796",
+      "arms": {
+        "before": {
+          "sha": "102b9f3dd60fc902d165627fb82f1ec6211e0dd59386b065573b15ebcc84355c",
+          "ms": [
+            37.67662,
+            33.812973,
+            31.164078,
+            36.80072,
+            30.500652,
+            27.914419,
+            35.446772,
+            31.231899,
+            32.217914,
+            32.97428,
+            31.793087,
+            33.897281,
+            36.494866,
+            26.06634,
+            31.829777,
+            40.541761,
+            25.657911,
+            28.995972,
+            26.264922,
+            31.738575,
+            33.52328,
+            29.093548,
+            27.922601,
+            27.056976,
+            28.332927,
+            29.760651,
+            29.641927,
+            30.645419,
+            33.805413,
+            31.1726
+          ],
+          "rssKiB": [
+            21424,
+            21424,
+            21424,
+            21424,
+            21424,
+            21424,
+            21424,
+            21424,
+            21424,
+            21424,
+            21424,
+            21424,
+            21424,
+            21424,
+            21424,
+            21424,
+            21424,
+            21424,
+            21424,
+            21424,
+            21424,
+            21424,
+            21424,
+            21424,
+            21424,
+            21424,
+            21424,
+            21424,
+            21424,
+            21424
+          ],
+          "median": 31.2022495,
+          "p95": 37.67662,
+          "medianKiB": 21424.0
+        },
+        "main": {
+          "sha": "102b9f3dd60fc902d165627fb82f1ec6211e0dd59386b065573b15ebcc84355c",
+          "ms": [
+            31.500497,
+            36.918557,
+            34.588479,
+            31.94467,
+            32.34474,
+            30.446615,
+            27.436181,
+            27.12984,
+            51.649969,
+            28.585436,
+            30.039079,
+            35.114023,
+            29.964752,
+            28.679808,
+            48.267811,
+            36.330384,
+            27.544583,
+            28.992787,
+            29.249497,
+            33.894452,
+            31.424123,
+            30.700251,
+            26.977797,
+            25.348687,
+            30.517032,
+            33.934237,
+            27.890288,
+            29.185456,
+            27.459626,
+            27.998355
+          ],
+          "rssKiB": [
+            21424,
+            21424,
+            21424,
+            21424,
+            21424,
+            21424,
+            21424,
+            21424,
+            21424,
+            21424,
+            21424,
+            21424,
+            21424,
+            21424,
+            21424,
+            21424,
+            21424,
+            21424,
+            21424,
+            21424,
+            21424,
+            21424,
+            21424,
+            21424,
+            21424,
+            21424,
+            21424,
+            21424,
+            21424,
+            21424
+          ],
+          "median": 30.242847,
+          "p95": 48.267811,
+          "medianKiB": 21424.0
+        },
+        "candidate": {
+          "sha": "102b9f3dd60fc902d165627fb82f1ec6211e0dd59386b065573b15ebcc84355c",
+          "ms": [
+            21.324912,
+            22.632018,
+            31.123727,
+            21.029978,
+            24.951299,
+            19.839816,
+            20.955397,
+            21.819303,
+            20.139541,
+            24.010222,
+            24.114483,
+            27.550673,
+            19.323526,
+            19.337161,
+            26.455408,
+            20.468691,
+            19.014883,
+            18.212384,
+            17.324365,
+            19.44202,
+            19.419219,
+            29.765948,
+            18.543205,
+            20.649887,
+            23.186591,
+            23.761133,
+            18.940526,
+            18.908347,
+            19.185243,
+            19.483672
+          ],
+          "rssKiB": [
+            21424,
+            21424,
+            21424,
+            21424,
+            21424,
+            21424,
+            21424,
+            21424,
+            21424,
+            21424,
+            21424,
+            21424,
+            21424,
+            21424,
+            21424,
+            21424,
+            21424,
+            21424,
+            21424,
+            21424,
+            21424,
+            21424,
+            21424,
+            21424,
+            21424,
+            21424,
+            21424,
+            21424,
+            21424,
+            21424
+          ],
+          "median": 20.559289,
+          "p95": 29.765948,
+          "medianKiB": 21424.0
+        }
+      }
+    },
+    "after": {
+      "input_sha256": "918e9713e06b47890597c4dc569d9fc44d46dfc884e133f1c71c92a4a6764414",
+      "arms": {
+        "before": {
+          "sha": "aa4cebb189f66e12c71077e8b699c9a8a9b212bd5cb1d2162b184419e20dfe95",
+          "ms": [
+            34.658255,
+            36.126439,
+            32.946454,
+            33.143841,
+            39.739569,
+            32.248907,
+            36.906441,
+            33.507197,
+            33.866096,
+            36.551011,
+            37.961063,
+            41.106456,
+            39.386823,
+            45.956166,
+            36.026649,
+            50.982357,
+            43.894882,
+            36.943155,
+            34.279546,
+            34.155435,
+            37.157427,
+            34.661365,
+            33.214978,
+            35.01862,
+            32.145948,
+            41.10841,
+            38.149496,
+            34.432215,
+            36.001962,
+            38.857298
+          ],
+          "rssKiB": [
+            11284,
+            10900,
+            10644,
+            10772,
+            10772,
+            11156,
+            10772,
+            10900,
+            10644,
+            11028,
+            10900,
+            10772,
+            10900,
+            11156,
+            11284,
+            11284,
+            10900,
+            10900,
+            10900,
+            11156,
+            10900,
+            10644,
+            11028,
+            10644,
+            10772,
+            11156,
+            11028,
+            10772,
+            11028,
+            10644
+          ],
+          "median": 36.076544,
+          "p95": 45.956166,
+          "medianKiB": 10900.0
+        },
+        "main": {
+          "sha": "aa4cebb189f66e12c71077e8b699c9a8a9b212bd5cb1d2162b184419e20dfe95",
+          "ms": [
+            33.007315,
+            33.841969,
+            33.04366,
+            34.373377,
+            30.78505,
+            32.531271,
+            34.337988,
+            32.455507,
+            36.282138,
+            73.178016,
+            33.502709,
+            33.306284,
+            35.216774,
+            36.667116,
+            37.952631,
+            38.334678,
+            39.077353,
+            37.097055,
+            32.496979,
+            30.223335,
+            34.531033,
+            38.002806,
+            35.195191,
+            32.549458,
+            33.018077,
+            43.887455,
+            30.820934,
+            30.200522,
+            30.886702,
+            35.553648
+          ],
+          "rssKiB": [
+            10760,
+            10888,
+            10452,
+            10760,
+            11016,
+            10632,
+            10760,
+            10760,
+            10760,
+            10760,
+            10196,
+            10888,
+            10760,
+            10504,
+            10760,
+            10760,
+            10760,
+            10632,
+            10196,
+            10760,
+            10836,
+            10760,
+            10760,
+            10324,
+            11016,
+            10580,
+            10248,
+            10376,
+            10760,
+            10580
+          ],
+          "median": 34.0899785,
+          "p95": 43.887455,
+          "medianKiB": 10760.0
+        },
+        "candidate": {
+          "sha": "aa4cebb189f66e12c71077e8b699c9a8a9b212bd5cb1d2162b184419e20dfe95",
+          "ms": [
+            22.452119,
+            24.729157,
+            22.616515,
+            25.489258,
+            37.099319,
+            35.169782,
+            23.884199,
+            21.988332,
+            23.080982,
+            29.282709,
+            23.657729,
+            26.910969,
+            29.116468,
+            27.009982,
+            24.388105,
+            24.756448,
+            27.901641,
+            25.013373,
+            24.898372,
+            23.949697,
+            21.913354,
+            24.35461,
+            24.006021,
+            22.184397,
+            23.293502,
+            25.914426,
+            24.201906,
+            22.855495,
+            21.732779,
+            25.178432
+          ],
+          "rssKiB": [
+            9224,
+            9736,
+            9480,
+            9480,
+            9864,
+            9736,
+            9480,
+            9608,
+            9480,
+            9224,
+            9736,
+            9608,
+            9736,
+            9992,
+            9480,
+            9480,
+            9224,
+            9864,
+            9608,
+            9352,
+            9608,
+            9224,
+            9352,
+            9352,
+            9736,
+            9864,
+            9224,
+            9864,
+            9352,
+            9864
+          ],
+          "median": 24.371357500000002,
+          "p95": 35.169782,
+          "medianKiB": 9544.0
+        }
+      }
+    }
+  },
+  "independent_images": {
+    "scope": "Exploratory. All 8 img with srcset from 3 saved pages. Replay only src, width, height, srcset, sizes in order, network mocked. No CSS, picture, lazy loading, scripts or real downloads. Hash exact URLs before transport. Controls do not relax cross-origin restrictions.",
+    "counts_per_browser": {
+      "before": 0,
+      "after": 24,
+      "attempted": 24,
+      "allowed_by_host": 12
+    },
+    "cases": [
+      {
+        "site": "https://helsingborg.se/",
+        "index": 0,
+        "document": "60259a405bc14b59d0e976c7887a27d5b25c8e4d19e940964f9a6bb6b9d3ee67",
+        "width": 390,
+        "old": "62aca825c14b05e3cdadb976eac7b5b3f0fd8b7c29bf7e8884b057b11f296d04",
+        "new": "a34c0579a9b64a1b9c13bbb0e522d89c1ed0257e71cbc48e673d7a7d44cb0ec8",
+        "admitted": false,
+        "all_references_agree": true
+      },
+      {
+        "site": "https://helsingborg.se/",
+        "index": 1,
+        "document": "60259a405bc14b59d0e976c7887a27d5b25c8e4d19e940964f9a6bb6b9d3ee67",
+        "width": 390,
+        "old": "4abd78de17e28b6370f43752c9c5f236914e9b8f6131dd6b017c02e30ff3457b",
+        "new": "a2424d174a67a6031ec3a406ddb0a8c1733951cf29585fea16e6daf409db6e6e",
+        "admitted": false,
+        "all_references_agree": true
+      },
+      {
+        "site": "https://helsingborg.se/",
+        "index": 2,
+        "document": "60259a405bc14b59d0e976c7887a27d5b25c8e4d19e940964f9a6bb6b9d3ee67",
+        "width": 390,
+        "old": "ae99523f55ff0093218d21ed0ede55abb7016fb7e33a62a67015aa90fbbb0310",
+        "new": "cd07d6ace91c1aa87fb5f7e89142dc531d8aa707f812bfd56e7b11399fee6999",
+        "admitted": false,
+        "all_references_agree": true
+      },
+      {
+        "site": "https://helsingborg.se/",
+        "index": 3,
+        "document": "60259a405bc14b59d0e976c7887a27d5b25c8e4d19e940964f9a6bb6b9d3ee67",
+        "width": 390,
+        "old": "a638fc056eb611745e98485194c1cc80ad946e559abf141f6969165edadaebd5",
+        "new": "dee7878733ef7a1f8356539943bcf555ebca56a8e18d0d468131111dcdee7e76",
+        "admitted": false,
+        "all_references_agree": true
+      },
+      {
+        "site": "https://helsingborg.se/",
+        "index": 0,
+        "document": "60259a405bc14b59d0e976c7887a27d5b25c8e4d19e940964f9a6bb6b9d3ee67",
+        "width": 1024,
+        "old": "62aca825c14b05e3cdadb976eac7b5b3f0fd8b7c29bf7e8884b057b11f296d04",
+        "new": "568dd5bd2aabb80ae6ca40d505c95659a6b64acd335853d290dcb152a7a9acba",
+        "admitted": false,
+        "all_references_agree": true
+      },
+      {
+        "site": "https://helsingborg.se/",
+        "index": 1,
+        "document": "60259a405bc14b59d0e976c7887a27d5b25c8e4d19e940964f9a6bb6b9d3ee67",
+        "width": 1024,
+        "old": "4abd78de17e28b6370f43752c9c5f236914e9b8f6131dd6b017c02e30ff3457b",
+        "new": "cdaacc5e17cc3de4de0cf555ba744863c8d946498a67b2aae2b2208b380ff980",
+        "admitted": false,
+        "all_references_agree": true
+      },
+      {
+        "site": "https://helsingborg.se/",
+        "index": 2,
+        "document": "60259a405bc14b59d0e976c7887a27d5b25c8e4d19e940964f9a6bb6b9d3ee67",
+        "width": 1024,
+        "old": "ae99523f55ff0093218d21ed0ede55abb7016fb7e33a62a67015aa90fbbb0310",
+        "new": "6798984615d27489c0cfbab5cb8315820eb5ead60841df85a1df0940d15e4b58",
+        "admitted": false,
+        "all_references_agree": true
+      },
+      {
+        "site": "https://helsingborg.se/",
+        "index": 3,
+        "document": "60259a405bc14b59d0e976c7887a27d5b25c8e4d19e940964f9a6bb6b9d3ee67",
+        "width": 1024,
+        "old": "a638fc056eb611745e98485194c1cc80ad946e559abf141f6969165edadaebd5",
+        "new": "9d00a9804a051b6882ca4a155d41d5d3882f8ffe4ae2287600e98b36edf81230",
+        "admitted": false,
+        "all_references_agree": true
+      },
+      {
+        "site": "https://helsingborg.se/",
+        "index": 0,
+        "document": "60259a405bc14b59d0e976c7887a27d5b25c8e4d19e940964f9a6bb6b9d3ee67",
+        "width": 1440,
+        "old": "62aca825c14b05e3cdadb976eac7b5b3f0fd8b7c29bf7e8884b057b11f296d04",
+        "new": "a48ba3c783225e4d2277d2eb12dfa52846fffcc6ee8e24f7058f6f880c3242c6",
+        "admitted": false,
+        "all_references_agree": true
+      },
+      {
+        "site": "https://helsingborg.se/",
+        "index": 1,
+        "document": "60259a405bc14b59d0e976c7887a27d5b25c8e4d19e940964f9a6bb6b9d3ee67",
+        "width": 1440,
+        "old": "4abd78de17e28b6370f43752c9c5f236914e9b8f6131dd6b017c02e30ff3457b",
+        "new": "b8ae3c84f79f65db5592c463a136722321988558bbda92e3fc0842e7a749bd74",
+        "admitted": false,
+        "all_references_agree": true
+      },
+      {
+        "site": "https://helsingborg.se/",
+        "index": 2,
+        "document": "60259a405bc14b59d0e976c7887a27d5b25c8e4d19e940964f9a6bb6b9d3ee67",
+        "width": 1440,
+        "old": "ae99523f55ff0093218d21ed0ede55abb7016fb7e33a62a67015aa90fbbb0310",
+        "new": "305e3db72aa100206f1ffb28a4b0a4c2d1c8a795733d59ef69891b620eb551b8",
+        "admitted": false,
+        "all_references_agree": true
+      },
+      {
+        "site": "https://helsingborg.se/",
+        "index": 3,
+        "document": "60259a405bc14b59d0e976c7887a27d5b25c8e4d19e940964f9a6bb6b9d3ee67",
+        "width": 1440,
+        "old": "a638fc056eb611745e98485194c1cc80ad946e559abf141f6969165edadaebd5",
+        "new": "d54b4c2202e0ad4fb94ebc01ba3d792047b6611834c6767c51ecb3162123825a",
+        "admitted": false,
+        "all_references_agree": true
+      },
+      {
+        "site": "https://lund.se/",
+        "index": 0,
+        "document": "9829b7142c3a4aee22d3d959523aba970ef05d7ba399715d27b2b7d93bd2e5a4",
+        "width": 390,
+        "old": "b6bec4adbf43167686a83ae66bc848b2fb97c9e543ca4bfbf9c7ed7769460068",
+        "new": "c3fdf2ffd4f8fd98280d5221f24e60a40be71d631e3be27e0d40f78ff6839683",
+        "admitted": true,
+        "all_references_agree": true
+      },
+      {
+        "site": "https://lund.se/",
+        "index": 1,
+        "document": "9829b7142c3a4aee22d3d959523aba970ef05d7ba399715d27b2b7d93bd2e5a4",
+        "width": 390,
+        "old": "68f182f1cec7ae3b594e7246df39d386e84e99e0c77a3e58816f542d2c5518cf",
+        "new": "d08ffb983bb1ce58b7330130a1bcf1d13173230e9d47499c45f4a610eb7faa9c",
+        "admitted": true,
+        "all_references_agree": true
+      },
+      {
+        "site": "https://lund.se/",
+        "index": 0,
+        "document": "9829b7142c3a4aee22d3d959523aba970ef05d7ba399715d27b2b7d93bd2e5a4",
+        "width": 1024,
+        "old": "b6bec4adbf43167686a83ae66bc848b2fb97c9e543ca4bfbf9c7ed7769460068",
+        "new": "38c5534fed5fc34d736748b3d49592fcff4e80fd943c29ec6e82059273abfac8",
+        "admitted": true,
+        "all_references_agree": true
+      },
+      {
+        "site": "https://lund.se/",
+        "index": 1,
+        "document": "9829b7142c3a4aee22d3d959523aba970ef05d7ba399715d27b2b7d93bd2e5a4",
+        "width": 1024,
+        "old": "68f182f1cec7ae3b594e7246df39d386e84e99e0c77a3e58816f542d2c5518cf",
+        "new": "69bee055f78df62d885df7598963bb79310665cbbfd0b29d86eb286a6ab33d59",
+        "admitted": true,
+        "all_references_agree": true
+      },
+      {
+        "site": "https://lund.se/",
+        "index": 0,
+        "document": "9829b7142c3a4aee22d3d959523aba970ef05d7ba399715d27b2b7d93bd2e5a4",
+        "width": 1440,
+        "old": "b6bec4adbf43167686a83ae66bc848b2fb97c9e543ca4bfbf9c7ed7769460068",
+        "new": "44c68a07778b7ba802d081f093995ed80eb1e93f4f59372202d318229fa69073",
+        "admitted": true,
+        "all_references_agree": true
+      },
+      {
+        "site": "https://lund.se/",
+        "index": 1,
+        "document": "9829b7142c3a4aee22d3d959523aba970ef05d7ba399715d27b2b7d93bd2e5a4",
+        "width": 1440,
+        "old": "68f182f1cec7ae3b594e7246df39d386e84e99e0c77a3e58816f542d2c5518cf",
+        "new": "f479195a07165b27129dc9b4f3139915e454598b025ac87f38e725ea722b0f81",
+        "admitted": true,
+        "all_references_agree": true
+      },
+      {
+        "site": "https://www.trelleborg.se/",
+        "index": 0,
+        "document": "6f6991e7a2f89c2156e69f13fdb9f26f883fbb5f0bdecda2099d2b766009109d",
+        "width": 390,
+        "old": "693a1029cf9520fc4a2183f51d03f05984535b1c90cb2421af4c68990a36876b",
+        "new": "2d527a862298b3ce4af3f2a41f68013ef909bef9c350844ff22bc6b5ac102cef",
+        "admitted": true,
+        "all_references_agree": true
+      },
+      {
+        "site": "https://www.trelleborg.se/",
+        "index": 1,
+        "document": "6f6991e7a2f89c2156e69f13fdb9f26f883fbb5f0bdecda2099d2b766009109d",
+        "width": 390,
+        "old": "522b846b73a04c2783d3f26956e5127944494dbbec943c994b4463c691c2f314",
+        "new": "bdfb4e7a0e70e5ee4d4e6d749f989a5c613332da219a1cf2b9dfdf10835768ad",
+        "admitted": true,
+        "all_references_agree": true
+      },
+      {
+        "site": "https://www.trelleborg.se/",
+        "index": 0,
+        "document": "6f6991e7a2f89c2156e69f13fdb9f26f883fbb5f0bdecda2099d2b766009109d",
+        "width": 1024,
+        "old": "693a1029cf9520fc4a2183f51d03f05984535b1c90cb2421af4c68990a36876b",
+        "new": "56c0aae428c65c5bb589f83b6fc138ade0b5434f6edf7be73e84dba9522ffe69",
+        "admitted": true,
+        "all_references_agree": true
+      },
+      {
+        "site": "https://www.trelleborg.se/",
+        "index": 1,
+        "document": "6f6991e7a2f89c2156e69f13fdb9f26f883fbb5f0bdecda2099d2b766009109d",
+        "width": 1024,
+        "old": "522b846b73a04c2783d3f26956e5127944494dbbec943c994b4463c691c2f314",
+        "new": "d75fa5fbd265d8bfa233c7b177aff9fa34a30fc5133ec0705ba48dee137cd12e",
+        "admitted": true,
+        "all_references_agree": true
+      },
+      {
+        "site": "https://www.trelleborg.se/",
+        "index": 0,
+        "document": "6f6991e7a2f89c2156e69f13fdb9f26f883fbb5f0bdecda2099d2b766009109d",
+        "width": 1440,
+        "old": "693a1029cf9520fc4a2183f51d03f05984535b1c90cb2421af4c68990a36876b",
+        "new": "e59e15a0d6134cb0aab0bfc0eee5daa744880fd2523c34349c84607d7902b554",
+        "admitted": true,
+        "all_references_agree": true
+      },
+      {
+        "site": "https://www.trelleborg.se/",
+        "index": 1,
+        "document": "6f6991e7a2f89c2156e69f13fdb9f26f883fbb5f0bdecda2099d2b766009109d",
+        "width": 1440,
+        "old": "522b846b73a04c2783d3f26956e5127944494dbbec943c994b4463c691c2f314",
+        "new": "f4373df4e6151a3af387071c1b4c721f8bf4af5220a67281dca553e421be24ad",
+        "admitted": true,
+        "all_references_agree": true
+      }
+    ]
+  },
+  "ui_ci": {
+    "archive_sha256": "c0036a3b695bc3ca7fbcb25a5bf04cd1195428fdf740a7c020c355d2b1b66be8",
+    "time": "2026-12-15T07:57:38.463917+00:00",
+    "layout": [
+      {
+        "name": "feed",
+        "nodes": 453,
+        "samples": 11,
+        "input_sha256": "29742835b4d0e8b4fccc95f288969c20ab640046c60a7ac063f33d36e432f744",
+        "same_render": true,
+        "same_wire": false,
+        "results": [
+          {
+            "binary": "/home/runner/work/queens-hive/queens-hive/.build/reference-031/.build/hive-page",
+            "wall_ms": 66.031,
+            "cpu_ms": 86.297,
+            "peak_MiB": 13.023,
+            "render_sha256": "ea4cfafae0d83f1cad59e581c5929b809896f6122f1bb667d63f17a82f58d07d",
+            "wire_sha256": "a6ed92d911e7ff10038fd15d7bddee58c1de8a085d072e1580d8f26c51bf56f8"
+          },
+          {
+            "binary": "/home/runner/work/queens-hive/queens-hive/.build/hive-page",
+            "wall_ms": 47.162,
+            "cpu_ms": 60.266,
+            "peak_MiB": 12.898,
+            "render_sha256": "ea4cfafae0d83f1cad59e581c5929b809896f6122f1bb667d63f17a82f58d07d",
+            "wire_sha256": "7201fd1a37f2aabd3ba52d5f6d6f62965d6549a3c1df89bd1d05921b46dc947a"
+          }
+        ]
+      },
+      {
+        "name": "https://mdn.github.io/css-examples/css-cookbook/columns-grid--download.html",
+        "nodes": 12,
+        "samples": 11,
+        "input_sha256": "ab388bb2c3db684ba3754a3cba257dbeeddbc063af75e68b0bc7a13b130afbbf",
+        "same_render": false,
+        "same_wire": false,
+        "results": [
+          {
+            "binary": "/home/runner/work/queens-hive/queens-hive/.build/reference-031/.build/hive-page",
+            "wall_ms": 8.536,
+            "cpu_ms": 8.937,
+            "peak_MiB": 6.898,
+            "render_sha256": "9a9fde0ff9e2d90d4669c8869e4571b91a09fe536c49aeb8938c7e3e8d6a0e0d",
+            "wire_sha256": "170fa66ace58f04b80d4c610fdf95391f188e4d6d69da76f429dd7209bb9df80"
+          },
+          {
+            "binary": "/home/runner/work/queens-hive/queens-hive/.build/hive-page",
+            "wall_ms": 10.6,
+            "cpu_ms": 10.968,
+            "peak_MiB": 7.773,
+            "render_sha256": "7e7831f60ecf6fd1099288016ce69ef508845736f52a7723c15699edd1767425",
+            "wire_sha256": "2ca57b15203acf45d13a744279815516284095e7e9b2f71ff7e23cc92a90eb7d"
+          }
+        ]
+      },
+      {
+        "name": "https://news.ycombinator.com/news",
+        "nodes": 785,
+        "samples": 11,
+        "input_sha256": "0b445de6d6fc9363ff4b6f24ef82177b7bdc5fc81b2827b772efcc4824cda7f3",
+        "same_render": true,
+        "same_wire": false,
+        "results": [
+          {
+            "binary": "/home/runner/work/queens-hive/queens-hive/.build/reference-031/.build/hive-page",
+            "wall_ms": 115.686,
+            "cpu_ms": 154.077,
+            "peak_MiB": 17.023,
+            "render_sha256": "8525c4d6c90fac35e96bad77fbcfc05504a6026e74c0657daa7214fc386573e5",
+            "wire_sha256": "e1ce2c725854b1df59cb0bb3300c544c96f670948f5f01bc3a3d51fbb87dd7c0"
+          },
+          {
+            "binary": "/home/runner/work/queens-hive/queens-hive/.build/hive-page",
+            "wall_ms": 87.088,
+            "cpu_ms": 111.488,
+            "peak_MiB": 16.648,
+            "render_sha256": "8525c4d6c90fac35e96bad77fbcfc05504a6026e74c0657daa7214fc386573e5",
+            "wire_sha256": "30c0694ffae1a0a4bf0669458f2850180e61e61fdefedd9ecd29dda38be7ac28"
+          }
+        ]
+      },
+      {
+        "name": "https://www.trelleborg.se/",
+        "nodes": 1014,
+        "samples": 11,
+        "input_sha256": "ecc3e39f48f383cee3a44acbef67705b60180dee839e4421555c1f8d934e4660",
+        "same_render": false,
+        "same_wire": false,
+        "results": [
+          {
+            "binary": "/home/runner/work/queens-hive/queens-hive/.build/reference-031/.build/hive-page",
+            "wall_ms": 172.861,
+            "cpu_ms": 230.323,
+            "peak_MiB": 23.648,
+            "render_sha256": "27929602a082a3e2736fbfea056e73c6f8b2b57ace2b1b71ec16ab357d4d4d51",
+            "wire_sha256": "332939552bf6216354a30b69233583c9e174990c56e9131efc368e15418510e4"
+          },
+          {
+            "binary": "/home/runner/work/queens-hive/queens-hive/.build/hive-page",
+            "wall_ms": 124.779,
+            "cpu_ms": 166.033,
+            "peak_MiB": 23.465,
+            "render_sha256": "f019b7e7d1da29731c300c8706b89925f124bb87d662df4902542149f644241f",
+            "wire_sha256": "4b8a920114186885299270a23a1993c0346080118f505ee0bed1665ea5fa48c9"
+          }
+        ]
+      }
+    ],
+    "dom_ns": {
+      "legacy": 351562.5,
+      "hive-page": 299.4,
+      "Google Chrome 158.0.8127.88": 65.4
+    },
+    "municipal_tabs": {}
+  },
+  "media_ci": {
+    "archive_sha256": "14814473f959d8e5c9d0eb8b03c2235525cc7d75b73391843a52437b72478866",
+    "time": "2026-12-15T08:02:00.150462+00:00",
+    "layout": [
+      {
+        "name": "feed",
+        "nodes": 453,
+        "samples": 11,
+        "input_sha256": "29742835b4d0e8b4fccc95f288969c20ab640046c60a7ac063f33d36e432f744",
+        "same_render": true,
+        "same_wire": false,
+        "results": [
+          {
+            "binary": "/home/runner/work/queens-hive/queens-hive/.build/reference-031/.build/hive-page",
+            "wall_ms": 57.601,
+            "cpu_ms": 69.558,
+            "peak_MiB": 12.078,
+            "render_sha256": "ea4cfafae0d83f1cad59e581c5929b809896f6122f1bb667d63f17a82f58d07d",
+            "wire_sha256": "a6ed92d911e7ff10038fd15d7bddee58c1de8a085d072e1580d8f26c51bf56f8"
+          },
+          {
+            "binary": "/home/runner/work/queens-hive/queens-hive/.build/hive-page",
+            "wall_ms": 31.212,
+            "cpu_ms": 36.378,
+            "peak_MiB": 10.887,
+            "render_sha256": "ea4cfafae0d83f1cad59e581c5929b809896f6122f1bb667d63f17a82f58d07d",
+            "wire_sha256": "357ca86cba36140d11fc3aba58564922c2832a266fa9cb260aba86441686aa77"
+          }
+        ]
+      },
+      {
+        "name": "https://mdn.github.io/css-examples/css-cookbook/columns-grid--download.html",
+        "nodes": 12,
+        "samples": 11,
+        "input_sha256": "ab388bb2c3db684ba3754a3cba257dbeeddbc063af75e68b0bc7a13b130afbbf",
+        "same_render": false,
+        "same_wire": false,
+        "results": [
+          {
+            "binary": "/home/runner/work/queens-hive/queens-hive/.build/reference-031/.build/hive-page",
+            "wall_ms": 7.925,
+            "cpu_ms": 8.294,
+            "peak_MiB": 6.887,
+            "render_sha256": "9a9fde0ff9e2d90d4669c8869e4571b91a09fe536c49aeb8938c7e3e8d6a0e0d",
+            "wire_sha256": "170fa66ace58f04b80d4c610fdf95391f188e4d6d69da76f429dd7209bb9df80"
+          },
+          {
+            "binary": "/home/runner/work/queens-hive/queens-hive/.build/hive-page",
+            "wall_ms": 9.859,
+            "cpu_ms": 10.234,
+            "peak_MiB": 7.703,
+            "render_sha256": "7e7831f60ecf6fd1099288016ce69ef508845736f52a7723c15699edd1767425",
+            "wire_sha256": "db121544e0991a0b2e8e762bd3c9f6aebbcec978dea8a4bc197890448f72302e"
+          }
+        ]
+      },
+      {
+        "name": "https://news.ycombinator.com/news",
+        "nodes": 788,
+        "samples": 11,
+        "input_sha256": "18ea0cfafe4668e24575ad82a4e8345b6b3cfa26fa7f653259caf3fbc47876aa",
+        "same_render": false,
+        "same_wire": false,
+        "results": [
+          {
+            "binary": "/home/runner/work/queens-hive/queens-hive/.build/reference-031/.build/hive-page",
+            "wall_ms": 102.189,
+            "cpu_ms": 127.211,
+            "peak_MiB": 16.41,
+            "render_sha256": "36bb6acfccb865714629590ed8efbf0ece0e762605397fc278c921d3c2429ca3",
+            "wire_sha256": "51e2e17f4e01f68a4baeb8dba0ce8deb924167a727a48c45c274bc5765f1878b"
+          },
+          {
+            "binary": "/home/runner/work/queens-hive/queens-hive/.build/hive-page",
+            "wall_ms": 57.244,
+            "cpu_ms": 66.817,
+            "peak_MiB": 12.453,
+            "render_sha256": "ca1f1e40570a96541e53795a82c99bebe13005307ffa9329bbf7fc5ba4e25d23",
+            "wire_sha256": "5aca1fbf367a0365d79fc14b921cb511681bebcdb7774d27e0fd91dd718bb26a"
+          }
+        ]
+      },
+      {
+        "name": "https://www.trelleborg.se/",
+        "nodes": 1014,
+        "samples": 11,
+        "input_sha256": "cd911c7e06cffaa89e4469db36e83adadc807b4af11f1b8625851a865c838d8d",
+        "same_render": false,
+        "same_wire": false,
+        "results": [
+          {
+            "binary": "/home/runner/work/queens-hive/queens-hive/.build/reference-031/.build/hive-page",
+            "wall_ms": 154.61,
+            "cpu_ms": 194.302,
+            "peak_MiB": 22.762,
+            "render_sha256": "6dd963c346ef3599dac883f8868a3699abfdca92de3aa46b5f602257d6b39ba6",
+            "wire_sha256": "efac8ca2ca9cdcb84a5bd0b1f0c8e075cb642b87c9f89f6a5b563d2dad13e79e"
+          },
+          {
+            "binary": "/home/runner/work/queens-hive/queens-hive/.build/hive-page",
+            "wall_ms": 80.766,
+            "cpu_ms": 96.461,
+            "peak_MiB": 18.262,
+            "render_sha256": "d478e4e15125959db0ed4d9e36468564a763d4fea0423d8ad598c4eb8d637fa7",
+            "wire_sha256": "ad214c9c16ee7a498101895d7bb7d1c64e69c6a494e5e844c95f604a78b28a19"
+          }
+        ]
+      }
+    ],
+    "dom_ns": {
+      "legacy": 343750.0,
+      "hive-page": 292.4,
+      "Google Chrome 158.0.8127.88": 73.3
+    },
+    "municipal_tabs": {
+      "https://www.trelleborg.se/": true,
+      "https://malmo.se/": false,
+      "https://lund.se/": false,
+      "https://helsingborg.se/": true,
+      "https://ystad.se/": true
+    }
+  },
+  "lund_ci": {
+    "archive_sha256": "51deabf8d31aa6c70305f90e8e3ec564040fb4e4ad70b93cedd9277de4153f34",
+    "time": "2026-12-15T07:57:03.291913+00:00",
+    "layout": [
+      {
+        "name": "feed",
+        "nodes": 453,
+        "samples": 11,
+        "input_sha256": "29742835b4d0e8b4fccc95f288969c20ab640046c60a7ac063f33d36e432f744",
+        "same_render": true,
+        "same_wire": false,
+        "results": [
+          {
+            "binary": "/home/runner/work/queens-hive/queens-hive/.build/reference-031/.build/hive-page",
+            "wall_ms": 71.952,
+            "cpu_ms": 88.291,
+            "peak_MiB": 12.773,
+            "render_sha256": "ea4cfafae0d83f1cad59e581c5929b809896f6122f1bb667d63f17a82f58d07d",
+            "wire_sha256": "a6ed92d911e7ff10038fd15d7bddee58c1de8a085d072e1580d8f26c51bf56f8"
+          },
+          {
+            "binary": "/home/runner/work/queens-hive/queens-hive/.build/hive-page",
+            "wall_ms": 51.422,
+            "cpu_ms": 64.131,
+            "peak_MiB": 12.773,
+            "render_sha256": "ea4cfafae0d83f1cad59e581c5929b809896f6122f1bb667d63f17a82f58d07d",
+            "wire_sha256": "7201fd1a37f2aabd3ba52d5f6d6f62965d6549a3c1df89bd1d05921b46dc947a"
+          }
+        ]
+      },
+      {
+        "name": "https://mdn.github.io/css-examples/css-cookbook/columns-grid--download.html",
+        "nodes": 12,
+        "samples": 11,
+        "input_sha256": "ab388bb2c3db684ba3754a3cba257dbeeddbc063af75e68b0bc7a13b130afbbf",
+        "same_render": false,
+        "same_wire": false,
+        "results": [
+          {
+            "binary": "/home/runner/work/queens-hive/queens-hive/.build/reference-031/.build/hive-page",
+            "wall_ms": 9.088,
+            "cpu_ms": 9.613,
+            "peak_MiB": 6.898,
+            "render_sha256": "9a9fde0ff9e2d90d4669c8869e4571b91a09fe536c49aeb8938c7e3e8d6a0e0d",
+            "wire_sha256": "170fa66ace58f04b80d4c610fdf95391f188e4d6d69da76f429dd7209bb9df80"
+          },
+          {
+            "binary": "/home/runner/work/queens-hive/queens-hive/.build/hive-page",
+            "wall_ms": 11.562,
+            "cpu_ms": 12.079,
+            "peak_MiB": 7.773,
+            "render_sha256": "7e7831f60ecf6fd1099288016ce69ef508845736f52a7723c15699edd1767425",
+            "wire_sha256": "2ca57b15203acf45d13a744279815516284095e7e9b2f71ff7e23cc92a90eb7d"
+          }
+        ]
+      },
+      {
+        "name": "https://news.ycombinator.com/news",
+        "nodes": 785,
+        "samples": 11,
+        "input_sha256": "d92d2c54af44bdceb73f0d1282ef3c124983f1f88e522d164da7145c83420e18",
+        "same_render": true,
+        "same_wire": false,
+        "results": [
+          {
+            "binary": "/home/runner/work/queens-hive/queens-hive/.build/reference-031/.build/hive-page",
+            "wall_ms": 127.476,
+            "cpu_ms": 165.024,
+            "peak_MiB": 16.898,
+            "render_sha256": "7792bf64bf69960c33ddec2a4bf773042897626527b33d4c2817c58956d01c35",
+            "wire_sha256": "05d481ffe4b671ea9f115f0ea09aab8f907759d4cdbc4d2276124461c5441cdf"
+          },
+          {
+            "binary": "/home/runner/work/queens-hive/queens-hive/.build/hive-page",
+            "wall_ms": 95.441,
+            "cpu_ms": 119.215,
+            "peak_MiB": 16.648,
+            "render_sha256": "7792bf64bf69960c33ddec2a4bf773042897626527b33d4c2817c58956d01c35",
+            "wire_sha256": "c9c52723fc612ab82e7c8a0b3c3e3aa0aa5536da228ed447c09164cefea74e31"
+          }
+        ]
+      },
+      {
+        "name": "https://www.trelleborg.se/",
+        "nodes": 1014,
+        "samples": 11,
+        "input_sha256": "2ba7a5b85f4d12e00d691a7334d65d8a7c360ab8f50eb439f1e98f65d17e2d15",
+        "same_render": false,
+        "same_wire": false,
+        "results": [
+          {
+            "binary": "/home/runner/work/queens-hive/queens-hive/.build/reference-031/.build/hive-page",
+            "wall_ms": 189.196,
+            "cpu_ms": 246.655,
+            "peak_MiB": 23.387,
+            "render_sha256": "56efcb51f4bce8763e00c44e1d3961ef8265c8f5d261dbda5f737cf11b6189a6",
+            "wire_sha256": "b67de2cd9c3d1820130c788492ac04844a62076be04035dc6e6e66a6224dcae2"
+          },
+          {
+            "binary": "/home/runner/work/queens-hive/queens-hive/.build/hive-page",
+            "wall_ms": 134.974,
+            "cpu_ms": 175.177,
+            "peak_MiB": 22.523,
+            "render_sha256": "f8abcb2f24520025a3fa490082eafbd4904278afa7785dbca530ce2bf73dc17a",
+            "wire_sha256": "ece5adc139dd6ee8d8d7bfb0f1f07bf0e794ce94071af188b4e9243898d8f110"
+          }
+        ]
+      }
+    ],
+    "dom_ns": {
+      "legacy": 460937.5,
+      "hive-page": 361.3,
+      "Google Chrome 158.0.8127.88": 76.1
+    },
+    "municipal_tabs": {
+      "https://www.trelleborg.se/": true,
+      "https://malmo.se/": false,
+      "https://lund.se/": false,
+      "https://helsingborg.se/": true,
+      "https://ystad.se/": true
+    }
+  },
+  "api_probes": [
+    {
+      "browser": "crownboard",
+      "diagnostic": "Offline API checks only. No benchmark score.",
+      "probe_sha256": "24a00039054bca052ed001aeabfa12df4e13fba0ed596115f9513163fcae1c23",
+      "sha256": "efc24bf8ff47ed0890f45fe2afb0c6fe67d80b2cd459fb3b77766a9700858e43",
+      "results": {
+        "normal": {
+          "frame.document": false,
+          "canvas.fillRect": false,
+          "webassembly.empty": false,
+          "MediaSource": false,
+          "HTMLVideoElement": false,
+          "Worker": false,
+          "requestAnimationFrame": true,
+          "performance.now": true,
+          "DOMParser": true,
+          "CSS.escape": true,
+          "querySelector": true,
+          "fetch": true
+        },
+        "restricted": {
+          "frame.document": false,
+          "canvas.fillRect": false,
+          "webassembly.empty": false,
+          "MediaSource": false,
+          "HTMLVideoElement": false,
+          "Worker": false,
+          "requestAnimationFrame": true,
+          "performance.now": true,
+          "DOMParser": true,
+          "CSS.escape": true,
+          "querySelector": true,
+          "fetch": true
+        }
+      }
+    },
+    {
+      "browser": "chromium",
+      "diagnostic": "Offline API checks only. No benchmark score.",
+      "probe_sha256": "24a00039054bca052ed001aeabfa12df4e13fba0ed596115f9513163fcae1c23",
+      "version": "158.0.8127.0",
+      "results": {
+        "normal": {
+          "frame.document": true,
+          "canvas.fillRect": true,
+          "webassembly.empty": true,
+          "MediaSource": true,
+          "HTMLVideoElement": true,
+          "Worker": true,
+          "requestAnimationFrame": true,
+          "performance.now": true,
+          "DOMParser": true,
+          "CSS.escape": true,
+          "querySelector": true,
+          "fetch": true
+        }
+      }
+    },
+    {
+      "browser": "firefox",
+      "diagnostic": "Offline API checks only. No benchmark score.",
+      "probe_sha256": "24a00039054bca052ed001aeabfa12df4e13fba0ed596115f9513163fcae1c23",
+      "version": "153.0",
+      "results": {
+        "normal": {
+          "frame.document": true,
+          "canvas.fillRect": true,
+          "webassembly.empty": true,
+          "MediaSource": true,
+          "HTMLVideoElement": true,
+          "Worker": true,
+          "requestAnimationFrame": true,
+          "performance.now": true,
+          "DOMParser": true,
+          "CSS.escape": true,
+          "querySelector": true,
+          "fetch": true
+        }
+      }
+    },
+    {
+      "browser": "webkit",
+      "diagnostic": "Offline API checks only. No benchmark score.",
+      "probe_sha256": "24a00039054bca052ed001aeabfa12df4e13fba0ed596115f9513163fcae1c23",
+      "version": "26.5",
+      "results": {
+        "normal": {
+          "frame.document": true,
+          "canvas.fillRect": true,
+          "webassembly.empty": true,
+          "MediaSource": true,
+          "HTMLVideoElement": true,
+          "Worker": true,
+          "requestAnimationFrame": true,
+          "performance.now": true,
+          "DOMParser": true,
+          "CSS.escape": true,
+          "querySelector": true,
+          "fetch": true
+        }
+      }
+    }
+  ],
+  "ci_runs": {
+    "ui": 49492271453,
+    "media": 49492943161,
+    "visual": 49492943077,
+    "integrated": 49494025999,
+    "mac_fix": 49495791613,
+    "mac_screens_baseline": 49484282297
+  },
+  "integrated_ci": {
+    "archive_sha256": "d3ac587a44fb434fb9370d72321f6065bcd374063992474f7be3660598d3f0b3",
+    "artifact": 16857906463,
+    "time": "2026-12-15T08:08:28.264392+00:00",
+    "layout": [
+      {
+        "name": "feed",
+        "nodes": 453,
+        "samples": 11,
+        "input_sha256": "29742835b4d0e8b4fccc95f288969c20ab640046c60a7ac063f33d36e432f744",
+        "same_render": true,
+        "same_wire": false,
+        "results": [
+          {
+            "binary": "/home/runner/work/queens-hive/queens-hive/.build/reference-031/.build/hive-page",
+            "wall_ms": 42.85,
+            "cpu_ms": 52.271,
+            "peak_MiB": 12.387,
+            "render_sha256": "ea4cfafae0d83f1cad59e581c5929b809896f6122f1bb667d63f17a82f58d07d",
+            "wire_sha256": "a6ed92d911e7ff10038fd15d7bddee58c1de8a085d072e1580d8f26c51bf56f8"
+          },
+          {
+            "binary": "/home/runner/work/queens-hive/queens-hive/.build/hive-page",
+            "wall_ms": 23.155,
+            "cpu_ms": 27.577,
+            "peak_MiB": 10.887,
+            "render_sha256": "ea4cfafae0d83f1cad59e581c5929b809896f6122f1bb667d63f17a82f58d07d",
+            "wire_sha256": "357ca86cba36140d11fc3aba58564922c2832a266fa9cb260aba86441686aa77"
+          }
+        ]
+      },
+      {
+        "name": "https://mdn.github.io/css-examples/css-cookbook/columns-grid--download.html",
+        "nodes": 12,
+        "samples": 11,
+        "input_sha256": "ab388bb2c3db684ba3754a3cba257dbeeddbc063af75e68b0bc7a13b130afbbf",
+        "same_render": false,
+        "same_wire": false,
+        "results": [
+          {
+            "binary": "/home/runner/work/queens-hive/queens-hive/.build/reference-031/.build/hive-page",
+            "wall_ms": 5.936,
+            "cpu_ms": 6.264,
+            "peak_MiB": 7.012,
+            "render_sha256": "9a9fde0ff9e2d90d4669c8869e4571b91a09fe536c49aeb8938c7e3e8d6a0e0d",
+            "wire_sha256": "170fa66ace58f04b80d4c610fdf95391f188e4d6d69da76f429dd7209bb9df80"
+          },
+          {
+            "binary": "/home/runner/work/queens-hive/queens-hive/.build/hive-page",
+            "wall_ms": 7.379,
+            "cpu_ms": 7.774,
+            "peak_MiB": 7.637,
+            "render_sha256": "7e7831f60ecf6fd1099288016ce69ef508845736f52a7723c15699edd1767425",
+            "wire_sha256": "db121544e0991a0b2e8e762bd3c9f6aebbcec978dea8a4bc197890448f72302e"
+          }
+        ]
+      },
+      {
+        "name": "https://news.ycombinator.com/news",
+        "nodes": 788,
+        "samples": 11,
+        "input_sha256": "a6595308051032c47972b326838d53419871c289a6de5683a372be0be5b9c827",
+        "same_render": false,
+        "same_wire": false,
+        "results": [
+          {
+            "binary": "/home/runner/work/queens-hive/queens-hive/.build/reference-031/.build/hive-page",
+            "wall_ms": 76.881,
+            "cpu_ms": 97.644,
+            "peak_MiB": 16.137,
+            "render_sha256": "4e52667ec4e02f29f918d253d48ee9860c7299a501ca8d6b367004df099315fe",
+            "wire_sha256": "d0f5dc39d0dfe7d08ac9e2b4af3c8137c764f1223b69ab172725b379d1deb762"
+          },
+          {
+            "binary": "/home/runner/work/queens-hive/queens-hive/.build/hive-page",
+            "wall_ms": 42.524,
+            "cpu_ms": 50.125,
+            "peak_MiB": 12.637,
+            "render_sha256": "4e2d4afd6d1e6735a7403ad70443789b2e297f671069b48149bd1e82fa6bde3d",
+            "wire_sha256": "6552dd566896d6ffa49b6cd30be01859a85cd9c4e254ced1efe6eb9d06ed4860"
+          }
+        ]
+      },
+      {
+        "name": "https://www.trelleborg.se/",
+        "nodes": 1014,
+        "samples": 11,
+        "input_sha256": "7fd1e0e0b604d94baea58aaaea287a319d528de886005be6b96cefdfb7e9114f",
+        "same_render": false,
+        "same_wire": false,
+        "results": [
+          {
+            "binary": "/home/runner/work/queens-hive/queens-hive/.build/reference-031/.build/hive-page",
+            "wall_ms": 115.145,
+            "cpu_ms": 147.172,
+            "peak_MiB": 22.012,
+            "render_sha256": "282c1baeff1f73957872efa1eff02d922c133af6fff1e8d2d8cc71226e6ad3e1",
+            "wire_sha256": "cee3e70ed150f8a891194f999e393e90c377b5d04df20c8c23ab6409f58bb3af"
+          },
+          {
+            "binary": "/home/runner/work/queens-hive/queens-hive/.build/hive-page",
+            "wall_ms": 60.638,
+            "cpu_ms": 72.997,
+            "peak_MiB": 18.137,
+            "render_sha256": "74455cc754ad6151f35992db24784a75c95274ba15db1036926f567fb5be8393",
+            "wire_sha256": "85cb5a5a356a3f327da64f3db6f678142e0536eea7d8045dd2aa53d2691e4a5b"
+          }
+        ]
+      }
+    ],
+    "dom_ns": {
+      "legacy": 257812.5,
+      "hive-page": 222.4,
+      "Google Chrome 158.0.8127.88": 47.2
+    },
+    "municipal_tabs": {
+      "https://www.trelleborg.se/": {
+        "complete_search": true,
+        "stages_ms": {
+          "home": 6221.9,
+          "first_results": 6567.6,
+          "first_article": 6691.9,
+          "back": 6006.7,
+          "second_results": 1161.4,
+          "second_article": 5070.5
+        },
+        "skipped": null
+      },
+      "https://malmo.se/": {
+        "complete_search": false,
+        "stages_ms": null,
+        "skipped": "previous_flow_incomplete"
+      },
+      "https://lund.se/": {
+        "complete_search": false,
+        "stages_ms": null,
+        "skipped": "previous_flow_incomplete"
+      },
+      "https://helsingborg.se/": {
+        "complete_search": true,
+        "stages_ms": {
+          "home": 5770.2,
+          "expand_search": 258.0,
+          "first_results": 6408.9,
+          "first_article": 4944.0,
+          "back": 6392.5,
+          "second_results": 2036.8,
+          "second_article": 4980.9
+        },
+        "skipped": null
+      },
+      "https://ystad.se/": {
+        "complete_search": true,
+        "stages_ms": {
+          "home": 9836.5,
+          "first_results": 7446.6,
+          "first_article": 8943.2,
+          "back": 7373.0,
+          "second_results": 7561.8,
+          "second_article": 9282.7
+        },
+        "skipped": null
+      }
+    },
+    "prior_forms": {
+      "https://malmo.se/": {
+        "opened": false,
+        "failed_stage": "home",
+        "network_phase": "connect",
+        "error": "TimeoutError",
+        "matches": null,
+        "errors": null,
+        "failed_sources": null,
+        "address_updated": null,
+        "script_source_limit": null
+      },
+      "https://lund.se/": {
+        "opened": false,
+        "failed_stage": null,
+        "network_phase": null,
+        "error": null,
+        "matches": 0,
+        "errors": 2,
+        "failed_sources": [
+          34,
+          36
+        ],
+        "address_updated": true,
+        "script_source_limit": {
+          "candidate": 51,
+          "kind": "s",
+          "external": true,
+          "phase": "retained",
+          "used_bytes": 342171,
+          "needed_bytes": 757896,
+          "max_bytes": 1048576
+        }
+      },
+      "https://helsingborg.se/": {
+        "opened": true,
+        "failed_stage": null,
+        "network_phase": null,
+        "error": null,
+        "matches": 0,
+        "errors": 2,
+        "failed_sources": [
+          11,
+          15
+        ],
+        "address_updated": true,
+        "script_source_limit": null
+      },
+      "https://ystad.se/": {
+        "opened": true,
+        "failed_stage": null,
+        "network_phase": null,
+        "error": null,
+        "matches": 5,
+        "errors": 3,
+        "failed_sources": [
+          2,
+          54,
+          56
+        ],
+        "address_updated": true,
+        "script_source_limit": null
+      }
+    }
+  },
+  "search": {
+    "path": "search-ec96d7e.json",
+    "sha256": "19602376bc56a8e929eb91e2aaed4161ac9303d2b4f56e25a3b9f9dd3cd683ec",
+    "groups": [
+      {
+        "variant": "baseline",
+        "delay": 0,
+        "n": 30,
+        "probe": {
+          "matches": true,
+          "links": 47,
+          "runs": 1251,
+          "javascript": "active",
+          "errors": 0,
+          "style_count": 52,
+          "script_200": 18,
+          "paint_sha256": "22d93c640804d8bd5898e0f6a12230229ea8f43b923df26e3752d7e6b7d2c58e"
+        },
+        "host_ms": {
+          "median": 1160.3795,
+          "p95": 1349.465
+        },
+        "ready_ms": {
+          "median": 690.1804999999999,
+          "p95": 788.796
+        },
+        "host_cpu_ms": {
+          "median": 343.23699999999997,
+          "p95": 408.025
+        },
+        "host_rss_kib": {
+          "median": 52978.0,
+          "p95": 53124
+        },
+        "tls": {
+          "median": 6.0,
+          "p95": 7
+        }
+      },
+      {
+        "variant": "candidate",
+        "delay": 0,
+        "n": 30,
+        "probe": {
+          "matches": true,
+          "links": 47,
+          "runs": 1251,
+          "javascript": "active",
+          "errors": 0,
+          "style_count": 52,
+          "script_200": 18,
+          "paint_sha256": "473c942424df56d91ad359af18c16d6d66c07b31ca3f55e4b4f481c3d3da4881"
+        },
+        "host_ms": {
+          "median": 1094.5985,
+          "p95": 1199.84
+        },
+        "ready_ms": {
+          "median": 707.0315,
+          "p95": 815.803
+        },
+        "host_cpu_ms": {
+          "median": 345.408,
+          "p95": 438.244
+        },
+        "host_rss_kib": {
+          "median": 49200.0,
+          "p95": 49392
+        },
+        "tls": {
+          "median": 6.5,
+          "p95": 7
+        }
+      },
+      {
+        "variant": "baseline",
+        "delay": 75,
+        "n": 30,
+        "probe": {
+          "matches": true,
+          "links": 47,
+          "runs": 1251,
+          "javascript": "active",
+          "errors": 0,
+          "style_count": 52,
+          "script_200": 18,
+          "paint_sha256": "22d93c640804d8bd5898e0f6a12230229ea8f43b923df26e3752d7e6b7d2c58e"
+        },
+        "host_ms": {
+          "median": 1324.3854999999999,
+          "p95": 1421.583
+        },
+        "ready_ms": {
+          "median": 865.4269999999999,
+          "p95": 947.915
+        },
+        "host_cpu_ms": {
+          "median": 345.27250000000004,
+          "p95": 408.286
+        },
+        "host_rss_kib": {
+          "median": 53164.0,
+          "p95": 53316
+        },
+        "tls": {
+          "median": 7.0,
+          "p95": 7
+        }
+      },
+      {
+        "variant": "candidate",
+        "delay": 75,
+        "n": 30,
+        "probe": {
+          "matches": true,
+          "links": 47,
+          "runs": 1251,
+          "javascript": "active",
+          "errors": 0,
+          "style_count": 52,
+          "script_200": 18,
+          "paint_sha256": "473c942424df56d91ad359af18c16d6d66c07b31ca3f55e4b4f481c3d3da4881"
+        },
+        "host_ms": {
+          "median": 1220.3829999999998,
+          "p95": 1317.345
+        },
+        "ready_ms": {
+          "median": 862.8555,
+          "p95": 922.316
+        },
+        "host_cpu_ms": {
+          "median": 342.9285,
+          "p95": 411.473
+        },
+        "host_rss_kib": {
+          "median": 49342.0,
+          "p95": 49640
+        },
+        "tls": {
+          "median": 7.0,
+          "p95": 7
+        }
+      }
+    ],
+    "differences": [
+      {
+        "i": 148,
+        "kind": "skip",
+        "previous": null,
+        "candidate": "1920px"
+      },
+      {
+        "i": 417,
+        "kind": "image",
+        "previous": null,
+        "candidate": "425px"
+      },
+      {
+        "i": 419,
+        "kind": "image",
+        "previous": null,
+        "candidate": "768px"
+      },
+      {
+        "i": 421,
+        "kind": "image",
+        "previous": null,
+        "candidate": "1024px"
+      },
+      {
+        "i": 423,
+        "kind": "image",
+        "previous": null,
+        "candidate": "1440px"
+      },
+      {
+        "i": 425,
+        "kind": "image",
+        "previous": null,
+        "candidate": "1680px"
+      },
+      {
+        "i": 427,
+        "kind": "image",
+        "previous": null,
+        "candidate": "1920px"
+      },
+      {
+        "i": 455,
+        "kind": "image",
+        "previous": null,
+        "candidate": "425px"
+      },
+      {
+        "i": 457,
+        "kind": "image",
+        "previous": null,
+        "candidate": "768px"
+      },
+      {
+        "i": 459,
+        "kind": "image",
+        "previous": null,
+        "candidate": "1024px"
+      },
+      {
+        "i": 461,
+        "kind": "image",
+        "previous": null,
+        "candidate": "1440px"
+      },
+      {
+        "i": 463,
+        "kind": "image",
+        "previous": null,
+        "candidate": "1680px"
+      },
+      {
+        "i": 465,
+        "kind": "image",
+        "previous": null,
+        "candidate": "1920px"
+      },
+      {
+        "i": 502,
+        "kind": "image",
+        "previous": null,
+        "candidate": "425px"
+      },
+      {
+        "i": 504,
+        "kind": "image",
+        "previous": null,
+        "candidate": "768px"
+      },
+      {
+        "i": 506,
+        "kind": "image",
+        "previous": null,
+        "candidate": "1024px"
+      },
+      {
+        "i": 508,
+        "kind": "image",
+        "previous": null,
+        "candidate": "1440px"
+      },
+      {
+        "i": 510,
+        "kind": "image",
+        "previous": null,
+        "candidate": "1680px"
+      },
+      {
+        "i": 512,
+        "kind": "image",
+        "previous": null,
+        "candidate": "1920px"
+      },
+      {
+        "i": 679,
+        "kind": "image",
+        "previous": null,
+        "candidate": "425px"
+      },
+      {
+        "i": 681,
+        "kind": "image",
+        "previous": null,
+        "candidate": "768px"
+      },
+      {
+        "i": 683,
+        "kind": "image",
+        "previous": null,
+        "candidate": "1024px"
+      },
+      {
+        "i": 685,
+        "kind": "image",
+        "previous": null,
+        "candidate": "1440px"
+      },
+      {
+        "i": 740,
+        "kind": "image",
+        "previous": null,
+        "candidate": "425px"
+      },
+      {
+        "i": 742,
+        "kind": "image",
+        "previous": null,
+        "candidate": "768px"
+      },
+      {
+        "i": 744,
+        "kind": "image",
+        "previous": null,
+        "candidate": "1024px"
+      },
+      {
+        "i": 746,
+        "kind": "image",
+        "previous": null,
+        "candidate": "1440px"
+      },
+      {
+        "i": 824,
+        "kind": "skip",
+        "previous": null,
+        "candidate": "1920px"
+      },
+      {
+        "i": 857,
+        "kind": "skip",
+        "previous": null,
+        "candidate": "1920px"
+      },
+      {
+        "i": 890,
+        "kind": "skip",
+        "previous": null,
+        "candidate": "1920px"
+      }
+    ]
+  },
+  "skip_link_diagnostic": {
+    "probes": [
+      {
+        "engine": "chromium",
+        "version": "158.0.8127.0",
+        "width": 390,
+        "style": false,
+        "start": [
+          "none",
+          43,
+          18,
+          false,
+          ""
+        ],
+        "tab": [
+          "none",
+          43,
+          18,
+          true,
+          ""
+        ],
+        "return": [
+          "none",
+          43,
+          18,
+          false,
+          "#content"
+        ],
+        "cb_runs": [
+          {
+            "kind": "text",
+            "data": "Hoppa",
+            "href": "#content",
+            "target": -1
+          },
+          {
+            "kind": "block",
+            "data": "",
+            "href": "",
+            "target": -1
+          },
+          {
+            "kind": "text",
+            "data": "Rubrik",
+            "href": "",
+            "target": -1
+          },
+          {
+            "kind": "block",
+            "data": "",
+            "href": "",
+            "target": -1
+          }
+        ],
+        "cb_keeps_clip": false
+      },
+      {
+        "engine": "chromium",
+        "version": "158.0.8127.0",
+        "width": 390,
+        "style": true,
+        "start": [
+          "inset(50%)",
+          1,
+          0,
+          false,
+          ""
+        ],
+        "tab": [
+          "none",
+          43,
+          0,
+          true,
+          ""
+        ],
+        "return": [
+          "inset(50%)",
+          1,
+          0,
+          false,
+          "#content"
+        ],
+        "cb_runs": [
+          {
+            "kind": "text",
+            "data": "Hoppa",
+            "href": "#content",
+            "target": -1
+          },
+          {
+            "kind": "block",
+            "data": "",
+            "href": "",
+            "target": -1
+          },
+          {
+            "kind": "text",
+            "data": "Rubrik",
+            "href": "",
+            "target": -1
+          },
+          {
+            "kind": "block",
+            "data": "",
+            "href": "",
+            "target": -1
+          }
+        ],
+        "cb_keeps_clip": false
+      },
+      {
+        "engine": "chromium",
+        "version": "158.0.8127.0",
+        "width": 1024,
+        "style": false,
+        "start": [
+          "none",
+          43,
+          18,
+          false,
+          ""
+        ],
+        "tab": [
+          "none",
+          43,
+          18,
+          true,
+          ""
+        ],
+        "return": [
+          "none",
+          43,
+          18,
+          false,
+          "#content"
+        ],
+        "cb_runs": [
+          {
+            "kind": "text",
+            "data": "Hoppa",
+            "href": "#content",
+            "target": -1
+          },
+          {
+            "kind": "block",
+            "data": "",
+            "href": "",
+            "target": -1
+          },
+          {
+            "kind": "text",
+            "data": "Rubrik",
+            "href": "",
+            "target": -1
+          },
+          {
+            "kind": "block",
+            "data": "",
+            "href": "",
+            "target": -1
+          }
+        ],
+        "cb_keeps_clip": false
+      },
+      {
+        "engine": "chromium",
+        "version": "158.0.8127.0",
+        "width": 1024,
+        "style": true,
+        "start": [
+          "inset(50%)",
+          1,
+          0,
+          false,
+          ""
+        ],
+        "tab": [
+          "none",
+          43,
+          0,
+          true,
+          ""
+        ],
+        "return": [
+          "inset(50%)",
+          1,
+          0,
+          false,
+          "#content"
+        ],
+        "cb_runs": [
+          {
+            "kind": "text",
+            "data": "Hoppa",
+            "href": "#content",
+            "target": -1
+          },
+          {
+            "kind": "block",
+            "data": "",
+            "href": "",
+            "target": -1
+          },
+          {
+            "kind": "text",
+            "data": "Rubrik",
+            "href": "",
+            "target": -1
+          },
+          {
+            "kind": "block",
+            "data": "",
+            "href": "",
+            "target": -1
+          }
+        ],
+        "cb_keeps_clip": false
+      },
+      {
+        "engine": "chromium",
+        "version": "158.0.8127.0",
+        "width": 1440,
+        "style": false,
+        "start": [
+          "none",
+          43,
+          18,
+          false,
+          ""
+        ],
+        "tab": [
+          "none",
+          43,
+          18,
+          true,
+          ""
+        ],
+        "return": [
+          "none",
+          43,
+          18,
+          false,
+          "#content"
+        ],
+        "cb_runs": [
+          {
+            "kind": "text",
+            "data": "Hoppa",
+            "href": "#content",
+            "target": -1
+          },
+          {
+            "kind": "block",
+            "data": "",
+            "href": "",
+            "target": -1
+          },
+          {
+            "kind": "text",
+            "data": "Rubrik",
+            "href": "",
+            "target": -1
+          },
+          {
+            "kind": "block",
+            "data": "",
+            "href": "",
+            "target": -1
+          }
+        ],
+        "cb_keeps_clip": false
+      },
+      {
+        "engine": "chromium",
+        "version": "158.0.8127.0",
+        "width": 1440,
+        "style": true,
+        "start": [
+          "inset(50%)",
+          1,
+          0,
+          false,
+          ""
+        ],
+        "tab": [
+          "none",
+          43,
+          0,
+          true,
+          ""
+        ],
+        "return": [
+          "inset(50%)",
+          1,
+          0,
+          false,
+          "#content"
+        ],
+        "cb_runs": [
+          {
+            "kind": "text",
+            "data": "Hoppa",
+            "href": "#content",
+            "target": -1
+          },
+          {
+            "kind": "block",
+            "data": "",
+            "href": "",
+            "target": -1
+          },
+          {
+            "kind": "text",
+            "data": "Rubrik",
+            "href": "",
+            "target": -1
+          },
+          {
+            "kind": "block",
+            "data": "",
+            "href": "",
+            "target": -1
+          }
+        ],
+        "cb_keeps_clip": false
+      },
+      {
+        "engine": "firefox",
+        "version": "153.0",
+        "width": 390,
+        "style": false,
+        "start": [
+          "none",
+          51,
+          23,
+          false,
+          ""
+        ],
+        "tab": [
+          "none",
+          51,
+          23,
+          true,
+          ""
+        ],
+        "return": [
+          "none",
+          51,
+          23,
+          false,
+          "#content"
+        ]
+      },
+      {
+        "engine": "firefox",
+        "version": "153.0",
+        "width": 390,
+        "style": true,
+        "start": [
+          "inset(50%)",
+          1,
+          0,
+          false,
+          ""
+        ],
+        "tab": [
+          "none",
+          51,
+          0,
+          true,
+          ""
+        ],
+        "return": [
+          "inset(50%)",
+          1,
+          0,
+          false,
+          "#content"
+        ]
+      },
+      {
+        "engine": "firefox",
+        "version": "153.0",
+        "width": 1024,
+        "style": false,
+        "start": [
+          "none",
+          51,
+          23,
+          false,
+          ""
+        ],
+        "tab": [
+          "none",
+          51,
+          23,
+          true,
+          ""
+        ],
+        "return": [
+          "none",
+          51,
+          23,
+          false,
+          "#content"
+        ]
+      },
+      {
+        "engine": "firefox",
+        "version": "153.0",
+        "width": 1024,
+        "style": true,
+        "start": [
+          "inset(50%)",
+          1,
+          0,
+          false,
+          ""
+        ],
+        "tab": [
+          "none",
+          51,
+          0,
+          true,
+          ""
+        ],
+        "return": [
+          "inset(50%)",
+          1,
+          0,
+          false,
+          "#content"
+        ]
+      },
+      {
+        "engine": "firefox",
+        "version": "153.0",
+        "width": 1440,
+        "style": false,
+        "start": [
+          "none",
+          51,
+          23,
+          false,
+          ""
+        ],
+        "tab": [
+          "none",
+          51,
+          23,
+          true,
+          ""
+        ],
+        "return": [
+          "none",
+          51,
+          23,
+          false,
+          "#content"
+        ]
+      },
+      {
+        "engine": "firefox",
+        "version": "153.0",
+        "width": 1440,
+        "style": true,
+        "start": [
+          "inset(50%)",
+          1,
+          0,
+          false,
+          ""
+        ],
+        "tab": [
+          "none",
+          51,
+          0,
+          true,
+          ""
+        ],
+        "return": [
+          "inset(50%)",
+          1,
+          0,
+          false,
+          "#content"
+        ]
+      },
+      {
+        "engine": "webkit",
+        "version": "26.5",
+        "width": 390,
+        "style": false,
+        "start": [
+          "none",
+          49,
+          19,
+          false,
+          ""
+        ],
+        "tab": [
+          "none",
+          49,
+          19,
+          true,
+          ""
+        ],
+        "return": [
+          "none",
+          49,
+          19,
+          false,
+          "#content"
+        ]
+      },
+      {
+        "engine": "webkit",
+        "version": "26.5",
+        "width": 390,
+        "style": true,
+        "start": [
+          "inset(50%)",
+          1,
+          0,
+          false,
+          ""
+        ],
+        "tab": [
+          "none",
+          49,
+          0,
+          true,
+          ""
+        ],
+        "return": [
+          "inset(50%)",
+          1,
+          0,
+          false,
+          "#content"
+        ]
+      },
+      {
+        "engine": "webkit",
+        "version": "26.5",
+        "width": 1024,
+        "style": false,
+        "start": [
+          "none",
+          49,
+          19,
+          false,
+          ""
+        ],
+        "tab": [
+          "none",
+          49,
+          19,
+          true,
+          ""
+        ],
+        "return": [
+          "none",
+          49,
+          19,
+          false,
+          "#content"
+        ]
+      },
+      {
+        "engine": "webkit",
+        "version": "26.5",
+        "width": 1024,
+        "style": true,
+        "start": [
+          "inset(50%)",
+          1,
+          0,
+          false,
+          ""
+        ],
+        "tab": [
+          "none",
+          49,
+          0,
+          true,
+          ""
+        ],
+        "return": [
+          "inset(50%)",
+          1,
+          0,
+          false,
+          "#content"
+        ]
+      },
+      {
+        "engine": "webkit",
+        "version": "26.5",
+        "width": 1440,
+        "style": false,
+        "start": [
+          "none",
+          49,
+          19,
+          false,
+          ""
+        ],
+        "tab": [
+          "none",
+          49,
+          19,
+          true,
+          ""
+        ],
+        "return": [
+          "none",
+          49,
+          19,
+          false,
+          "#content"
+        ]
+      },
+      {
+        "engine": "webkit",
+        "version": "26.5",
+        "width": 1440,
+        "style": true,
+        "start": [
+          "inset(50%)",
+          1,
+          0,
+          false,
+          ""
+        ],
+        "tab": [
+          "none",
+          49,
+          0,
+          true,
+          ""
+        ],
+        "return": [
+          "inset(50%)",
+          1,
+          0,
+          false,
+          "#content"
+        ]
+      }
+    ],
+    "control": "<!doctype html><style>body{margin:0}</style><a class=\"jump\" href=\"#content\">Hoppa</a><main id=\"content\">Rubrik</main>",
+    "styled": "<!doctype html><style>body{margin:0}.jump{position:absolute;clip-path:inset(50%);height:1px;width:1px;overflow:hidden}.jump:focus{clip-path:none;height:auto;width:auto;overflow:visible}</style><a class=\"jump\" href=\"#content\">Hoppa</a><main id=\"content\">Rubrik</main>",
+    "columns": [
+      "clipPath",
+      "offsetWidth",
+      "mainTop",
+      "linkFocused",
+      "locationHash"
+    ],
+    "cb_note": "Initial Bee output fields only. Tab and Return are reference-only. First diagnostic harness attempt expected object rather than run list and was corrected.",
+    "search_replay_link_indices": [
+      10,
+      16
+    ],
+    "frozen_target": "At 390/1024/1440, styled mainTop=0, no initial link paint or hit target, link remains accessible, Tab reveals it without shifting main, Return navigates to #content. Control link always painted. Verify real keyboard and screenshots."
+  },
+  "ci_mac_issues": {
+    "ec96d7e": {
+      "arm64": {
+        "last_frame": [
+          4,
+          508,
+          520,
+          36
+        ],
+        "visible": [
+          0,
+          288,
+          513,
+          260
+        ]
+      },
+      "x86_64": {
+        "last_frame": [
+          4,
+          508,
+          520,
+          36
+        ],
+        "visible": [
+          0,
+          180,
+          511,
+          368
+        ]
+      },
+      "screens": 16856474368
+    }
+  },
+  "color_bounds_method": "Exploratory pixel check [left,top,right_exclusive,bottom_exclusive]. Consecutive rows (at least ten) with at least one pixel satisfying R>220 and 45<G<160 and B<50 for HN or R>200 G<200 B<80 for the controlled posters. Not a similarity score.",
+  "mac": {
+    "arm64": {
+      "artifact": 16857498348,
+      "zip_sha256": "2ecb5cb5f442b52c8c182744896f7112c19a29e72eb8ae1d8c86a703607f4152",
+      "artifact_sha256": "c08b290c31fb1ea2081783e65f4b73dc037c5025fbc6ebe4928a9883a25b1d1e",
+      "screens_artifact": 16857658154,
+      "screens_sha256": "553ceca298b0d7fb5a5dad8f8cd391fed79ce951bcc0260a16167e330dcb905a",
+      "baseline_screens_sha256": "39778fe7e46961a704e7caa0fc9c066050d60d3d6fbddfa5e226cdb9e2494125",
+      "arch": "arm64",
+      "verified": [
+        "CRC",
+        "plist",
+        "Mach-O app, JS and both Bee executables",
+        "source matches",
+        "host/browser.py",
+        "host/styles.py",
+        "host/visuals.py",
+        "host/media.py",
+        "host/document.py"
+      ],
+      "status": {
+        "viewport": [
+          1280,
+          800
+        ],
+        "cases": [
+          {
+            "name": "video-thumbnails",
+            "kind": "offline-fixture",
+            "captured": true,
+            "image_source": "https://mdn.github.io/learning-area/html/multimedia-and-embedding/video-and-audio-content/poster.png",
+            "image_sha256": "5ee74f86b93f62e34640360ad93fc84bc4d8105ba6d3e48b8232e4a7c4e634c9",
+            "javascript": "none",
+            "script_errors": 0,
+            "listener_errors": 0,
+            "video_elements": 2,
+            "poster_attributes": 1,
+            "video_controls": 2,
+            "loaded_image_runs": 2,
+            "linked_images": 1,
+            "video_image_runs": 1
+          },
+          {
+            "name": "responsive-390",
+            "kind": "offline-fixture",
+            "width": 390,
+            "captured": true,
+            "pictures": [
+              [
+                "thumb.png",
+                "160px"
+              ],
+              [
+                "poster.png",
+                "160px"
+              ]
+            ],
+            "javascript": "none",
+            "script_errors": 0,
+            "listener_errors": 0
+          },
+          {
+            "name": "responsive-1024",
+            "kind": "offline-fixture",
+            "width": 1024,
+            "captured": true,
+            "pictures": [
+              [
+                "thumb.png",
+                "160px"
+              ],
+              [
+                "poster.png",
+                "160px"
+              ]
+            ],
+            "javascript": "none",
+            "script_errors": 0,
+            "listener_errors": 0
+          },
+          {
+            "name": "responsive-1440",
+            "kind": "offline-fixture",
+            "width": 1440,
+            "captured": true,
+            "pictures": [
+              [
+                "thumb.png",
+                "160px"
+              ],
+              [
+                "poster.png",
+                "160px"
+              ]
+            ],
+            "javascript": "none",
+            "script_errors": 0,
+            "listener_errors": 0
+          },
+          {
+            "name": "speedometer",
+            "url": "https://browserbench.org/Speedometer3.1/",
+            "http": 200,
+            "captured": true,
+            "javascript": "active",
+            "script_errors": 0,
+            "listener_errors": 0,
+            "section": "home",
+            "iframes": 0
+          },
+          {
+            "name": "speedometer-after",
+            "url": "https://browserbench.org/Speedometer3.1/",
+            "http": 200,
+            "captured": true,
+            "javascript": "active",
+            "script_errors": 0,
+            "listener_errors": 0,
+            "section": "running",
+            "iframes": 1
+          },
+          {
+            "name": "jetstream",
+            "url": "https://browserbench.org/JetStream3.0/",
+            "http": 200,
+            "captured": true,
+            "javascript": "active",
+            "script_errors": 1,
+            "listener_errors": 0
+          },
+          {
+            "name": "motionmark",
+            "url": "https://browserbench.org/MotionMark1.3.2/",
+            "http": 200,
+            "captured": true,
+            "javascript": "active",
+            "script_errors": 0,
+            "listener_errors": 0
+          },
+          {
+            "name": "hacker-news",
+            "url": "https://news.ycombinator.com/",
+            "http": 200,
+            "captured": true,
+            "javascript": "active",
+            "script_errors": 0,
+            "listener_errors": 0
+          },
+          {
+            "name": "wikipedia",
+            "url": "https://www.wikipedia.org/",
+            "http": 200,
+            "captured": true,
+            "javascript": "active",
+            "script_errors": 1,
+            "listener_errors": 0
+          },
+          {
+            "name": "mdn-video",
+            "url": "https://mdn.github.io/learning-area/html/multimedia-and-embedding/video-and-audio-content/extra-video-features.html",
+            "http": 200,
+            "captured": true,
+            "javascript": "none",
+            "script_errors": 0,
+            "listener_errors": 0,
+            "video_elements": 1,
+            "poster_attributes": 1,
+            "video_controls": 1,
+            "loaded_image_runs": 1,
+            "linked_images": 0,
+            "video_image_runs": 1
+          },
+          {
+            "name": "youtube",
+            "url": "https://www.youtube.com/",
+            "http": 200,
+            "captured": true,
+            "javascript": "blocked-csp",
+            "script_errors": 0,
+            "listener_errors": 0,
+            "video_elements": 0,
+            "poster_attributes": 0,
+            "video_controls": 0,
+            "loaded_image_runs": 0,
+            "linked_images": 0,
+            "video_image_runs": 0,
+            "failure": "empty"
+          },
+          {
+            "name": "vimeo",
+            "url": "https://vimeo.com/",
+            "http": 200,
+            "captured": true,
+            "javascript": "active",
+            "script_errors": 1,
+            "listener_errors": 0,
+            "video_elements": 3,
+            "poster_attributes": 3,
+            "video_controls": 0,
+            "loaded_image_runs": 0,
+            "linked_images": 0,
+            "video_image_runs": 0
+          },
+          {
+            "name": "hacker-news-stories",
+            "url": "https://news.ycombinator.com/news",
+            "http": 200,
+            "captured": true,
+            "javascript": "active",
+            "script_errors": 0,
+            "listener_errors": 0
+          },
+          {
+            "name": "municipal-results",
+            "url": "https://www.trelleborg.se/?s=bibliotek",
+            "http": 200,
+            "captured": true,
+            "javascript": "active",
+            "script_errors": 0,
+            "listener_errors": 0
+          }
+        ],
+        "failures": 1
+      },
+      "screens": {
+        "address.png": {
+          "width": 1024,
+          "height": 653,
+          "file_sha256": "cfaa0bd8b9e69ecc4e17f7b2c51c7b94ff3fba0297a359a7cc870e81bc0fe054",
+          "baseline_sha256": "cfaa0bd8b9e69ecc4e17f7b2c51c7b94ff3fba0297a359a7cc870e81bc0fe054",
+          "same_png": true,
+          "rgb_different_pixels": 0
+        },
+        "back-to-results.png": {
+          "width": 1024,
+          "height": 768,
+          "file_sha256": "99a4fecde4f9cec8334058c53f4e132801f89329d6f062ee74306cc6d2ebe226",
+          "baseline_sha256": "99a4fecde4f9cec8334058c53f4e132801f89329d6f062ee74306cc6d2ebe226",
+          "same_png": true,
+          "rgb_different_pixels": 0
+        },
+        "commands-end.png": {
+          "width": 1024,
+          "height": 653,
+          "file_sha256": "b434192bd7cf9def91c860410d67e970ad3ce8435d26cb9ffba509f19e89e342"
+        },
+        "commands-start.png": {
+          "width": 1024,
+          "height": 653,
+          "file_sha256": "317bc80c2775db9852929789d88d7b32193e490441f5a336c310bfbb31c5deab"
+        },
+        "commands.png": {
+          "width": 1024,
+          "height": 653,
+          "file_sha256": "317bc80c2775db9852929789d88d7b32193e490441f5a336c310bfbb31c5deab"
+        },
+        "first-article.png": {
+          "width": 1024,
+          "height": 768,
+          "file_sha256": "b50a030fec16de64bf88ffec48d11419ec3fd338a70feb38a98370f699c46ac1",
+          "baseline_sha256": "b50a030fec16de64bf88ffec48d11419ec3fd338a70feb38a98370f699c46ac1",
+          "same_png": true,
+          "rgb_different_pixels": 0
+        },
+        "hacker-news-stories.png": {
+          "width": 1280,
+          "height": 800,
+          "file_sha256": "5cfeda28157ade96966bf3314632cf1850af22f0386f0d48d667f3badc21639c",
+          "baseline_sha256": "37fb786d664ce65fb3ba9fe64a1579b8545231b2b6e5242d849e05cbdf65d977",
+          "same_png": false,
+          "rgb_different_pixels": 359591,
+          "color_bounds": [
+            [
+              12,
+              12,
+              30,
+              30
+            ]
+          ],
+          "old_color_bounds": [
+            [
+              12,
+              12,
+              612,
+              612
+            ]
+          ]
+        },
+        "hacker-news.png": {
+          "width": 1280,
+          "height": 800,
+          "file_sha256": "c7d8fe1d7fa9e0075c3e97a608a0fe44a9f787eb6c3ec5534b2894348b4ac5dc",
+          "baseline_sha256": "ad0fd6df46f014240ead41a2d643fa07d8f3257d1ffda255b23df6efaf40418c",
+          "same_png": false,
+          "rgb_different_pixels": 361913,
+          "color_bounds": [
+            [
+              12,
+              12,
+              30,
+              30
+            ]
+          ],
+          "old_color_bounds": [
+            [
+              12,
+              12,
+              612,
+              612
+            ]
+          ]
+        },
+        "jetstream.png": {
+          "width": 1280,
+          "height": 800,
+          "file_sha256": "5ddb734c2fad67892285a5ec2f08021c54dbe83401156de78589983d2ea2f730",
+          "baseline_sha256": "5ddb734c2fad67892285a5ec2f08021c54dbe83401156de78589983d2ea2f730",
+          "same_png": true,
+          "rgb_different_pixels": 0
+        },
+        "mdn-added.png": {
+          "width": 1024,
+          "height": 653,
+          "file_sha256": "1549a0e20a104bf539bceab460874dcab92f7735b47a89476bdd03d96130f665",
+          "baseline_sha256": "1549a0e20a104bf539bceab460874dcab92f7735b47a89476bdd03d96130f665",
+          "same_png": true,
+          "rgb_different_pixels": 0
+        },
+        "mdn-heroes.png": {
+          "width": 1024,
+          "height": 653,
+          "file_sha256": "f152c107876154064364fecbb8b18f58eb6ad97f0744a30a3f495911ed5e1f18",
+          "baseline_sha256": "f152c107876154064364fecbb8b18f58eb6ad97f0744a30a3f495911ed5e1f18",
+          "same_png": true,
+          "rgb_different_pixels": 0
+        },
+        "mdn-removed.png": {
+          "width": 1024,
+          "height": 653,
+          "file_sha256": "60bc15d86c88f8900eb44ece905d7dafb278b0250fbe82601a5c594f1320ae93",
+          "baseline_sha256": "60bc15d86c88f8900eb44ece905d7dafb278b0250fbe82601a5c594f1320ae93",
+          "same_png": true,
+          "rgb_different_pixels": 0
+        },
+        "mdn-video.png": {
+          "width": 1280,
+          "height": 800,
+          "file_sha256": "d08e8246c52015c1d5600df4586672429cbf92006eceb2b4d70d9362a138825f",
+          "baseline_sha256": "d08e8246c52015c1d5600df4586672429cbf92006eceb2b4d70d9362a138825f",
+          "same_png": true,
+          "rgb_different_pixels": 0
+        },
+        "motionmark.png": {
+          "width": 1280,
+          "height": 800,
+          "file_sha256": "ed05e7e71284081a6b774782ca1dd7cde6cec2125d8fecef304803b43dbe918c",
+          "baseline_sha256": "ed05e7e71284081a6b774782ca1dd7cde6cec2125d8fecef304803b43dbe918c",
+          "same_png": true,
+          "rgb_different_pixels": 0
+        },
+        "municipal-results.png": {
+          "width": 1280,
+          "height": 800,
+          "file_sha256": "5745e2b0ae61dc87f80bb1c4c599ff80962f7521df8f832a6a5e4b8f942c72b9",
+          "baseline_sha256": "5745e2b0ae61dc87f80bb1c4c599ff80962f7521df8f832a6a5e4b8f942c72b9",
+          "same_png": true,
+          "rgb_different_pixels": 0
+        },
+        "new-tab.png": {
+          "width": 1024,
+          "height": 653,
+          "file_sha256": "a7bfa733dd567cedab307b8f880c30b3f707044c3dd24813d78a00e6881807dd",
+          "baseline_sha256": "a7bfa733dd567cedab307b8f880c30b3f707044c3dd24813d78a00e6881807dd",
+          "same_png": true,
+          "rgb_different_pixels": 0
+        },
+        "responsive-1024.png": {
+          "width": 1024,
+          "height": 800,
+          "file_sha256": "87de12b475b7e4f01ce7094c7c84a411d498954b5dbbdc0a0f5abac4c378fbde",
+          "color_bounds": [
+            [
+              12,
+              61,
+              172,
+              221
+            ],
+            [
+              12,
+              277,
+              172,
+              437
+            ]
+          ]
+        },
+        "responsive-1440.png": {
+          "width": 1440,
+          "height": 800,
+          "file_sha256": "2ab3e9a68c9f09f00761504f7ec3f28cc563a075bd697ccbe039051c5fa941c8",
+          "color_bounds": [
+            [
+              12,
+              61,
+              172,
+              221
+            ],
+            [
+              12,
+              277,
+              172,
+              437
+            ]
+          ]
+        },
+        "responsive-390.png": {
+          "width": 390,
+          "height": 800,
+          "file_sha256": "f45be775906ce3fd2b5d78aa0092f042918337fb8b1dc71686782c184f4ba509",
+          "color_bounds": [
+            [
+              8,
+              61,
+              168,
+              221
+            ],
+            [
+              8,
+              277,
+              168,
+              437
+            ]
+          ]
+        },
+        "second-article.png": {
+          "width": 1024,
+          "height": 768,
+          "file_sha256": "6150ca28a17d7c937b9fbb80886748c747900be0e68d72abe80e9a0e55b5a4f3",
+          "baseline_sha256": "6150ca28a17d7c937b9fbb80886748c747900be0e68d72abe80e9a0e55b5a4f3",
+          "same_png": true,
+          "rgb_different_pixels": 0
+        },
+        "second-results.png": {
+          "width": 1024,
+          "height": 768,
+          "file_sha256": "b050a257e9fdd06ede5985dc1426316b650c9a2c869a623471da11f8a3c24e39",
+          "baseline_sha256": "b050a257e9fdd06ede5985dc1426316b650c9a2c869a623471da11f8a3c24e39",
+          "same_png": true,
+          "rgb_different_pixels": 0
+        },
+        "seek-back-muted.png": {
+          "width": 1024,
+          "height": 768,
+          "file_sha256": "aee24fbbaf08dda19d326e9f10f9b0e1132c2e65a705660ec8067a382c2ad73c",
+          "baseline_sha256": "b5a7fda5b87c223f1e8bebc14a47de2b586aae8e5b16f54a88d6b95b6a106c6f",
+          "same_png": false,
+          "rgb_different_pixels": 176
+        },
+        "seek-forward.png": {
+          "width": 1024,
+          "height": 768,
+          "file_sha256": "fa2dd8e764f900d65a972d50200ea9fa4870229f9f2134139c7aa132109ab88b",
+          "baseline_sha256": "d32460916ea902b8c3ae877f60df8cbc5e7e629e845cb1c509e8ecb39f9e29e7",
+          "same_png": false,
+          "rgb_different_pixels": 176
+        },
+        "seek-paused.png": {
+          "width": 1024,
+          "height": 768,
+          "file_sha256": "c6059ff1f4ba467d433460ed5cd60cfb1dd29cf78f3e15dd09517bcd076a0b17",
+          "baseline_sha256": "8566ecca0d7ab1129a22389d27f9224044df147c70e7ac15575cbd097f3bac1c",
+          "same_png": false,
+          "rgb_different_pixels": 176
+        },
+        "speedometer-after.png": {
+          "width": 1280,
+          "height": 800,
+          "file_sha256": "64da001a12f9a2befd266aa8d121cb1b76dbc94e4f3add6363c72827cb3dd84d",
+          "baseline_sha256": "64da001a12f9a2befd266aa8d121cb1b76dbc94e4f3add6363c72827cb3dd84d",
+          "same_png": true,
+          "rgb_different_pixels": 0
+        },
+        "speedometer.png": {
+          "width": 1280,
+          "height": 800,
+          "file_sha256": "8331c1dffee7468f774c2c72e79fa4fd3144f910f59ebcdfd498616c9aed214b",
+          "baseline_sha256": "8331c1dffee7468f774c2c72e79fa4fd3144f910f59ebcdfd498616c9aed214b",
+          "same_png": true,
+          "rgb_different_pixels": 0
+        },
+        "tabs.png": {
+          "width": 1024,
+          "height": 768,
+          "file_sha256": "dea3f15c2ecb7477ecd7d32dd5111cbb726357190915224ee36298e5cb613e0e",
+          "baseline_sha256": "dea3f15c2ecb7477ecd7d32dd5111cbb726357190915224ee36298e5cb613e0e",
+          "same_png": true,
+          "rgb_different_pixels": 0
+        },
+        "video-decoded-frame.png": {
+          "width": 960,
+          "height": 540,
+          "file_sha256": "d3bf8b69e9d131d5b9d41b0b8e562018672af784510b5c1df0f66ffee850a1c8",
+          "baseline_sha256": "d3bf8b69e9d131d5b9d41b0b8e562018672af784510b5c1df0f66ffee850a1c8",
+          "same_png": true,
+          "rgb_different_pixels": 0
+        },
+        "video-paused-controls.png": {
+          "width": 1024,
+          "height": 768,
+          "file_sha256": "eb9cbc36d677f6533558962342b9497b83142c80a6492102c36110545166ce6e",
+          "baseline_sha256": "f1785504b97aefa39b75a39b42afd1209f9dca99cd210e43777cc50dc233c537",
+          "same_png": false,
+          "rgb_different_pixels": 176
+        },
+        "video-paused-window.png": {
+          "width": 1024,
+          "height": 768,
+          "file_sha256": "f613aaa100584ee4472b073cd14dbff92f6e0b7ad5786b0d4803b357ff4566c3",
+          "baseline_sha256": "9e1efa84cffe0c7bce6463f414069802eb769c2377ec6eaea5ae6ecfd8828891",
+          "same_png": false,
+          "rgb_different_pixels": 336736
+        },
+        "video-playing-controls.png": {
+          "width": 1024,
+          "height": 768,
+          "file_sha256": "0353e81f75e3b993640678989e54237a0bf53804fb9cda01ebd893a1757dae5a",
+          "baseline_sha256": "b89a68e7bab0f602a85204a32933660feeb50817e48fa22b9615b575903b2f40",
+          "same_png": false,
+          "rgb_different_pixels": 217
+        },
+        "video-playing-window.png": {
+          "width": 1024,
+          "height": 768,
+          "file_sha256": "3f4ae377e02d9c15d2ffc41dec9b18d5558cb7f5bbd9bc54ca08d0162a745852",
+          "baseline_sha256": "e955dbccb1d0d9d29c44e05055a641e6e81a8f544d8ae3824d0d0008ec850be4",
+          "same_png": false,
+          "rgb_different_pixels": 588
+        },
+        "video-thumbnails.png": {
+          "width": 1280,
+          "height": 800,
+          "file_sha256": "9913f690ba8bfd2ef63920405253c3d6d76942d1ad1d2ae7c263ab129cb59f17",
+          "baseline_sha256": "9913f690ba8bfd2ef63920405253c3d6d76942d1ad1d2ae7c263ab129cb59f17",
+          "same_png": true,
+          "rgb_different_pixels": 0
+        },
+        "vimeo.png": {
+          "width": 1280,
+          "height": 800,
+          "file_sha256": "4fa40b6858447ff94ff03b5a3c59181166ad41db69b9a97b51160f561b854051",
+          "baseline_sha256": "4fa40b6858447ff94ff03b5a3c59181166ad41db69b9a97b51160f561b854051",
+          "same_png": true,
+          "rgb_different_pixels": 0
+        },
+        "wikipedia.png": {
+          "width": 1280,
+          "height": 800,
+          "file_sha256": "015626b9fb686efabd974bc5ae058624d0bc100ce8ab1d7fe838f5fb8228a0c4",
+          "baseline_sha256": "015626b9fb686efabd974bc5ae058624d0bc100ce8ab1d7fe838f5fb8228a0c4",
+          "same_png": true,
+          "rgb_different_pixels": 0
+        },
+        "youtube.png": {
+          "width": 1280,
+          "height": 800,
+          "file_sha256": "42cb43b1fb67f7960c6a58f3c997dce63c37996ca6c76315ebd4002826cb8bfe",
+          "baseline_sha256": "42cb43b1fb67f7960c6a58f3c997dce63c37996ca6c76315ebd4002826cb8bfe",
+          "same_png": true,
+          "rgb_different_pixels": 0
+        }
+      }
+    },
+    "x86_64": {
+      "artifact": 16858636481,
+      "zip_sha256": "587b8fcb933972e04f24f92d95c04df92a8f4f068d21dafd511618e0483b06a5",
+      "artifact_sha256": "89a012c76554f4fe75cdde2ef7b4e1b7436293881dc77cd8e3b7457e0b183423",
+      "screens_artifact": 16858506842,
+      "screens_sha256": "956ba59d21c1c6b416f67e8dd0e03a7b118ace9a544b0b37232bf08a9c9657b1",
+      "baseline_screens_sha256": "ce12514a85b384fd2f1d82f2d5e1d1b56d792dfec6ce8a640b7658e575f53dcc",
+      "arch": "x86_64",
+      "verified": [
+        "CRC",
+        "plist",
+        "Mach-O app, JS and both Bee executables",
+        "source matches",
+        "host/browser.py",
+        "host/styles.py",
+        "host/visuals.py",
+        "host/media.py",
+        "host/document.py"
+      ],
+      "status": {
+        "viewport": [
+          1280,
+          800
+        ],
+        "cases": [
+          {
+            "name": "video-thumbnails",
+            "kind": "offline-fixture",
+            "captured": true,
+            "image_source": "https://mdn.github.io/learning-area/html/multimedia-and-embedding/video-and-audio-content/poster.png",
+            "image_sha256": "5ee74f86b93f62e34640360ad93fc84bc4d8105ba6d3e48b8232e4a7c4e634c9",
+            "javascript": "none",
+            "script_errors": 0,
+            "listener_errors": 0,
+            "video_elements": 2,
+            "poster_attributes": 1,
+            "video_controls": 2,
+            "loaded_image_runs": 2,
+            "linked_images": 1,
+            "video_image_runs": 1
+          },
+          {
+            "name": "responsive-390",
+            "kind": "offline-fixture",
+            "width": 390,
+            "captured": true,
+            "pictures": [
+              [
+                "thumb.png",
+                "160px"
+              ],
+              [
+                "poster.png",
+                "160px"
+              ]
+            ],
+            "javascript": "none",
+            "script_errors": 0,
+            "listener_errors": 0
+          },
+          {
+            "name": "responsive-1024",
+            "kind": "offline-fixture",
+            "width": 1024,
+            "captured": true,
+            "pictures": [
+              [
+                "thumb.png",
+                "160px"
+              ],
+              [
+                "poster.png",
+                "160px"
+              ]
+            ],
+            "javascript": "none",
+            "script_errors": 0,
+            "listener_errors": 0
+          },
+          {
+            "name": "responsive-1440",
+            "kind": "offline-fixture",
+            "width": 1440,
+            "captured": true,
+            "pictures": [
+              [
+                "thumb.png",
+                "160px"
+              ],
+              [
+                "poster.png",
+                "160px"
+              ]
+            ],
+            "javascript": "none",
+            "script_errors": 0,
+            "listener_errors": 0
+          },
+          {
+            "name": "speedometer",
+            "url": "https://browserbench.org/Speedometer3.1/",
+            "http": 200,
+            "captured": true,
+            "javascript": "active",
+            "script_errors": 0,
+            "listener_errors": 0,
+            "section": "home",
+            "iframes": 0
+          },
+          {
+            "name": "speedometer-after",
+            "url": "https://browserbench.org/Speedometer3.1/",
+            "http": 200,
+            "captured": true,
+            "javascript": "active",
+            "script_errors": 0,
+            "listener_errors": 0,
+            "section": "running",
+            "iframes": 1
+          },
+          {
+            "name": "jetstream",
+            "url": "https://browserbench.org/JetStream3.0/",
+            "http": 200,
+            "captured": true,
+            "javascript": "active",
+            "script_errors": 1,
+            "listener_errors": 0
+          },
+          {
+            "name": "motionmark",
+            "url": "https://browserbench.org/MotionMark1.3.2/",
+            "http": 200,
+            "captured": true,
+            "javascript": "active",
+            "script_errors": 0,
+            "listener_errors": 0
+          },
+          {
+            "name": "hacker-news",
+            "url": "https://news.ycombinator.com/",
+            "http": 200,
+            "captured": true,
+            "javascript": "active",
+            "script_errors": 0,
+            "listener_errors": 0
+          },
+          {
+            "name": "wikipedia",
+            "url": "https://www.wikipedia.org/",
+            "http": 200,
+            "captured": true,
+            "javascript": "active",
+            "script_errors": 1,
+            "listener_errors": 0
+          },
+          {
+            "name": "mdn-video",
+            "url": "https://mdn.github.io/learning-area/html/multimedia-and-embedding/video-and-audio-content/extra-video-features.html",
+            "http": 200,
+            "captured": true,
+            "javascript": "none",
+            "script_errors": 0,
+            "listener_errors": 0,
+            "video_elements": 1,
+            "poster_attributes": 1,
+            "video_controls": 1,
+            "loaded_image_runs": 1,
+            "linked_images": 0,
+            "video_image_runs": 1
+          },
+          {
+            "name": "youtube",
+            "url": "https://www.youtube.com/",
+            "http": 200,
+            "captured": true,
+            "javascript": "blocked-csp",
+            "script_errors": 0,
+            "listener_errors": 0,
+            "video_elements": 0,
+            "poster_attributes": 0,
+            "video_controls": 0,
+            "loaded_image_runs": 0,
+            "linked_images": 0,
+            "video_image_runs": 0,
+            "failure": "empty"
+          },
+          {
+            "name": "vimeo",
+            "url": "https://vimeo.com/",
+            "http": 200,
+            "captured": true,
+            "javascript": "active",
+            "script_errors": 1,
+            "listener_errors": 0,
+            "video_elements": 3,
+            "poster_attributes": 3,
+            "video_controls": 0,
+            "loaded_image_runs": 0,
+            "linked_images": 0,
+            "video_image_runs": 0
+          },
+          {
+            "name": "hacker-news-stories",
+            "url": "https://news.ycombinator.com/news",
+            "http": 200,
+            "captured": true,
+            "javascript": "active",
+            "script_errors": 0,
+            "listener_errors": 0
+          },
+          {
+            "name": "municipal-results",
+            "url": "https://www.trelleborg.se/?s=bibliotek",
+            "http": 200,
+            "captured": true,
+            "javascript": "active",
+            "script_errors": 0,
+            "listener_errors": 0
+          }
+        ],
+        "failures": 1
+      },
+      "screens": {
+        "address.png": {
+          "width": 1767,
+          "height": 851,
+          "file_sha256": "c77fb401f88c2fc38538bc7d14c7b930133e1d129217c6d2477f32e232004bfe",
+          "baseline_sha256": "9d3b32938328c176971a316b98742e1fb12254c8f64249d03d12752d2d6ade69",
+          "same_png": false,
+          "rgb_different_pixels": 40
+        },
+        "back-to-results.png": {
+          "width": 1920,
+          "height": 1080,
+          "file_sha256": "d5e35947648904fc2cf6996d5198d918558533859fe6e9e10a1c3bbe640f1331",
+          "baseline_sha256": "c14560800ec644bd131b60d58f9a9eb29ec69b715a9f27f55be71140d79bb5ab",
+          "same_png": false,
+          "rgb_different_pixels": 7545
+        },
+        "commands-end.png": {
+          "width": 1767,
+          "height": 851,
+          "file_sha256": "16ba1a13b1fedcdfcb5250b1490eef0bb7ae7315f7518246f261bb52b0efbf77"
+        },
+        "commands-start.png": {
+          "width": 1767,
+          "height": 851,
+          "file_sha256": "11baf3124bf61c1613c30619eeb1200206958db481ba27d0de00fcf4e1456e74"
+        },
+        "commands.png": {
+          "width": 1767,
+          "height": 851,
+          "file_sha256": "11baf3124bf61c1613c30619eeb1200206958db481ba27d0de00fcf4e1456e74"
+        },
+        "first-article.png": {
+          "width": 1920,
+          "height": 1080,
+          "file_sha256": "4106233c5464b23cbe6c1c053a662799d8f03e5f0e6dc58532e2d6f91e6b5822",
+          "baseline_sha256": "c30ab6818feb26b2217ad6b7fb237761f6fbbe18baac809534c27c18e24ce46a",
+          "same_png": false,
+          "rgb_different_pixels": 67748
+        },
+        "hacker-news-stories.png": {
+          "width": 1280,
+          "height": 800,
+          "file_sha256": "e3e11fb5fbf45872d0546c15e29142e902d9ddcd8e3efba7a636a8fddb5763ef",
+          "baseline_sha256": "523a8b27a7198ee9a6514adbd4c38f5f218e2b12d059e399d9b29248c93aaa9d",
+          "same_png": false,
+          "rgb_different_pixels": 361832,
+          "color_bounds": [
+            [
+              12,
+              12,
+              30,
+              30
+            ]
+          ],
+          "old_color_bounds": [
+            [
+              12,
+              12,
+              612,
+              612
+            ]
+          ]
+        },
+        "hacker-news.png": {
+          "width": 1280,
+          "height": 800,
+          "file_sha256": "44f7686d9895a87062eff95e28165933572131c99d631f19ed4fb025cb0b0de6",
+          "baseline_sha256": "3df33f015523b1f8403da22fb581e30104f735f93632658b81ea2c2c552b7d5a",
+          "same_png": false,
+          "rgb_different_pixels": 361854,
+          "color_bounds": [
+            [
+              12,
+              12,
+              30,
+              30
+            ]
+          ],
+          "old_color_bounds": [
+            [
+              12,
+              12,
+              612,
+              612
+            ]
+          ]
+        },
+        "jetstream.png": {
+          "width": 1280,
+          "height": 800,
+          "file_sha256": "6bd61dc82a48f171a190199c41500715171608b5f988eb1e19efa9f3bbf2a32d",
+          "baseline_sha256": "6bd61dc82a48f171a190199c41500715171608b5f988eb1e19efa9f3bbf2a32d",
+          "same_png": true,
+          "rgb_different_pixels": 0
+        },
+        "mdn-added.png": {
+          "width": 1767,
+          "height": 851,
+          "file_sha256": "b92714cd678498b024773157cdaccd97d480a3a22b1e37a8cd167e7ba2a5f38a",
+          "baseline_sha256": "b92714cd678498b024773157cdaccd97d480a3a22b1e37a8cd167e7ba2a5f38a",
+          "same_png": true,
+          "rgb_different_pixels": 0
+        },
+        "mdn-heroes.png": {
+          "width": 1767,
+          "height": 851,
+          "file_sha256": "c6d62015318d8dc7c3e764c9b34f5a4b4b2452df31f0f6ca5c49279703736fa2",
+          "baseline_sha256": "c6d62015318d8dc7c3e764c9b34f5a4b4b2452df31f0f6ca5c49279703736fa2",
+          "same_png": true,
+          "rgb_different_pixels": 0
+        },
+        "mdn-removed.png": {
+          "width": 1767,
+          "height": 851,
+          "file_sha256": "b4d90c6c40de89f74e930a04ba8ac302734fb6084c321b0b3329c9451e14b8d4",
+          "baseline_sha256": "b4d90c6c40de89f74e930a04ba8ac302734fb6084c321b0b3329c9451e14b8d4",
+          "same_png": true,
+          "rgb_different_pixels": 0
+        },
+        "mdn-video.png": {
+          "width": 1280,
+          "height": 800,
+          "file_sha256": "479159dc4aebbad20b7e5321e373a673c00cc2c0b8daf5dc16817543355042de",
+          "baseline_sha256": "479159dc4aebbad20b7e5321e373a673c00cc2c0b8daf5dc16817543355042de",
+          "same_png": true,
+          "rgb_different_pixels": 0
+        },
+        "motionmark.png": {
+          "width": 1280,
+          "height": 800,
+          "file_sha256": "890e47107d70a7e792192aa9c9e1aab9a98a58c8c824b87239b00f963d99602b",
+          "baseline_sha256": "890e47107d70a7e792192aa9c9e1aab9a98a58c8c824b87239b00f963d99602b",
+          "same_png": true,
+          "rgb_different_pixels": 0
+        },
+        "municipal-results.png": {
+          "width": 1280,
+          "height": 800,
+          "file_sha256": "5150e9106e7aa18af4a7157814836503a38996c5323320408aa9a9545357eed9",
+          "baseline_sha256": "95b81f06bde16df6b2cdf4b2ed368dcea06aaadc539a49d1d0859d3a480c8fe9",
+          "same_png": false,
+          "rgb_different_pixels": 7041
+        },
+        "new-tab.png": {
+          "width": 1767,
+          "height": 851,
+          "file_sha256": "c7cd1338a95176c4ce4feeaffb3a32aa1daa079cef296ffea271d5ba63e20ca1",
+          "baseline_sha256": "c7cd1338a95176c4ce4feeaffb3a32aa1daa079cef296ffea271d5ba63e20ca1",
+          "same_png": true,
+          "rgb_different_pixels": 0
+        },
+        "responsive-1024.png": {
+          "width": 1024,
+          "height": 800,
+          "file_sha256": "170262696bb9a946f65d86cb9f4ce8dddd25568b0908cc71b228c6976176618d",
+          "color_bounds": [
+            [
+              12,
+              61,
+              172,
+              221
+            ],
+            [
+              12,
+              277,
+              172,
+              437
+            ]
+          ]
+        },
+        "responsive-1440.png": {
+          "width": 1440,
+          "height": 800,
+          "file_sha256": "0d7a6aa47b172391fd8e34314ded9be989f6bbcb7ba0a82b342e2b26e524890a",
+          "color_bounds": [
+            [
+              12,
+              61,
+              172,
+              221
+            ],
+            [
+              12,
+              277,
+              172,
+              437
+            ]
+          ]
+        },
+        "responsive-390.png": {
+          "width": 390,
+          "height": 800,
+          "file_sha256": "142f9c4d598e760e18e493fd28d34eb1df922bacb6ad39f8571f3765313c4351",
+          "color_bounds": [
+            [
+              8,
+              61,
+              168,
+              221
+            ],
+            [
+              8,
+              277,
+              168,
+              437
+            ]
+          ]
+        },
+        "second-article.png": {
+          "width": 1920,
+          "height": 1080,
+          "file_sha256": "468143a60aa568f1d534fa42cfb8c076b527bee96c857c138ef8831598c9f72e",
+          "baseline_sha256": "689714e855d96e4d7492a10a8d8d407d774960bc3438cf5cc1b2a7c6272c2c2b",
+          "same_png": false,
+          "rgb_different_pixels": 1204122
+        },
+        "second-results.png": {
+          "width": 1920,
+          "height": 1080,
+          "file_sha256": "6c835eefeb84dae20eeac53ef095ef4e97e6666793ea3808f7e794627ecb4d4f",
+          "baseline_sha256": "97ebc5bcda123c4641703cf18ebf2829b03da30cce3f48bcebda54a9df8a17ef",
+          "same_png": false,
+          "rgb_different_pixels": 14568
+        },
+        "seek-back-muted.png": {
+          "width": 1920,
+          "height": 1080,
+          "file_sha256": "8f9df5bc7dcf127dc7a20dc6ab46a6eccf63babafec2d913dc37aad36a797725",
+          "baseline_sha256": "0083228f19cdb6f1c427c5e68582a32c2445650e9e8d0d7ab768f8e07959144c",
+          "same_png": false,
+          "rgb_different_pixels": 126
+        },
+        "seek-forward.png": {
+          "width": 1920,
+          "height": 1080,
+          "file_sha256": "2379c4c63e2e4b48dcf08a4e72ee537c127d3e25a195a77701afbdd7c56b674c",
+          "baseline_sha256": "cbcc041f4e41302c5f5512b655a623750dd68aa7e5ff5ae861af8b31424fc902",
+          "same_png": false,
+          "rgb_different_pixels": 138
+        },
+        "seek-paused.png": {
+          "width": 1920,
+          "height": 1080,
+          "file_sha256": "72e448df1a311ff5b1887741093195acb3f31377bacdf9341d98522bf9a9f778",
+          "baseline_sha256": "c773999cb76cba1141b1549baeaa578a7aa24c035db180ef244ec023229b88fe",
+          "same_png": false,
+          "rgb_different_pixels": 126
+        },
+        "speedometer-after.png": {
+          "width": 1280,
+          "height": 800,
+          "file_sha256": "642b139cbe39ebec8d2a6793d1040a629aa3cfb7da7ba9452c963b74f1be24a6",
+          "baseline_sha256": "642b139cbe39ebec8d2a6793d1040a629aa3cfb7da7ba9452c963b74f1be24a6",
+          "same_png": true,
+          "rgb_different_pixels": 0
+        },
+        "speedometer.png": {
+          "width": 1280,
+          "height": 800,
+          "file_sha256": "b51435de505417a7bd5db544ff3dfe25dd58511067c8666c16c1a73a0bd49bca",
+          "baseline_sha256": "b51435de505417a7bd5db544ff3dfe25dd58511067c8666c16c1a73a0bd49bca",
+          "same_png": true,
+          "rgb_different_pixels": 0
+        },
+        "tabs.png": {
+          "width": 1920,
+          "height": 1080,
+          "file_sha256": "8bbbbd253402724ed373eda69f4452e27ba7f6a18b611a62b3e0f262736590f3",
+          "baseline_sha256": "8bbbbd253402724ed373eda69f4452e27ba7f6a18b611a62b3e0f262736590f3",
+          "same_png": true,
+          "rgb_different_pixels": 0
+        },
+        "video-decoded-frame.png": {
+          "width": 960,
+          "height": 540,
+          "file_sha256": "bd9c7ba9aa74b4046d10507ea649fbb018dbf66f3efddceb03298da2e75071d9",
+          "baseline_sha256": "bd9c7ba9aa74b4046d10507ea649fbb018dbf66f3efddceb03298da2e75071d9",
+          "same_png": true,
+          "rgb_different_pixels": 0
+        },
+        "video-paused-controls.png": {
+          "width": 1920,
+          "height": 1080,
+          "file_sha256": "33764d51bccdc0d72949f1e7469a6ae171abbedfe991ca2c2388e4e1aa5b32b8",
+          "baseline_sha256": "7231631d35702a65ff09388d25d69b6ad2c848bad60cc4264f1a76df99f2b84c",
+          "same_png": false,
+          "rgb_different_pixels": 497
+        },
+        "video-paused-window.png": {
+          "width": 1920,
+          "height": 1080,
+          "file_sha256": "4d56c15a01d3b732d393fb8626f619ba6b110a706961052884c87361154f343a",
+          "baseline_sha256": "80f12026cd5007dc5d64bfee657417c6fe257ab6540da4318ff95f217d4391b0",
+          "same_png": false,
+          "rgb_different_pixels": 1861602
+        },
+        "video-playing-controls.png": {
+          "width": 1920,
+          "height": 1080,
+          "file_sha256": "3a4a94605eb8c88f0a13cdeeaf2f309a88c971725f099d4c6048474ff194c8b0",
+          "baseline_sha256": "d59e9a8c32a6a5c00f29183929236597f0a9fb5f539f00ffed882933d27aa048",
+          "same_png": false,
+          "rgb_different_pixels": 665
+        },
+        "video-playing-window.png": {
+          "width": 1920,
+          "height": 1080,
+          "file_sha256": "f3e0619c383f03409ff1dca94697919e5e177645eb22b21cc526b21b95eaa51a",
+          "baseline_sha256": "55417b756c7ac24ed075d476c9452e0d2fbf4f923bd9ecc337f0d71025d67e3f",
+          "same_png": false,
+          "rgb_different_pixels": 1784200
+        },
+        "video-thumbnails.png": {
+          "width": 1280,
+          "height": 800,
+          "file_sha256": "5cf84594f46e5acf94cc14c7fa49313744cd8d53aade944ef1c355d8f7d25dbc",
+          "baseline_sha256": "5cf84594f46e5acf94cc14c7fa49313744cd8d53aade944ef1c355d8f7d25dbc",
+          "same_png": true,
+          "rgb_different_pixels": 0
+        },
+        "vimeo.png": {
+          "width": 1280,
+          "height": 800,
+          "file_sha256": "9571ecb07da719ad8083325dc2819c9d2eb48e2e1d81f9932ab6e164a2549b5f",
+          "baseline_sha256": "9571ecb07da719ad8083325dc2819c9d2eb48e2e1d81f9932ab6e164a2549b5f",
+          "same_png": true,
+          "rgb_different_pixels": 0
+        },
+        "wikipedia.png": {
+          "width": 1280,
+          "height": 800,
+          "file_sha256": "f51921b5a26ef5454739ef2485af09eb3ed52cbaf8a79f6325077f3637996ff6",
+          "baseline_sha256": "f51921b5a26ef5454739ef2485af09eb3ed52cbaf8a79f6325077f3637996ff6",
+          "same_png": true,
+          "rgb_different_pixels": 0
+        },
+        "youtube.png": {
+          "width": 1280,
+          "height": 800,
+          "file_sha256": "42cb43b1fb67f7960c6a58f3c997dce63c37996ca6c76315ebd4002826cb8bfe",
+          "baseline_sha256": "42cb43b1fb67f7960c6a58f3c997dce63c37996ca6c76315ebd4002826cb8bfe",
+          "same_png": true,
+          "rgb_different_pixels": 0
+        }
+      }
+    }
+  },
+  "latest_linux": {
+    "archive_sha256": "22c515d926b1bc49ba67910ca9592aba86d3ac7c52144636f85e357ce0b2bc25",
+    "artifact": 16857079087,
+    "time": "2026-12-15T08:18:57.896831+00:00",
+    "layout": [
+      {
+        "name": "feed",
+        "nodes": 453,
+        "samples": 11,
+        "input_sha256": "29742835b4d0e8b4fccc95f288969c20ab640046c60a7ac063f33d36e432f744",
+        "same_render": true,
+        "same_wire": false,
+        "results": [
+          {
+            "binary": "/home/runner/work/queens-hive/queens-hive/.build/reference-031/.build/hive-page",
+            "wall_ms": 49.997,
+            "cpu_ms": 61.08,
+            "peak_MiB": 12.262,
+            "render_sha256": "ea4cfafae0d83f1cad59e581c5929b809896f6122f1bb667d63f17a82f58d07d",
+            "wire_sha256": "a6ed92d911e7ff10038fd15d7bddee58c1de8a085d072e1580d8f26c51bf56f8"
+          },
+          {
+            "binary": "/home/runner/work/queens-hive/queens-hive/.build/hive-page",
+            "wall_ms": 27.25,
+            "cpu_ms": 31.896,
+            "peak_MiB": 10.887,
+            "render_sha256": "ea4cfafae0d83f1cad59e581c5929b809896f6122f1bb667d63f17a82f58d07d",
+            "wire_sha256": "357ca86cba36140d11fc3aba58564922c2832a266fa9cb260aba86441686aa77"
+          }
+        ]
+      },
+      {
+        "name": "https://mdn.github.io/css-examples/css-cookbook/columns-grid--download.html",
+        "nodes": 12,
+        "samples": 11,
+        "input_sha256": "ab388bb2c3db684ba3754a3cba257dbeeddbc063af75e68b0bc7a13b130afbbf",
+        "same_render": false,
+        "same_wire": false,
+        "results": [
+          {
+            "binary": "/home/runner/work/queens-hive/queens-hive/.build/reference-031/.build/hive-page",
+            "wall_ms": 7.645,
+            "cpu_ms": 8.0,
+            "peak_MiB": 6.953,
+            "render_sha256": "9a9fde0ff9e2d90d4669c8869e4571b91a09fe536c49aeb8938c7e3e8d6a0e0d",
+            "wire_sha256": "170fa66ace58f04b80d4c610fdf95391f188e4d6d69da76f429dd7209bb9df80"
+          },
+          {
+            "binary": "/home/runner/work/queens-hive/queens-hive/.build/hive-page",
+            "wall_ms": 9.187,
+            "cpu_ms": 9.495,
+            "peak_MiB": 7.703,
+            "render_sha256": "7e7831f60ecf6fd1099288016ce69ef508845736f52a7723c15699edd1767425",
+            "wire_sha256": "db121544e0991a0b2e8e762bd3c9f6aebbcec978dea8a4bc197890448f72302e"
+          }
+        ]
+      },
+      {
+        "name": "https://news.ycombinator.com/news",
+        "nodes": 785,
+        "samples": 11,
+        "input_sha256": "22593c2b9191e4b98e375ef8d6773c4cadcb30839b4acb20a2aa75c280184ef4",
+        "same_render": false,
+        "same_wire": false,
+        "results": [
+          {
+            "binary": "/home/runner/work/queens-hive/queens-hive/.build/reference-031/.build/hive-page",
+            "wall_ms": 89.33,
+            "cpu_ms": 115.258,
+            "peak_MiB": 16.762,
+            "render_sha256": "624328a0e335eed558a767c440440a49f58cd1f02ccdf1f7632e55eb292afc8b",
+            "wire_sha256": "218c30c55183a01c3cd507997c1aeb3e533b0b22b0310814a8e967c7b28412a0"
+          },
+          {
+            "binary": "/home/runner/work/queens-hive/queens-hive/.build/hive-page",
+            "wall_ms": 49.277,
+            "cpu_ms": 58.073,
+            "peak_MiB": 12.828,
+            "render_sha256": "33e5d4eb25711ae4ed1ba0c6a79bd47c3bcedb8797f317e682dc77a126e0d2e2",
+            "wire_sha256": "0d5488d42264908257b641d639eaff6dabc957edd35239334283c561f1f16c03"
+          }
+        ]
+      },
+      {
+        "name": "https://www.trelleborg.se/",
+        "nodes": 1014,
+        "samples": 11,
+        "input_sha256": "784e22cfd88b32d1958c5fbaf9952062c46cc61dec65939cb30930424dee1647",
+        "same_render": false,
+        "same_wire": false,
+        "results": [
+          {
+            "binary": "/home/runner/work/queens-hive/queens-hive/.build/reference-031/.build/hive-page",
+            "wall_ms": 134.565,
+            "cpu_ms": 173.25,
+            "peak_MiB": 23.184,
+            "render_sha256": "d76161baae0bf6eaf6cc6c1344c63972a830b84ce26f587ad073d1c564b25124",
+            "wire_sha256": "ec2be5e3660b7d1eb7bc50da9ec65fc323c99904bd81f83e55a8b565a4d6dd28"
+          },
+          {
+            "binary": "/home/runner/work/queens-hive/queens-hive/.build/hive-page",
+            "wall_ms": 70.423,
+            "cpu_ms": 85.13,
+            "peak_MiB": 18.262,
+            "render_sha256": "95b5393d7c5e0b9568530f395666004de487b2a552e16ae9df4c72d061c5a084",
+            "wire_sha256": "ab1c2925496fae8b8ba53ff61b92b017c40f31e1e324360359f1924c1a4c7d0d"
+          }
+        ]
+      }
+    ],
+    "dom_ns": {
+      "legacy": 335937.5,
+      "hive-page": 259.3,
+      "Google Chrome 158.0.8127.88": 48.4
+    },
+    "municipal_tabs": {
+      "https://www.trelleborg.se/": true,
+      "https://malmo.se/": false,
+      "https://lund.se/": false,
+      "https://helsingborg.se/": true,
+      "https://ystad.se/": true
+    },
+    "wpt_pass": 115,
+    "wpt_revision": "58cc52bbd79d7894a8783f5d7a11aab962d5c208"
+  },
+  "local_ux_probe": {
+    "base": "7a34574ae4cfe31235f698ad9c0f631154ef9d49",
+    "ux": "aa8ff747610aadc30ac44803185f1d816b817410",
+    "combined_tree": "631053385156bc0a929839a3bf116d2796a32431",
+    "published": false,
+    "passed": 758,
+    "ux_only_run": 49495532728,
+    "ux_only_artifact": 16858255946
+  }
+}

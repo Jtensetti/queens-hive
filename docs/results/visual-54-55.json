@@ -1,0 +1,4139 @@
+{
+  "before": "d6981f461f2f27fe2fff17068bfc5451a433c524",
+  "after": "e47b8e1134e710ecbc4831319d03b5953ff78de9",
+  "before_run": 49484282335,
+  "after_run": 49492943077,
+  "after_attempt": 2,
+  "scope": "Exploratory paired summary of live, unfrozen sites. No causal inference. Same sites, original scores and threshold. Index order matches sites.txt. Scores are [visual54,visual55].",
+  "sha256": {
+    "before": "1425fa6761d2e95957353b33c8a58f3bf727eb9dd5604e74351e651cbeb89e6f",
+    "after": "96e08fb75e422757ec11b4ef63ee9b856515fe632e9bd7a07f7cfe9c718a3f3d",
+    "report": "12e21245b90d1fe629513a888e186efb0ccf07ced9559690cc27d0c2d9af70ce"
+  },
+  "old": {
+    "versions": {
+      "chrome": "158.0.8127.108",
+      "chromium": "141.0.7390.37",
+      "webkit": "26.0",
+      "firefox": "142.0.1"
+    },
+    "addresses": 100,
+    "captured": {
+      "crownboard": 84,
+      "chrome": 91,
+      "chromium": 85,
+      "webkit": 93,
+      "firefox": 94
+    },
+    "pairs": {
+      "chromium_vs_chrome": {
+        "count": 84,
+        "median": 99.705,
+        "at_least_98": 70
+      },
+      "crownboard_vs_chrome": {
+        "count": 82,
+        "median": 3.415,
+        "at_least_98": 0
+      },
+      "crownboard_vs_chromium": {
+        "count": 77,
+        "median": 3.99,
+        "at_least_98": 0
+      },
+      "crownboard_vs_firefox": {
+        "count": 83,
+        "median": 3.44,
+        "at_least_98": 0
+      },
+      "crownboard_vs_webkit": {
+        "count": 81,
+        "median": 3.14,
+        "at_least_98": 0
+      },
+      "firefox_vs_chrome": {
+        "count": 90,
+        "median": 93.27,
+        "at_least_98": 12
+      },
+      "webkit_vs_chrome": {
+        "count": 88,
+        "median": 90.08,
+        "at_least_98": 4
+      }
+    }
+  },
+  "new": {
+    "versions": {
+      "chrome": "158.0.8127.108",
+      "chromium": "141.0.7390.37",
+      "webkit": "26.0",
+      "firefox": "142.0.1"
+    },
+    "addresses": 100,
+    "captured": {
+      "crownboard": 84,
+      "chrome": 93,
+      "chromium": 87,
+      "webkit": 94,
+      "firefox": 91
+    },
+    "pairs": {
+      "chromium_vs_chrome": {
+        "count": 87,
+        "median": 99.87,
+        "at_least_98": 74
+      },
+      "crownboard_vs_chrome": {
+        "count": 83,
+        "median": 4.55,
+        "at_least_98": 0
+      },
+      "crownboard_vs_chromium": {
+        "count": 79,
+        "median": 3.98,
+        "at_least_98": 0
+      },
+      "crownboard_vs_firefox": {
+        "count": 80,
+        "median": 3.5949999999999998,
+        "at_least_98": 0
+      },
+      "crownboard_vs_webkit": {
+        "count": 82,
+        "median": 3.7750000000000004,
+        "at_least_98": 0
+      },
+      "firefox_vs_chrome": {
+        "count": 89,
+        "median": 90.55,
+        "at_least_98": 11
+      },
+      "webkit_vs_chrome": {
+        "count": 91,
+        "median": 88.57,
+        "at_least_98": 3
+      }
+    }
+  },
+  "groups": {
+    "chrome": {
+      "equal": [
+        0,
+        1,
+        4,
+        5,
+        7,
+        15,
+        18,
+        20,
+        24,
+        25,
+        26,
+        27,
+        29,
+        31,
+        33,
+        42,
+        43,
+        44,
+        48,
+        56,
+        61,
+        64,
+        67,
+        97
+      ],
+      "missing_both": [
+        2,
+        10,
+        11,
+        13,
+        22,
+        36,
+        37,
+        40,
+        41,
+        57,
+        58,
+        62,
+        69,
+        75,
+        82,
+        89,
+        93
+      ],
+      "down": [
+        3,
+        9,
+        12,
+        17,
+        19,
+        21,
+        28,
+        30,
+        45,
+        46,
+        47,
+        51,
+        54,
+        55,
+        63,
+        65,
+        70,
+        72,
+        74,
+        76,
+        79,
+        83,
+        87,
+        88,
+        96,
+        99
+      ],
+      "up": [
+        6,
+        8,
+        14,
+        16,
+        23,
+        32,
+        34,
+        35,
+        38,
+        39,
+        49,
+        50,
+        52,
+        53,
+        59,
+        60,
+        66,
+        68,
+        71,
+        73,
+        77,
+        78,
+        80,
+        81,
+        84,
+        86,
+        90,
+        91,
+        92,
+        94,
+        95,
+        98
+      ],
+      "added": [
+        85
+      ]
+    },
+    "chromium": {
+      "equal": [
+        0,
+        1,
+        4,
+        5,
+        7,
+        15,
+        18,
+        20,
+        23,
+        24,
+        25,
+        26,
+        27,
+        29,
+        42,
+        43,
+        44,
+        46,
+        48,
+        49,
+        50,
+        51,
+        52,
+        53,
+        54,
+        56,
+        60,
+        61,
+        64,
+        65,
+        66,
+        67,
+        70,
+        76,
+        79,
+        83,
+        84,
+        88,
+        90,
+        91,
+        92,
+        94,
+        96,
+        97,
+        98
+      ],
+      "missing_both": [
+        2,
+        10,
+        11,
+        13,
+        22,
+        34,
+        35,
+        36,
+        37,
+        38,
+        39,
+        40,
+        41,
+        57,
+        58,
+        62,
+        69,
+        75,
+        82,
+        89,
+        93
+      ],
+      "down": [
+        3,
+        9,
+        14,
+        17,
+        19,
+        21,
+        28,
+        30,
+        31,
+        33,
+        45,
+        55,
+        63,
+        72,
+        74,
+        77,
+        87,
+        99
+      ],
+      "up": [
+        6,
+        8,
+        12,
+        16,
+        32,
+        47,
+        59,
+        68,
+        73,
+        78,
+        80,
+        81,
+        86,
+        95
+      ],
+      "added": [
+        71,
+        85
+      ]
+    },
+    "firefox": {
+      "equal": [
+        0,
+        1,
+        4,
+        5,
+        7,
+        15,
+        18,
+        20,
+        23,
+        24,
+        25,
+        26,
+        27,
+        29,
+        31,
+        33,
+        42,
+        43,
+        44,
+        46,
+        47,
+        48,
+        50,
+        51,
+        52,
+        53,
+        61,
+        64,
+        65,
+        66,
+        67,
+        70,
+        71,
+        72,
+        76,
+        78,
+        79,
+        83,
+        86,
+        88,
+        89,
+        92,
+        94,
+        95,
+        96,
+        97,
+        98
+      ],
+      "missing_both": [
+        2,
+        10,
+        11,
+        13,
+        22,
+        36,
+        37,
+        40,
+        41,
+        55,
+        57,
+        58,
+        62,
+        69,
+        75,
+        82,
+        93
+      ],
+      "down": [
+        3,
+        9,
+        12,
+        17,
+        19,
+        21,
+        28,
+        30,
+        45,
+        56,
+        60,
+        68,
+        74,
+        84,
+        87,
+        99
+      ],
+      "up": [
+        6,
+        8,
+        14,
+        16,
+        32,
+        34,
+        35,
+        38,
+        39,
+        49,
+        59,
+        63,
+        73,
+        77,
+        80,
+        81,
+        91
+      ],
+      "lost": [
+        54,
+        85,
+        90
+      ]
+    },
+    "webkit": {
+      "equal": [
+        0,
+        1,
+        4,
+        5,
+        15,
+        18,
+        20,
+        23,
+        24,
+        25,
+        27,
+        29,
+        31,
+        33,
+        42,
+        43,
+        44,
+        46,
+        47,
+        48,
+        49,
+        50,
+        51,
+        52,
+        53,
+        54,
+        55,
+        56,
+        60,
+        63,
+        64,
+        65,
+        66,
+        67,
+        70,
+        71,
+        72,
+        76,
+        78,
+        79,
+        83,
+        86,
+        88,
+        90,
+        91,
+        92,
+        94,
+        95,
+        96,
+        97
+      ],
+      "missing_both": [
+        2,
+        7,
+        10,
+        11,
+        13,
+        22,
+        36,
+        37,
+        40,
+        41,
+        57,
+        58,
+        62,
+        69,
+        75,
+        82,
+        93,
+        98
+      ],
+      "down": [
+        3,
+        9,
+        14,
+        17,
+        19,
+        21,
+        28,
+        30,
+        45,
+        77,
+        85,
+        87,
+        99
+      ],
+      "up": [
+        6,
+        8,
+        12,
+        16,
+        32,
+        34,
+        35,
+        38,
+        39,
+        59,
+        61,
+        68,
+        73,
+        74,
+        80,
+        81,
+        84,
+        89
+      ],
+      "added": [
+        26
+      ]
+    }
+  },
+  "rows": [
+    {
+      "i": 0,
+      "url": "https://trelleborg.se",
+      "status_54": {
+        "crownboard": "ok",
+        "chrome": "ok",
+        "chromium": "ok",
+        "webkit": "ok",
+        "firefox": "ok"
+      },
+      "status_55": {
+        "crownboard": "ok",
+        "chrome": "ok",
+        "chromium": "ok",
+        "webkit": "ok",
+        "firefox": "ok"
+      },
+      "chrome": [
+        4.55,
+        4.55
+      ],
+      "chromium": [
+        4.53,
+        4.53
+      ],
+      "firefox": [
+        4.46,
+        4.46
+      ],
+      "webkit": [
+        4.59,
+        4.59
+      ],
+      "same_png": true,
+      "rgb_different_pixels": 0
+    },
+    {
+      "i": 1,
+      "url": "https://www.trelleborg.se",
+      "status_54": {
+        "crownboard": "ok",
+        "chrome": "ok",
+        "chromium": "ok",
+        "webkit": "ok",
+        "firefox": "ok"
+      },
+      "status_55": {
+        "crownboard": "ok",
+        "chrome": "ok",
+        "chromium": "ok",
+        "webkit": "ok",
+        "firefox": "ok"
+      },
+      "chrome": [
+        4.55,
+        4.55
+      ],
+      "chromium": [
+        4.53,
+        4.53
+      ],
+      "firefox": [
+        4.46,
+        4.46
+      ],
+      "webkit": [
+        4.59,
+        4.59
+      ],
+      "same_png": true,
+      "rgb_different_pixels": 0
+    },
+    {
+      "i": 2,
+      "url": "https://malmo.se",
+      "status_54": {
+        "crownboard": "Tidsgränsen nåddes (connect)",
+        "chrome": "Page.goto: Timeout 16000ms exceeded.",
+        "chromium": "Page.goto: Timeout 16000ms exceeded.",
+        "webkit": "Page.goto: Timeout 16000ms exceeded.",
+        "firefox": "Page.goto: Timeout 16000ms exceeded."
+      },
+      "status_55": {
+        "crownboard": "Tidsgränsen nåddes (connect)",
+        "chrome": "Page.goto: Timeout 16000ms exceeded.",
+        "chromium": "Page.goto: Timeout 16000ms exceeded.",
+        "webkit": "Page.goto: Timeout 16000ms exceeded.",
+        "firefox": "Page.goto: Timeout 16000ms exceeded."
+      },
+      "chrome": [
+        null,
+        null
+      ],
+      "chromium": [
+        null,
+        null
+      ],
+      "firefox": [
+        null,
+        null
+      ],
+      "webkit": [
+        null,
+        null
+      ]
+    },
+    {
+      "i": 3,
+      "url": "https://lund.se",
+      "status_54": {
+        "crownboard": "ok",
+        "chrome": "ok",
+        "chromium": "ok",
+        "webkit": "ok",
+        "firefox": "ok"
+      },
+      "status_55": {
+        "crownboard": "ok",
+        "chrome": "ok",
+        "chromium": "ok",
+        "webkit": "ok",
+        "firefox": "ok"
+      },
+      "chrome": [
+        5.55,
+        3.3
+      ],
+      "chromium": [
+        5.49,
+        3.31
+      ],
+      "firefox": [
+        6.26,
+        3.44
+      ],
+      "webkit": [
+        5.56,
+        3.31
+      ],
+      "same_png": false,
+      "rgb_different_pixels": 805290
+    },
+    {
+      "i": 4,
+      "url": "https://helsingborg.se",
+      "status_54": {
+        "crownboard": "ok",
+        "chrome": "ok",
+        "chromium": "ok",
+        "webkit": "ok",
+        "firefox": "ok"
+      },
+      "status_55": {
+        "crownboard": "ok",
+        "chrome": "ok",
+        "chromium": "ok",
+        "webkit": "ok",
+        "firefox": "ok"
+      },
+      "chrome": [
+        1.71,
+        1.71
+      ],
+      "chromium": [
+        1.72,
+        1.72
+      ],
+      "firefox": [
+        1.75,
+        1.75
+      ],
+      "webkit": [
+        0.95,
+        0.95
+      ],
+      "same_png": true,
+      "rgb_different_pixels": 0
+    },
+    {
+      "i": 5,
+      "url": "https://ystad.se",
+      "status_54": {
+        "crownboard": "ok",
+        "chrome": "ok",
+        "chromium": "ok",
+        "webkit": "ok",
+        "firefox": "ok"
+      },
+      "status_55": {
+        "crownboard": "ok",
+        "chrome": "ok",
+        "chromium": "ok",
+        "webkit": "ok",
+        "firefox": "ok"
+      },
+      "chrome": [
+        1.49,
+        1.49
+      ],
+      "chromium": [
+        1.46,
+        1.46
+      ],
+      "firefox": [
+        1.54,
+        1.54
+      ],
+      "webkit": [
+        1.49,
+        1.49
+      ],
+      "same_png": true,
+      "rgb_different_pixels": 0
+    },
+    {
+      "i": 6,
+      "url": "https://vellinge.se",
+      "status_54": {
+        "crownboard": "ok",
+        "chrome": "ok",
+        "chromium": "ok",
+        "webkit": "ok",
+        "firefox": "ok"
+      },
+      "status_55": {
+        "crownboard": "ok",
+        "chrome": "ok",
+        "chromium": "ok",
+        "webkit": "ok",
+        "firefox": "ok"
+      },
+      "chrome": [
+        7.04,
+        7.93
+      ],
+      "chromium": [
+        7.03,
+        7.06
+      ],
+      "firefox": [
+        7.03,
+        7.06
+      ],
+      "webkit": [
+        6.97,
+        7.0
+      ],
+      "same_png": false,
+      "rgb_different_pixels": 130989
+    },
+    {
+      "i": 7,
+      "url": "https://skurup.se",
+      "status_54": {
+        "crownboard": "ok",
+        "chrome": "ok",
+        "chromium": "ok",
+        "webkit": "Page.screenshot: Timeout 5500ms exceeded.",
+        "firefox": "ok"
+      },
+      "status_55": {
+        "crownboard": "ok",
+        "chrome": "ok",
+        "chromium": "ok",
+        "webkit": "Page.screenshot: Timeout 5500ms exceeded.",
+        "firefox": "ok"
+      },
+      "chrome": [
+        0.09,
+        0.09
+      ],
+      "chromium": [
+        0.1,
+        0.1
+      ],
+      "firefox": [
+        0.1,
+        0.1
+      ],
+      "webkit": [
+        null,
+        null
+      ],
+      "same_png": true,
+      "rgb_different_pixels": 0
+    },
+    {
+      "i": 8,
+      "url": "https://svedala.se",
+      "status_54": {
+        "crownboard": "ok",
+        "chrome": "ok",
+        "chromium": "ok",
+        "webkit": "ok",
+        "firefox": "ok"
+      },
+      "status_55": {
+        "crownboard": "ok",
+        "chrome": "ok",
+        "chromium": "ok",
+        "webkit": "ok",
+        "firefox": "ok"
+      },
+      "chrome": [
+        0.3,
+        4.69
+      ],
+      "chromium": [
+        0.25,
+        4.69
+      ],
+      "firefox": [
+        0.31,
+        4.91
+      ],
+      "webkit": [
+        0.26,
+        4.71
+      ],
+      "same_png": false,
+      "rgb_different_pixels": 361073
+    },
+    {
+      "i": 9,
+      "url": "https://kristianstad.se",
+      "status_54": {
+        "crownboard": "ok",
+        "chrome": "ok",
+        "chromium": "ok",
+        "webkit": "ok",
+        "firefox": "ok"
+      },
+      "status_55": {
+        "crownboard": "ok",
+        "chrome": "ok",
+        "chromium": "ok",
+        "webkit": "ok",
+        "firefox": "ok"
+      },
+      "chrome": [
+        1.65,
+        1.6
+      ],
+      "chromium": [
+        1.63,
+        1.58
+      ],
+      "firefox": [
+        1.55,
+        1.49
+      ],
+      "webkit": [
+        1.53,
+        1.49
+      ],
+      "same_png": false,
+      "rgb_different_pixels": 262162
+    },
+    {
+      "i": 10,
+      "url": "https://www.skane.se",
+      "status_54": {
+        "crownboard": "HTTP 403",
+        "chrome": "HTTP 403",
+        "chromium": "HTTP 403",
+        "webkit": "ok",
+        "firefox": "ok"
+      },
+      "status_55": {
+        "crownboard": "HTTP 403",
+        "chrome": "HTTP 403",
+        "chromium": "HTTP 403",
+        "webkit": "ok",
+        "firefox": "ok"
+      },
+      "chrome": [
+        null,
+        null
+      ],
+      "chromium": [
+        null,
+        null
+      ],
+      "firefox": [
+        null,
+        null
+      ],
+      "webkit": [
+        null,
+        null
+      ]
+    },
+    {
+      "i": 11,
+      "url": "https://www.1177.se",
+      "status_54": {
+        "crownboard": "empty document",
+        "chrome": "ok",
+        "chromium": "ok",
+        "webkit": "ok",
+        "firefox": "ok"
+      },
+      "status_55": {
+        "crownboard": "empty document",
+        "chrome": "ok",
+        "chromium": "ok",
+        "webkit": "ok",
+        "firefox": "ok"
+      },
+      "chrome": [
+        null,
+        null
+      ],
+      "chromium": [
+        null,
+        null
+      ],
+      "firefox": [
+        null,
+        null
+      ],
+      "webkit": [
+        null,
+        null
+      ]
+    },
+    {
+      "i": 12,
+      "url": "https://www.svt.se",
+      "status_54": {
+        "crownboard": "ok",
+        "chrome": "ok",
+        "chromium": "ok",
+        "webkit": "ok",
+        "firefox": "ok"
+      },
+      "status_55": {
+        "crownboard": "ok",
+        "chrome": "ok",
+        "chromium": "ok",
+        "webkit": "ok",
+        "firefox": "ok"
+      },
+      "chrome": [
+        68.22,
+        67.34
+      ],
+      "chromium": [
+        35.68,
+        67.32
+      ],
+      "firefox": [
+        68.28,
+        0.18
+      ],
+      "webkit": [
+        0.18,
+        67.32
+      ],
+      "same_png": false,
+      "rgb_different_pixels": 77399
+    },
+    {
+      "i": 13,
+      "url": "https://sverigesradio.se",
+      "status_54": {
+        "crownboard": "HTTP 403",
+        "chrome": "ok",
+        "chromium": "ok",
+        "webkit": "ok",
+        "firefox": "ok"
+      },
+      "status_55": {
+        "crownboard": "HTTP 403",
+        "chrome": "ok",
+        "chromium": "ok",
+        "webkit": "ok",
+        "firefox": "ok"
+      },
+      "chrome": [
+        null,
+        null
+      ],
+      "chromium": [
+        null,
+        null
+      ],
+      "firefox": [
+        null,
+        null
+      ],
+      "webkit": [
+        null,
+        null
+      ]
+    },
+    {
+      "i": 14,
+      "url": "https://www.riksdagen.se",
+      "status_54": {
+        "crownboard": "ok",
+        "chrome": "ok",
+        "chromium": "ok",
+        "webkit": "ok",
+        "firefox": "ok"
+      },
+      "status_55": {
+        "crownboard": "ok",
+        "chrome": "ok",
+        "chromium": "ok",
+        "webkit": "ok",
+        "firefox": "ok"
+      },
+      "chrome": [
+        55.13,
+        78.58
+      ],
+      "chromium": [
+        78.58,
+        51.81
+      ],
+      "firefox": [
+        55.1,
+        55.84
+      ],
+      "webkit": [
+        55.1,
+        43.6
+      ],
+      "same_png": true,
+      "rgb_different_pixels": 0
+    },
+    {
+      "i": 15,
+      "url": "https://www.regeringen.se",
+      "status_54": {
+        "crownboard": "ok",
+        "chrome": "ok",
+        "chromium": "ok",
+        "webkit": "ok",
+        "firefox": "ok"
+      },
+      "status_55": {
+        "crownboard": "ok",
+        "chrome": "ok",
+        "chromium": "ok",
+        "webkit": "ok",
+        "firefox": "ok"
+      },
+      "chrome": [
+        33.44,
+        33.44
+      ],
+      "chromium": [
+        33.42,
+        33.42
+      ],
+      "firefox": [
+        2.26,
+        2.26
+      ],
+      "webkit": [
+        2.25,
+        2.25
+      ],
+      "same_png": true,
+      "rgb_different_pixels": 0
+    },
+    {
+      "i": 16,
+      "url": "https://www.skatteverket.se",
+      "status_54": {
+        "crownboard": "ok",
+        "chrome": "ok",
+        "chromium": "ok",
+        "webkit": "ok",
+        "firefox": "ok"
+      },
+      "status_55": {
+        "crownboard": "ok",
+        "chrome": "ok",
+        "chromium": "ok",
+        "webkit": "ok",
+        "firefox": "ok"
+      },
+      "chrome": [
+        2.73,
+        3.06
+      ],
+      "chromium": [
+        2.72,
+        3.05
+      ],
+      "firefox": [
+        2.47,
+        2.84
+      ],
+      "webkit": [
+        2.49,
+        2.84
+      ],
+      "same_png": false,
+      "rgb_different_pixels": 397246
+    },
+    {
+      "i": 17,
+      "url": "https://www.digg.se",
+      "status_54": {
+        "crownboard": "ok",
+        "chrome": "ok",
+        "chromium": "ok",
+        "webkit": "ok",
+        "firefox": "ok"
+      },
+      "status_55": {
+        "crownboard": "ok",
+        "chrome": "ok",
+        "chromium": "ok",
+        "webkit": "ok",
+        "firefox": "ok"
+      },
+      "chrome": [
+        33.36,
+        33.18
+      ],
+      "chromium": [
+        33.32,
+        33.18
+      ],
+      "firefox": [
+        33.32,
+        33.19
+      ],
+      "webkit": [
+        33.29,
+        33.14
+      ],
+      "same_png": false,
+      "rgb_different_pixels": 214039
+    },
+    {
+      "i": 18,
+      "url": "https://www.scb.se",
+      "status_54": {
+        "crownboard": "ok",
+        "chrome": "ok",
+        "chromium": "ok",
+        "webkit": "ok",
+        "firefox": "ok"
+      },
+      "status_55": {
+        "crownboard": "ok",
+        "chrome": "ok",
+        "chromium": "ok",
+        "webkit": "ok",
+        "firefox": "ok"
+      },
+      "chrome": [
+        37.72,
+        37.72
+      ],
+      "chromium": [
+        37.7,
+        37.7
+      ],
+      "firefox": [
+        37.6,
+        37.6
+      ],
+      "webkit": [
+        37.71,
+        37.71
+      ],
+      "same_png": true,
+      "rgb_different_pixels": 0
+    },
+    {
+      "i": 19,
+      "url": "https://www.smhi.se",
+      "status_54": {
+        "crownboard": "ok",
+        "chrome": "ok",
+        "chromium": "ok",
+        "webkit": "ok",
+        "firefox": "ok"
+      },
+      "status_55": {
+        "crownboard": "ok",
+        "chrome": "ok",
+        "chromium": "ok",
+        "webkit": "ok",
+        "firefox": "ok"
+      },
+      "chrome": [
+        16.14,
+        15.91
+      ],
+      "chromium": [
+        16.16,
+        15.86
+      ],
+      "firefox": [
+        16.14,
+        15.9
+      ],
+      "webkit": [
+        16.13,
+        4.95
+      ],
+      "same_png": false,
+      "rgb_different_pixels": 2248
+    },
+    {
+      "i": 20,
+      "url": "https://www.polisen.se",
+      "status_54": {
+        "crownboard": "ok",
+        "chrome": "ok",
+        "chromium": "ok",
+        "webkit": "ok",
+        "firefox": "ok"
+      },
+      "status_55": {
+        "crownboard": "ok",
+        "chrome": "ok",
+        "chromium": "ok",
+        "webkit": "ok",
+        "firefox": "ok"
+      },
+      "chrome": [
+        0.43,
+        0.43
+      ],
+      "chromium": [
+        0.43,
+        0.43
+      ],
+      "firefox": [
+        0.56,
+        0.56
+      ],
+      "webkit": [
+        0.52,
+        0.52
+      ],
+      "same_png": true,
+      "rgb_different_pixels": 0
+    },
+    {
+      "i": 21,
+      "url": "https://www.kb.se",
+      "status_54": {
+        "crownboard": "ok",
+        "chrome": "ok",
+        "chromium": "ok",
+        "webkit": "ok",
+        "firefox": "ok"
+      },
+      "status_55": {
+        "crownboard": "ok",
+        "chrome": "ok",
+        "chromium": "ok",
+        "webkit": "ok",
+        "firefox": "ok"
+      },
+      "chrome": [
+        1.12,
+        0.86
+      ],
+      "chromium": [
+        1.12,
+        0.86
+      ],
+      "firefox": [
+        1.16,
+        0.86
+      ],
+      "webkit": [
+        1.2,
+        0.88
+      ],
+      "same_png": false,
+      "rgb_different_pixels": 92093
+    },
+    {
+      "i": 22,
+      "url": "https://www.uu.se",
+      "status_54": {
+        "crownboard": "Server returned HTTP 502.",
+        "chrome": "ok",
+        "chromium": "ok",
+        "webkit": "ok",
+        "firefox": "ok"
+      },
+      "status_55": {
+        "crownboard": "Server returned HTTP 502.",
+        "chrome": "ok",
+        "chromium": "ok",
+        "webkit": "ok",
+        "firefox": "ok"
+      },
+      "chrome": [
+        null,
+        null
+      ],
+      "chromium": [
+        null,
+        null
+      ],
+      "firefox": [
+        null,
+        null
+      ],
+      "webkit": [
+        null,
+        null
+      ]
+    },
+    {
+      "i": 23,
+      "url": "https://www.lu.se",
+      "status_54": {
+        "crownboard": "ok",
+        "chrome": "ok",
+        "chromium": "ok",
+        "webkit": "ok",
+        "firefox": "ok"
+      },
+      "status_55": {
+        "crownboard": "ok",
+        "chrome": "ok",
+        "chromium": "ok",
+        "webkit": "ok",
+        "firefox": "ok"
+      },
+      "chrome": [
+        2.03,
+        2.05
+      ],
+      "chromium": [
+        2.13,
+        2.13
+      ],
+      "firefox": [
+        2.2,
+        2.2
+      ],
+      "webkit": [
+        2.02,
+        2.02
+      ],
+      "same_png": true,
+      "rgb_different_pixels": 0
+    },
+    {
+      "i": 24,
+      "url": "https://www.kth.se",
+      "status_54": {
+        "crownboard": "ok",
+        "chrome": "ok",
+        "chromium": "ok",
+        "webkit": "ok",
+        "firefox": "ok"
+      },
+      "status_55": {
+        "crownboard": "ok",
+        "chrome": "ok",
+        "chromium": "ok",
+        "webkit": "ok",
+        "firefox": "ok"
+      },
+      "chrome": [
+        0.89,
+        0.89
+      ],
+      "chromium": [
+        0.81,
+        0.81
+      ],
+      "firefox": [
+        0.8,
+        0.8
+      ],
+      "webkit": [
+        0.84,
+        0.84
+      ],
+      "same_png": true,
+      "rgb_different_pixels": 0
+    },
+    {
+      "i": 25,
+      "url": "https://www.gu.se",
+      "status_54": {
+        "crownboard": "ok",
+        "chrome": "ok",
+        "chromium": "ok",
+        "webkit": "ok",
+        "firefox": "ok"
+      },
+      "status_55": {
+        "crownboard": "ok",
+        "chrome": "ok",
+        "chromium": "ok",
+        "webkit": "ok",
+        "firefox": "ok"
+      },
+      "chrome": [
+        0.17,
+        0.17
+      ],
+      "chromium": [
+        0.17,
+        0.17
+      ],
+      "firefox": [
+        0.17,
+        0.17
+      ],
+      "webkit": [
+        1.36,
+        1.36
+      ],
+      "same_png": true,
+      "rgb_different_pixels": 0
+    },
+    {
+      "i": 26,
+      "url": "https://www.su.se",
+      "status_54": {
+        "crownboard": "ok",
+        "chrome": "ok",
+        "chromium": "ok",
+        "webkit": "Page.screenshot: Timeout 5500ms exceeded.",
+        "firefox": "ok"
+      },
+      "status_55": {
+        "crownboard": "ok",
+        "chrome": "ok",
+        "chromium": "ok",
+        "webkit": "ok",
+        "firefox": "ok"
+      },
+      "chrome": [
+        1.44,
+        1.44
+      ],
+      "chromium": [
+        1.44,
+        1.44
+      ],
+      "firefox": [
+        1.42,
+        1.42
+      ],
+      "webkit": [
+        null,
+        1.4
+      ],
+      "same_png": true,
+      "rgb_different_pixels": 0
+    },
+    {
+      "i": 27,
+      "url": "https://www.liu.se",
+      "status_54": {
+        "crownboard": "ok",
+        "chrome": "ok",
+        "chromium": "ok",
+        "webkit": "ok",
+        "firefox": "ok"
+      },
+      "status_55": {
+        "crownboard": "ok",
+        "chrome": "ok",
+        "chromium": "ok",
+        "webkit": "ok",
+        "firefox": "ok"
+      },
+      "chrome": [
+        15.22,
+        15.22
+      ],
+      "chromium": [
+        15.34,
+        15.34
+      ],
+      "firefox": [
+        15.35,
+        15.35
+      ],
+      "webkit": [
+        15.2,
+        15.2
+      ],
+      "same_png": true,
+      "rgb_different_pixels": 0
+    },
+    {
+      "i": 28,
+      "url": "https://www.umu.se",
+      "status_54": {
+        "crownboard": "ok",
+        "chrome": "ok",
+        "chromium": "ok",
+        "webkit": "ok",
+        "firefox": "ok"
+      },
+      "status_55": {
+        "crownboard": "ok",
+        "chrome": "ok",
+        "chromium": "ok",
+        "webkit": "ok",
+        "firefox": "ok"
+      },
+      "chrome": [
+        6.27,
+        5.83
+      ],
+      "chromium": [
+        6.26,
+        5.82
+      ],
+      "firefox": [
+        6.24,
+        5.81
+      ],
+      "webkit": [
+        6.22,
+        5.8
+      ],
+      "same_png": false,
+      "rgb_different_pixels": 179579
+    },
+    {
+      "i": 29,
+      "url": "https://www.chalmers.se",
+      "status_54": {
+        "crownboard": "ok",
+        "chrome": "ok",
+        "chromium": "ok",
+        "webkit": "ok",
+        "firefox": "ok"
+      },
+      "status_55": {
+        "crownboard": "ok",
+        "chrome": "ok",
+        "chromium": "ok",
+        "webkit": "ok",
+        "firefox": "ok"
+      },
+      "chrome": [
+        0.92,
+        0.92
+      ],
+      "chromium": [
+        0.92,
+        0.92
+      ],
+      "firefox": [
+        1.0,
+        1.0
+      ],
+      "webkit": [
+        0.9,
+        0.9
+      ],
+      "same_png": true,
+      "rgb_different_pixels": 0
+    },
+    {
+      "i": 30,
+      "url": "https://sv.wikipedia.org/wiki/Trelleborg",
+      "status_54": {
+        "crownboard": "ok",
+        "chrome": "ok",
+        "chromium": "ok",
+        "webkit": "ok",
+        "firefox": "ok"
+      },
+      "status_55": {
+        "crownboard": "ok",
+        "chrome": "ok",
+        "chromium": "ok",
+        "webkit": "ok",
+        "firefox": "ok"
+      },
+      "chrome": [
+        2.03,
+        1.9
+      ],
+      "chromium": [
+        2.2,
+        2.08
+      ],
+      "firefox": [
+        2.18,
+        2.04
+      ],
+      "webkit": [
+        2.17,
+        2.05
+      ],
+      "same_png": false,
+      "rgb_different_pixels": 74755
+    },
+    {
+      "i": 31,
+      "url": "https://www.wikipedia.org",
+      "status_54": {
+        "crownboard": "ok",
+        "chrome": "ok",
+        "chromium": "ok",
+        "webkit": "ok",
+        "firefox": "ok"
+      },
+      "status_55": {
+        "crownboard": "ok",
+        "chrome": "ok",
+        "chromium": "ok",
+        "webkit": "ok",
+        "firefox": "ok"
+      },
+      "chrome": [
+        4.94,
+        4.94
+      ],
+      "chromium": [
+        5.05,
+        5.03
+      ],
+      "firefox": [
+        5.05,
+        5.05
+      ],
+      "webkit": [
+        4.99,
+        4.99
+      ],
+      "same_png": true,
+      "rgb_different_pixels": 0
+    },
+    {
+      "i": 32,
+      "url": "https://www.wikimedia.org",
+      "status_54": {
+        "crownboard": "ok",
+        "chrome": "ok",
+        "chromium": "ok",
+        "webkit": "ok",
+        "firefox": "ok"
+      },
+      "status_55": {
+        "crownboard": "ok",
+        "chrome": "ok",
+        "chromium": "ok",
+        "webkit": "ok",
+        "firefox": "ok"
+      },
+      "chrome": [
+        35.64,
+        39.14
+      ],
+      "chromium": [
+        35.6,
+        39.09
+      ],
+      "firefox": [
+        35.61,
+        39.02
+      ],
+      "webkit": [
+        35.58,
+        39.05
+      ],
+      "same_png": false,
+      "rgb_different_pixels": 762357
+    },
+    {
+      "i": 33,
+      "url": "https://www.wikidata.org",
+      "status_54": {
+        "crownboard": "ok",
+        "chrome": "ok",
+        "chromium": "ok",
+        "webkit": "ok",
+        "firefox": "ok"
+      },
+      "status_55": {
+        "crownboard": "ok",
+        "chrome": "ok",
+        "chromium": "ok",
+        "webkit": "ok",
+        "firefox": "ok"
+      },
+      "chrome": [
+        3.78,
+        3.78
+      ],
+      "chromium": [
+        3.99,
+        3.98
+      ],
+      "firefox": [
+        3.75,
+        3.75
+      ],
+      "webkit": [
+        3.92,
+        3.92
+      ],
+      "same_png": false,
+      "rgb_different_pixels": 4967
+    },
+    {
+      "i": 34,
+      "url": "https://www.w3.org",
+      "status_54": {
+        "crownboard": "ok",
+        "chrome": "ok",
+        "chromium": "HTTP 403",
+        "webkit": "ok",
+        "firefox": "ok"
+      },
+      "status_55": {
+        "crownboard": "ok",
+        "chrome": "ok",
+        "chromium": "HTTP 403",
+        "webkit": "ok",
+        "firefox": "ok"
+      },
+      "chrome": [
+        5.46,
+        5.77
+      ],
+      "chromium": [
+        null,
+        null
+      ],
+      "firefox": [
+        5.39,
+        5.69
+      ],
+      "webkit": [
+        5.67,
+        5.98
+      ],
+      "same_png": false,
+      "rgb_different_pixels": 17476
+    },
+    {
+      "i": 35,
+      "url": "https://www.w3.org/TR/css-grid-1/",
+      "status_54": {
+        "crownboard": "ok",
+        "chrome": "ok",
+        "chromium": "HTTP 403",
+        "webkit": "ok",
+        "firefox": "ok"
+      },
+      "status_55": {
+        "crownboard": "ok",
+        "chrome": "ok",
+        "chromium": "HTTP 403",
+        "webkit": "ok",
+        "firefox": "ok"
+      },
+      "chrome": [
+        3.41,
+        5.03
+      ],
+      "chromium": [
+        null,
+        null
+      ],
+      "firefox": [
+        3.55,
+        5.28
+      ],
+      "webkit": [
+        3.14,
+        3.7
+      ],
+      "same_png": false,
+      "rgb_different_pixels": 371372
+    },
+    {
+      "i": 36,
+      "url": "https://www.w3.org/TR/css-flexbox-1/",
+      "status_54": {
+        "crownboard": "Document exceeds the element or nesting limit.",
+        "chrome": "ok",
+        "chromium": "HTTP 403",
+        "webkit": "ok",
+        "firefox": "ok"
+      },
+      "status_55": {
+        "crownboard": "Document exceeds the element or nesting limit.",
+        "chrome": "ok",
+        "chromium": "HTTP 403",
+        "webkit": "ok",
+        "firefox": "ok"
+      },
+      "chrome": [
+        null,
+        null
+      ],
+      "chromium": [
+        null,
+        null
+      ],
+      "firefox": [
+        null,
+        null
+      ],
+      "webkit": [
+        null,
+        null
+      ]
+    },
+    {
+      "i": 37,
+      "url": "https://www.w3.org/TR/css-color-4/",
+      "status_54": {
+        "crownboard": "Document exceeds the element or nesting limit.",
+        "chrome": "ok",
+        "chromium": "HTTP 403",
+        "webkit": "ok",
+        "firefox": "ok"
+      },
+      "status_55": {
+        "crownboard": "Document exceeds the element or nesting limit.",
+        "chrome": "ok",
+        "chromium": "HTTP 403",
+        "webkit": "ok",
+        "firefox": "ok"
+      },
+      "chrome": [
+        null,
+        null
+      ],
+      "chromium": [
+        null,
+        null
+      ],
+      "firefox": [
+        null,
+        null
+      ],
+      "webkit": [
+        null,
+        null
+      ]
+    },
+    {
+      "i": 38,
+      "url": "https://www.w3.org/TR/css-box-3/",
+      "status_54": {
+        "crownboard": "ok",
+        "chrome": "ok",
+        "chromium": "HTTP 403",
+        "webkit": "ok",
+        "firefox": "ok"
+      },
+      "status_55": {
+        "crownboard": "ok",
+        "chrome": "ok",
+        "chromium": "HTTP 403",
+        "webkit": "ok",
+        "firefox": "ok"
+      },
+      "chrome": [
+        3.35,
+        4.87
+      ],
+      "chromium": [
+        null,
+        null
+      ],
+      "firefox": [
+        3.45,
+        5.16
+      ],
+      "webkit": [
+        3.15,
+        3.88
+      ],
+      "same_png": false,
+      "rgb_different_pixels": 370024
+    },
+    {
+      "i": 39,
+      "url": "https://www.w3.org/TR/css-display-3/",
+      "status_54": {
+        "crownboard": "ok",
+        "chrome": "ok",
+        "chromium": "HTTP 403",
+        "webkit": "ok",
+        "firefox": "ok"
+      },
+      "status_55": {
+        "crownboard": "ok",
+        "chrome": "ok",
+        "chromium": "HTTP 403",
+        "webkit": "ok",
+        "firefox": "ok"
+      },
+      "chrome": [
+        3.35,
+        4.22
+      ],
+      "chromium": [
+        null,
+        null
+      ],
+      "firefox": [
+        3.44,
+        4.41
+      ],
+      "webkit": [
+        3.13,
+        3.57
+      ],
+      "same_png": false,
+      "rgb_different_pixels": 380064
+    },
+    {
+      "i": 40,
+      "url": "https://html.spec.whatwg.org",
+      "status_54": {
+        "crownboard": "Compressed response exceeds the limit or is incomplete.",
+        "chrome": "Page.goto: Timeout 16000ms exceeded.",
+        "chromium": "Page.goto: Timeout 16000ms exceeded.",
+        "webkit": "ok",
+        "firefox": "Page.goto: Timeout 16000ms exceeded."
+      },
+      "status_55": {
+        "crownboard": "Compressed response exceeds the limit or is incomplete.",
+        "chrome": "Page.goto: Timeout 16000ms exceeded.",
+        "chromium": "Page.goto: Timeout 16000ms exceeded.",
+        "webkit": "Page.screenshot: Timeout 5500ms exceeded.",
+        "firefox": "Page.goto: Timeout 16000ms exceeded."
+      },
+      "chrome": [
+        null,
+        null
+      ],
+      "chromium": [
+        null,
+        null
+      ],
+      "firefox": [
+        null,
+        null
+      ],
+      "webkit": [
+        null,
+        null
+      ]
+    },
+    {
+      "i": 41,
+      "url": "https://dom.spec.whatwg.org",
+      "status_54": {
+        "crownboard": "Document exceeds the element or nesting limit.",
+        "chrome": "ok",
+        "chromium": "ok",
+        "webkit": "ok",
+        "firefox": "ok"
+      },
+      "status_55": {
+        "crownboard": "Document exceeds the element or nesting limit.",
+        "chrome": "ok",
+        "chromium": "ok",
+        "webkit": "ok",
+        "firefox": "ok"
+      },
+      "chrome": [
+        null,
+        null
+      ],
+      "chromium": [
+        null,
+        null
+      ],
+      "firefox": [
+        null,
+        null
+      ],
+      "webkit": [
+        null,
+        null
+      ]
+    },
+    {
+      "i": 42,
+      "url": "https://url.spec.whatwg.org",
+      "status_54": {
+        "crownboard": "ok",
+        "chrome": "ok",
+        "chromium": "ok",
+        "webkit": "ok",
+        "firefox": "ok"
+      },
+      "status_55": {
+        "crownboard": "ok",
+        "chrome": "ok",
+        "chromium": "ok",
+        "webkit": "ok",
+        "firefox": "ok"
+      },
+      "chrome": [
+        2.25,
+        2.25
+      ],
+      "chromium": [
+        2.2,
+        2.2
+      ],
+      "firefox": [
+        2.19,
+        2.19
+      ],
+      "webkit": [
+        2.23,
+        2.23
+      ],
+      "same_png": true,
+      "rgb_different_pixels": 0
+    },
+    {
+      "i": 43,
+      "url": "https://www.iana.org/help/example-domains",
+      "status_54": {
+        "crownboard": "ok",
+        "chrome": "ok",
+        "chromium": "ok",
+        "webkit": "ok",
+        "firefox": "ok"
+      },
+      "status_55": {
+        "crownboard": "ok",
+        "chrome": "ok",
+        "chromium": "ok",
+        "webkit": "ok",
+        "firefox": "ok"
+      },
+      "chrome": [
+        1.81,
+        1.81
+      ],
+      "chromium": [
+        1.81,
+        1.81
+      ],
+      "firefox": [
+        1.88,
+        1.88
+      ],
+      "webkit": [
+        1.92,
+        1.92
+      ],
+      "same_png": true,
+      "rgb_different_pixels": 0
+    },
+    {
+      "i": 44,
+      "url": "https://example.org",
+      "status_54": {
+        "crownboard": "ok",
+        "chrome": "ok",
+        "chromium": "ok",
+        "webkit": "ok",
+        "firefox": "ok"
+      },
+      "status_55": {
+        "crownboard": "ok",
+        "chrome": "ok",
+        "chromium": "ok",
+        "webkit": "ok",
+        "firefox": "ok"
+      },
+      "chrome": [
+        0.11,
+        0.11
+      ],
+      "chromium": [
+        0.11,
+        0.11
+      ],
+      "firefox": [
+        0.11,
+        0.11
+      ],
+      "webkit": [
+        0.11,
+        0.11
+      ],
+      "same_png": true,
+      "rgb_different_pixels": 0
+    },
+    {
+      "i": 45,
+      "url": "https://www.rfc-editor.org",
+      "status_54": {
+        "crownboard": "ok",
+        "chrome": "ok",
+        "chromium": "ok",
+        "webkit": "ok",
+        "firefox": "ok"
+      },
+      "status_55": {
+        "crownboard": "ok",
+        "chrome": "ok",
+        "chromium": "ok",
+        "webkit": "ok",
+        "firefox": "ok"
+      },
+      "chrome": [
+        65.39,
+        65.22
+      ],
+      "chromium": [
+        65.41,
+        65.25
+      ],
+      "firefox": [
+        65.06,
+        64.91
+      ],
+      "webkit": [
+        64.98,
+        64.97
+      ],
+      "same_png": false,
+      "rgb_different_pixels": 310863
+    },
+    {
+      "i": 46,
+      "url": "https://www.ietf.org",
+      "status_54": {
+        "crownboard": "ok",
+        "chrome": "ok",
+        "chromium": "ok",
+        "webkit": "ok",
+        "firefox": "ok"
+      },
+      "status_55": {
+        "crownboard": "ok",
+        "chrome": "ok",
+        "chromium": "ok",
+        "webkit": "ok",
+        "firefox": "ok"
+      },
+      "chrome": [
+        35.88,
+        35.87
+      ],
+      "chromium": [
+        35.87,
+        35.87
+      ],
+      "firefox": [
+        35.9,
+        35.9
+      ],
+      "webkit": [
+        35.77,
+        35.77
+      ],
+      "same_png": true,
+      "rgb_different_pixels": 0
+    },
+    {
+      "i": 47,
+      "url": "https://www.icann.org",
+      "status_54": {
+        "crownboard": "ok",
+        "chrome": "ok",
+        "chromium": "ok",
+        "webkit": "ok",
+        "firefox": "ok"
+      },
+      "status_55": {
+        "crownboard": "ok",
+        "chrome": "ok",
+        "chromium": "ok",
+        "webkit": "ok",
+        "firefox": "ok"
+      },
+      "chrome": [
+        9.86,
+        9.73
+      ],
+      "chromium": [
+        8.13,
+        9.73
+      ],
+      "firefox": [
+        9.76,
+        9.76
+      ],
+      "webkit": [
+        9.75,
+        9.75
+      ],
+      "same_png": true,
+      "rgb_different_pixels": 0
+    },
+    {
+      "i": 48,
+      "url": "https://www.mozilla.org",
+      "status_54": {
+        "crownboard": "ok",
+        "chrome": "ok",
+        "chromium": "ok",
+        "webkit": "ok",
+        "firefox": "ok"
+      },
+      "status_55": {
+        "crownboard": "ok",
+        "chrome": "ok",
+        "chromium": "ok",
+        "webkit": "ok",
+        "firefox": "ok"
+      },
+      "chrome": [
+        0.35,
+        0.35
+      ],
+      "chromium": [
+        0.35,
+        0.35
+      ],
+      "firefox": [
+        0.35,
+        0.35
+      ],
+      "webkit": [
+        0.37,
+        0.37
+      ],
+      "same_png": true,
+      "rgb_different_pixels": 0
+    },
+    {
+      "i": 49,
+      "url": "https://developer.mozilla.org/en-US/",
+      "status_54": {
+        "crownboard": "ok",
+        "chrome": "ok",
+        "chromium": "ok",
+        "webkit": "ok",
+        "firefox": "ok"
+      },
+      "status_55": {
+        "crownboard": "ok",
+        "chrome": "ok",
+        "chromium": "ok",
+        "webkit": "ok",
+        "firefox": "ok"
+      },
+      "chrome": [
+        0.4,
+        0.42
+      ],
+      "chromium": [
+        0.42,
+        0.42
+      ],
+      "firefox": [
+        0.3,
+        0.41
+      ],
+      "webkit": [
+        0.41,
+        0.41
+      ],
+      "same_png": true,
+      "rgb_different_pixels": 0
+    },
+    {
+      "i": 50,
+      "url": "https://mdn.github.io/learning-area/javascript/oojs/json/heroes-finished.html",
+      "status_54": {
+        "crownboard": "ok",
+        "chrome": "ok",
+        "chromium": "ok",
+        "webkit": "ok",
+        "firefox": "ok"
+      },
+      "status_55": {
+        "crownboard": "ok",
+        "chrome": "ok",
+        "chromium": "ok",
+        "webkit": "ok",
+        "firefox": "ok"
+      },
+      "chrome": [
+        1.39,
+        1.4
+      ],
+      "chromium": [
+        1.4,
+        1.4
+      ],
+      "firefox": [
+        1.32,
+        1.32
+      ],
+      "webkit": [
+        1.28,
+        1.28
+      ],
+      "same_png": true,
+      "rgb_different_pixels": 0
+    },
+    {
+      "i": 51,
+      "url": "https://mdn.github.io/learning-area/javascript/apis/document-manipulation/shopping-list-finished.html",
+      "status_54": {
+        "crownboard": "ok",
+        "chrome": "ok",
+        "chromium": "ok",
+        "webkit": "ok",
+        "firefox": "ok"
+      },
+      "status_55": {
+        "crownboard": "ok",
+        "chrome": "ok",
+        "chromium": "ok",
+        "webkit": "ok",
+        "firefox": "ok"
+      },
+      "chrome": [
+        11.44,
+        11.33
+      ],
+      "chromium": [
+        11.33,
+        11.33
+      ],
+      "firefox": [
+        1.76,
+        1.76
+      ],
+      "webkit": [
+        2.53,
+        2.53
+      ],
+      "same_png": true,
+      "rgb_different_pixels": 0
+    },
+    {
+      "i": 52,
+      "url": "https://mdn.github.io/css-examples/css-cookbook/columns-grid--download.html",
+      "status_54": {
+        "crownboard": "ok",
+        "chrome": "ok",
+        "chromium": "ok",
+        "webkit": "ok",
+        "firefox": "ok"
+      },
+      "status_55": {
+        "crownboard": "ok",
+        "chrome": "ok",
+        "chromium": "ok",
+        "webkit": "ok",
+        "firefox": "ok"
+      },
+      "chrome": [
+        3.21,
+        3.33
+      ],
+      "chromium": [
+        3.33,
+        3.33
+      ],
+      "firefox": [
+        3.33,
+        3.33
+      ],
+      "webkit": [
+        3.85,
+        3.85
+      ],
+      "same_png": true,
+      "rgb_different_pixels": 0
+    },
+    {
+      "i": 53,
+      "url": "https://www.apple.com",
+      "status_54": {
+        "crownboard": "ok",
+        "chrome": "ok",
+        "chromium": "ok",
+        "webkit": "ok",
+        "firefox": "ok"
+      },
+      "status_55": {
+        "crownboard": "ok",
+        "chrome": "ok",
+        "chromium": "ok",
+        "webkit": "ok",
+        "firefox": "ok"
+      },
+      "chrome": [
+        2.05,
+        2.09
+      ],
+      "chromium": [
+        2.09,
+        2.09
+      ],
+      "firefox": [
+        2.09,
+        2.09
+      ],
+      "webkit": [
+        72.23,
+        72.23
+      ],
+      "same_png": true,
+      "rgb_different_pixels": 0
+    },
+    {
+      "i": 54,
+      "url": "https://www.google.com",
+      "status_54": {
+        "crownboard": "ok",
+        "chrome": "ok",
+        "chromium": "ok",
+        "webkit": "ok",
+        "firefox": "ok"
+      },
+      "status_55": {
+        "crownboard": "ok",
+        "chrome": "ok",
+        "chromium": "ok",
+        "webkit": "ok",
+        "firefox": "Page.screenshot: Timeout 5500ms exceeded."
+      },
+      "chrome": [
+        72.32,
+        72.29
+      ],
+      "chromium": [
+        72.29,
+        72.29
+      ],
+      "firefox": [
+        75.21,
+        null
+      ],
+      "webkit": [
+        75.26,
+        75.26
+      ],
+      "same_png": true,
+      "rgb_different_pixels": 0
+    },
+    {
+      "i": 55,
+      "url": "https://www.microsoft.com",
+      "status_54": {
+        "crownboard": "ok",
+        "chrome": "ok",
+        "chromium": "ok",
+        "webkit": "ok",
+        "firefox": "Page.screenshot: Timeout 5500ms exceeded."
+      },
+      "status_55": {
+        "crownboard": "ok",
+        "chrome": "ok",
+        "chromium": "ok",
+        "webkit": "ok",
+        "firefox": "Page.screenshot: Timeout 5500ms exceeded."
+      },
+      "chrome": [
+        5.4,
+        5.24
+      ],
+      "chromium": [
+        5.38,
+        5.37
+      ],
+      "firefox": [
+        null,
+        null
+      ],
+      "webkit": [
+        5.37,
+        5.37
+      ],
+      "same_png": true,
+      "rgb_different_pixels": 0
+    },
+    {
+      "i": 56,
+      "url": "https://www.bing.com",
+      "status_54": {
+        "crownboard": "ok",
+        "chrome": "ok",
+        "chromium": "ok",
+        "webkit": "ok",
+        "firefox": "ok"
+      },
+      "status_55": {
+        "crownboard": "ok",
+        "chrome": "ok",
+        "chromium": "ok",
+        "webkit": "ok",
+        "firefox": "ok"
+      },
+      "chrome": [
+        15.08,
+        15.08
+      ],
+      "chromium": [
+        15.08,
+        15.08
+      ],
+      "firefox": [
+        15.08,
+        15.05
+      ],
+      "webkit": [
+        15.07,
+        15.07
+      ],
+      "same_png": true,
+      "rgb_different_pixels": 0
+    },
+    {
+      "i": 57,
+      "url": "https://duckduckgo.com",
+      "status_54": {
+        "crownboard": "empty document",
+        "chrome": "ok",
+        "chromium": "ok",
+        "webkit": "ok",
+        "firefox": "ok"
+      },
+      "status_55": {
+        "crownboard": "empty document",
+        "chrome": "ok",
+        "chromium": "ok",
+        "webkit": "ok",
+        "firefox": "ok"
+      },
+      "chrome": [
+        null,
+        null
+      ],
+      "chromium": [
+        null,
+        null
+      ],
+      "firefox": [
+        null,
+        null
+      ],
+      "webkit": [
+        null,
+        null
+      ]
+    },
+    {
+      "i": 58,
+      "url": "https://www.youtube.com",
+      "status_54": {
+        "crownboard": "empty document",
+        "chrome": "ok",
+        "chromium": "ok",
+        "webkit": "ok",
+        "firefox": "ok"
+      },
+      "status_55": {
+        "crownboard": "empty document",
+        "chrome": "ok",
+        "chromium": "ok",
+        "webkit": "ok",
+        "firefox": "ok"
+      },
+      "chrome": [
+        null,
+        null
+      ],
+      "chromium": [
+        null,
+        null
+      ],
+      "firefox": [
+        null,
+        null
+      ],
+      "webkit": [
+        null,
+        null
+      ]
+    },
+    {
+      "i": 59,
+      "url": "https://news.ycombinator.com",
+      "status_54": {
+        "crownboard": "ok",
+        "chrome": "ok",
+        "chromium": "ok",
+        "webkit": "ok",
+        "firefox": "ok"
+      },
+      "status_55": {
+        "crownboard": "ok",
+        "chrome": "ok",
+        "chromium": "ok",
+        "webkit": "ok",
+        "firefox": "ok"
+      },
+      "chrome": [
+        58.14,
+        83.21
+      ],
+      "chromium": [
+        58.14,
+        83.21
+      ],
+      "firefox": [
+        58.57,
+        83.5
+      ],
+      "webkit": [
+        58.08,
+        83.05
+      ],
+      "same_png": false,
+      "rgb_different_pixels": 361835
+    },
+    {
+      "i": 60,
+      "url": "https://github.com",
+      "status_54": {
+        "crownboard": "ok",
+        "chrome": "ok",
+        "chromium": "ok",
+        "webkit": "ok",
+        "firefox": "ok"
+      },
+      "status_55": {
+        "crownboard": "ok",
+        "chrome": "ok",
+        "chromium": "ok",
+        "webkit": "ok",
+        "firefox": "ok"
+      },
+      "chrome": [
+        1.97,
+        64.81
+      ],
+      "chromium": [
+        1.97,
+        1.97
+      ],
+      "firefox": [
+        64.65,
+        64.63
+      ],
+      "webkit": [
+        2.02,
+        2.02
+      ],
+      "same_png": true,
+      "rgb_different_pixels": 0
+    },
+    {
+      "i": 61,
+      "url": "https://gitlab.com",
+      "status_54": {
+        "crownboard": "ok",
+        "chrome": "ok",
+        "chromium": "ok",
+        "webkit": "ok",
+        "firefox": "ok"
+      },
+      "status_55": {
+        "crownboard": "ok",
+        "chrome": "ok",
+        "chromium": "ok",
+        "webkit": "ok",
+        "firefox": "ok"
+      },
+      "chrome": [
+        1.13,
+        1.13
+      ],
+      "chromium": [
+        1.13,
+        1.13
+      ],
+      "firefox": [
+        1.12,
+        1.12
+      ],
+      "webkit": [
+        1.18,
+        1.19
+      ],
+      "same_png": true,
+      "rgb_different_pixels": 0
+    },
+    {
+      "i": 62,
+      "url": "https://stackoverflow.com",
+      "status_54": {
+        "crownboard": "HTTP 403",
+        "chrome": "HTTP 403",
+        "chromium": "HTTP 403",
+        "webkit": "HTTP 403",
+        "firefox": "HTTP 403"
+      },
+      "status_55": {
+        "crownboard": "HTTP 403",
+        "chrome": "HTTP 403",
+        "chromium": "HTTP 403",
+        "webkit": "HTTP 403",
+        "firefox": "HTTP 403"
+      },
+      "chrome": [
+        null,
+        null
+      ],
+      "chromium": [
+        null,
+        null
+      ],
+      "firefox": [
+        null,
+        null
+      ],
+      "webkit": [
+        null,
+        null
+      ]
+    },
+    {
+      "i": 63,
+      "url": "https://www.python.org",
+      "status_54": {
+        "crownboard": "ok",
+        "chrome": "ok",
+        "chromium": "ok",
+        "webkit": "ok",
+        "firefox": "ok"
+      },
+      "status_55": {
+        "crownboard": "ok",
+        "chrome": "ok",
+        "chromium": "ok",
+        "webkit": "ok",
+        "firefox": "ok"
+      },
+      "chrome": [
+        13.66,
+        13.65
+      ],
+      "chromium": [
+        12.56,
+        12.31
+      ],
+      "firefox": [
+        19.2,
+        19.21
+      ],
+      "webkit": [
+        13.54,
+        13.54
+      ],
+      "same_png": true,
+      "rgb_different_pixels": 0
+    },
+    {
+      "i": 64,
+      "url": "https://docs.python.org/3/",
+      "status_54": {
+        "crownboard": "ok",
+        "chrome": "ok",
+        "chromium": "ok",
+        "webkit": "ok",
+        "firefox": "ok"
+      },
+      "status_55": {
+        "crownboard": "ok",
+        "chrome": "ok",
+        "chromium": "ok",
+        "webkit": "ok",
+        "firefox": "ok"
+      },
+      "chrome": [
+        1.78,
+        1.78
+      ],
+      "chromium": [
+        1.78,
+        1.78
+      ],
+      "firefox": [
+        1.66,
+        1.66
+      ],
+      "webkit": [
+        1.63,
+        1.63
+      ],
+      "same_png": true,
+      "rgb_different_pixels": 0
+    },
+    {
+      "i": 65,
+      "url": "https://www.rust-lang.org",
+      "status_54": {
+        "crownboard": "ok",
+        "chrome": "ok",
+        "chromium": "ok",
+        "webkit": "ok",
+        "firefox": "ok"
+      },
+      "status_55": {
+        "crownboard": "ok",
+        "chrome": "ok",
+        "chromium": "ok",
+        "webkit": "ok",
+        "firefox": "ok"
+      },
+      "chrome": [
+        23.76,
+        23.75
+      ],
+      "chromium": [
+        23.75,
+        23.75
+      ],
+      "firefox": [
+        23.76,
+        23.76
+      ],
+      "webkit": [
+        23.04,
+        23.04
+      ],
+      "same_png": true,
+      "rgb_different_pixels": 0
+    },
+    {
+      "i": 66,
+      "url": "https://go.dev",
+      "status_54": {
+        "crownboard": "ok",
+        "chrome": "ok",
+        "chromium": "ok",
+        "webkit": "ok",
+        "firefox": "ok"
+      },
+      "status_55": {
+        "crownboard": "ok",
+        "chrome": "ok",
+        "chromium": "ok",
+        "webkit": "ok",
+        "firefox": "ok"
+      },
+      "chrome": [
+        0.9,
+        0.91
+      ],
+      "chromium": [
+        0.91,
+        0.91
+      ],
+      "firefox": [
+        0.9,
+        0.9
+      ],
+      "webkit": [
+        0.56,
+        0.56
+      ],
+      "same_png": true,
+      "rgb_different_pixels": 0
+    },
+    {
+      "i": 67,
+      "url": "https://www.typescriptlang.org",
+      "status_54": {
+        "crownboard": "ok",
+        "chrome": "ok",
+        "chromium": "ok",
+        "webkit": "ok",
+        "firefox": "ok"
+      },
+      "status_55": {
+        "crownboard": "ok",
+        "chrome": "ok",
+        "chromium": "ok",
+        "webkit": "ok",
+        "firefox": "ok"
+      },
+      "chrome": [
+        45.13,
+        45.13
+      ],
+      "chromium": [
+        45.13,
+        45.13
+      ],
+      "firefox": [
+        45.12,
+        45.12
+      ],
+      "webkit": [
+        45.0,
+        45.0
+      ],
+      "same_png": true,
+      "rgb_different_pixels": 0
+    },
+    {
+      "i": 68,
+      "url": "https://nodejs.org",
+      "status_54": {
+        "crownboard": "ok",
+        "chrome": "ok",
+        "chromium": "ok",
+        "webkit": "ok",
+        "firefox": "ok"
+      },
+      "status_55": {
+        "crownboard": "ok",
+        "chrome": "ok",
+        "chromium": "ok",
+        "webkit": "ok",
+        "firefox": "ok"
+      },
+      "chrome": [
+        19.48,
+        23.21
+      ],
+      "chromium": [
+        23.09,
+        23.21
+      ],
+      "firefox": [
+        15.56,
+        15.55
+      ],
+      "webkit": [
+        21.09,
+        21.1
+      ],
+      "same_png": true,
+      "rgb_different_pixels": 0
+    },
+    {
+      "i": 69,
+      "url": "https://react.dev",
+      "status_54": {
+        "crownboard": "empty document",
+        "chrome": "ok",
+        "chromium": "ok",
+        "webkit": "ok",
+        "firefox": "ok"
+      },
+      "status_55": {
+        "crownboard": "empty document",
+        "chrome": "ok",
+        "chromium": "ok",
+        "webkit": "ok",
+        "firefox": "ok"
+      },
+      "chrome": [
+        null,
+        null
+      ],
+      "chromium": [
+        null,
+        null
+      ],
+      "firefox": [
+        null,
+        null
+      ],
+      "webkit": [
+        null,
+        null
+      ]
+    },
+    {
+      "i": 70,
+      "url": "https://vuejs.org",
+      "status_54": {
+        "crownboard": "ok",
+        "chrome": "ok",
+        "chromium": "ok",
+        "webkit": "ok",
+        "firefox": "ok"
+      },
+      "status_55": {
+        "crownboard": "ok",
+        "chrome": "ok",
+        "chromium": "ok",
+        "webkit": "ok",
+        "firefox": "ok"
+      },
+      "chrome": [
+        13.41,
+        13.39
+      ],
+      "chromium": [
+        13.39,
+        13.39
+      ],
+      "firefox": [
+        13.38,
+        13.38
+      ],
+      "webkit": [
+        13.31,
+        13.31
+      ],
+      "same_png": true,
+      "rgb_different_pixels": 0
+    },
+    {
+      "i": 71,
+      "url": "https://angular.dev",
+      "status_54": {
+        "crownboard": "ok",
+        "chrome": "ok",
+        "chromium": "Page.screenshot: Timeout 5500ms exceeded.",
+        "webkit": "ok",
+        "firefox": "ok"
+      },
+      "status_55": {
+        "crownboard": "ok",
+        "chrome": "ok",
+        "chromium": "ok",
+        "webkit": "ok",
+        "firefox": "ok"
+      },
+      "chrome": [
+        2.24,
+        2.33
+      ],
+      "chromium": [
+        null,
+        2.33
+      ],
+      "firefox": [
+        2.45,
+        2.45
+      ],
+      "webkit": [
+        2.71,
+        2.71
+      ],
+      "same_png": true,
+      "rgb_different_pixels": 0
+    },
+    {
+      "i": 72,
+      "url": "https://svelte.dev",
+      "status_54": {
+        "crownboard": "ok",
+        "chrome": "ok",
+        "chromium": "ok",
+        "webkit": "ok",
+        "firefox": "ok"
+      },
+      "status_55": {
+        "crownboard": "ok",
+        "chrome": "ok",
+        "chromium": "ok",
+        "webkit": "ok",
+        "firefox": "ok"
+      },
+      "chrome": [
+        25.3,
+        25.29
+      ],
+      "chromium": [
+        25.31,
+        25.29
+      ],
+      "firefox": [
+        25.84,
+        25.84
+      ],
+      "webkit": [
+        25.46,
+        25.46
+      ],
+      "same_png": true,
+      "rgb_different_pixels": 0
+    },
+    {
+      "i": 73,
+      "url": "https://tailwindcss.com",
+      "status_54": {
+        "crownboard": "ok",
+        "chrome": "ok",
+        "chromium": "ok",
+        "webkit": "ok",
+        "firefox": "ok"
+      },
+      "status_55": {
+        "crownboard": "ok",
+        "chrome": "ok",
+        "chromium": "ok",
+        "webkit": "ok",
+        "firefox": "ok"
+      },
+      "chrome": [
+        10.93,
+        12.15
+      ],
+      "chromium": [
+        9.73,
+        12.15
+      ],
+      "firefox": [
+        8.72,
+        10.68
+      ],
+      "webkit": [
+        10.57,
+        13.23
+      ],
+      "same_png": false,
+      "rgb_different_pixels": 151115
+    },
+    {
+      "i": 74,
+      "url": "https://getbootstrap.com",
+      "status_54": {
+        "crownboard": "ok",
+        "chrome": "ok",
+        "chromium": "ok",
+        "webkit": "ok",
+        "firefox": "ok"
+      },
+      "status_55": {
+        "crownboard": "ok",
+        "chrome": "ok",
+        "chromium": "ok",
+        "webkit": "ok",
+        "firefox": "ok"
+      },
+      "chrome": [
+        7.13,
+        6.7
+      ],
+      "chromium": [
+        7.1,
+        7.06
+      ],
+      "firefox": [
+        6.94,
+        6.51
+      ],
+      "webkit": [
+        7.01,
+        7.06
+      ],
+      "same_png": true,
+      "rgb_different_pixels": 0
+    },
+    {
+      "i": 75,
+      "url": "https://www.gnu.org",
+      "status_54": {
+        "crownboard": "Tidsgränsen nåddes (connect)",
+        "chrome": "Page.goto: Timeout 16000ms exceeded.",
+        "chromium": "Page.goto: Timeout 16000ms exceeded.",
+        "webkit": "Page.goto: Timeout 16000ms exceeded.",
+        "firefox": "Page.goto: Timeout 16000ms exceeded."
+      },
+      "status_55": {
+        "crownboard": "Tidsgränsen nåddes (connect)",
+        "chrome": "Page.goto: Timeout 16000ms exceeded.",
+        "chromium": "HTTP 429",
+        "webkit": "ok",
+        "firefox": "Page.goto: Timeout 16000ms exceeded."
+      },
+      "chrome": [
+        null,
+        null
+      ],
+      "chromium": [
+        null,
+        null
+      ],
+      "firefox": [
+        null,
+        null
+      ],
+      "webkit": [
+        null,
+        null
+      ]
+    },
+    {
+      "i": 76,
+      "url": "https://www.debian.org",
+      "status_54": {
+        "crownboard": "ok",
+        "chrome": "ok",
+        "chromium": "ok",
+        "webkit": "ok",
+        "firefox": "ok"
+      },
+      "status_55": {
+        "crownboard": "ok",
+        "chrome": "ok",
+        "chromium": "ok",
+        "webkit": "ok",
+        "firefox": "ok"
+      },
+      "chrome": [
+        4.96,
+        4.87
+      ],
+      "chromium": [
+        4.87,
+        4.87
+      ],
+      "firefox": [
+        4.8,
+        4.8
+      ],
+      "webkit": [
+        4.51,
+        4.51
+      ],
+      "same_png": true,
+      "rgb_different_pixels": 0
+    },
+    {
+      "i": 77,
+      "url": "https://ubuntu.com",
+      "status_54": {
+        "crownboard": "ok",
+        "chrome": "ok",
+        "chromium": "ok",
+        "webkit": "ok",
+        "firefox": "ok"
+      },
+      "status_55": {
+        "crownboard": "ok",
+        "chrome": "ok",
+        "chromium": "ok",
+        "webkit": "ok",
+        "firefox": "ok"
+      },
+      "chrome": [
+        0.14,
+        0.27
+      ],
+      "chromium": [
+        0.27,
+        0.16
+      ],
+      "firefox": [
+        0.14,
+        0.16
+      ],
+      "webkit": [
+        0.2,
+        0.13
+      ],
+      "same_png": true,
+      "rgb_different_pixels": 0
+    },
+    {
+      "i": 78,
+      "url": "https://www.linuxfoundation.org",
+      "status_54": {
+        "crownboard": "ok",
+        "chrome": "ok",
+        "chromium": "ok",
+        "webkit": "ok",
+        "firefox": "ok"
+      },
+      "status_55": {
+        "crownboard": "ok",
+        "chrome": "ok",
+        "chromium": "ok",
+        "webkit": "ok",
+        "firefox": "ok"
+      },
+      "chrome": [
+        1.13,
+        1.9
+      ],
+      "chromium": [
+        0.93,
+        1.47
+      ],
+      "firefox": [
+        0.86,
+        0.86
+      ],
+      "webkit": [
+        0.85,
+        0.85
+      ],
+      "same_png": true,
+      "rgb_different_pixels": 0
+    },
+    {
+      "i": 79,
+      "url": "https://www.kernel.org",
+      "status_54": {
+        "crownboard": "ok",
+        "chrome": "ok",
+        "chromium": "ok",
+        "webkit": "ok",
+        "firefox": "ok"
+      },
+      "status_55": {
+        "crownboard": "ok",
+        "chrome": "ok",
+        "chromium": "ok",
+        "webkit": "ok",
+        "firefox": "ok"
+      },
+      "chrome": [
+        11.58,
+        11.54
+      ],
+      "chromium": [
+        11.54,
+        11.54
+      ],
+      "firefox": [
+        11.43,
+        11.43
+      ],
+      "webkit": [
+        10.8,
+        10.8
+      ],
+      "same_png": true,
+      "rgb_different_pixels": 0
+    },
+    {
+      "i": 80,
+      "url": "https://f-droid.org",
+      "status_54": {
+        "crownboard": "ok",
+        "chrome": "ok",
+        "chromium": "ok",
+        "webkit": "ok",
+        "firefox": "ok"
+      },
+      "status_55": {
+        "crownboard": "ok",
+        "chrome": "ok",
+        "chromium": "ok",
+        "webkit": "ok",
+        "firefox": "ok"
+      },
+      "chrome": [
+        9.58,
+        10.21
+      ],
+      "chromium": [
+        9.88,
+        10.21
+      ],
+      "firefox": [
+        9.79,
+        10.14
+      ],
+      "webkit": [
+        9.51,
+        9.85
+      ],
+      "same_png": false,
+      "rgb_different_pixels": 92306
+    },
+    {
+      "i": 81,
+      "url": "https://www.eff.org",
+      "status_54": {
+        "crownboard": "ok",
+        "chrome": "ok",
+        "chromium": "ok",
+        "webkit": "ok",
+        "firefox": "ok"
+      },
+      "status_55": {
+        "crownboard": "ok",
+        "chrome": "ok",
+        "chromium": "ok",
+        "webkit": "ok",
+        "firefox": "ok"
+      },
+      "chrome": [
+        1.29,
+        6.87
+      ],
+      "chromium": [
+        1.3,
+        6.87
+      ],
+      "firefox": [
+        1.38,
+        6.95
+      ],
+      "webkit": [
+        1.43,
+        6.88
+      ],
+      "same_png": false,
+      "rgb_different_pixels": 770757
+    },
+    {
+      "i": 82,
+      "url": "https://www.fsf.org",
+      "status_54": {
+        "crownboard": "[SSL: SSLV3_ALERT_HANDSHAKE_FAILURE] ssl/tls alert handshake failure (_ssl.c:1148)",
+        "chrome": "Page.goto: Timeout 16000ms exceeded.",
+        "chromium": "ok",
+        "webkit": "ok",
+        "firefox": "ok"
+      },
+      "status_55": {
+        "crownboard": "[SSL: SSLV3_ALERT_HANDSHAKE_FAILURE] ssl/tls alert handshake failure (_ssl.c:1148)",
+        "chrome": "ok",
+        "chromium": "ok",
+        "webkit": "ok",
+        "firefox": "ok"
+      },
+      "chrome": [
+        null,
+        null
+      ],
+      "chromium": [
+        null,
+        null
+      ],
+      "firefox": [
+        null,
+        null
+      ],
+      "webkit": [
+        null,
+        null
+      ]
+    },
+    {
+      "i": 83,
+      "url": "https://creativecommons.org",
+      "status_54": {
+        "crownboard": "ok",
+        "chrome": "ok",
+        "chromium": "ok",
+        "webkit": "ok",
+        "firefox": "ok"
+      },
+      "status_55": {
+        "crownboard": "ok",
+        "chrome": "ok",
+        "chromium": "ok",
+        "webkit": "ok",
+        "firefox": "ok"
+      },
+      "chrome": [
+        0.69,
+        0.67
+      ],
+      "chromium": [
+        0.67,
+        0.67
+      ],
+      "firefox": [
+        0.67,
+        0.67
+      ],
+      "webkit": [
+        0.71,
+        0.71
+      ],
+      "same_png": true,
+      "rgb_different_pixels": 0
+    },
+    {
+      "i": 84,
+      "url": "https://www.openstreetmap.org",
+      "status_54": {
+        "crownboard": "ok",
+        "chrome": "ok",
+        "chromium": "ok",
+        "webkit": "ok",
+        "firefox": "ok"
+      },
+      "status_55": {
+        "crownboard": "ok",
+        "chrome": "ok",
+        "chromium": "ok",
+        "webkit": "ok",
+        "firefox": "ok"
+      },
+      "chrome": [
+        0.33,
+        0.34
+      ],
+      "chromium": [
+        0.34,
+        0.34
+      ],
+      "firefox": [
+        0.97,
+        0.34
+      ],
+      "webkit": [
+        0.32,
+        0.46
+      ],
+      "same_png": true,
+      "rgb_different_pixels": 0
+    },
+    {
+      "i": 85,
+      "url": "https://www.bbc.com",
+      "status_54": {
+        "crownboard": "ok",
+        "chrome": "Page.screenshot: Timeout 5500ms exceeded.",
+        "chromium": "Page.screenshot: Timeout 5500ms exceeded.",
+        "webkit": "ok",
+        "firefox": "ok"
+      },
+      "status_55": {
+        "crownboard": "ok",
+        "chrome": "ok",
+        "chromium": "ok",
+        "webkit": "ok",
+        "firefox": "Page.screenshot: Timeout 5500ms exceeded."
+      },
+      "chrome": [
+        null,
+        0.82
+      ],
+      "chromium": [
+        null,
+        0.87
+      ],
+      "firefox": [
+        1.13,
+        null
+      ],
+      "webkit": [
+        1.38,
+        0.65
+      ],
+      "same_png": true,
+      "rgb_different_pixels": 0
+    },
+    {
+      "i": 86,
+      "url": "https://www.nasa.gov",
+      "status_54": {
+        "crownboard": "ok",
+        "chrome": "ok",
+        "chromium": "ok",
+        "webkit": "ok",
+        "firefox": "ok"
+      },
+      "status_55": {
+        "crownboard": "ok",
+        "chrome": "ok",
+        "chromium": "ok",
+        "webkit": "ok",
+        "firefox": "ok"
+      },
+      "chrome": [
+        0.23,
+        0.25
+      ],
+      "chromium": [
+        0.24,
+        0.25
+      ],
+      "firefox": [
+        0.24,
+        0.24
+      ],
+      "webkit": [
+        0.27,
+        0.27
+      ],
+      "same_png": false,
+      "rgb_different_pixels": 41758
+    },
+    {
+      "i": 87,
+      "url": "https://www.esa.int",
+      "status_54": {
+        "crownboard": "ok",
+        "chrome": "ok",
+        "chromium": "ok",
+        "webkit": "ok",
+        "firefox": "ok"
+      },
+      "status_55": {
+        "crownboard": "ok",
+        "chrome": "ok",
+        "chromium": "ok",
+        "webkit": "ok",
+        "firefox": "ok"
+      },
+      "chrome": [
+        0.23,
+        0.18
+      ],
+      "chromium": [
+        0.23,
+        0.18
+      ],
+      "firefox": [
+        0.23,
+        0.18
+      ],
+      "webkit": [
+        0.18,
+        0.13
+      ],
+      "same_png": false,
+      "rgb_different_pixels": 99907
+    },
+    {
+      "i": 88,
+      "url": "https://www.cern",
+      "status_54": {
+        "crownboard": "ok",
+        "chrome": "ok",
+        "chromium": "ok",
+        "webkit": "ok",
+        "firefox": "ok"
+      },
+      "status_55": {
+        "crownboard": "ok",
+        "chrome": "ok",
+        "chromium": "ok",
+        "webkit": "ok",
+        "firefox": "ok"
+      },
+      "chrome": [
+        26.27,
+        25.43
+      ],
+      "chromium": [
+        26.64,
+        26.64
+      ],
+      "firefox": [
+        26.62,
+        26.62
+      ],
+      "webkit": [
+        26.57,
+        26.57
+      ],
+      "same_png": true,
+      "rgb_different_pixels": 0
+    },
+    {
+      "i": 89,
+      "url": "https://www.un.org",
+      "status_54": {
+        "crownboard": "ok",
+        "chrome": "HTTP 403",
+        "chromium": "HTTP 403",
+        "webkit": "ok",
+        "firefox": "ok"
+      },
+      "status_55": {
+        "crownboard": "ok",
+        "chrome": "HTTP 403",
+        "chromium": "HTTP 403",
+        "webkit": "ok",
+        "firefox": "ok"
+      },
+      "chrome": [
+        null,
+        null
+      ],
+      "chromium": [
+        null,
+        null
+      ],
+      "firefox": [
+        0.17,
+        0.17
+      ],
+      "webkit": [
+        0.15,
+        0.2
+      ],
+      "same_png": true,
+      "rgb_different_pixels": 0
+    },
+    {
+      "i": 90,
+      "url": "https://europa.eu",
+      "status_54": {
+        "crownboard": "ok",
+        "chrome": "ok",
+        "chromium": "ok",
+        "webkit": "ok",
+        "firefox": "ok"
+      },
+      "status_55": {
+        "crownboard": "ok",
+        "chrome": "ok",
+        "chromium": "ok",
+        "webkit": "ok",
+        "firefox": "Page.screenshot: Timeout 5500ms exceeded."
+      },
+      "chrome": [
+        1.48,
+        1.49
+      ],
+      "chromium": [
+        1.49,
+        1.49
+      ],
+      "firefox": [
+        1.34,
+        null
+      ],
+      "webkit": [
+        1.43,
+        1.43
+      ],
+      "same_png": true,
+      "rgb_different_pixels": 0
+    },
+    {
+      "i": 91,
+      "url": "https://www.who.int",
+      "status_54": {
+        "crownboard": "ok",
+        "chrome": "ok",
+        "chromium": "ok",
+        "webkit": "ok",
+        "firefox": "ok"
+      },
+      "status_55": {
+        "crownboard": "ok",
+        "chrome": "ok",
+        "chromium": "ok",
+        "webkit": "ok",
+        "firefox": "ok"
+      },
+      "chrome": [
+        0.22,
+        0.24
+      ],
+      "chromium": [
+        0.24,
+        0.24
+      ],
+      "firefox": [
+        0.24,
+        0.25
+      ],
+      "webkit": [
+        0.25,
+        0.25
+      ],
+      "same_png": true,
+      "rgb_different_pixels": 0
+    },
+    {
+      "i": 92,
+      "url": "https://www.unicef.org",
+      "status_54": {
+        "crownboard": "ok",
+        "chrome": "ok",
+        "chromium": "ok",
+        "webkit": "ok",
+        "firefox": "ok"
+      },
+      "status_55": {
+        "crownboard": "ok",
+        "chrome": "ok",
+        "chromium": "ok",
+        "webkit": "ok",
+        "firefox": "ok"
+      },
+      "chrome": [
+        39.16,
+        39.34
+      ],
+      "chromium": [
+        39.34,
+        39.34
+      ],
+      "firefox": [
+        39.12,
+        39.12
+      ],
+      "webkit": [
+        39.49,
+        39.49
+      ],
+      "same_png": true,
+      "rgb_different_pixels": 0
+    },
+    {
+      "i": 93,
+      "url": "https://www.oecd.org",
+      "status_54": {
+        "crownboard": "HTTP 403",
+        "chrome": "HTTP 403",
+        "chromium": "HTTP 403",
+        "webkit": "HTTP 403",
+        "firefox": "HTTP 403"
+      },
+      "status_55": {
+        "crownboard": "HTTP 403",
+        "chrome": "HTTP 403",
+        "chromium": "HTTP 403",
+        "webkit": "HTTP 403",
+        "firefox": "HTTP 403"
+      },
+      "chrome": [
+        null,
+        null
+      ],
+      "chromium": [
+        null,
+        null
+      ],
+      "firefox": [
+        null,
+        null
+      ],
+      "webkit": [
+        null,
+        null
+      ]
+    },
+    {
+      "i": 94,
+      "url": "https://www.nobelprize.org",
+      "status_54": {
+        "crownboard": "ok",
+        "chrome": "ok",
+        "chromium": "ok",
+        "webkit": "ok",
+        "firefox": "ok"
+      },
+      "status_55": {
+        "crownboard": "ok",
+        "chrome": "ok",
+        "chromium": "ok",
+        "webkit": "ok",
+        "firefox": "ok"
+      },
+      "chrome": [
+        12.5,
+        19.32
+      ],
+      "chromium": [
+        19.32,
+        19.32
+      ],
+      "firefox": [
+        19.3,
+        19.3
+      ],
+      "webkit": [
+        19.33,
+        19.33
+      ],
+      "same_png": true,
+      "rgb_different_pixels": 0
+    },
+    {
+      "i": 95,
+      "url": "https://www.nature.com",
+      "status_54": {
+        "crownboard": "ok",
+        "chrome": "ok",
+        "chromium": "ok",
+        "webkit": "ok",
+        "firefox": "ok"
+      },
+      "status_55": {
+        "crownboard": "ok",
+        "chrome": "ok",
+        "chromium": "ok",
+        "webkit": "ok",
+        "firefox": "ok"
+      },
+      "chrome": [
+        0.63,
+        0.68
+      ],
+      "chromium": [
+        0.63,
+        0.68
+      ],
+      "firefox": [
+        0.64,
+        0.64
+      ],
+      "webkit": [
+        0.63,
+        0.63
+      ],
+      "same_png": true,
+      "rgb_different_pixels": 0
+    },
+    {
+      "i": 96,
+      "url": "https://arxiv.org",
+      "status_54": {
+        "crownboard": "ok",
+        "chrome": "ok",
+        "chromium": "ok",
+        "webkit": "ok",
+        "firefox": "ok"
+      },
+      "status_55": {
+        "crownboard": "ok",
+        "chrome": "ok",
+        "chromium": "ok",
+        "webkit": "ok",
+        "firefox": "ok"
+      },
+      "chrome": [
+        2.88,
+        2.87
+      ],
+      "chromium": [
+        2.87,
+        2.87
+      ],
+      "firefox": [
+        1.68,
+        1.68
+      ],
+      "webkit": [
+        2.01,
+        2.01
+      ],
+      "same_png": true,
+      "rgb_different_pixels": 0
+    },
+    {
+      "i": 97,
+      "url": "https://www.gutenberg.org",
+      "status_54": {
+        "crownboard": "ok",
+        "chrome": "ok",
+        "chromium": "ok",
+        "webkit": "ok",
+        "firefox": "ok"
+      },
+      "status_55": {
+        "crownboard": "ok",
+        "chrome": "ok",
+        "chromium": "ok",
+        "webkit": "ok",
+        "firefox": "ok"
+      },
+      "chrome": [
+        4.1,
+        4.1
+      ],
+      "chromium": [
+        4.1,
+        4.1
+      ],
+      "firefox": [
+        4.18,
+        4.18
+      ],
+      "webkit": [
+        4.1,
+        4.1
+      ],
+      "same_png": true,
+      "rgb_different_pixels": 0
+    },
+    {
+      "i": 98,
+      "url": "https://www.archive.org",
+      "status_54": {
+        "crownboard": "ok",
+        "chrome": "ok",
+        "chromium": "ok",
+        "webkit": "Page.screenshot: Timeout 5500ms exceeded.",
+        "firefox": "ok"
+      },
+      "status_55": {
+        "crownboard": "ok",
+        "chrome": "ok",
+        "chromium": "ok",
+        "webkit": "Page.screenshot: Timeout 5500ms exceeded.",
+        "firefox": "ok"
+      },
+      "chrome": [
+        6.05,
+        6.08
+      ],
+      "chromium": [
+        6.08,
+        6.08
+      ],
+      "firefox": [
+        6.05,
+        6.05
+      ],
+      "webkit": [
+        null,
+        null
+      ],
+      "same_png": true,
+      "rgb_different_pixels": 0
+    },
+    {
+      "i": 99,
+      "url": "https://www.apache.org",
+      "status_54": {
+        "crownboard": "ok",
+        "chrome": "ok",
+        "chromium": "ok",
+        "webkit": "ok",
+        "firefox": "ok"
+      },
+      "status_55": {
+        "crownboard": "ok",
+        "chrome": "ok",
+        "chromium": "ok",
+        "webkit": "ok",
+        "firefox": "ok"
+      },
+      "chrome": [
+        3.42,
+        2.37
+      ],
+      "chromium": [
+        3.4,
+        2.37
+      ],
+      "firefox": [
+        3.54,
+        2.48
+      ],
+      "webkit": [
+        3.17,
+        2.24
+      ],
+      "same_png": false,
+      "rgb_different_pixels": 251411
+    }
+  ]
+}

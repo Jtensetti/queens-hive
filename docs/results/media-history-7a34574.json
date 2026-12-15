@@ -1,0 +1,1679 @@
+{
+  "qh_before": "ce935ab6f1475e2d984ebfa969361c562a0984a6",
+  "qh_after": "ec96d7e06651b5a34788c68b8dc6d1713f2b671d",
+  "qh_test_commit": "7a34574ae4cfe31235f698ad9c0f631154ef9d49",
+  "edition": "0.38",
+  "arms": {
+    "previous/.build/hive-page": "0181396",
+    "newpin": "0181396",
+    "newmain": "3902a7f",
+    "integrated/.build/hive-page": "628d879f"
+  },
+  "action_columns": [
+    "image",
+    "target",
+    "videoURL",
+    "href"
+  ],
+  "scope": "Offline. Crownboard Session.click(image.target), traverse(-1), no playback. Playwright click and go_back, MP4 requests aborted. The initial probe logged session.address (base URL), corrected to page.address for history entries.",
+  "references": [
+    {
+      "engine": "chromium",
+      "version": "158.0.8127.0",
+      "flow": "toggle",
+      "width": 390,
+      "mp4_requests": 1,
+      "errors": [],
+      "start": {
+        "url": "https://example.test/",
+        "image": "https://example.test/medium.png",
+        "watch": false,
+        "src": null
+      },
+      "watch": {
+        "url": "https://example.test/watch",
+        "image": "https://example.test/medium.png",
+        "watch": true,
+        "src": "https://example.test/movie.mp4"
+      },
+      "back": {
+        "url": "https://example.test/",
+        "image": "https://example.test/medium.png",
+        "watch": false,
+        "src": null
+      }
+    },
+    {
+      "engine": "chromium",
+      "version": "158.0.8127.0",
+      "flow": "toggle",
+      "width": 1024,
+      "mp4_requests": 1,
+      "errors": [],
+      "start": {
+        "url": "https://example.test/",
+        "image": "https://example.test/medium.png",
+        "watch": false,
+        "src": null
+      },
+      "watch": {
+        "url": "https://example.test/watch",
+        "image": "https://example.test/medium.png",
+        "watch": true,
+        "src": "https://example.test/movie.mp4"
+      },
+      "back": {
+        "url": "https://example.test/",
+        "image": "https://example.test/medium.png",
+        "watch": false,
+        "src": null
+      }
+    },
+    {
+      "engine": "chromium",
+      "version": "158.0.8127.0",
+      "flow": "toggle",
+      "width": 1440,
+      "mp4_requests": 1,
+      "errors": [],
+      "start": {
+        "url": "https://example.test/",
+        "image": "https://example.test/big.png",
+        "watch": false,
+        "src": null
+      },
+      "watch": {
+        "url": "https://example.test/watch",
+        "image": "https://example.test/big.png",
+        "watch": true,
+        "src": "https://example.test/movie.mp4"
+      },
+      "back": {
+        "url": "https://example.test/",
+        "image": "https://example.test/big.png",
+        "watch": false,
+        "src": null
+      }
+    },
+    {
+      "engine": "chromium",
+      "version": "158.0.8127.0",
+      "flow": "journey",
+      "width": 390,
+      "mp4_requests": 1,
+      "errors": [],
+      "start": {
+        "url": "https://example.test/",
+        "image": "https://example.test/medium.png",
+        "watch": false,
+        "src": null
+      },
+      "watch": {
+        "url": "https://example.test/watch",
+        "image": null,
+        "watch": true,
+        "src": "https://example.test/movie.mp4"
+      },
+      "back": {
+        "url": "https://example.test/",
+        "image": "https://example.test/medium.png",
+        "watch": false,
+        "src": null
+      }
+    },
+    {
+      "engine": "chromium",
+      "version": "158.0.8127.0",
+      "flow": "journey",
+      "width": 1024,
+      "mp4_requests": 1,
+      "errors": [],
+      "start": {
+        "url": "https://example.test/",
+        "image": "https://example.test/medium.png",
+        "watch": false,
+        "src": null
+      },
+      "watch": {
+        "url": "https://example.test/watch",
+        "image": null,
+        "watch": true,
+        "src": "https://example.test/movie.mp4"
+      },
+      "back": {
+        "url": "https://example.test/",
+        "image": "https://example.test/medium.png",
+        "watch": false,
+        "src": null
+      }
+    },
+    {
+      "engine": "chromium",
+      "version": "158.0.8127.0",
+      "flow": "journey",
+      "width": 1440,
+      "mp4_requests": 1,
+      "errors": [],
+      "start": {
+        "url": "https://example.test/",
+        "image": "https://example.test/big.png",
+        "watch": false,
+        "src": null
+      },
+      "watch": {
+        "url": "https://example.test/watch",
+        "image": null,
+        "watch": true,
+        "src": "https://example.test/movie.mp4"
+      },
+      "back": {
+        "url": "https://example.test/",
+        "image": "https://example.test/big.png",
+        "watch": false,
+        "src": null
+      }
+    },
+    {
+      "engine": "firefox",
+      "version": "153.0",
+      "flow": "toggle",
+      "width": 390,
+      "mp4_requests": 1,
+      "errors": [],
+      "start": {
+        "url": "https://example.test/",
+        "image": "https://example.test/medium.png",
+        "watch": false,
+        "src": null
+      },
+      "watch": {
+        "url": "https://example.test/watch",
+        "image": "https://example.test/medium.png",
+        "watch": true,
+        "src": "https://example.test/movie.mp4"
+      },
+      "back": {
+        "url": "https://example.test/",
+        "image": "https://example.test/medium.png",
+        "watch": false,
+        "src": null
+      }
+    },
+    {
+      "engine": "firefox",
+      "version": "153.0",
+      "flow": "toggle",
+      "width": 1024,
+      "mp4_requests": 1,
+      "errors": [],
+      "start": {
+        "url": "https://example.test/",
+        "image": "https://example.test/medium.png",
+        "watch": false,
+        "src": null
+      },
+      "watch": {
+        "url": "https://example.test/watch",
+        "image": "https://example.test/medium.png",
+        "watch": true,
+        "src": "https://example.test/movie.mp4"
+      },
+      "back": {
+        "url": "https://example.test/",
+        "image": "https://example.test/medium.png",
+        "watch": false,
+        "src": null
+      }
+    },
+    {
+      "engine": "firefox",
+      "version": "153.0",
+      "flow": "toggle",
+      "width": 1440,
+      "mp4_requests": 1,
+      "errors": [],
+      "start": {
+        "url": "https://example.test/",
+        "image": "https://example.test/big.png",
+        "watch": false,
+        "src": null
+      },
+      "watch": {
+        "url": "https://example.test/watch",
+        "image": "https://example.test/big.png",
+        "watch": true,
+        "src": "https://example.test/movie.mp4"
+      },
+      "back": {
+        "url": "https://example.test/",
+        "image": "https://example.test/big.png",
+        "watch": false,
+        "src": null
+      }
+    },
+    {
+      "engine": "firefox",
+      "version": "153.0",
+      "flow": "journey",
+      "width": 390,
+      "mp4_requests": 1,
+      "errors": [],
+      "start": {
+        "url": "https://example.test/",
+        "image": "https://example.test/medium.png",
+        "watch": false,
+        "src": null
+      },
+      "watch": {
+        "url": "https://example.test/watch",
+        "image": null,
+        "watch": true,
+        "src": "https://example.test/movie.mp4"
+      },
+      "back": {
+        "url": "https://example.test/",
+        "image": "https://example.test/medium.png",
+        "watch": false,
+        "src": null
+      }
+    },
+    {
+      "engine": "firefox",
+      "version": "153.0",
+      "flow": "journey",
+      "width": 1024,
+      "mp4_requests": 1,
+      "errors": [],
+      "start": {
+        "url": "https://example.test/",
+        "image": "https://example.test/medium.png",
+        "watch": false,
+        "src": null
+      },
+      "watch": {
+        "url": "https://example.test/watch",
+        "image": null,
+        "watch": true,
+        "src": "https://example.test/movie.mp4"
+      },
+      "back": {
+        "url": "https://example.test/",
+        "image": "https://example.test/medium.png",
+        "watch": false,
+        "src": null
+      }
+    },
+    {
+      "engine": "firefox",
+      "version": "153.0",
+      "flow": "journey",
+      "width": 1440,
+      "mp4_requests": 1,
+      "errors": [],
+      "start": {
+        "url": "https://example.test/",
+        "image": "https://example.test/big.png",
+        "watch": false,
+        "src": null
+      },
+      "watch": {
+        "url": "https://example.test/watch",
+        "image": null,
+        "watch": true,
+        "src": "https://example.test/movie.mp4"
+      },
+      "back": {
+        "url": "https://example.test/",
+        "image": "https://example.test/big.png",
+        "watch": false,
+        "src": null
+      }
+    },
+    {
+      "engine": "webkit",
+      "version": "26.5",
+      "flow": "toggle",
+      "width": 390,
+      "mp4_requests": 1,
+      "errors": [],
+      "start": {
+        "url": "https://example.test/",
+        "image": "https://example.test/medium.png",
+        "watch": false,
+        "src": null
+      },
+      "watch": {
+        "url": "https://example.test/watch",
+        "image": "https://example.test/medium.png",
+        "watch": true,
+        "src": "https://example.test/movie.mp4"
+      },
+      "back": {
+        "url": "https://example.test/",
+        "image": "https://example.test/medium.png",
+        "watch": false,
+        "src": null
+      }
+    },
+    {
+      "engine": "webkit",
+      "version": "26.5",
+      "flow": "toggle",
+      "width": 1024,
+      "mp4_requests": 1,
+      "errors": [],
+      "start": {
+        "url": "https://example.test/",
+        "image": "https://example.test/medium.png",
+        "watch": false,
+        "src": null
+      },
+      "watch": {
+        "url": "https://example.test/watch",
+        "image": "https://example.test/medium.png",
+        "watch": true,
+        "src": "https://example.test/movie.mp4"
+      },
+      "back": {
+        "url": "https://example.test/",
+        "image": "https://example.test/medium.png",
+        "watch": false,
+        "src": null
+      }
+    },
+    {
+      "engine": "webkit",
+      "version": "26.5",
+      "flow": "toggle",
+      "width": 1440,
+      "mp4_requests": 1,
+      "errors": [],
+      "start": {
+        "url": "https://example.test/",
+        "image": "https://example.test/big.png",
+        "watch": false,
+        "src": null
+      },
+      "watch": {
+        "url": "https://example.test/watch",
+        "image": "https://example.test/big.png",
+        "watch": true,
+        "src": "https://example.test/movie.mp4"
+      },
+      "back": {
+        "url": "https://example.test/",
+        "image": "https://example.test/big.png",
+        "watch": false,
+        "src": null
+      }
+    },
+    {
+      "engine": "webkit",
+      "version": "26.5",
+      "flow": "journey",
+      "width": 390,
+      "mp4_requests": 1,
+      "errors": [],
+      "start": {
+        "url": "https://example.test/",
+        "image": "https://example.test/medium.png",
+        "watch": false,
+        "src": null
+      },
+      "watch": {
+        "url": "https://example.test/watch",
+        "image": null,
+        "watch": true,
+        "src": "https://example.test/movie.mp4"
+      },
+      "back": {
+        "url": "https://example.test/",
+        "image": "https://example.test/medium.png",
+        "watch": false,
+        "src": null
+      }
+    },
+    {
+      "engine": "webkit",
+      "version": "26.5",
+      "flow": "journey",
+      "width": 1024,
+      "mp4_requests": 1,
+      "errors": [],
+      "start": {
+        "url": "https://example.test/",
+        "image": "https://example.test/medium.png",
+        "watch": false,
+        "src": null
+      },
+      "watch": {
+        "url": "https://example.test/watch",
+        "image": null,
+        "watch": true,
+        "src": "https://example.test/movie.mp4"
+      },
+      "back": {
+        "url": "https://example.test/",
+        "image": "https://example.test/medium.png",
+        "watch": false,
+        "src": null
+      }
+    },
+    {
+      "engine": "webkit",
+      "version": "26.5",
+      "flow": "journey",
+      "width": 1440,
+      "mp4_requests": 1,
+      "errors": [],
+      "start": {
+        "url": "https://example.test/",
+        "image": "https://example.test/big.png",
+        "watch": false,
+        "src": null
+      },
+      "watch": {
+        "url": "https://example.test/watch",
+        "image": null,
+        "watch": true,
+        "src": "https://example.test/movie.mp4"
+      },
+      "back": {
+        "url": "https://example.test/",
+        "image": "https://example.test/big.png",
+        "watch": false,
+        "src": null
+      }
+    }
+  ],
+  "journey": {
+    "markup": "<div id=\"view\"><a href=\"/watch\"><img width=\"160\" src=\"placeholder.png\" srcset=\"big.png 1280w,small.png 320w,medium.png 640w\" sizes=\"(max-width: 600px) 100vw, 50vw\"></a></div><script>\nlet view=document.getElementById(\"view\"), original=view.innerHTML;\nfunction bindPlayer(){document.querySelector(\"a\").addEventListener(\"click\", function(e) {\ne.preventDefault();\nhistory.pushState({watch:1}, \"\", \"/watch\");\nview.innerHTML='<video controls src=\"movie.mp4\" width=\"160\" poster=\"small.png\"></video>';\n});}\nwindow.addEventListener(\"popstate\",function(){view.innerHTML=original;bindPlayer();});\nbindPlayer();\n</script>",
+    "before": [
+      {
+        "width": 390,
+        "engine": "previous/.build/hive-page",
+        "start": {
+          "js": "active",
+          "errors": 0,
+          "runs": "f245b8dcb7b019dd8694ff6892a82531a81bf270218647ef4a96fd019d7669be",
+          "images": [
+            "placeholder.png"
+          ],
+          "action": [
+            [
+              "placeholder.png",
+              3,
+              null,
+              "https://example.test/watch"
+            ]
+          ]
+        },
+        "watch": {
+          "js": "active",
+          "errors": 0,
+          "runs": "f18e19927752958533eab92220c2238a0186f420ace51e56967fc4d45d17b388",
+          "images": [],
+          "action": []
+        },
+        "watch_url": "https://example.test/watch",
+        "back": {
+          "js": "active",
+          "errors": 1,
+          "runs": "0a46bb7aaf730370549c7d9ded77dd788a1dd1afca1bbbdffc98a9928955e65b",
+          "images": [],
+          "action": []
+        },
+        "back_url": "https://example.test/",
+        "film_requests": 0
+      },
+      {
+        "width": 1024,
+        "engine": "previous/.build/hive-page",
+        "start": {
+          "js": "active",
+          "errors": 0,
+          "runs": "f245b8dcb7b019dd8694ff6892a82531a81bf270218647ef4a96fd019d7669be",
+          "images": [
+            "placeholder.png"
+          ],
+          "action": [
+            [
+              "placeholder.png",
+              3,
+              null,
+              "https://example.test/watch"
+            ]
+          ]
+        },
+        "watch": {
+          "js": "active",
+          "errors": 0,
+          "runs": "f18e19927752958533eab92220c2238a0186f420ace51e56967fc4d45d17b388",
+          "images": [],
+          "action": []
+        },
+        "watch_url": "https://example.test/watch",
+        "back": {
+          "js": "active",
+          "errors": 1,
+          "runs": "0a46bb7aaf730370549c7d9ded77dd788a1dd1afca1bbbdffc98a9928955e65b",
+          "images": [],
+          "action": []
+        },
+        "back_url": "https://example.test/",
+        "film_requests": 0
+      },
+      {
+        "width": 1440,
+        "engine": "previous/.build/hive-page",
+        "start": {
+          "js": "active",
+          "errors": 0,
+          "runs": "f245b8dcb7b019dd8694ff6892a82531a81bf270218647ef4a96fd019d7669be",
+          "images": [
+            "placeholder.png"
+          ],
+          "action": [
+            [
+              "placeholder.png",
+              3,
+              null,
+              "https://example.test/watch"
+            ]
+          ]
+        },
+        "watch": {
+          "js": "active",
+          "errors": 0,
+          "runs": "f18e19927752958533eab92220c2238a0186f420ace51e56967fc4d45d17b388",
+          "images": [],
+          "action": []
+        },
+        "watch_url": "https://example.test/watch",
+        "back": {
+          "js": "active",
+          "errors": 1,
+          "runs": "0a46bb7aaf730370549c7d9ded77dd788a1dd1afca1bbbdffc98a9928955e65b",
+          "images": [],
+          "action": []
+        },
+        "back_url": "https://example.test/",
+        "film_requests": 0
+      }
+    ],
+    "after": [
+      {
+        "width": 390,
+        "engine": "newpin",
+        "start": {
+          "js": "active",
+          "errors": 0,
+          "runs": "1566f1a9f469ac3037a502a1450c1d0bdf873d3feb63f31bd0be1277351caffd",
+          "images": [
+            "medium.png"
+          ],
+          "action": [
+            [
+              "medium.png",
+              3,
+              null,
+              "https://example.test/watch"
+            ]
+          ]
+        },
+        "watch": {
+          "js": "active",
+          "errors": 0,
+          "runs": "f18e19927752958533eab92220c2238a0186f420ace51e56967fc4d45d17b388",
+          "images": [],
+          "action": []
+        },
+        "watch_url": "https://example.test/watch",
+        "back": {
+          "js": "active",
+          "errors": 1,
+          "runs": "0a46bb7aaf730370549c7d9ded77dd788a1dd1afca1bbbdffc98a9928955e65b",
+          "images": [],
+          "action": []
+        },
+        "back_url": "https://example.test/",
+        "film_requests": 0
+      },
+      {
+        "width": 1024,
+        "engine": "newpin",
+        "start": {
+          "js": "active",
+          "errors": 0,
+          "runs": "1566f1a9f469ac3037a502a1450c1d0bdf873d3feb63f31bd0be1277351caffd",
+          "images": [
+            "medium.png"
+          ],
+          "action": [
+            [
+              "medium.png",
+              3,
+              null,
+              "https://example.test/watch"
+            ]
+          ]
+        },
+        "watch": {
+          "js": "active",
+          "errors": 0,
+          "runs": "f18e19927752958533eab92220c2238a0186f420ace51e56967fc4d45d17b388",
+          "images": [],
+          "action": []
+        },
+        "watch_url": "https://example.test/watch",
+        "back": {
+          "js": "active",
+          "errors": 1,
+          "runs": "0a46bb7aaf730370549c7d9ded77dd788a1dd1afca1bbbdffc98a9928955e65b",
+          "images": [],
+          "action": []
+        },
+        "back_url": "https://example.test/",
+        "film_requests": 0
+      },
+      {
+        "width": 1440,
+        "engine": "newpin",
+        "start": {
+          "js": "active",
+          "errors": 0,
+          "runs": "dbd5fb379d60d9e54dee70501944c5bab57e722d93af5a9d4b74201e50b7ca90",
+          "images": [
+            "big.png"
+          ],
+          "action": [
+            [
+              "big.png",
+              3,
+              null,
+              "https://example.test/watch"
+            ]
+          ]
+        },
+        "watch": {
+          "js": "active",
+          "errors": 0,
+          "runs": "f18e19927752958533eab92220c2238a0186f420ace51e56967fc4d45d17b388",
+          "images": [],
+          "action": []
+        },
+        "watch_url": "https://example.test/watch",
+        "back": {
+          "js": "active",
+          "errors": 1,
+          "runs": "0a46bb7aaf730370549c7d9ded77dd788a1dd1afca1bbbdffc98a9928955e65b",
+          "images": [],
+          "action": []
+        },
+        "back_url": "https://example.test/",
+        "film_requests": 0
+      },
+      {
+        "width": 390,
+        "engine": "newmain",
+        "start": {
+          "js": "active",
+          "errors": 0,
+          "runs": "1566f1a9f469ac3037a502a1450c1d0bdf873d3feb63f31bd0be1277351caffd",
+          "images": [
+            "medium.png"
+          ],
+          "action": [
+            [
+              "medium.png",
+              3,
+              null,
+              "https://example.test/watch"
+            ]
+          ]
+        },
+        "watch": {
+          "js": "active",
+          "errors": 0,
+          "runs": "f18e19927752958533eab92220c2238a0186f420ace51e56967fc4d45d17b388",
+          "images": [],
+          "action": []
+        },
+        "watch_url": "https://example.test/watch",
+        "back": {
+          "js": "active",
+          "errors": 1,
+          "runs": "0a46bb7aaf730370549c7d9ded77dd788a1dd1afca1bbbdffc98a9928955e65b",
+          "images": [],
+          "action": []
+        },
+        "back_url": "https://example.test/",
+        "film_requests": 0
+      },
+      {
+        "width": 1024,
+        "engine": "newmain",
+        "start": {
+          "js": "active",
+          "errors": 0,
+          "runs": "1566f1a9f469ac3037a502a1450c1d0bdf873d3feb63f31bd0be1277351caffd",
+          "images": [
+            "medium.png"
+          ],
+          "action": [
+            [
+              "medium.png",
+              3,
+              null,
+              "https://example.test/watch"
+            ]
+          ]
+        },
+        "watch": {
+          "js": "active",
+          "errors": 0,
+          "runs": "f18e19927752958533eab92220c2238a0186f420ace51e56967fc4d45d17b388",
+          "images": [],
+          "action": []
+        },
+        "watch_url": "https://example.test/watch",
+        "back": {
+          "js": "active",
+          "errors": 1,
+          "runs": "0a46bb7aaf730370549c7d9ded77dd788a1dd1afca1bbbdffc98a9928955e65b",
+          "images": [],
+          "action": []
+        },
+        "back_url": "https://example.test/",
+        "film_requests": 0
+      },
+      {
+        "width": 1440,
+        "engine": "newmain",
+        "start": {
+          "js": "active",
+          "errors": 0,
+          "runs": "dbd5fb379d60d9e54dee70501944c5bab57e722d93af5a9d4b74201e50b7ca90",
+          "images": [
+            "big.png"
+          ],
+          "action": [
+            [
+              "big.png",
+              3,
+              null,
+              "https://example.test/watch"
+            ]
+          ]
+        },
+        "watch": {
+          "js": "active",
+          "errors": 0,
+          "runs": "f18e19927752958533eab92220c2238a0186f420ace51e56967fc4d45d17b388",
+          "images": [],
+          "action": []
+        },
+        "watch_url": "https://example.test/watch",
+        "back": {
+          "js": "active",
+          "errors": 1,
+          "runs": "0a46bb7aaf730370549c7d9ded77dd788a1dd1afca1bbbdffc98a9928955e65b",
+          "images": [],
+          "action": []
+        },
+        "back_url": "https://example.test/",
+        "film_requests": 0
+      },
+      {
+        "width": 390,
+        "engine": "integrated/.build/hive-page",
+        "start": {
+          "js": "active",
+          "errors": 0,
+          "runs": "1566f1a9f469ac3037a502a1450c1d0bdf873d3feb63f31bd0be1277351caffd",
+          "images": [
+            "medium.png"
+          ],
+          "action": [
+            [
+              "medium.png",
+              3,
+              null,
+              "https://example.test/watch"
+            ]
+          ]
+        },
+        "watch": {
+          "js": "active",
+          "errors": 0,
+          "runs": "f18e19927752958533eab92220c2238a0186f420ace51e56967fc4d45d17b388",
+          "images": [],
+          "action": []
+        },
+        "watch_url": "https://example.test/watch",
+        "back": {
+          "js": "active",
+          "errors": 1,
+          "runs": "0a46bb7aaf730370549c7d9ded77dd788a1dd1afca1bbbdffc98a9928955e65b",
+          "images": [],
+          "action": []
+        },
+        "back_url": "https://example.test/",
+        "film_requests": 0
+      },
+      {
+        "width": 1024,
+        "engine": "integrated/.build/hive-page",
+        "start": {
+          "js": "active",
+          "errors": 0,
+          "runs": "1566f1a9f469ac3037a502a1450c1d0bdf873d3feb63f31bd0be1277351caffd",
+          "images": [
+            "medium.png"
+          ],
+          "action": [
+            [
+              "medium.png",
+              3,
+              null,
+              "https://example.test/watch"
+            ]
+          ]
+        },
+        "watch": {
+          "js": "active",
+          "errors": 0,
+          "runs": "f18e19927752958533eab92220c2238a0186f420ace51e56967fc4d45d17b388",
+          "images": [],
+          "action": []
+        },
+        "watch_url": "https://example.test/watch",
+        "back": {
+          "js": "active",
+          "errors": 1,
+          "runs": "0a46bb7aaf730370549c7d9ded77dd788a1dd1afca1bbbdffc98a9928955e65b",
+          "images": [],
+          "action": []
+        },
+        "back_url": "https://example.test/",
+        "film_requests": 0
+      },
+      {
+        "width": 1440,
+        "engine": "integrated/.build/hive-page",
+        "start": {
+          "js": "active",
+          "errors": 0,
+          "runs": "dbd5fb379d60d9e54dee70501944c5bab57e722d93af5a9d4b74201e50b7ca90",
+          "images": [
+            "big.png"
+          ],
+          "action": [
+            [
+              "big.png",
+              3,
+              null,
+              "https://example.test/watch"
+            ]
+          ]
+        },
+        "watch": {
+          "js": "active",
+          "errors": 0,
+          "runs": "f18e19927752958533eab92220c2238a0186f420ace51e56967fc4d45d17b388",
+          "images": [],
+          "action": []
+        },
+        "watch_url": "https://example.test/watch",
+        "back": {
+          "js": "active",
+          "errors": 1,
+          "runs": "0a46bb7aaf730370549c7d9ded77dd788a1dd1afca1bbbdffc98a9928955e65b",
+          "images": [],
+          "action": []
+        },
+        "back_url": "https://example.test/",
+        "film_requests": 0
+      }
+    ]
+  },
+  "toggle": {
+    "markup": "<div id=\"view\"><a href=\"/watch\"><img width=\"160\" src=\"placeholder.png\" srcset=\"big.png 1280w,small.png 320w,medium.png 640w\" sizes=\"(max-width: 600px) 100vw, 50vw\"></a></div><video id=\"film\" hidden controls src=\"movie.mp4\" width=\"160\" poster=\"small.png\"></video>\n<script>\nlet view=document.getElementById(\"view\"), film=document.getElementById(\"film\");\ndocument.querySelector(\"a\").addEventListener(\"click\", function(e) {\ne.preventDefault();\nhistory.pushState({watch:1}, \"\", \"/watch\");\nview.setAttribute(\"hidden\",\"\");film.removeAttribute(\"hidden\");\n});\nwindow.addEventListener(\"popstate\",function(){film.setAttribute(\"hidden\",\"\");view.removeAttribute(\"hidden\");});\n</script>",
+    "before": [
+      {
+        "width": 390,
+        "engine": "previous/.build/hive-page",
+        "start": {
+          "js": "active",
+          "errors": 0,
+          "runs": "1d88f5752a3a73bebf05f737c064dde4eef3a6212dbd6868cf0be839bad0b3c3",
+          "images": [
+            "placeholder.png"
+          ],
+          "action": [
+            [
+              "placeholder.png",
+              3,
+              null,
+              "https://example.test/watch"
+            ]
+          ]
+        },
+        "watch": {
+          "js": "active",
+          "errors": 0,
+          "runs": "e98355b7f6b396ee4f0f01489270d9cf7eda005768e152d11c204eeb611435c3",
+          "images": [
+            "small.png"
+          ],
+          "action": [
+            [
+              "small.png",
+              -1,
+              null,
+              ""
+            ],
+            [
+              "",
+              -1,
+              "https://example.test/movie.mp4",
+              ""
+            ]
+          ]
+        },
+        "watch_url": "https://example.test/watch",
+        "back": {
+          "js": "active",
+          "errors": 0,
+          "runs": "1d88f5752a3a73bebf05f737c064dde4eef3a6212dbd6868cf0be839bad0b3c3",
+          "images": [
+            "placeholder.png"
+          ],
+          "action": [
+            [
+              "placeholder.png",
+              3,
+              null,
+              "https://example.test/watch"
+            ]
+          ]
+        },
+        "back_url": "https://example.test/",
+        "film_requests": 0
+      },
+      {
+        "width": 1024,
+        "engine": "previous/.build/hive-page",
+        "start": {
+          "js": "active",
+          "errors": 0,
+          "runs": "1d88f5752a3a73bebf05f737c064dde4eef3a6212dbd6868cf0be839bad0b3c3",
+          "images": [
+            "placeholder.png"
+          ],
+          "action": [
+            [
+              "placeholder.png",
+              3,
+              null,
+              "https://example.test/watch"
+            ]
+          ]
+        },
+        "watch": {
+          "js": "active",
+          "errors": 0,
+          "runs": "e98355b7f6b396ee4f0f01489270d9cf7eda005768e152d11c204eeb611435c3",
+          "images": [
+            "small.png"
+          ],
+          "action": [
+            [
+              "small.png",
+              -1,
+              null,
+              ""
+            ],
+            [
+              "",
+              -1,
+              "https://example.test/movie.mp4",
+              ""
+            ]
+          ]
+        },
+        "watch_url": "https://example.test/watch",
+        "back": {
+          "js": "active",
+          "errors": 0,
+          "runs": "1d88f5752a3a73bebf05f737c064dde4eef3a6212dbd6868cf0be839bad0b3c3",
+          "images": [
+            "placeholder.png"
+          ],
+          "action": [
+            [
+              "placeholder.png",
+              3,
+              null,
+              "https://example.test/watch"
+            ]
+          ]
+        },
+        "back_url": "https://example.test/",
+        "film_requests": 0
+      },
+      {
+        "width": 1440,
+        "engine": "previous/.build/hive-page",
+        "start": {
+          "js": "active",
+          "errors": 0,
+          "runs": "1d88f5752a3a73bebf05f737c064dde4eef3a6212dbd6868cf0be839bad0b3c3",
+          "images": [
+            "placeholder.png"
+          ],
+          "action": [
+            [
+              "placeholder.png",
+              3,
+              null,
+              "https://example.test/watch"
+            ]
+          ]
+        },
+        "watch": {
+          "js": "active",
+          "errors": 0,
+          "runs": "e98355b7f6b396ee4f0f01489270d9cf7eda005768e152d11c204eeb611435c3",
+          "images": [
+            "small.png"
+          ],
+          "action": [
+            [
+              "small.png",
+              -1,
+              null,
+              ""
+            ],
+            [
+              "",
+              -1,
+              "https://example.test/movie.mp4",
+              ""
+            ]
+          ]
+        },
+        "watch_url": "https://example.test/watch",
+        "back": {
+          "js": "active",
+          "errors": 0,
+          "runs": "1d88f5752a3a73bebf05f737c064dde4eef3a6212dbd6868cf0be839bad0b3c3",
+          "images": [
+            "placeholder.png"
+          ],
+          "action": [
+            [
+              "placeholder.png",
+              3,
+              null,
+              "https://example.test/watch"
+            ]
+          ]
+        },
+        "back_url": "https://example.test/",
+        "film_requests": 0
+      }
+    ],
+    "after": [
+      {
+        "width": 390,
+        "engine": "newpin",
+        "start": {
+          "js": "active",
+          "errors": 0,
+          "runs": "4e8a017a9a2123c0f6446f5410e587b537013e51c6f7b774e7ca910a27e5d891",
+          "images": [
+            "medium.png"
+          ],
+          "action": [
+            [
+              "medium.png",
+              3,
+              null,
+              "https://example.test/watch"
+            ]
+          ]
+        },
+        "watch": {
+          "js": "active",
+          "errors": 0,
+          "runs": "0a1ec01f651707dbe171cc798354d6390ca3b78f48cbb6dea8e0530eb4ffcb74",
+          "images": [
+            "small.png"
+          ],
+          "action": [
+            [
+              "small.png",
+              -1,
+              null,
+              ""
+            ],
+            [
+              "",
+              -1,
+              "https://example.test/movie.mp4",
+              ""
+            ]
+          ]
+        },
+        "watch_url": "https://example.test/watch",
+        "back": {
+          "js": "active",
+          "errors": 0,
+          "runs": "4e8a017a9a2123c0f6446f5410e587b537013e51c6f7b774e7ca910a27e5d891",
+          "images": [
+            "medium.png"
+          ],
+          "action": [
+            [
+              "medium.png",
+              3,
+              null,
+              "https://example.test/watch"
+            ]
+          ]
+        },
+        "back_url": "https://example.test/",
+        "film_requests": 0
+      },
+      {
+        "width": 1024,
+        "engine": "newpin",
+        "start": {
+          "js": "active",
+          "errors": 0,
+          "runs": "4e8a017a9a2123c0f6446f5410e587b537013e51c6f7b774e7ca910a27e5d891",
+          "images": [
+            "medium.png"
+          ],
+          "action": [
+            [
+              "medium.png",
+              3,
+              null,
+              "https://example.test/watch"
+            ]
+          ]
+        },
+        "watch": {
+          "js": "active",
+          "errors": 0,
+          "runs": "0a1ec01f651707dbe171cc798354d6390ca3b78f48cbb6dea8e0530eb4ffcb74",
+          "images": [
+            "small.png"
+          ],
+          "action": [
+            [
+              "small.png",
+              -1,
+              null,
+              ""
+            ],
+            [
+              "",
+              -1,
+              "https://example.test/movie.mp4",
+              ""
+            ]
+          ]
+        },
+        "watch_url": "https://example.test/watch",
+        "back": {
+          "js": "active",
+          "errors": 0,
+          "runs": "4e8a017a9a2123c0f6446f5410e587b537013e51c6f7b774e7ca910a27e5d891",
+          "images": [
+            "medium.png"
+          ],
+          "action": [
+            [
+              "medium.png",
+              3,
+              null,
+              "https://example.test/watch"
+            ]
+          ]
+        },
+        "back_url": "https://example.test/",
+        "film_requests": 0
+      },
+      {
+        "width": 1440,
+        "engine": "newpin",
+        "start": {
+          "js": "active",
+          "errors": 0,
+          "runs": "d73520846bbd2bf9ac789d9ac5a65accbafda9665dc35165a60b1368a9d1afa1",
+          "images": [
+            "big.png"
+          ],
+          "action": [
+            [
+              "big.png",
+              3,
+              null,
+              "https://example.test/watch"
+            ]
+          ]
+        },
+        "watch": {
+          "js": "active",
+          "errors": 0,
+          "runs": "0a1ec01f651707dbe171cc798354d6390ca3b78f48cbb6dea8e0530eb4ffcb74",
+          "images": [
+            "small.png"
+          ],
+          "action": [
+            [
+              "small.png",
+              -1,
+              null,
+              ""
+            ],
+            [
+              "",
+              -1,
+              "https://example.test/movie.mp4",
+              ""
+            ]
+          ]
+        },
+        "watch_url": "https://example.test/watch",
+        "back": {
+          "js": "active",
+          "errors": 0,
+          "runs": "d73520846bbd2bf9ac789d9ac5a65accbafda9665dc35165a60b1368a9d1afa1",
+          "images": [
+            "big.png"
+          ],
+          "action": [
+            [
+              "big.png",
+              3,
+              null,
+              "https://example.test/watch"
+            ]
+          ]
+        },
+        "back_url": "https://example.test/",
+        "film_requests": 0
+      },
+      {
+        "width": 390,
+        "engine": "newmain",
+        "start": {
+          "js": "active",
+          "errors": 0,
+          "runs": "4e8a017a9a2123c0f6446f5410e587b537013e51c6f7b774e7ca910a27e5d891",
+          "images": [
+            "medium.png"
+          ],
+          "action": [
+            [
+              "medium.png",
+              3,
+              null,
+              "https://example.test/watch"
+            ]
+          ]
+        },
+        "watch": {
+          "js": "active",
+          "errors": 0,
+          "runs": "0a1ec01f651707dbe171cc798354d6390ca3b78f48cbb6dea8e0530eb4ffcb74",
+          "images": [
+            "small.png"
+          ],
+          "action": [
+            [
+              "small.png",
+              -1,
+              null,
+              ""
+            ],
+            [
+              "",
+              -1,
+              "https://example.test/movie.mp4",
+              ""
+            ]
+          ]
+        },
+        "watch_url": "https://example.test/watch",
+        "back": {
+          "js": "active",
+          "errors": 0,
+          "runs": "4e8a017a9a2123c0f6446f5410e587b537013e51c6f7b774e7ca910a27e5d891",
+          "images": [
+            "medium.png"
+          ],
+          "action": [
+            [
+              "medium.png",
+              3,
+              null,
+              "https://example.test/watch"
+            ]
+          ]
+        },
+        "back_url": "https://example.test/",
+        "film_requests": 0
+      },
+      {
+        "width": 1024,
+        "engine": "newmain",
+        "start": {
+          "js": "active",
+          "errors": 0,
+          "runs": "4e8a017a9a2123c0f6446f5410e587b537013e51c6f7b774e7ca910a27e5d891",
+          "images": [
+            "medium.png"
+          ],
+          "action": [
+            [
+              "medium.png",
+              3,
+              null,
+              "https://example.test/watch"
+            ]
+          ]
+        },
+        "watch": {
+          "js": "active",
+          "errors": 0,
+          "runs": "0a1ec01f651707dbe171cc798354d6390ca3b78f48cbb6dea8e0530eb4ffcb74",
+          "images": [
+            "small.png"
+          ],
+          "action": [
+            [
+              "small.png",
+              -1,
+              null,
+              ""
+            ],
+            [
+              "",
+              -1,
+              "https://example.test/movie.mp4",
+              ""
+            ]
+          ]
+        },
+        "watch_url": "https://example.test/watch",
+        "back": {
+          "js": "active",
+          "errors": 0,
+          "runs": "4e8a017a9a2123c0f6446f5410e587b537013e51c6f7b774e7ca910a27e5d891",
+          "images": [
+            "medium.png"
+          ],
+          "action": [
+            [
+              "medium.png",
+              3,
+              null,
+              "https://example.test/watch"
+            ]
+          ]
+        },
+        "back_url": "https://example.test/",
+        "film_requests": 0
+      },
+      {
+        "width": 1440,
+        "engine": "newmain",
+        "start": {
+          "js": "active",
+          "errors": 0,
+          "runs": "d73520846bbd2bf9ac789d9ac5a65accbafda9665dc35165a60b1368a9d1afa1",
+          "images": [
+            "big.png"
+          ],
+          "action": [
+            [
+              "big.png",
+              3,
+              null,
+              "https://example.test/watch"
+            ]
+          ]
+        },
+        "watch": {
+          "js": "active",
+          "errors": 0,
+          "runs": "0a1ec01f651707dbe171cc798354d6390ca3b78f48cbb6dea8e0530eb4ffcb74",
+          "images": [
+            "small.png"
+          ],
+          "action": [
+            [
+              "small.png",
+              -1,
+              null,
+              ""
+            ],
+            [
+              "",
+              -1,
+              "https://example.test/movie.mp4",
+              ""
+            ]
+          ]
+        },
+        "watch_url": "https://example.test/watch",
+        "back": {
+          "js": "active",
+          "errors": 0,
+          "runs": "d73520846bbd2bf9ac789d9ac5a65accbafda9665dc35165a60b1368a9d1afa1",
+          "images": [
+            "big.png"
+          ],
+          "action": [
+            [
+              "big.png",
+              3,
+              null,
+              "https://example.test/watch"
+            ]
+          ]
+        },
+        "back_url": "https://example.test/",
+        "film_requests": 0
+      },
+      {
+        "width": 390,
+        "engine": "integrated/.build/hive-page",
+        "start": {
+          "js": "active",
+          "errors": 0,
+          "runs": "4e8a017a9a2123c0f6446f5410e587b537013e51c6f7b774e7ca910a27e5d891",
+          "images": [
+            "medium.png"
+          ],
+          "action": [
+            [
+              "medium.png",
+              3,
+              null,
+              "https://example.test/watch"
+            ]
+          ]
+        },
+        "watch": {
+          "js": "active",
+          "errors": 0,
+          "runs": "0a1ec01f651707dbe171cc798354d6390ca3b78f48cbb6dea8e0530eb4ffcb74",
+          "images": [
+            "small.png"
+          ],
+          "action": [
+            [
+              "small.png",
+              -1,
+              null,
+              ""
+            ],
+            [
+              "",
+              -1,
+              "https://example.test/movie.mp4",
+              ""
+            ]
+          ]
+        },
+        "watch_url": "https://example.test/watch",
+        "back": {
+          "js": "active",
+          "errors": 0,
+          "runs": "4e8a017a9a2123c0f6446f5410e587b537013e51c6f7b774e7ca910a27e5d891",
+          "images": [
+            "medium.png"
+          ],
+          "action": [
+            [
+              "medium.png",
+              3,
+              null,
+              "https://example.test/watch"
+            ]
+          ]
+        },
+        "back_url": "https://example.test/",
+        "film_requests": 0
+      },
+      {
+        "width": 1024,
+        "engine": "integrated/.build/hive-page",
+        "start": {
+          "js": "active",
+          "errors": 0,
+          "runs": "4e8a017a9a2123c0f6446f5410e587b537013e51c6f7b774e7ca910a27e5d891",
+          "images": [
+            "medium.png"
+          ],
+          "action": [
+            [
+              "medium.png",
+              3,
+              null,
+              "https://example.test/watch"
+            ]
+          ]
+        },
+        "watch": {
+          "js": "active",
+          "errors": 0,
+          "runs": "0a1ec01f651707dbe171cc798354d6390ca3b78f48cbb6dea8e0530eb4ffcb74",
+          "images": [
+            "small.png"
+          ],
+          "action": [
+            [
+              "small.png",
+              -1,
+              null,
+              ""
+            ],
+            [
+              "",
+              -1,
+              "https://example.test/movie.mp4",
+              ""
+            ]
+          ]
+        },
+        "watch_url": "https://example.test/watch",
+        "back": {
+          "js": "active",
+          "errors": 0,
+          "runs": "4e8a017a9a2123c0f6446f5410e587b537013e51c6f7b774e7ca910a27e5d891",
+          "images": [
+            "medium.png"
+          ],
+          "action": [
+            [
+              "medium.png",
+              3,
+              null,
+              "https://example.test/watch"
+            ]
+          ]
+        },
+        "back_url": "https://example.test/",
+        "film_requests": 0
+      },
+      {
+        "width": 1440,
+        "engine": "integrated/.build/hive-page",
+        "start": {
+          "js": "active",
+          "errors": 0,
+          "runs": "d73520846bbd2bf9ac789d9ac5a65accbafda9665dc35165a60b1368a9d1afa1",
+          "images": [
+            "big.png"
+          ],
+          "action": [
+            [
+              "big.png",
+              3,
+              null,
+              "https://example.test/watch"
+            ]
+          ]
+        },
+        "watch": {
+          "js": "active",
+          "errors": 0,
+          "runs": "0a1ec01f651707dbe171cc798354d6390ca3b78f48cbb6dea8e0530eb4ffcb74",
+          "images": [
+            "small.png"
+          ],
+          "action": [
+            [
+              "small.png",
+              -1,
+              null,
+              ""
+            ],
+            [
+              "",
+              -1,
+              "https://example.test/movie.mp4",
+              ""
+            ]
+          ]
+        },
+        "watch_url": "https://example.test/watch",
+        "back": {
+          "js": "active",
+          "errors": 0,
+          "runs": "d73520846bbd2bf9ac789d9ac5a65accbafda9665dc35165a60b1368a9d1afa1",
+          "images": [
+            "big.png"
+          ],
+          "action": [
+            [
+              "big.png",
+              3,
+              null,
+              "https://example.test/watch"
+            ]
+          ]
+        },
+        "back_url": "https://example.test/",
+        "film_requests": 0
+      }
+    ]
+  }
+}
