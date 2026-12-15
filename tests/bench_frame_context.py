@@ -9,17 +9,17 @@ import gc
 from hashlib import sha256
 import json
 import math
+import os
 from pathlib import Path
+import platform
 import statistics
 import subprocess
 import sys
+import threading
 from time import perf_counter_ns
 from unittest.mock import patch
 
 ROOT = Path(__file__).resolve().parents[1]
-sys.path.insert(0,str(ROOT/"host"))
-from browser import Session
-from transport import Reply
 
 SITE = "https://frame-benchmark.test/index.html"
 FRAME = "https://frame-benchmark.test/child.html"
@@ -36,16 +36,76 @@ CHILD = """<body><p id="status">child</p><script>
 </script></body>"""
 
 
-def rss_kib(pid):
+def proc_rss_kib(pid):
     status = Path(f"/proc/{pid}/status")
     if status.is_file():
-        for line in status.read_text().splitlines():
-            if line.startswith("VmRSS:"):
-                return int(line.split()[1])
+        try:
+            for line in status.read_text().splitlines():
+                if line.startswith("VmRSS:"):
+                    return int(line.split()[1])
+        except OSError:
+            pass
+    return None
+
+
+def rss_kib(pid):
+    if (value := proc_rss_kib(pid)) is not None:
+        return value
     try:
         return int(subprocess.check_output(["ps","-o","rss=","-p",str(pid)],text=True).strip())
     except (OSError,ValueError,subprocess.CalledProcessError):
         return None
+
+
+def aggregate_rss_kib(pids):
+    values = [rss_kib(pid) for pid in pids]
+    admitted = [value for value in values if value is not None]
+    return sum(admitted) if admitted else None
+
+
+class PeakProcessRSS:
+    """Sample the host, known Realms and instrumented cold renderers on Linux."""
+    interval_seconds = .0001
+
+    def __init__(self,pids,lock):
+        self.pids = pids
+        self.lock = lock
+        self.enabled = Path("/proc/self/status").is_file()
+        self.peak_kib = None
+        self.max_processes = 0
+        self.observed_pids = set()
+        self.samples = 0
+        self._stop = threading.Event()
+        self._thread = None
+
+    def _sample(self):
+        if not self.enabled:
+            return
+        with self.lock:
+            pids = tuple(self.pids)
+        measured = [(pid,proc_rss_kib(pid)) for pid in pids]
+        live = [value for _,value in measured if value is not None]
+        self.observed_pids.update(pid for pid,value in measured if value is not None)
+        value = sum(live) if live else None
+        if value is not None:
+            self.peak_kib = value if self.peak_kib is None else max(self.peak_kib,value)
+            self.max_processes = max(self.max_processes,len(live))
+            self.samples += 1
+
+    def _run(self):
+        while not self._stop.wait(self.interval_seconds):
+            self._sample()
+
+    def __enter__(self):
+        self._sample()
+        self._thread = threading.Thread(target=self._run,daemon=True)
+        self._thread.start()
+        return self
+
+    def __exit__(self,*_):
+        self._sample()
+        self._stop.set()
+        self._thread.join()
 
 
 def percentile(values,ratio):
@@ -58,7 +118,24 @@ def js_holds(realm,expression):
         "if (!("+expression+")) throw new Error('benchmark assertion failed')","s") is True
 
 
-def one(engine,framed):
+def load_host(root):
+    expected = (root/"host"/"browser.py").resolve()
+    if not expected.is_file():
+        raise RuntimeError(f"Missing host source: {expected}")
+    if "browser" in sys.modules:
+        actual = Path(sys.modules["browser"].__file__).resolve()
+        if actual != expected:
+            raise RuntimeError(f"browser is already loaded from {actual}, expected {expected}")
+    sys.path.insert(0,str(expected.parent))
+    from browser import Session
+    from transport import Reply
+    actual = Path(sys.modules["browser"].__file__).resolve()
+    if actual != expected:
+        raise RuntimeError(f"Loaded browser from {actual}, expected {expected}")
+    return Session,Reply
+
+
+def one(Session,Reply,engine,framed,sample_memory):
     parent = Reply(FRAMED if framed else PLAIN,SITE,"text/html","","","")
     child = Reply(CHILD,FRAME,"text/html","","","")
     replies = iter((parent,child) if framed else (parent,))
@@ -68,52 +145,134 @@ def one(engine,framed):
         session = Session(SITE,"strict",engine)
         ready_ns = perf_counter_ns()-started
     processes = [session.realm.process]
-    if framed:
-        if (session.child_frame is None or session.child_frame.realm is None or
-                not js_holds(session.realm,"loads===1") or
-                not js_holds(session.child_frame.realm,"ready==='child'")):
-            session.close()
-            raise RuntimeError("Child context did not reach its verified ready state")
-        processes.append(session.child_frame.realm.process)
-    rss = [rss_kib(process.pid) for process in processes]
-    closing = perf_counter_ns()
-    session.close()
-    close_ns = perf_counter_ns()-closing
+    result = None
+    try:
+        if framed:
+            if (session.child_frame is None or session.child_frame.realm is None or
+                    not js_holds(session.realm,"loads===1") or
+                    not js_holds(session.child_frame.realm,"ready==='child'")):
+                raise RuntimeError("Child context did not reach its verified ready state")
+            processes.append(session.child_frame.realm.process)
+        stable_pids = {os.getpid(),*(process.pid for process in processes)}
+        tracked_pids = set(stable_pids)
+        tracked_lock = threading.Lock()
+        peak = PeakProcessRSS(tracked_pids,tracked_lock)
+        original_popen = subprocess.Popen
+
+        def tracked_popen(*args,**kwargs):
+            process = original_popen(*args,**kwargs)
+            with tracked_lock:
+                tracked_pids.add(process.pid)
+            return process
+
+        if sample_memory:
+            with peak,patch.object(subprocess,"Popen",new=tracked_popen):
+                painted = perf_counter_ns()
+                page = session.render()
+                paint_ns = perf_counter_ns()-painted
+        else:
+            painted = perf_counter_ns()
+            page = session.render()
+            paint_ns = perf_counter_ns()-painted
+        warmed = perf_counter_ns()
+        warm_page = session.render()
+        warm_ns = perf_counter_ns()-warmed
+        if (page["runs"]!=warm_page["runs"] or page["frames"]!=warm_page["frames"] or
+                bool(page["frames"])!=framed):
+            raise RuntimeError("Child paint was missing or changed across a warm render")
+        paint_sha256 = sha256(json.dumps(
+            {"runs":page["runs"],"frames":page["frames"]},sort_keys=True).encode()).hexdigest()
+        realm_rss = [rss_kib(process.pid) for process in processes]
+        host_rss = rss_kib(os.getpid())
+        steady_rss = aggregate_rss_kib(stable_pids)
+        expected_renderers = 2 if framed else 1
+        tracked_renderers = len(tracked_pids-stable_pids) if sample_memory else None
+        observed_renderers = (len((tracked_pids-stable_pids)&peak.observed_pids)
+                              if sample_memory else None)
+        result = {"ready_ms":ready_ns/1_000_000,"paint_ms":paint_ns/1_000_000,
+                  "warm_paint_ms":warm_ns/1_000_000,
+                  "processes":len(processes),
+                  "realm_rss_kib":sum(value for value in realm_rss if value is not None),
+                  "host_rss_kib":host_rss,"steady_rss_kib":steady_rss,
+                  "cold_peak_rss_kib":peak.peak_kib,"peak_samples":peak.samples,
+                  "peak_processes":peak.max_processes,
+                  "tracked_renderers":tracked_renderers,
+                  "observed_renderers":observed_renderers,
+                  "renderer_overlap_observed":sample_memory and
+                                               peak.max_processes>=len(stable_pids)+expected_renderers,
+                  "rss_complete":all(value is not None for value in realm_rss) and host_rss is not None,
+                  "peak_complete":sample_memory and peak.enabled and peak.peak_kib is not None and
+                                  peak.samples>0 and tracked_renderers==expected_renderers and
+                                  observed_renderers==expected_renderers,
+                  "paint_sha256":paint_sha256}
+    finally:
+        closing = perf_counter_ns()
+        session.close()
+        close_ns = perf_counter_ns()-closing
     if any(process.poll() is None for process in processes):
         raise RuntimeError("A document process survived Session.close()")
-    return {"ready_ms":ready_ns/1_000_000,"close_ms":close_ns/1_000_000,
-            "processes":len(processes),"rss_kib":sum(value for value in rss if value is not None),
-            "rss_complete":all(value is not None for value in rss)}
+    result["close_ms"] = close_ns/1_000_000
+    return result
 
 
 def summarize(rows):
     result = {}
-    for key in ("ready_ms","close_ms","rss_kib"):
+    for key in ("ready_ms","paint_ms","warm_paint_ms","close_ms","realm_rss_kib",
+                "host_rss_kib","steady_rss_kib","cold_peak_rss_kib","peak_samples",
+                "peak_processes","tracked_renderers","observed_renderers"):
         values = [row[key] for row in rows]
-        result[key] = {"median":statistics.median(values),"p95":percentile(values,.95),
-                       "min":min(values),"max":max(values)}
+        if all(value is not None for value in values):
+            result[key] = {"median":statistics.median(values),"p95":percentile(values,.95),
+                           "min":min(values),"max":max(values)}
     result["processes"] = sorted(set(row["processes"] for row in rows))
     result["rss_complete"] = all(row["rss_complete"] for row in rows)
+    result["peak_complete"] = all(row["peak_complete"] for row in rows)
+    result["renderer_overlap_observed"] = all(row["renderer_overlap_observed"] for row in rows)
+    result["paint_sha256"] = sorted(set(row["paint_sha256"] for row in rows))
     return result
 
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--engine",type=Path,default=ROOT/".build/hive-page")
+    parser.add_argument("--host-root",type=Path,default=ROOT,
+                        help="Host source tree to measure with the selected engine")
+    parser.add_argument("--report",type=Path,help="Write the JSON report to this path")
+    parser.add_argument("--sample-memory",action="store_true",
+                        help="Instrument renderer PIDs and sample aggregate Linux RSS; perturbs timing")
     parser.add_argument("--pairs",type=int,default=31)
     args = parser.parse_args()
     if not 3<=args.pairs<=101:
         parser.error("--pairs must be between 3 and 101")
+    Session,Reply = load_host(args.host_root.resolve())
     plain,framed = [],[]
     for index in range(args.pairs):
         order = (True,False) if index%2 else (False,True)
         for has_frame in order:
-            (framed if has_frame else plain).append(one(args.engine,has_frame))
+            (framed if has_frame else plain).append(
+                one(Session,Reply,args.engine,has_frame,args.sample_memory))
     ready_delta = [child["ready_ms"]-parent["ready_ms"] for parent,child in zip(plain,framed)]
-    rss_delta = [child["rss_kib"]-parent["rss_kib"] for parent,child in zip(plain,framed)]
+    paint_delta = [child["paint_ms"]-parent["paint_ms"] for parent,child in zip(plain,framed)]
+    warm_delta = [child["warm_paint_ms"]-parent["warm_paint_ms"] for parent,child in zip(plain,framed)]
+    realm_rss_delta = [child["realm_rss_kib"]-parent["realm_rss_kib"] for parent,child in zip(plain,framed)]
+    steady_rss_delta = [child["steady_rss_kib"]-parent["steady_rss_kib"]
+                        for parent,child in zip(plain,framed)]
+    peak_values = [(parent["cold_peak_rss_kib"],child["cold_peak_rss_kib"])
+                   for parent,child in zip(plain,framed)]
+    peak_rss_delta = None if (not args.sample_memory or
+                              any(parent is None or child is None for parent,child in peak_values)) else [
+        child-parent for parent,child in peak_values]
     report = {
         "kind":"synthetic incremental child-context diagnostic; not a browser score",
         "pairs":args.pairs,
+        "platform":{"system":platform.system(),"release":platform.release(),
+                    "machine":platform.machine(),"python":platform.python_version()},
+        "host":{"root":str(args.host_root.resolve()),
+                "browser_sha256":sha256((args.host_root/"host"/"browser.py").read_bytes()).hexdigest()},
+        "measurement_mode":"memory-sampled" if args.sample_memory else "latency",
+        "peak_sampler":{"enabled":args.sample_memory and Path("/proc/self/status").is_file(),
+                        "platform":"linux-procfs","interval_ms":PeakProcessRSS.interval_seconds*1000,
+                        "note":"PID instrumentation and sampling perturb paint latency"},
         "fixture_sha256":sha256((PLAIN+FRAMED+CHILD).encode()).hexdigest(),
         "binaries":{name:sha256(args.engine.with_name(name).read_bytes()).hexdigest()
                     for name in ("hive-page","crownboard-js")},
@@ -122,12 +281,28 @@ def main():
             "ready_ms_median":statistics.median(ready_delta),
             "ready_ms_p95":percentile(ready_delta,.95),
             "ready_ms_range":[min(ready_delta),max(ready_delta)],
-            "rss_kib_median":statistics.median(rss_delta),
-            "rss_kib_p95":percentile(rss_delta,.95),
-            "rss_kib_range":[min(rss_delta),max(rss_delta)]
+            "paint_ms_median":statistics.median(paint_delta),
+            "paint_ms_p95":percentile(paint_delta,.95),
+            "paint_ms_range":[min(paint_delta),max(paint_delta)],
+            "warm_paint_ms_median":statistics.median(warm_delta),
+            "warm_paint_ms_p95":percentile(warm_delta,.95),
+            "warm_paint_ms_range":[min(warm_delta),max(warm_delta)],
+            "realm_rss_kib_median":statistics.median(realm_rss_delta),
+            "realm_rss_kib_p95":percentile(realm_rss_delta,.95),
+            "realm_rss_kib_range":[min(realm_rss_delta),max(realm_rss_delta)],
+            "steady_rss_kib_median":statistics.median(steady_rss_delta),
+            "steady_rss_kib_p95":percentile(steady_rss_delta,.95),
+            "steady_rss_kib_range":[min(steady_rss_delta),max(steady_rss_delta)],
+            "cold_peak_rss_kib_median":None if peak_rss_delta is None else statistics.median(peak_rss_delta),
+            "cold_peak_rss_kib_p95":None if peak_rss_delta is None else percentile(peak_rss_delta,.95),
+            "cold_peak_rss_kib_range":None if peak_rss_delta is None else [min(peak_rss_delta),max(peak_rss_delta)]
         }
     }
-    print(json.dumps(report,indent=2))
+    output = json.dumps(report,indent=2)+"\n"
+    if args.report:
+        args.report.write_text(output,encoding="utf-8")
+    else:
+        print(output,end="")
 
 
 if __name__=="__main__":

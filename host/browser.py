@@ -3,6 +3,7 @@ from collections import namedtuple
 from concurrent.futures import ThreadPoolExecutor
 from contextlib import closing
 import base64
+from hashlib import sha256
 import re
 import html
 from http.client import HTTPException
@@ -109,6 +110,7 @@ class FrameContext:
         self.height = height
         self.paint_styles = paint_styles
         self.paint_surface = None
+        self.hidden_paint_key = None
 
     def close(self):
         self.paint_surface = None
@@ -599,8 +601,13 @@ class Session:
             return max(1,min(8192,int(raw))) if re.fullmatch(r"[0-9]{1,5}",raw) else default
         return dimension("width",_FRAME_WIDTH),dimension("height",_FRAME_HEIGHT)
 
-    def _frame_paint(self):
-        """Lay out the current child separately and expose only inert paint data."""
+    def _frame_paint(self,store=True):
+        """Lay out the current child separately and expose only inert paint data.
+
+        A speculative parallel layout stays private until the parent painter has
+        confirmed that the frame is visible. This prevents a hidden frame from
+        caching a surface or being destroyed by an error it never exposes.
+        """
         child = self.child_frame
         if child is None:
             return None
@@ -648,8 +655,20 @@ class Session:
                 # text but never borrow the parent's origin, CSP or image jar.
                 row["image"] = ""
             painted.append(row)
-        child.paint_surface = dict(width=child.width,height=child.height,runs=painted,images={})
-        return child.paint_surface
+        surface = dict(width=child.width,height=child.height,runs=painted,images={})
+        if store:
+            child.paint_surface = surface
+        return surface
+
+    def _drop_failed_child_paint(self, child, exc):
+        """Remove a failed child surface without exposing its previous generation."""
+        child.close()
+        if self.child_frame is child:
+            self.child_frame = None
+        for observation in reversed(self.frame_loads):
+            if observation.get("node")==child.node and observation.get("generation")==child.generation:
+                observation["paint_error"] = type(exc).__name__
+                break
 
     def _child_context(self, request, expected, reply, attrs):
         """Build one child from the already admitted response; never fetch it twice."""
@@ -1068,10 +1087,39 @@ class Session:
             inactive_search(tree,model)
         model["css"] += custom_css
         style_key = (model["css"],model["palette"],tuple(refs))
-        if self.realm is not None and self.layout_cache is not None and self.layout_cache[0] == style_key:
+        cache_hit = (self.realm is not None and self.layout_cache is not None and
+                     self.layout_cache[0] == style_key)
+        child = self.child_frame
+        child_index = None if child is None else next(
+            (i for i,node in enumerate(tree.nodes) if node["ref"]==child.node),None)
+        prepared_surface = None
+        prepared_error = None
+        # Parent and child layout use immutable, separate models and separate
+        # hive-page processes. Overlap only a pair of cold cache misses; Realm,
+        # CSP, node namespaces and failure handling remain isolated.
+        parallel_candidate = (not cache_hit and child is not None and
+                              child.paint_surface is None and child_index is not None and
+                              not model["nodes"][child_index].get("hidden",False))
+        payload = json.dumps(model,ensure_ascii=False) if parallel_candidate else None
+        paint_key = sha256(payload.encode("utf-8")).digest() if payload is not None else None
+        parallel_child = parallel_candidate and child.hidden_paint_key != paint_key
+        if cache_hit:
             wire = self.layout_cache[1]
+        elif parallel_child:
+            with ThreadPoolExecutor(max_workers=1) as pool:
+                pending = pool.submit(subprocess.run,[self.engine],input=payload,
+                                      capture_output=True,text=True,encoding="utf-8",timeout=15)
+                try:
+                    prepared_surface = self._frame_paint(store=False)
+                except (OSError,ValueError,RecursionError,subprocess.TimeoutExpired) as exc:
+                    prepared_error = exc
+                process = pending.result()
+            if process.returncode:
+                raise ValueError("Bee kunde inte rendera dokumentet. " + process.stderr[:200])
+            wire = process.stdout
+            self.layout_cache = (style_key,wire) if self.realm is not None and len(wire)<=1024*1024 else None
         else:
-            process = subprocess.run([self.engine],input=json.dumps(model,ensure_ascii=False),capture_output=True,
+            process = subprocess.run([self.engine],input=payload or json.dumps(model,ensure_ascii=False),capture_output=True,
                                      text=True,encoding="utf-8",timeout=15)
             if process.returncode:
                 raise ValueError("Bee kunde inte rendera dokumentet. " + process.stderr[:200])
@@ -1081,25 +1129,32 @@ class Session:
         runs = json.loads(wire)
         frame_surfaces = {}
         frame_key = None
-        child_index = None
         child = self.child_frame
         if child is not None:
-            child_index = next((i for i,node in enumerate(tree.nodes) if node["ref"]==child.node),None)
-            if child_index is not None and any(
-                    r.get("kind")=="frame" and r.get("node")==child_index for r in runs):
-                try:
-                    surface = self._frame_paint()
-                except (OSError,ValueError,RecursionError,subprocess.TimeoutExpired) as exc:
-                    child.close()
-                    self.child_frame = None
-                    for observation in reversed(self.frame_loads):
-                        if observation.get("node")==child.node and observation.get("generation")==child.generation:
-                            observation["paint_error"] = type(exc).__name__
-                            break
+            if child_index is None:
+                child_index = next((i for i,node in enumerate(tree.nodes) if node["ref"]==child.node),None)
+            frame_visible = child_index is not None and any(
+                r.get("kind")=="frame" and r.get("node")==child_index for r in runs)
+            if frame_visible:
+                child.hidden_paint_key = None
+                if prepared_error is not None:
+                    self._drop_failed_child_paint(child,prepared_error)
                 else:
-                    if surface is not None:
-                        frame_key = f"{child.node}:{child.generation}"
-                        frame_surfaces[frame_key] = surface
+                    try:
+                        surface = prepared_surface if prepared_surface is not None else self._frame_paint()
+                    except (OSError,ValueError,RecursionError,subprocess.TimeoutExpired) as exc:
+                        self._drop_failed_child_paint(child,exc)
+                    else:
+                        if surface is not None:
+                            if prepared_surface is not None:
+                                child.paint_surface = prepared_surface
+                            frame_key = f"{child.node}:{child.generation}"
+                            frame_surfaces[frame_key] = surface
+            elif parallel_child and self.child_frame is child:
+                # The renderer, not the pre-layout model, has the final CSS
+                # visibility verdict. Avoid repeating a hidden speculative
+                # paint (or its timeout) until the exact parent input changes.
+                child.hidden_paint_key = paint_key
         framed_runs = []
         for r in runs:
             if r.get("kind")!="frame":

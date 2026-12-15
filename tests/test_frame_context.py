@@ -2,7 +2,9 @@
 import os
 import json
 from pathlib import Path
+import subprocess
 import sys
+import threading
 import unittest
 from unittest.mock import patch
 
@@ -209,6 +211,109 @@ class FrameContexts(unittest.TestCase):
         self.assertFalse(session.links)
         self.assertFalse(session.fields)
         self.assertFalse(page["controls"])
+
+    def test_cold_parent_and_child_layout_start_concurrently(self):
+        child = Reply("<p>parallel child</p>",FRAME,"text/html","","","")
+        session,_ = self.open('<iframe src="/frame"></iframe><p>parent</p><script>0</script>',[child])
+        barrier = threading.Barrier(2)
+        callers = []
+        original = subprocess.run
+
+        def synchronized(*args,**kwargs):
+            callers.append(threading.get_ident())
+            barrier.wait(timeout=5)
+            return original(*args,**kwargs)
+
+        with patch("browser.subprocess.run",side_effect=synchronized) as render:
+            page = session.render()
+
+        self.assertEqual(render.call_count,2)
+        self.assertEqual(len(set(callers)),2)
+        surface, = page["frames"].values()
+        self.assertIn("parallel child","".join(run["data"] for run in surface["runs"]))
+
+        # Both caches are hot on the next frame, so neither renderer restarts.
+        with patch("browser.subprocess.run",wraps=subprocess.run) as render:
+            repeated = session.render()
+        self.assertEqual(render.call_count,0)
+        self.assertEqual(repeated["frames"],page["frames"])
+
+    def test_hidden_frame_ignores_speculative_paint_failure(self):
+        child = Reply("<p>hidden child</p><script>0</script>",FRAME,"text/html","","","")
+        session,_ = self.open(
+            '<style>iframe{display:none}</style><iframe id="f" src="/frame"></iframe><script>0</script>',[child])
+        context = session.child_frame
+        process = context.realm.process
+
+        with patch.object(session,"_frame_paint",side_effect=ValueError("speculative")) as paint:
+            page = session.render()
+
+        self.assertEqual(paint.call_count,1)
+        self.assertEqual(page["frames"],{})
+        self.assertIs(session.child_frame,context)
+        self.assertIsNone(context.paint_surface)
+        self.assertIsNone(process.poll())
+        self.assertNotIn("paint_error",session.frame_loads[-1])
+
+        with patch.object(session,"_frame_paint",side_effect=AssertionError("must stay memoized")) as paint:
+            repeated = session.render()
+        self.assertEqual(paint.call_count,0)
+        self.assertEqual(repeated["frames"],{})
+
+        self.assertIs(session.realm.command(
+            "document.getElementById('f').style.setProperty('display','block')","s"),True)
+        session.update()
+        revealed = session.render()
+        self.assertEqual(len(revealed["frames"]),1)
+        self.assertIs(session.child_frame,context)
+        self.assertIn("hidden child","".join(
+            run["data"] for surface in revealed["frames"].values() for run in surface["runs"]))
+        self.assertIsNone(process.poll())
+
+    def test_static_hidden_frame_does_not_repeat_speculative_layout(self):
+        child = Reply("<p>static hidden</p><script>0</script>",FRAME,"text/html","","","")
+        session,_ = self.open(
+            '<style>iframe{display:none}</style><iframe src="/frame"></iframe>',[child])
+        context = session.child_frame
+
+        with patch("browser.subprocess.run",wraps=subprocess.run) as render:
+            first = session.render()
+            first_calls = render.call_count
+            second = session.render()
+            second_calls = render.call_count-first_calls
+
+        self.assertEqual(first_calls,2)
+        self.assertEqual(second_calls,1)
+        self.assertEqual(first["frames"],{})
+        self.assertEqual(second["frames"],{})
+        self.assertIs(session.child_frame,context)
+        self.assertIsNone(context.paint_surface)
+
+    def test_parent_layout_failure_never_commits_speculative_child_surface(self):
+        child = Reply("<p>atomic child</p><script>0</script>",FRAME,"text/html","","","")
+        session,_ = self.open('<iframe src="/frame"></iframe><script>0</script>',[child])
+        context = session.child_frame
+        process = context.realm.process
+        original = subprocess.run
+
+        def fail_parent(*args,**kwargs):
+            model = json.loads(kwargs["input"])
+            if any(node.get("tag")=="iframe" for node in model["nodes"]):
+                return subprocess.CompletedProcess(args[0],1,"","bad parent")
+            return original(*args,**kwargs)
+
+        with patch("browser.subprocess.run",side_effect=fail_parent):
+            with self.assertRaisesRegex(ValueError,"bad parent"):
+                session.render()
+
+        self.assertIs(session.child_frame,context)
+        self.assertIsNone(context.paint_surface)
+        self.assertIsNone(process.poll())
+        self.assertNotIn("paint_error",session.frame_loads[-1])
+        recovered = session.render()
+        self.assertEqual(len(recovered["frames"]),1)
+        self.assertIn("atomic child","".join(
+            run["data"] for surface in recovered["frames"].values() for run in surface["runs"]))
 
     def test_frame_paint_resizes_without_refetching_document(self):
         child = Reply("<p>resized</p>",FRAME,"text/html","","","")
