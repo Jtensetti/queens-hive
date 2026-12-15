@@ -739,6 +739,9 @@ class Realm:
                     if reply.get("category") in ("TypeError","ReferenceError","SyntaxError",
                                                   "RangeError","EvalError","URIError"):
                         detail["category"] = reply["category"][:-5].lower()
+                    if reply.get("category")=="TypeError" and reply.get("cause") in (
+                            "not-callable","not-constructor","null-receiver","undefined-receiver","read-only"):
+                        detail["cause"] = reply["cause"]
                     metadata = getattr(sources,"execution",{}).get(index,{})
                     detail.update({key:metadata[key] for key in
                                    ("candidate","external","phase") if key in metadata})

@@ -1,0 +1,122 @@
+--- a/quickjs.c
++++ b/quickjs.c
+@@ -1024,4 +1024,5 @@
+     uint8_t tmp_mark : 1; /* used in JS_WriteObjectRec() */
+     uint8_t is_HTMLDDA : 1; /* specific annex B IsHtmlDDA behavior */
++    uint8_t qh_type_cause : 3;
+     uint16_t class_id; /* see JS_CLASS_x */
+     /* count the number of weak references to this object. The object
+@@ -5854,4 +5855,5 @@
+     p->tmp_mark = 0;
+     p->is_HTMLDDA = 0;
++    p->qh_type_cause = 0;
+     p->weakref_count = 0;
+     p->u.opaque = NULL;
+@@ -7974,9 +7976,35 @@
+ #define JS_ThrowSyntaxErrorAtom(ctx, fmt, atom) __JS_ThrowSyntaxErrorAtom(ctx, atom, fmt, "")
+
++/* Keep a fixed reason on the native error itself. No page properties,
++   no references to caught errors, and no global last-error state. */
++enum { QH_CALL = 1, QH_CONSTRUCT, QH_NULL, QH_UNDEFINED, QH_READ_ONLY };
++
++static JSValue qh_note(JSContext *ctx, unsigned cause, JSValue result)
++{
++    JSValueConst ex = ctx->rt->current_exception;
++    if (JS_IsException(result) && JS_IsError(ctx, ex))
++        JS_VALUE_GET_OBJ(ex)->qh_type_cause = cause;
++    return result;
++}
++
++const char *QH_TypeErrorCause(JSContext *ctx, JSValueConst error)
++{
++    if (!JS_IsError(ctx, error))
++        return NULL;
++    switch (JS_VALUE_GET_OBJ(error)->qh_type_cause) {
++    case QH_CALL: return "not-callable";
++    case QH_CONSTRUCT: return "not-constructor";
++    case QH_NULL: return "null-receiver";
++    case QH_UNDEFINED: return "undefined-receiver";
++    case QH_READ_ONLY: return "read-only";
++    default: return NULL;
++    }
++}
++
+ static int JS_ThrowTypeErrorReadOnly(JSContext *ctx, int flags, JSAtom atom)
+ {
+     if ((flags & JS_PROP_THROW) ||
+         ((flags & JS_PROP_THROW_STRICT) && is_strict_mode(ctx))) {
+-        JS_ThrowTypeErrorAtom(ctx, "'%s' is read-only", atom);
++        qh_note(ctx, QH_READ_ONLY, JS_ThrowTypeErrorAtom(ctx, "'%s' is read-only", atom));
+         return -1;
+     } else {
+@@ -8048,7 +8076,7 @@
+     if (!name) {
+     fail:
+-        return JS_ThrowTypeError(ctx, "not a constructor");
+-    }
+-    JS_ThrowTypeError(ctx, "%s is not a constructor", name);
++        return qh_note(ctx, QH_CONSTRUCT, JS_ThrowTypeError(ctx, "not a constructor"));
++    }
++    qh_note(ctx, QH_CONSTRUCT, JS_ThrowTypeError(ctx, "%s is not a constructor", name));
+     JS_FreeCString(ctx, name);
+     return JS_EXCEPTION;
+@@ -8476,7 +8504,7 @@
+         switch(tag) {
+         case JS_TAG_NULL:
+-            return JS_ThrowTypeErrorAtom(ctx, "cannot read property '%s' of null", prop);
++            return qh_note(ctx, QH_NULL, JS_ThrowTypeErrorAtom(ctx, "cannot read property '%s' of null", prop));
+         case JS_TAG_UNDEFINED:
+-            return JS_ThrowTypeErrorAtom(ctx, "cannot read property '%s' of undefined", prop);
++            return qh_note(ctx, QH_UNDEFINED, JS_ThrowTypeErrorAtom(ctx, "cannot read property '%s' of undefined", prop));
+         case JS_TAG_EXCEPTION:
+             return JS_EXCEPTION;
+@@ -9360,7 +9388,7 @@
+                     return JS_EXCEPTION;
+                 if (JS_IsNull(this_obj)) {
+-                    JS_ThrowTypeErrorAtom(ctx, "cannot read property '%s' of null", atom);
++                    qh_note(ctx, QH_NULL, JS_ThrowTypeErrorAtom(ctx, "cannot read property '%s' of null", atom));
+                 } else {
+-                    JS_ThrowTypeErrorAtom(ctx, "cannot read property '%s' of undefined", atom);
++                    qh_note(ctx, QH_UNDEFINED, JS_ThrowTypeErrorAtom(ctx, "cannot read property '%s' of undefined", atom));
+                 }
+                 JS_FreeAtom(ctx, atom);
+@@ -9368,5 +9396,5 @@
+             } else {
+                 JS_FreeValue(ctx, prop);
+-                return JS_ThrowTypeError(ctx, "cannot read property of %s", JS_IsNull(this_obj) ? "null" : "undefined");
++                return qh_note(ctx, JS_IsNull(this_obj) ? QH_NULL : QH_UNDEFINED, JS_ThrowTypeError(ctx, "cannot read property of %s", JS_IsNull(this_obj) ? "null" : "undefined"));
+             }
+         }
+@@ -10035,9 +10063,9 @@
+             case JS_TAG_NULL:
+                 JS_FreeValue(ctx, val);
+-                JS_ThrowTypeErrorAtom(ctx, "cannot set property '%s' of null", prop);
++                qh_note(ctx, QH_NULL, JS_ThrowTypeErrorAtom(ctx, "cannot set property '%s' of null", prop));
+                 return -1;
+             case JS_TAG_UNDEFINED:
+                 JS_FreeValue(ctx, val);
+-                JS_ThrowTypeErrorAtom(ctx, "cannot set property '%s' of undefined", prop);
++                qh_note(ctx, QH_UNDEFINED, JS_ThrowTypeErrorAtom(ctx, "cannot set property '%s' of undefined", prop));
+                 return -1;
+             default:
+@@ -18483,5 +18511,5 @@
+         if (!call_func) {
+         not_a_function:
+-            return JS_ThrowTypeError(caller_ctx, "not a function");
++            return qh_note(caller_ctx, QH_CALL, JS_ThrowTypeError(caller_ctx, "not a function"));
+         }
+         return call_func(caller_ctx, func_obj, this_obj, argc,
+@@ -21616,5 +21644,5 @@
+         if (!call_func) {
+         not_a_function:
+-            return JS_ThrowTypeError(ctx, "not a function");
++            return qh_note(ctx, QH_CONSTRUCT, JS_ThrowTypeError(ctx, "not a function"));
+         }
+         return call_func(ctx, func_obj, new_target, argc,
+@@ -40994,5 +41022,5 @@
+     if (likely(JS_IsFunction(ctx, obj)))
+         return 0;
+-    JS_ThrowTypeError(ctx, "not a function");
++    qh_note(ctx, QH_CALL, JS_ThrowTypeError(ctx, "not a function"));
+     return -1;
+ }

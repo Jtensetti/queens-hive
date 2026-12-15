@@ -9,9 +9,10 @@
 #include <unistd.h>
 #include "quickjs.h"
 
-/* Supplied by runtime/codegen.patch. A stock library must not link. */
+/* Supplied by the pinned runtime patches. A stock library must not link. */
 void QH_LockCodegen(JSContext *ctx);
 int QH_CodegenLocked(JSContext *ctx);
+const char *QH_TypeErrorCause(JSContext *ctx, JSValueConst error);
 
 #if defined(__APPLE__)
 #include <sandbox.h>
@@ -605,8 +606,11 @@ static int respond(JSContext *ctx, JSRuntime *rt, Registry *table, JSValue drive
     }
     JS_FreeValue(ctx,module);
     if (JS_IsException(answer)) {
-        JS_FreeValue(job_ctx, JS_GetException(job_ctx));
-        if (category) printf("{\"error\":\"JavaScript exception\",\"category\":\"%s\"}\n",category);
+        JSValue error = JS_GetException(job_ctx);
+        const char *cause = category && !strcmp(category,"TypeError") ? QH_TypeErrorCause(job_ctx,error) : NULL;
+        JS_FreeValue(job_ctx,error);
+        if (cause) printf("{\"error\":\"JavaScript exception\",\"category\":\"TypeError\",\"cause\":\"%s\"}\n",cause);
+        else if (category) printf("{\"error\":\"JavaScript exception\",\"category\":\"%s\"}\n",category);
         else puts("{\"error\":\"JavaScript exception\"}");
     } else {
         JSValue json = JS_JSONStringify(ctx,answer,JS_UNDEFINED,JS_UNDEFINED);
