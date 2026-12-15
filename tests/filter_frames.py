@@ -104,4 +104,14 @@ with patch("browser.fetch",return_value=Reply(clips,address,"text/html","","",""
     frames.append(session.render())
     still.assert_called_once()
 
+for lead in ('<a class="lead" href="/cover" style="display:block;background-image:url(/test.png)"></a>',
+             '<a class="lead" href="/cover"><img src="test.png" width="180"></a>'):
+    markup = ("""<style>.lead+*{margin-block-start:calc(-1 * 5rem)}
+              .card{display:block;padding:12px;background:#ffeb23}</style>"""
+              + lead + '<a class="card" href="/news">News</a>')
+    with patch("browser.fetch",return_value=Reply(markup,address,"text/html","","","")), \
+            patch("assets.fetch",return_value=Reply(pixel,address+"test.png","image/png","","","")), \
+            closing(Session(address,"compatible",bundle/"hive-page")) as session:
+        frames.append(session.render())
+
 print(json.dumps(frames))

@@ -1,5 +1,6 @@
 """Small, bounded subset of sibling selectors for vertical spacing."""
 import re
+from css_declarations import declarations
 
 _NAME = r"[a-zA-Z_][a-zA-Z0-9_-]*"
 _PAIR = r"(?P<pair>\*\s*\+\s*\*|:not\(\[hidden\]\)\s*~\s*:not\(\[hidden\]\))"
@@ -19,8 +20,6 @@ _ADJACENT = re.compile(
     rf"(?:(?P<scope_tag>{_NAME})?(?P<scope_class>\.{_NAME})?"
     rf"(?::not\(\.(?P<scope_not>{_NAME})\))?\s+)?"
     rf"\.(?P<previous>{_NAME})\s*\+\s*\*", re.ASCII)
-_LOGICAL = re.compile(
-    r"(?:^|;)\s*margin-block-start\s*:\s*([^;]{1,256})(?=;|$)", re.ASCII | re.I)
 _VAR = re.compile(
     rf"var\(\s*(--{_NAME})\s*(?:,\s*([+-]?{_LENGTH}))?\s*\)", re.ASCII | re.I)
 _SIGNED_LENGTH = re.compile(rf"([+-]?(?:[0-9]{{1,4}}(?:\.[0-9]{{1,4}})?|\.[0-9]{{1,4}}))(rem|px)", re.ASCII | re.I)
@@ -39,6 +38,10 @@ def _logical_pixels(value, variables):
     value = _VAR.sub(variable,value)
     if value.lower().startswith("calc(") and value.endswith(")"):
         value = value[5:-1].strip()
+    elif "*" in value:
+        return None
+    elif _NUMBER.fullmatch(value) and float(value)==0:
+        return 0.0,bool(important)
     terms = [term.strip() for term in value.split("*")]
     if not terms or len(terms)>4 or any(not term for term in terms):
         return None
@@ -66,19 +69,28 @@ class SiblingSpacing:
         self.after_class = {}
         self.count = 0
 
-    def add(self, header, body, variables=None):
+    def add(self, header, body, variables=None, *, order=None):
         if (self.count > 128 or ("+" not in header and "~" not in header)
                 or len(header)>256 or len(body)>512):
             return
         variables = variables or {}
+        order = self.count if order is None else order
         adjacent = _ADJACENT.fullmatch(header)
-        logical = _LOGICAL.search(body) if adjacent else None
-        resolved = _logical_pixels(logical[1],variables) if logical else None
-        if adjacent and resolved is not None:
+        if adjacent:
+            resolved = None
+            for item in declarations(body):
+                key,_,value = item.partition(":")
+                if key.strip().lower() not in ("margin-block-start","margin-top") or len(value)>256:
+                    continue
+                candidate = _logical_pixels(value,variables)
+                if candidate and (not resolved or candidate[1]>=resolved[1]):
+                    resolved = candidate
+            if resolved is None:
+                return
             px,important = resolved
             scope_class = (adjacent["scope_class"] or "").removeprefix(".")
             specificity = 10 + int(bool(adjacent["scope_tag"])) + 10*bool(scope_class) + 10*bool(adjacent["scope_not"])
-            priority = (important,specificity,self.count)
+            priority = (important,specificity,order)
             self.after_class.setdefault(adjacent["previous"],[]).append(
                 (adjacent["scope_tag"],scope_class,adjacent["scope_not"],priority,px))
             self.count += 1
@@ -107,12 +119,12 @@ class SiblingSpacing:
         # declarations are never important; each class and :not() contributes
         # class specificity, followed by source order.
         # Both :not([hidden]) compounds contribute attribute specificity.
-        priority = (False,10 + 10*bool(scope) + 20*exclude_hidden,self.count)
+        priority = (False,10 + 10*bool(scope) + 20*exclude_hidden,order)
         self.count += 1
         self.by_class.setdefault(match["parent"],[]).append(
             (scope, bool(match["group"]), exclude_hidden, priority, variable, px))
 
-    def resolve(self, nodes):
+    def resolve(self, nodes, offsets=None):
         if (not self.by_class and not self.after_class) or self.count>128:
             return {}
         remaining = 32768
@@ -161,10 +173,15 @@ class SiblingSpacing:
                             winners[i] = priority,None,px
 
         result = {}
-        for i,(_,variable,px) in winners.items():
+        offsets = offsets or {}
+        for i,(priority,variable,px) in winners.items():
+            if i in offsets and offsets[i][0]>=priority:
+                continue
             inline = nodes[i]["style"]
-            if not px or (inline and (_OVERRIDE.search(inline) or "/*" in inline
-                                     or "\\" in inline or (variable and variable in inline))):
+            if not px and i not in offsets:
+                continue
+            if inline and ("/*" in inline or "\\" in inline or (variable and variable in inline)
+                           or (_OVERRIDE.search(inline) and (not priority[0] or i not in offsets))):
                 continue
             result[i] = px
         return result

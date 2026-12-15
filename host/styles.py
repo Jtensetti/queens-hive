@@ -1,6 +1,7 @@
 """Bounded preprocessing for screen styles before Bee computes the cascade."""
 from itertools import islice
 import re
+from css_declarations import declarations as _declarations
 from sibling_spacing import SiblingSpacing
 
 PROPERTIES = set("""display visibility grid-template-columns gap row-gap column-gap grid-gap grid-column-gap
@@ -95,31 +96,6 @@ def _background(key, value):
     if value in ("initial","unset","revert") or (key=="background" and value=="none"):
         return "transparent"
     return _color(value)
-
-
-def _declarations(text):
-    """Keep semicolons in strings and functions (including data URLs) in their value."""
-    if not any(ch in text for ch in ("(", "'", '"', "\\", "/*")):
-        return text.split(";")
-    parts = []
-    start = depth = 0
-    quote = None
-    for token in re.finditer(r"""\\.|/\*|\*/|['"();]""", text, re.S):
-        mark = token[0]
-        if quote:
-            if mark==quote:
-                quote = None
-        elif mark in ("'", '"', "/*"):
-            quote = "*/" if mark=="/*" else mark
-        elif mark=="(":
-            depth += 1
-        elif mark==")" and depth:
-            depth -= 1
-        elif mark==";" and depth==0:
-            parts.append(text[start:token.start()])
-            start = token.end()
-    parts.append(text[start:])
-    return parts
 
 
 def inline_backgrounds(style: str) -> str:
@@ -386,6 +362,8 @@ def properties(text, variables, width, resolved=None, paint=None):
                 continue
             val = " ".join(values)
         if key in ("margin", "margin-top"):
+            if not margin_important and result.get("margin-top","").endswith("!"):
+                continue
             # Preserve one bounded block offset. Horizontal margins and
             # margin collapse remain outside this compact painter.
             raw = val.lower().split()[0] if key=="margin" and val.split() else val.lower()
@@ -615,7 +593,7 @@ def _top_offsets(rules, nodes):
             priority = important,1000,1 << 30
             if i not in winners or priority>=winners[i][0]:
                 winners[i] = priority,offset
-    return {i:value for i,(_,value) in winners.items()}
+    return winners
 
 
 def _local_colors(rules, nodes, root, palette, selectors):
@@ -973,7 +951,7 @@ def prepare(css, nodes, width, palette=None, margins=None, columns=None, *, root
     resolved = {}
     for index,(header,body) in enumerate(rules):
         if spacing is not None and (">" in header or "+" in header or "~" in header):
-            spacing.add(header,body,variables)
+            spacing.add(header,body,variables,order=index)
         admitted = None
         lowered = body.lower() if wrapping is not None or paint else ""
         inspect_row = wrapping is not None and any(k in lowered for k in ("flex","width","gap","display","--"))
@@ -1000,13 +978,17 @@ def prepare(css, nodes, width, palette=None, margins=None, columns=None, *, root
             # with the same selector, or vice versa.
             if props:
                 previous, old = merged.pop(sel,(None,{}))
+                incoming = props
+                if (old.get("margin-top","").endswith("!") and "margin-top" in props
+                        and not props["margin-top"].endswith("!")):
+                    incoming = {key:value for key,value in props.items() if key!="margin-top"}
                 # Compact repeated selectors for admission, but preserve the
                 # last source position of each surviving declaration.
                 if old and previous != index:
                     if sel not in positions:
                         positions[sel] = dict.fromkeys(old,previous)
-                    positions[sel].update(dict.fromkeys(props,index))
-                old.update(props)
+                    positions[sel].update(dict.fromkeys(incoming,index))
+                old.update(incoming)
                 merged[sel] = index,old
             if background:
                 backgrounds.pop(sel,None)
@@ -1081,10 +1063,8 @@ def prepare(css, nodes, width, palette=None, margins=None, columns=None, *, root
     if wrapping:
         columns.update(_wrapping_rows(wrapping,nodes))
     if spacing is not None:
-        margins.update(offsets)
-        # Preserve the already-supported sibling rule when both bounded
-        # subsets target one node. Inline margin resets are filtered there.
-        margins.update(spacing.resolve(nodes))
+        margins.update({i:value for i,(_,value) in offsets.items()})
+        margins.update(spacing.resolve(nodes,offsets))
     if root_marker is not None:
         i = root[0]
         nodes[i] = dict(nodes[i],classes=[*nodes[i]["classes"],root_marker])

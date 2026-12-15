@@ -130,7 +130,7 @@ final class Canvas: NSView, NSTextFieldDelegate {
     func linkBounds(for run: Run, below y: CGFloat) -> CGRect? {
         let action = destination(run)
         guard !run.href.isEmpty, let box = regions.first(where: { $0.0 == action && $0.1.minY >= y && !$0.1.isEmpty })?.1,
-              regions.first(where: { $0.1.contains(CGPoint(x:box.midX,y:box.midY)) })?.0 == action else { return nil }
+              regions.last(where: { $0.1.contains(CGPoint(x:box.midX,y:box.midY)) })?.0 == action else { return nil }
         return box
     }
     #endif
@@ -180,8 +180,8 @@ final class Canvas: NSView, NSTextFieldDelegate {
     private var scale: CGFloat = 1
 
     private var pageColor: NSColor = .white
-    private var backgrounds: [(box: CGRect, color: NSColor?)] = []
-    private var paints: [() -> Void] = []
+    private var backgrounds: [CGRect] = []
+    private var paints: [(CGRect) -> Void] = []
     private var menus: [[PageLink]] = []
 
     @objc private func choosePageLink(_ item:NSMenuItem) {
@@ -189,8 +189,8 @@ final class Canvas: NSView, NSTextFieldDelegate {
     }
 
     private func imageBox(_ picture:CGImage, _ box:CGRect, mask: Bool = false, fit: Bool = false) {
-        paints.append {
-            guard let ctx=NSGraphicsContext.current?.cgContext else { return }
+        paints.append { dirty in
+            guard dirty.intersects(box), let ctx=NSGraphicsContext.current?.cgContext else { return }
             ctx.saveGState()
             ctx.clip(to:box)
             ctx.translateBy(x:box.midX,y:box.midY)
@@ -212,7 +212,7 @@ final class Canvas: NSView, NSTextFieldDelegate {
         fill(box, NSColor(white:0.065,alpha:1), 0)
         if let poster { imageBox(poster, box, fit:true) }
         let radius = min(30 * scale, min(box.width, box.height) * 0.32)
-        paints.append {
+        paints.append { _ in
             let x = box.midX, y = box.midY
             let disc = NSBezierPath(ovalIn:CGRect(x:x-radius,y:y-radius,width:2*radius,height:2*radius))
             NSColor(white:0.06,alpha:0.82).setFill()
@@ -230,7 +230,7 @@ final class Canvas: NSView, NSTextFieldDelegate {
     }
 
     private func fill(_ box:CGRect, _ color:NSColor, _ radius:CGFloat) {
-        paints.append {
+        paints.append { _ in
             color.setFill()
             NSBezierPath(roundedRect:box,xRadius:radius,yRadius:radius).fill()
         }
@@ -239,7 +239,7 @@ final class Canvas: NSView, NSTextFieldDelegate {
     private func pill(_ title:String, rect:CGRect, background:NSColor, foreground:NSColor, action:String) {
         fill(rect,background,8*scale)
         let font=NSFont.systemFont(ofSize:15*scale,weight:.medium)
-        paints.append {
+        paints.append { _ in
             let text = NSAttributedString(string:title,attributes:[.font:font,.foregroundColor:foreground])
             let size=text.size()
             guard let ctx=NSGraphicsContext.current?.cgContext else { return }
@@ -299,7 +299,6 @@ final class Canvas: NSView, NSTextFieldDelegate {
     }
 
     private var bitmaps: [String:CGImage] = [:]
-    private var pictureBoxes: [(CGImage, CGRect)] = []
     private var encoded: [String:String] = [:]
 
     private func thumbnail(_ value: String) -> CGImage? {
@@ -433,7 +432,7 @@ final class Canvas: NSView, NSTextFieldDelegate {
         videoSurfaces.removeAll(keepingCapacity:true)
         toggleActions.removeAll()
         var hasToggle = false
-        lines = []; dividers = []; regions = []; anchors = [:]; pictureBoxes = []
+        lines = []; dividers = []; regions = []; anchors = [:]
         requestedY = nil
 
         func flush() {
@@ -650,7 +649,7 @@ final class Canvas: NSView, NSTextFieldDelegate {
                     guard w > 0 else { continue }
                     let h = w * CGFloat(picture.height) / CGFloat(picture.width)
                     let box = CGRect(x:margin, y:y, width:w, height:h)
-                    pictureBoxes.append((picture,box))
+                    imageBox(picture,box,fit:true)
                     let action = destination(r)
                     if !action.isEmpty { regions.append((action,box)) }
                     plain += r.data + "\n"; y += h + 7 * scale
@@ -683,21 +682,32 @@ final class Canvas: NSView, NSTextFieldDelegate {
                 if r.backgroundEnd == true {
                     if let block = openBlocks.last, block.node == r.node, block.tracks == r.tracks {
                         openBlocks.removeLast()
-                        let top = backgrounds[block.slot].box.minY
+                        let top = backgrounds[block.slot].minY
                         if y.isFinite && y > top {
-                            backgrounds[block.slot].box.size.height = y - top
+                            backgrounds[block.slot].size.height = y - top
                         }
                     }
                 } else if let value = r.background, !value.isEmpty {
                     // Use the current Flow bounds, clipped horizontally to the
                     // parent. The existing paragraph and grid metrics stay intact.
-                    let parent = openBlocks.last.map { backgrounds[$0.slot].box }
+                    let parent = openBlocks.last.map { backgrounds[$0.slot] }
                     let left = max(margin, parent?.minX ?? 0)
                     let right = min(margin + measure, parent?.maxX ?? width)
                     let box = CGRect(x:left,y:y,width:max(0,right-left),height:0)
                     let valid = value.utf8.count == 7 && value.first == "#" && value.dropFirst().allSatisfy { $0.isHexDigit }
-                    openBlocks.append((r.node,r.tracks,backgrounds.count))
-                    backgrounds.append((box,valid ? cssColor(value) : nil))
+                    let slot = backgrounds.count
+                    openBlocks.append((r.node,r.tracks,slot))
+                    backgrounds.append(box)
+                    // Keep the fill in document order with images. Its height
+                    // is only known when we reach the closing block.
+                    if valid, let color = cssColor(value) {
+                        paints.append { [weak self] dirty in
+                            guard let box = self?.backgrounds[slot], !box.isEmpty,
+                                  dirty.intersects(box) else { return }
+                            color.setFill()
+                            box.fill()
+                        }
+                    }
                 }
                 if let spec = r.linkBox, spec.hasPrefix("start:"), let node = r.node,
                    link == nil, !home, !r.href.isEmpty, measure > 0 {
@@ -803,19 +813,10 @@ final class Canvas: NSView, NSTextFieldDelegate {
 
     override func draw(_ dirty: NSRect) {
         if home { drawHome() } else { pageColor.setFill(); dirty.fill() }
-        for (box,color) in backgrounds where !box.isEmpty && dirty.intersects(box) {
-            guard let color else { continue }
-            color.setFill()
-            box.fill()
-        }
-        for paint in paints { paint() }
+        for paint in paints { paint(dirty) }
         guard let ctx = NSGraphicsContext.current?.cgContext else { return }
         NSColor(white: 0.83, alpha: 1).setFill()
         for rect in dividers where dirty.intersects(rect) { rect.fill() }
-        for (picture, rect) in pictureBoxes where dirty.intersects(rect) {
-            ctx.saveGState(); ctx.translateBy(x:rect.minX, y:rect.maxY); ctx.scaleBy(x:1, y:-1)
-            ctx.draw(picture,in:CGRect(origin:.zero,size:rect.size)); ctx.restoreGState()
-        }
         for (i, rect) in matches.enumerated() where dirty.intersects(rect) {
             (i == matchIndex ? NSColor.systemOrange.withAlphaComponent(0.65) : NSColor.systemYellow.withAlphaComponent(0.45)).setFill()
             rect.fill()
@@ -894,7 +895,7 @@ final class Canvas: NSView, NSTextFieldDelegate {
     override func mouseDown(with event: NSEvent) {
         window?.makeFirstResponder(self)
         let p = convert(event.locationInWindow, from: nil)
-        if let link = regions.first(where: { $0.1.contains(p) }) ?? linkSurfaces.first(where: { $0.1.contains(p) }) {
+        if let link = regions.last(where: { $0.1.contains(p) }) ?? linkSurfaces.last(where: { $0.1.contains(p) }) {
             activate(link.0)
         }
     }

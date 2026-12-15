@@ -79,6 +79,36 @@ class SiblingMargins(unittest.TestCase):
         self.assertEqual(margins(adjacent+child,html), {"hit":-16})
         self.assertEqual(margins(child+adjacent,html), {"hit":-16})
 
+    def test_adjacent_logical_declaration_boundaries_and_reset(self):
+        html = '<main><i class="lead"></i><div id="card"></div></main>'
+        rule = '.lead+*{margin-block-start:-80px}'
+        for invalid in ("margin-block-start:-2 * 24px", "content:';margin-block-start:-32px;'",
+                        "background:url(data:,x;margin-block-start:-32px;)"):
+            self.assertEqual(margins(rule+'.lead+*{'+invalid+'}',html), {"card":-80})
+        self.assertEqual(margins(rule+'.lead+*{margin-block-start:0}',html), {})
+        self.assertEqual(margins('.lead+*{margin-block-start:4px;margin-block-start:8px}',html), {"card":8})
+        self.assertEqual(margins('.lead+*{margin-block-start:4px!important;margin-top:8px}',html), {"card":4})
+
+    def test_element_and_sibling_margins_share_priority_and_source_order(self):
+        def result(css, inline=""):
+            doc = Document("https://library.test/")
+            doc.feed(f'<style>{css}</style><main><i class="lead"></i>'
+                     f'<div class="tile" id="card" style="{inline}">Card</div></main>')
+            doc.finish()
+            return doc.top_margins[next(i for i,node in enumerate(doc.nodes) if node["ident"]=="card")]
+
+        rule = '.lead+*{margin-block-start:-80px}'
+        self.assertEqual(result(rule+'#card{margin-top:12px!important}'),12)
+        self.assertEqual(result('#card{margin-top:18px}'+rule),18)
+        self.assertEqual(result(rule+'.tile{margin-top:22px}'),22)
+        self.assertEqual(result('.tile{margin-top:22px}'+rule),-80)
+        self.assertEqual(result('.tile{margin-top:22px}'+rule+'.lead+*{margin-block-start:0}'),0)
+        strong = '.lead+*{margin-block-start:-80px!important}'
+        self.assertEqual(result(strong,'margin-top:7px'),-80)
+        self.assertEqual(result(strong,'margin-top:7px!important'),7)
+        self.assertEqual(result(strong+'#card{margin-top:12px!important;margin-top:3px}'),12)
+        self.assertEqual(result(strong+'#card{margin-top:12px!important}#card{margin:0}'),12)
+
     def test_specificity_and_zero_reset(self):
         html = '<div class="library"><div class="stack"><p>A</p><p id="b">B</p></div></div>'
         self.assertEqual(margins(SCOPED+".stack>*+*{margin-top:2px}",html), {"b":16})
