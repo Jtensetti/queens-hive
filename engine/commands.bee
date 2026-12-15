@@ -62,9 +62,32 @@ fn image_order(source: Text) -> List[Int] =
     let low = [i for i in indices where (priorities[i] ?? "") == "low"]
     high + normal + low
 
+fn hex_only(value: Text, i: Int) -> Bool =
+    let hex_digits = ["0","1","2","3","4","5","6","7","8","9","a","b","c","d","e","f"]
+    if value == "" then true else if i == 16 then false else hex_only(swap_text(value,hex_digits[i] ?? "!", ""), i+1)
+
+fn avc(codec: Text) -> Bool =
+    let id = quiet(codec)
+    let profiles = ["avc1.42","avc1.4d","avc1.64"]
+    let levels = ["0a","0b","0c","0d","14","15","16","1e","1f","20","28","29","2a","32","33","34"]
+    begins_with(codec,"avc1.") and tally(id) == 11 and hex_only(suffix(id,"avc1."),0) and true in [begins_with(id,p) for p in profiles] and true in [finishes_with(id,l) for l in levels]
+
+fn mp4_supported(codecs: List[Text]) -> Bool =
+    let video = tally([c for c in codecs where avc(c)])
+    let audio = tally([c for c in codecs where c == "mp4a.40.2"])
+    video <= 1 and audio <= 1 and video + audio == tally(codecs)
+
+fn mp4_types(source: Text) -> List[Bool] =
+    let offers: List[List[Text]] = read_json(source)
+    [if tally(codecs) > 2 then false else mp4_supported(codecs) for codecs in offers]
+
 let source = read_input()
-print if begins_with(source, "image-order ") then write_json(image_order(suffix(source, "image-order "))) else if begins_with(strip(source), "[") then write_json(search_query(source)) else palette(source)
+print if begins_with(source, "mp4-types ") then write_json(mp4_types(suffix(source, "mp4-types "))) else if begins_with(source, "image-order ") then write_json(image_order(suffix(source, "image-order "))) else if begins_with(strip(source), "[") then write_json(search_query(source)) else palette(source)
 
 example image_order("[\"Low\",\"auto\",\"HIGH\",\"high \"]") == [2,1,3,0]
 example destination("example.org") == "https://example.org"
 example destination("hive:keys") == "hive:keys"
+
+example mp4_supported(["avc1.42E01E","mp4a.40.2"]) == true
+example mp4_supported(["avc1.6400FF"]) == false
+example mp4_supported(["avc1.42ZZ1E"]) == false

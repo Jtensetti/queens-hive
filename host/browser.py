@@ -1509,7 +1509,7 @@ class Session:
         meta = [attrs.get("content","") for _,tag,attrs,_ in tree.dom
                 if tag=="meta" and attrs.get("http-equiv","").strip().lower()=="content-security-policy"]
         videos = {} if self.local or self.http_status >= 400 else media.candidates(
-            tree,self.address,self.media_policies+meta,self.width)
+            tree,self.address,self.media_policies+meta,self.width,self.engine)
         for i in tree.inactive:
             videos.pop(i,None)
         media.insert_controls(tree,model,videos)

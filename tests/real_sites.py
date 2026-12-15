@@ -574,7 +574,7 @@ def video_sources(session):
                 children[kind(tree.dom[j][2])]+=1
     meta=[a.get("content","") for _,tag,a,_ in tree.dom if tag=="meta" and
           a.get("http-equiv","").strip().lower()=="content-security-policy"]
-    videos=media.candidates(tree,session.address,session.media_policies+meta,session.width) if (
+    videos=media.candidates(tree,session.address,session.media_policies+meta,session.width,session.engine) if (
         direct and not session.local and session.http_status<400) else {}
     return dict(direct=dict(direct),children=dict(children),eligible=len(videos.keys()-tree.inactive),
                 click_listeners=sum(tree.nodes[i]["listener"] for i,(_,tag,_,_) in enumerate(tree.dom)

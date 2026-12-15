@@ -1,5 +1,6 @@
 """User-initiated same-origin MP4 downloads. Never give AVFoundation a web URL."""
 import json
+import re
 import subprocess
 import sys
 import time
@@ -12,14 +13,56 @@ MAX_VIDEO = 32 * 1024 * 1024
 LABEL = "Spela video"
 
 
-def candidates(tree, address, policies, width=1280):
+def _codecs(value):
+    """Tokenize a bounded MP4 MIME declaration for the native capability check."""
+    if len(value)>256:
+        return None
+    codecs = None
+    for part in value.split(";")[1:]:
+        if not part.strip():
+            continue
+        key,sep,data = part.strip().partition("=")
+        if not sep or not key:
+            return None
+        if key.strip().lower()!="codecs":
+            continue
+        if codecs is not None:
+            return None
+        data = data.strip()
+        if len(data)>=2 and data[0]==data[-1]=='"':
+            data = data[1:-1]
+        elif not re.fullmatch(r"[a-zA-Z0-9.]+",data):
+            return None
+        codecs = tuple(token.strip() for token in data.split(",")) if data else ()
+    return codecs or ()
+
+
+def _supported(tree, engine, offers):
+    cached = getattr(tree,"_mp4_support",None)
+    if cached and cached[:2]==(engine,offers):
+        return cached[2]
+    try:
+        wire = "mp4-types " + json.dumps(offers)
+        result = subprocess.run([engine.with_name("hive-commands")],input=wire.encode(),
+                                capture_output=True,check=True,timeout=1,env={})
+        flags = json.loads(result.stdout)
+    except (OSError,ValueError,subprocess.SubprocessError):
+        return set()
+    if not isinstance(flags,list) or len(flags)!=len(offers) or any(type(b)!=bool for b in flags):
+        return set()
+    allowed = {offer for offer,ok in zip(offers,flags) if ok}
+    tree._mp4_support = (engine,offers,allowed)
+    return allowed
+
+
+def candidates(tree, address, policies, width=1280, engine=None):
     # Until full CSP source expressions are supported, fail closed for restricted media.
     if any(d.strip().lower().split()[:1] in (["media-src"], ["default-src"], ["sandbox"])
            for rule in policies for d in rule.replace(",", ";").split(";")):
         return {}
-    urls = {}
+    choices, offers = {}, {}
     for i, (_, tag, attrs, _) in enumerate(tree.dom):
-        if tag != "video" or i in tree.template_content or len(urls) >= 16:
+        if tag != "video" or i in tree.template_content or len(choices)>=16:
             continue
         options = [attrs] if "src" in attrs else (
             tree.dom[j][2] for j in tree.nodes[i]["children"] if tree.dom[j][1]=="source")
@@ -29,17 +72,35 @@ def candidates(tree, address, policies, width=1280):
                 if len(query)>2048 or not screen(query,width):
                     continue
             src = option.get("src","").strip()
-            mime = option.get("type","").split(";")[0].strip().lower()
+            declared = option.get("type","").strip()
+            mime = declared.split(";",1)[0].strip().lower()
             if not src or mime not in ("","video/mp4"):
                 continue
             try:
                 url = urljoin(tree.base,src)
                 if mime or urlsplit(url).path.lower().endswith(".mp4"):
                     if origin(url)==origin(address):
-                        urls[i] = url
-                        break
+                        codecs = _codecs(declared) if declared else ()
+                        if codecs is None:
+                            continue
+                        if codecs:
+                            if engine is None or (codecs not in offers and len(offers)>=128):
+                                continue
+                            offers[codecs] = None
+                        choices.setdefault(i,[]).append((url,codecs))
+                        if not codecs:
+                            break
             except ValueError:
                 continue
+    supported = _supported(tree,engine,tuple(offers)) if offers else set()
+    urls = {}
+    for i,options in choices.items():
+        for url,codecs in options:
+            if not codecs or codecs in supported:
+                urls[i] = url
+                break
+        if len(urls)==16:
+            break
     return urls
 
 
