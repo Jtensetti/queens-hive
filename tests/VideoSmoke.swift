@@ -288,9 +288,10 @@ struct VideoSmoke {
         guard let again = controller.window else { fatalError("Fullscreen shortcut") }
         surface.layoutSubtreeIfNeeded()
         checkStrip(100)
-        precondition(controls.arrangedSubviews.compactMap { $0 as? NSButton }.allSatisfy {
-            abs($0.frame.width - 44) < 0.5
-        })
+        let fullscreenButtons = controls.arrangedSubviews.compactMap { $0 as? NSButton }
+        precondition(fullscreenButtons.allSatisfy { abs($0.frame.width - 44) < 0.01 },
+                     "Fullscreen button frames \(fullscreenButtons.map { $0.frame.width }); " +
+                     "alignment insets \(fullscreenButtons.map { $0.alignmentRectInsets })")
         again.sendEvent(event(3,in:again))
         precondition(controller.isInline && surface.superview === host && player.currentItem === item)
         precondition(controller.handleInlineKey(event(53,in:source)))

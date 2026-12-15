@@ -79,6 +79,13 @@ private final class MovieImage: NSView {
     override func hitTest(_ point: NSPoint) -> NSView? { nil }
 }
 
+// AppKit gives borderless image buttons a platform-dependent alignment inset.
+// Size the actual clickable frame, not that inset alignment rectangle: a 44 pt
+// transport constraint must remain a 44 pt target after compact/fullscreen moves.
+private final class MovieButton: NSButton {
+    override var alignmentRectInsets: NSEdgeInsets { .zero }
+}
+
 final class VideoPlayerController: NSObject, NSWindowDelegate {
     private(set) var window: NSWindow?
     private weak var browser: NSWindow?
@@ -116,7 +123,7 @@ final class VideoPlayerController: NSObject, NSWindowDelegate {
     }
 
     private func button(_ symbol: String, _ label: String, _ action: Selector, fixed: Bool = false) -> NSButton {
-        let control = NSButton(title: "", target: self, action: action)
+        let control = MovieButton(title: "", target: self, action: action)
         icon(control, symbol, label)
         control.isBordered = false
         control.imagePosition = .imageOnly
