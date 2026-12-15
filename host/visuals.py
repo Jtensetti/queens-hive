@@ -47,6 +47,46 @@ def responsive_source(attrs, width):
     return url,slot
 
 
+_DENSITY = re.compile(r"([^\s,]{1,2048})(?:[ \t\r\n\f]+([0-9]{1,3}(?:\.[0-9]{1,3})?)x)?")
+
+
+def _picture_candidate(attrs, width):
+    value = attrs.get("srcset","")
+    if not value or len(value)>16384 or value.count(",")>=32:
+        return None
+    if value.rstrip().endswith("w"):
+        return responsive_source(attrs,width)
+    densities = {}
+    for part in value.split(","):
+        match = _DENSITY.fullmatch(part.strip())
+        if not match or match[1].lower().startswith("data:"):
+            return None
+        scale = float(match[2] or 1)
+        if not scale or scale in densities:
+            return None
+        densities[scale] = match[1]
+    chosen = min((d for d in densities if d>=1),default=max(densities))
+    return densities[chosen],None
+
+
+def picture_sources(tree, parent, width, supported):
+    """Keep the first matching source preceding each direct img, at 1x."""
+    selected = None
+    for i in tree.nodes[parent]["children"]:
+        _,tag,attrs,_ = tree.dom[i]
+        if tag=="img" and selected:
+            yield i,selected
+        if tag!="source" or selected:
+            continue
+        kind = attrs.get("type","").strip().lower()
+        media = attrs.get("media","").strip()
+        if (kind and kind not in supported) or len(media)>2048 or (media and not screen(media,width)):
+            continue
+        candidate = _picture_candidate(attrs,width)
+        if candidate:
+            selected = (candidate,attrs.get("width","").strip())
+
+
 def svg_paths(data):
     """Only hand self-contained geometry to AppKit. No links, scripts, fonts or external resources."""
     if len(data)>262144 or b"<!" in data or b"\x00" in data:

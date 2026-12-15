@@ -143,7 +143,7 @@ fn paint_color(e: Element, value: Text) -> Text =
 
 fn media_width(tag: Text, inline: Dict[Text, Text], ms: List[Match]) -> Text =
     if tag != "img" and tag != "video" then ""
-    else quiet(inline["width"] ?? property(ms, "width", inline["-qh-media-width"] ?? ""))
+    else quiet(inline["width"] ?? property(ms, "width", inline["-qh-source-width"] ?? (inline["-qh-media-width"] ?? "")))
 
 fn styled(e: Element, ms: List[Match], inline: Dict[Text, Text]) -> Style =
     let declared = inline["display"] ?? property(ms, "display", inline["-qh-display"] ?? (if block(e.tag) then "block" else "inline"))

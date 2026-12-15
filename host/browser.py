@@ -22,7 +22,7 @@ from web_storage import WebStorage
 from assets import IMAGES, AssetPool, assets
 import media
 import continuation
-from visuals import decorate, inactive_search, menu_label, responsive_source
+from visuals import decorate, inactive_search, menu_label, picture_sources, responsive_source
 from document import Document
 from styles import measurement_sheets, selector_names
 from csp import (NoncePolicy, StylePolicy, allows_embedding, document_policies,
@@ -1439,13 +1439,23 @@ class Session:
         tree = self.tree
         sheets = self._load_styles(v for kind,v in tree.styles if kind=="url")
         labels = {}
+        sources = {}
+        has_picture = False
         for i,(_,tag,attrs,kids) in enumerate(tree.dom):
+            if tag=="picture":
+                has_picture = True
+                sources.update(picture_sources(tree,i,self.width,IMAGES))
             if submitter(tag,attrs) and form_index(tree,i) is not None:
                 tree.nodes[i]["listener"] = True
                 if tag == "button" and (label := submit_label(attrs,kids)):
                     labels[i] = label
         custom_css = self.custom.get("css","")[:32768]
         model = tree.finish(sheets,self.width,custom_css=custom_css)
+        tree.responsive |= has_picture
+        for i,(_,hint) in sources.items():
+            if re.fullmatch(r"[0-9]{1,5}",hint) and 0 < int(hint) <= 16384:
+                node = model["nodes"][i]
+                model["nodes"][i] = dict(node,style=f"-qh-source-width:{int(hint)}px;"+node["style"])
         # Keep clipped children in the live DOM. Only the paint input changes,
         # so a later translation can reveal the same controls and links.
         refs = []
@@ -1723,20 +1733,24 @@ class Session:
         visible = {r["image"] for r in runs if r["kind"]=="image"}
         refs.update({k:v for k,v in tree.images.items() if k in visible})
         refs.update({k:v for k,v in posters.items() if k in visible})
-        # Select before CSP/transport and only for a visible img. Keep the
-        # original DOM and src intact so a resize can select a different file.
+        # Only send visible selections through CSP and transport. A refusal
+        # must not trigger another request for the fallback src.
         for r in runs:
             if r["kind"] != "image" or r.get("visual")=="cover":
                 continue
-            _,tag,attrs,_ = tree.dom[r["node"]]
-            if tag=="img" and attrs.get("srcset"):
+            i = r["node"]
+            _,tag,attrs,_ = tree.dom[i]
+            if tag!="img":
+                continue
+            chosen = sources[i][0] if i in sources else None
+            if not chosen and attrs.get("srcset"):
                 chosen = responsive_source(attrs,self.width)
-                if chosen:
-                    tree.responsive = True
-                    url, slot = chosen
-                    refs[r["image"]] = url
-                    if not r.get("mediaWidth"):
-                        r["mediaWidth"] = f"{slot:g}px"
+            if chosen:
+                tree.responsive = True
+                url, slot = chosen
+                refs[r["image"]] = url
+                if slot and not r.get("mediaWidth"):
+                    r["mediaWidth"] = f"{slot:g}px"
         if self.nonce_policy and self.nonce_policy.upgrade_images:
             # Keep the DOM spelling intact. Cache, paint and fetch agree
             # on the upgraded URL even when both spellings occur together.
