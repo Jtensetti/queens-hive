@@ -129,6 +129,14 @@ class SearchObserver(unittest.TestCase):
                 self.assertTrue(result["restored"] and result["second"]["distinct"])
                 self.assertEqual([r["status"] for r in result["fetch_observations"]],[200])
                 self.assertEqual([r["status"] for r in result["second"]["fetch_observations"]],[202])
+                first=result["fetch_observations"][0]
+                self.assertEqual({key:first[key] for key in (
+                    "method","origin_relation","request_headers","has_body",
+                    "response_type","response_size","redirected")},{
+                        "method":"GET","origin_relation":"same-origin","request_headers":[],
+                        "has_body":False,"response_type":"text","response_size":"1-1024",
+                        "redirected":False,
+                    })
                 self.assertNotIn("private",repr(result))
 
     def test_no_post_to_search_like_forms(self):
@@ -222,7 +230,7 @@ class FailureReport(unittest.TestCase):
 
     def test_script_failures_counted_by_execution_order(self):
         from document import Document
-        from script import Realm
+        from script import Realm, ScriptPlan
         from real_sites import ROOT
         import os
         engine=Path(os.environ.get("HIVE_ENGINE",ROOT/".build/hive-page"))
@@ -230,7 +238,20 @@ class FailureReport(unittest.TestCase):
         tree=Document(url)
         tree.feed("<p>Test</p>")
         tree.close()
-        realm=Realm(engine,url,tree,[("s","throw Error('private data')"),("s","1+1"),("s","throw 42")])
+        sources=ScriptPlan()
+        sources.extend([("s","throw Error('private data')"),("s","1+1"),("s","throw 42")])
+        sources.execution={
+            1:{"candidate":7,"kind":"s","external":True,"phase":"retained"},
+            3:{"candidate":9,"kind":"s","external":False,"phase":"transient"},
+        }
+        realm=Realm(engine,url,tree,sources)
         self.addCleanup(realm.close)
         self.assertEqual(realm.errors,2)
         self.assertEqual(realm.failed_sources,[1,3])
+        self.assertEqual(realm.failed_source_details,[
+            {"source":1,"kind":"s","failure":"exception","candidate":7,
+             "external":True,"phase":"retained"},
+            {"source":3,"kind":"s","failure":"exception","candidate":9,
+             "external":False,"phase":"transient"},
+        ])
+        self.assertNotIn("private data",repr(realm.failed_source_details))

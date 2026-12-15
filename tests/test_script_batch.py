@@ -72,6 +72,11 @@ class ScriptBatch(unittest.TestCase):
         self.assertEqual([len(source.encode()) for _,source in plan],
                          [772819,342171,757896])
         self.assertIsNone(plan.source_limit)
+        self.assertEqual(plan.execution,{
+            1:{"candidate":1,"external":True,"phase":"transient","kind":"s"},
+            2:{"candidate":2,"external":True,"phase":"retained","kind":"s"},
+            3:{"candidate":3,"external":True,"phase":"retained","kind":"s"},
+        })
 
     def test_retained_phase_borrows_only_unused_transient_capacity(self):
         tree = Document(SITE)

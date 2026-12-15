@@ -32,7 +32,9 @@ class ScriptPlan(list):
         self.module_paths = {}
         self.module_sources = []
         self.data = {}
+        self.nodes = {}
         self.source_limit = None
+        self.execution = {}
 
 
 _DATA_VAR = re.compile(r"[ \t\r\n]*var[ \t\r\n]+([a-zA-Z_$][a-zA-Z0-9_$]{0,127})[ \t\r\n]*=[ \t\r\n]*")
@@ -461,9 +463,15 @@ def scripts(tree, address, mode, cafile, jar=None, *, policy=None, observations=
     # integrity check cannot disagree between reservation and admission.
     decoded = []
     decoded_integrity = {}
+    execution_metadata = {}
     transient_demand = 0
-    for ref,kind,attrs,kids in planned:
+    for position,(ref,kind,attrs,kids) in enumerate(planned,1):
         retained = kind == "m" or ("defer" in attrs and "src" in attrs and "async" not in attrs)
+        execution_metadata[ref] = {
+            "candidate":position,
+            "external":"src" in attrs,
+            "phase":"retained" if retained else "transient",
+        }
         value = fetched.get(ref, "") if "src" in attrs else "".join(x for x in kids if isinstance(x,str))
         cache_key = None
         if ref in integrity and isinstance(value,bytes):
@@ -576,6 +584,9 @@ def scripts(tree, address, mode, cafile, jar=None, *, policy=None, observations=
             # classic script. It was fetched within the same bounded batch.
             continue
         plan.append((kind,source))
+        plan.execution[len(plan)] = dict(execution_metadata[ref],kind=kind)
+        if kind=="s":
+            plan.nodes[len(plan)] = ref
         # Charge only commands that survived the global command and module
         # identity ceilings. A fetched deferred source beyond that ceiling is
         # never registered or evaluated and must not starve a dependency of
@@ -636,6 +647,7 @@ class Realm:
                                         stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, env={})
         self.errors = 0
         self.failed_sources = []
+        self.failed_source_details = []
         self.last_snapshot = None
         parts = urlsplit(address)
         try:
@@ -647,10 +659,11 @@ class Realm:
             initial = {}
             if parts.scheme=="https" and parts.hostname and storage is not False:
                 initial["webStorage"] = storage or {"local":[], "session":[]}
-            self.command({**initial,"op":"init","width":width,"height":height,"restricted":restricted,
-                          "framed":framed is True,
+            initialized = self.command({**initial,"op":"init","width":width,"height":height,
+                          "restricted":restricted,"framed":framed is True,
                           "styleElements":style_elements is True,
                           "styleAttributes":style_attributes is True,
+                          "scriptNodes":list(dict.fromkeys(getattr(sources,"nodes",{}).values())),
                           "tree":tree.dom[0][3], "base":tree.base,
                           "location":{"href":address, "protocol":parts.scheme + ":", "host":parts.netloc,
                                       "hostname":parts.hostname or "", "pathname":parts.path or "/",
@@ -658,6 +671,8 @@ class Realm:
                                       "hash":"#"+parts.fragment if parts.fragment else "",
                                       "port":str(parts.port) if parts.port and parts.port != 443 else "",
                                       "origin":parts.scheme + "://" + parts.netloc if parts.netloc else "null"}})
+            if initialized is not True:
+                raise ValueError("Script process rejected the document initialization.")
             if navigation_start is not None:
                 # Sample after DOM transfer and before the first script. Only
                 # share an epoch and a coarse age, never the host clock value.
@@ -680,11 +695,22 @@ class Realm:
             for index, (kind, source) in enumerate(sources, start=1):
                 if kind=="j":
                     reply = self.command(sources.data[index],"j")
+                elif kind=="s" and index in getattr(sources,"nodes",{}):
+                    reply = self.command({"node":sources.nodes[index],"source":source},"c")
                 else:
                     reply = self.command(paths[index],"x") if index in paths else self.command(source,kind)
                 if isinstance(reply, dict) and "error" in reply:
                     self.errors += 1
                     self.failed_sources.append(index)
+                    # The runtime uses fixed host strings. Never retain an
+                    # exception message, source text, URL, nonce or raw reply.
+                    failure = {"JavaScript exception":"exception",
+                               "JavaScript budget":"budget"}.get(reply.get("error"),"runtime")
+                    detail = {"source":index,"kind":kind,"failure":failure}
+                    metadata = getattr(sources,"execution",{}).get(index,{})
+                    detail.update({key:metadata[key] for key in
+                                   ("candidate","external","phase") if key in metadata})
+                    self.failed_source_details.append(detail)
             if not defer_ready:
                 self.command({"op":"ready"})
         except BaseException:

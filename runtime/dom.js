@@ -9,6 +9,7 @@
     const primordialApply=Reflect.apply, primordialBind=Function.prototype.bind;
     const primordialWeakGet=WeakMap.prototype.get;
     const primordialMapGet=Map.prototype.get, primordialMapHas=Map.prototype.has;
+    const primordialMapSet=Map.prototype.set, primordialMapClear=Map.prototype.clear;
     const primordialMapForEach=Map.prototype.forEach;
     const primordialSetHas=Set.prototype.has, primordialSetAdd=Set.prototype.add;
     const primordialSetForEach=Set.prototype.forEach;
@@ -26,12 +27,16 @@
     const weakGet=(table,key)=>primordialApply(primordialWeakGet,table,[key]);
     const mapGet=(table,key)=>primordialApply(primordialMapGet,table,[key]);
     const mapHas=(table,key)=>primordialApply(primordialMapHas,table,[key]);
+    const mapSet=(table,key,value)=>primordialApply(primordialMapSet,table,[key,value]);
+    const mapClear=table=>primordialApply(primordialMapClear,table,[]);
     const lower=value=>primordialApply(primordialLower,value,[]);
     const nodes = new WeakMap(), byId = new Map(), listeners = new WeakMap();
+    const parserScripts = new Map(), executableScripts = new Map();
     const pendingFrames = new Map(), initialFrames = new Set(), MAX_FRAME_REQUESTS = 16;
     const metaCSPPolicies=wireArray(), metaCSPSeen=new Set();
     let metaCSPBytes=0, metaCSPOverflow=false;
-    let nextId = 1, document, loadURL, historyURL, listenerErrors = 0;
+    let nextId = 1, document, loadURL, historyURL, listenerErrors = 0, activeScript = null;
+    let initialized=false;
     let restrictedScripts = false;
     let viewport=1280, viewportHeight=800;
     const geometry=globalThis.__qhGeometry({state:n=>state(n),root:()=>document,
@@ -1565,11 +1570,47 @@
         set classList(value) { this.classList.value=value; }
         matches(s) { return tester(compileSelector(s),this,undefined,true)(this); }
         closest(s) { const match=tester(compileSelector(s),this); for (let n=this;n;n=n.parentElement) if(match(n)) return n; return null; }
+        insertAdjacentElement(position,newElement) {
+            if (state(this)?.type!==1) throw new TypeError("Invalid Element receiver");
+            // Web IDL converts the position before validating the Element
+            // argument. Keep that observable order for Symbols and proxies.
+            const where=lower(tokenString(position));
+            if (state(newElement)?.type!==1) throw new TypeError("Expected an Element");
+            let parent, reference;
+            if (where==="beforebegin") {
+                parent=state(this).parent;
+                if (!parent) return null;
+                reference=this;
+            } else if (where==="afterbegin") {
+                parent=this;
+                reference=children(this)[0] ?? null;
+            } else if (where==="beforeend") {
+                parent=this;
+                reference=null;
+            } else if (where==="afterend") {
+                parent=state(this).parent;
+                if (!parent) return null;
+                reference=sibling(this,1);
+            } else throw new DOMException("Invalid insertion position","SyntaxError");
+            // A document already owns the context element. Inserting another
+            // element beside it (including itself) violates its hierarchy.
+            if (state(parent).type===9)
+                throw new DOMException("Only one document element is permitted","HierarchyRequestError");
+            for (let ancestor=parent; ancestor; ancestor=state(ancestor).parent)
+                if (ancestor===newElement)
+                    throw new DOMException("The node contains the insertion point","HierarchyRequestError");
+            // Browsers perform a remove+insert even when the reference is the
+            // node itself. Capture the following sibling before removal.
+            if (newElement===reference) reference=sibling(newElement,1);
+            invoke(nodeInsertBefore,parent,[newElement,reference]);
+            return newElement;
+        }
         click() { activate(this); }
     }
 
     // Attribute toggling uses the original DOM operations even on custom elements
     // that override the public methods.
+    const {insertBefore:nodeInsertBefore}=Node.prototype;
     const {setAttribute,removeAttribute}=Element.prototype;
 
     // Parse an attribute only when its raw value changes. Iteration and indexed
@@ -1892,6 +1933,21 @@
         get contentDocument() { return null; }
         get contentWindow() { return null; }
     }
+    // URL reflection only. The parser and host remain the sole authorities
+    // for fetching and admitting executable source.
+    class HTMLScriptElement extends Element {
+        constructor(token,id) {
+            if (token!==inputToken) throw new TypeError("Illegal constructor");
+            super("script",id);
+        }
+        get src() {
+            const value=state(this)?.attrs?.src;
+            if (value===undefined) return "";
+            try { return new PageURL(value,state(this).owner.baseURI).href; }
+            catch (_) { return value; }
+        }
+        set src(value) { invoke(setAttribute,this,["src",tokenString(value)]); }
+    }
     class DialogElement extends Element {
         get open() { return this.hasAttribute("open"); }
         set open(v) { if (v) this.setAttribute("open",""); else this.removeAttribute("open"); }
@@ -1901,6 +1957,7 @@
         if (tag==="input") return new HTMLInputElement(inputToken,id);
         if (tag==="form") return new HTMLFormElement(inputToken,id);
         if (tag==="iframe") return new HTMLIFrameElement(inputToken,id);
+        if (tag==="script") return new HTMLScriptElement(inputToken,id);
         if (tag==="link" || tag==="a" || tag==="area") return new RelationElement(tag,id);
         if (tag==="dialog") return new DialogElement(tag,id);
         return new Element(tag,id);
@@ -2084,6 +2141,7 @@
         get documentURI() { return this.URL; }
         get baseURI() { return this.URL; }
         get contentType() { return "text/html"; }
+        get currentScript() { return this===document ? activeScript : null; }
         get nodeName() { return "#document"; }
         get documentElement() { return this.children.find(x=>x.localName==="html") ?? null; }
         get head() { return this.documentElement?.children.find(x=>x.localName==="head") ?? null; }
@@ -2184,6 +2242,7 @@
         if(typeof row==="string") return new TextNode(row);
         const [id,tag,attrs,kids]=row, n=makeElement(tag,id);
         nextId=Math.max(nextId,id+1);
+        if (tag==="script") parserScripts.set(id,n);
         for(const [k,v] of Object.entries(attrs)) n.setAttribute(k,v);
         for(const k of kids) (state(n).content ?? n).appendChild(unpack(k));
         // Collect candidates without spending the actual navigation queue.
@@ -3184,7 +3243,7 @@
     Object.assign(globalThis,{requestAnimationFrame,cancelAnimationFrame,setTimeout,clearTimeout,btoa,atob,DOMTokenList});
     for (const k of ["addEventListener","removeEventListener","dispatchEvent"])
         globalThis[k]=EventTarget.prototype[k].bind(globalThis);
-    Object.assign(globalThis,{window:globalThis,self:globalThis,parent:globalThis,customElements,Node,Element,HTMLElement:Element,HTMLInputElement,HTMLFormElement,HTMLIFrameElement,Document,DocumentType,DOMImplementation,DOMParser,DocumentFragment,Event,EventTarget,Request,Response,fetch,XMLHttpRequest,
+    Object.assign(globalThis,{window:globalThis,self:globalThis,parent:globalThis,customElements,Node,Element,HTMLElement:Element,HTMLInputElement,HTMLFormElement,HTMLIFrameElement,HTMLScriptElement,Document,DocumentType,DOMImplementation,DOMParser,DocumentFragment,Event,EventTarget,Request,Response,fetch,XMLHttpRequest,
         console:{log(){},warn(){},error(){},info(){},debug(){}},devicePixelRatio:1,navigator:{platform:"",userAgent:"QueensHive/0.4",language:"sv-SE"}});
 
     const queries = new Set();
@@ -3241,8 +3300,18 @@
             epoch=message.epoch;
             originTime=clock()-message.age;
             return true;
+        case "currentScript": {
+            if (message.node===null) { activeScript=null; return true; }
+            if (!Number.isInteger(message.node) || message.node<=0 || message.node>0x7fffffff ||
+                !mapHas(executableScripts,message.node)) return false;
+            activeScript=mapGet(executableScripts,message.node);
+            return true;
+        }
         case "init": {
+            if (initialized) return false;
+            initialized=true;
             restrictedScripts=message.restricted===true;
+            activeScript=null;
             document = new Document(); globalThis.document=document;
             // Host policy is installed before parser nodes or page code can
             // ask geometry questions. The gate is monotonic for this realm.
@@ -3266,6 +3335,16 @@
             viewport = message.width || 1280;
             viewportHeight=message.height || 800;
             for (const k of message.tree) document.appendChild(unpack(k));
+            const approved=message.scriptNodes ?? [];
+            if (!Array.isArray(approved) || approved.length>64) return false;
+            const seen=new Set();
+            for (const id of approved) {
+                if (!Number.isInteger(id) || id<=0 || id>0x7fffffff || seen.has(id) ||
+                    !mapHas(parserScripts,id)) return false;
+                seen.add(id);
+                mapSet(executableScripts,id,mapGet(parserScripts,id));
+            }
+            mapClear(parserScripts);
             initHistory(message.location,message.base);
             if (message.webStorage && message.location.protocol==="https:") {
                 localArea = createArea(message.webStorage.local);

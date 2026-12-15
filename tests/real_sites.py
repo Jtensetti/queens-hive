@@ -87,7 +87,9 @@ def check_document(page, test, session):
 
 def record_fetches(result, session, start=0, *, new_document=True):
     """Snapshot only diagnostic fields, never request URLs or response data."""
-    keys = ("id", "ms", "status", "error", "network_phase", "pair")
+    keys = ("id", "ms", "status", "error", "network_phase", "pair", "method",
+            "origin_relation", "request_headers", "has_body", "response_type",
+            "response_size", "redirected")
     result["fetch_observations"] = [
         {key: row[key] for key in keys if key in row}
         for row in session.fetch_observations[start:]
@@ -400,6 +402,8 @@ def search_probe(home=None, *, block_js=False, tab=False, structured=False):
         if home:
             record_fetches(result.setdefault("initial",{}), s)
             result["initial"].update(script=s.status, errors=page["scriptErrors"],
+                                     failed_source_details=(s.realm.failed_source_details
+                                                            if s.realm else []),
                                      search_fields=sum(c["kind"]=="search" for c in page["controls"].values()))
             if not result["initial"]["search_fields"] and s.status=="active":
                 with stage(result,"expand_search"):
@@ -412,6 +416,7 @@ def search_probe(home=None, *, block_js=False, tab=False, structured=False):
             record_fetches(result, s)
         result.update(script=s.status,errors=page["scriptErrors"],listener_errors=s.listener_errors,
                       failed_sources=s.realm.failed_sources if s.realm else [],
+                      failed_source_details=s.realm.failed_source_details if s.realm else [],
                       requests=s.fetch_count,sent=s.fetch_upload_bytes,received=s.fetch_bytes,
                       components=len(s.tree.component_states))
         with stage(result, "first_article"):
@@ -443,7 +448,9 @@ def search_probe(home=None, *, block_js=False, tab=False, structured=False):
         if scripted and not second["address_updated"]:
             return result
         second.update(errors=new["scriptErrors"],listener_errors=s.listener_errors,
-                      failed_sources=s.realm.failed_sources if s.realm else [],navigated=new.get("navigated",False))
+                      failed_sources=s.realm.failed_sources if s.realm else [],
+                      failed_source_details=s.realm.failed_source_details if s.realm else [],
+                      navigated=new.get("navigated",False))
         with stage(result, "second_article"):
             other = open_hit(s,new,second,engine,observer=observer)
         second["distinct"] = bool(other and other!=first)

@@ -67,6 +67,40 @@ class RealmLock(unittest.TestCase):
         self.assertIsNot(probe, True)
         self.assertIs(result, True)
 
+    def test_current_script_protocol_accepts_only_init_approved_parser_nodes(self):
+        tree=[[1,"html",{},[[2,"body",{},[[3,"script",{"id":"approved"},[]],
+                                              [4,"script",{"id":"other"},[]]]]]]]
+        init=("d",{"op":"init","base":"https://example.test/","location":{},
+                   "tree":tree,"scriptNodes":[3]})
+        messages=[init,
+                  ("c",{"node":4,"source":"throw Error('must not run')"}),
+                  ("s","if(document.currentScript!==null)throw Error('stale')"),
+                  ("c",{"node":3,"source":
+                        "if(document.currentScript?.id!=='approved')throw Error('identity')"})]
+        answers=self.exchange(messages)
+        self.assertEqual(answers[0],True)
+        self.assertEqual(answers[1],{"error":"JavaScript exception"})
+        self.assertEqual(answers[2:], [True,True])
+
+    def test_current_script_init_rejects_duplicate_unknown_and_oversized_tables(self):
+        scripts=[[n,"script",{},[]] for n in range(3,68)]
+        tree=[[1,"html",{},[[2,"body",{},scripts]]]]
+        base={"op":"init","base":"https://example.test/","location":{},"tree":tree}
+        cases=([3,3],[2],list(range(3,68)))
+        for nodes in cases:
+            with self.subTest(nodes=len(nodes)):
+                self.assertEqual(self.exchange([("d",{**base,"scriptNodes":nodes})]),[False])
+
+    def test_current_script_command_rejects_non_object_and_non_string_source(self):
+        tree=[[1,"html",{},[[2,"body",{},[[3,"script",{},[]]]]]]]
+        init=("d",{"op":"init","base":"https://example.test/","location":{},
+                   "tree":tree,"scriptNodes":[3]})
+        answers=self.exchange([init,("c","source"),("c",{"node":3,"source":4}),
+                               ("s","if(document.currentScript!==null)throw Error('stale')")])
+        self.assertEqual(answers[0],True)
+        self.assertEqual(answers[1:3],[{"error":"JavaScript exception"}]*2)
+        self.assertEqual(answers[3],True)
+
     def test_unknown_switch_is_rejected(self):
         for args in [("--unknown",), (LOCK,"--unknown")]:
             result = subprocess.run([BINARY,*args], input=b"", capture_output=True, timeout=5)
