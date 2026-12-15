@@ -13,13 +13,13 @@ SCOPED = """.library :is(.stack > :not([hidden]) ~ :not([hidden])) {
 }"""
 
 
-def margins(css, html, width=1024):
+def margins(css, html, width=1024, variables=None):
     doc = Document("https://library.test/")
     doc.feed(html)
     doc.close()
     spacing = SiblingSpacing()
     for header, body in blocks(css,width):
-        spacing.add(header,body)
+        spacing.add(header,body,variables)
     return {doc.nodes[i]["ident"]: value for i,value in spacing.resolve(doc.nodes).items()}
 
 
@@ -52,6 +52,32 @@ class SiblingMargins(unittest.TestCase):
             <p id="b" style="color:blue; MARGIN:0">B</p><p id="c" style="margin-block-start:5px">C</p>
             <p id="d" style="--flip:1">D</p><p id="e" style="color:blue">E</p></div></section>"""
         self.assertEqual(margins(SCOPED,html), {"e":16})
+
+    def test_adjacent_sibling_logical_negative_margin(self):
+        html = """<body><main><div class="lift lift-10"></div><section id="cards">Cards</section>
+            <div><div class="lift-10"></div><section id="nested">Nested</section></div></main></body>"""
+        css = """body:not(.editor) .lift-10+* {
+            margin-block-start:calc(-1 * var(--base, 6px) * 10)!important;
+            position:relative;z-index:1
+        }"""
+        self.assertEqual(margins(css,html,variables={"--base":"8px"}), {"cards":-80,"nested":-80})
+        self.assertEqual(margins(css.replace("<unused>",""),html.replace("<body>",'<body class="editor">'),
+                                 variables={"--base":"8px"}), {})
+        self.assertEqual(margins(css,html), {"cards":-60,"nested":-60})
+
+    def test_adjacent_sibling_requires_same_parent_and_supported_calc(self):
+        html = '<body><div class="lift"></div><main><p id="outside">Outside</p></main></body>'
+        for css in (".lift+*{margin-block-start:calc(-1 + 8px)}",
+                    ".lift+*{margin-block-start:calc(8px * 8px)}",
+                    ".lift+*{margin-block-start:calc(1px * 5000)}"):
+            self.assertEqual(margins(css,html), {})
+
+    def test_adjacent_and_child_sibling_rules_share_one_cascade(self):
+        html = '<body><div class="stack"><i class="lift"></i><p id="hit">Hit</p></div></body>'
+        adjacent = 'body:not(.editor) .lift+*{margin-block-start:-16px!important}'
+        child = '.stack>*+*{margin-top:5px}'
+        self.assertEqual(margins(adjacent+child,html), {"hit":-16})
+        self.assertEqual(margins(child+adjacent,html), {"hit":-16})
 
     def test_specificity_and_zero_reset(self):
         html = '<div class="library"><div class="stack"><p>A</p><p id="b">B</p></div></div>'

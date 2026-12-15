@@ -972,8 +972,8 @@ def prepare(css, nodes, width, palette=None, margins=None, columns=None, *, root
             paint = _local_colors(rules,nodes,variables,palette,selectors)
     resolved = {}
     for index,(header,body) in enumerate(rules):
-        if spacing is not None and ">" in header:
-            spacing.add(header,body)
+        if spacing is not None and (">" in header or "+" in header or "~" in header):
+            spacing.add(header,body,variables)
         admitted = None
         lowered = body.lower() if wrapping is not None or paint else ""
         inspect_row = wrapping is not None and any(k in lowered for k in ("flex","width","gap","display","--"))
