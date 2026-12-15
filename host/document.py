@@ -364,12 +364,13 @@ class Document(HTMLParser):
             doc.component_states[ref] = {v for v in values if STATE_NAME.fullmatch(v)}
         return doc
 
-    def finish(self, sheets=None, width=1280, *, custom_css=""):
+    def finish(self, sheets=None, width=1280, *, custom_css="", style_entries=None):
         self.close()
         while len(self.stack) > 1:
             self.pop()
         sheets = sheets or {}
-        parts = [v if kind == "text" else sheets.get(v, "") for kind, v in self.styles]
+        entries = self.styles if style_entries is None else style_entries
+        parts = [v if kind == "text" else sheets.get(v, "") for kind, v in entries]
         palette = {}
         self.top_margins = {}
         wrapping = {}

@@ -124,7 +124,8 @@ class FrameContext:
     """One depth-1 child document, isolated from the parent process."""
     def __init__(self,node,generation,source_url,address,tree,realm=None,*,status="static",
                  script_loads=None,script_source_limit=None,width=_FRAME_WIDTH,height=_FRAME_HEIGHT,
-                 paint_styles=True):
+                 paint_styles=True,style_base=None,style_links=None,style_sheets=None,
+                 style_loads=None,policy_headers=(),style_policy_image=()):
         self.node = node
         self.generation = generation
         self.source_url = source_url
@@ -137,11 +138,44 @@ class FrameContext:
         self.width = width
         self.height = height
         self.paint_styles = paint_styles
+        # Child assets never share the parent's cookie-bearing cache. Retain
+        # only parser-approved link identities and their credentialless
+        # same-origin representations so a later DOM snapshot cannot turn a
+        # newly inserted or rewritten link into a host request or cache hit.
+        self.style_base = tree.base if style_base is None else style_base
+        self.style_links = {} if style_links is None else style_links
+        self.style_sheets = {} if style_sheets is None else style_sheets
+        self.style_loads = [] if style_loads is None else style_loads
+        self.policy_headers = tuple(policy_headers)
+        self.style_policy_image = tuple(style_policy_image)
         self.paint_surface = None
         self.hidden_paint_key = None
 
+    def disable_styles(self):
+        """Permanently remove every child style capability and cached surface."""
+        self.paint_styles = False
+        self.style_links.clear()
+        self.style_sheets.clear()
+        self.paint_surface = None
+        self.hidden_paint_key = None
+
+    def observe_style_policies(self, tree):
+        """Permanently close styling if a child snapshot changes meta CSP.
+
+        Retaining and intersecting arbitrary dynamic style policies requires
+        separate inline, element and attribute cascades. Until those exist,
+        any difference from the response-time policy image removes both
+        external and inline style authority. A later removal or rewrite can
+        therefore never re-enable a style capability.
+        """
+        current = tuple(document_policies(self.policy_headers,tree))
+        if current!=self.style_policy_image:
+            self.disable_styles()
+
     def close(self):
         self.paint_surface = None
+        self.style_links.clear()
+        self.style_sheets.clear()
         realm, self.realm = self.realm, None
         if realm is not None:
             realm.close()
@@ -607,7 +641,9 @@ class Session:
                             raise ValueError("Child resize was rejected.")
                         snapshot = child.realm.snapshot_if_changed()
                         if snapshot is not None:
-                            child.tree = Document.from_snapshot(child.address,snapshot)
+                            tree = Document.from_snapshot(child.address,snapshot)
+                            child.observe_style_policies(tree)
+                            child.tree = tree
                 except (OSError,ValueError,RecursionError) as exc:
                     child.close()
                     self.child_frame = None
@@ -629,6 +665,148 @@ class Session:
             return max(1,min(8192,int(raw))) if re.fullmatch(r"[0-9]{1,5}",raw) else default
         return dimension("width",_FRAME_WIDTH),dimension("height",_FRAME_HEIGHT)
 
+    @staticmethod
+    def _frame_style_inactive(tree,index):
+        return (index in tree.template_content or any(tree.nodes[parent]["tag"] in (
+            "iframe","noscript","svg","math","object")
+            for parent in tree.nodes[index]["path"][:-1]))
+
+    @staticmethod
+    def _frame_css_type(attrs):
+        value = attrs.get("type","")
+        return value=="" or (value.isascii() and value.strip(" \t\r\n\f").lower()=="text/css")
+
+    @classmethod
+    def _frame_style_entries(cls, child):
+        """Rebuild the child's active style order without fallback/foreign CSS."""
+        if not child.paint_styles:
+            return []
+        entries = []
+        def texts(children):
+            for item in children:
+                if isinstance(item,str):
+                    yield item
+                elif isinstance(item,list) and len(item)==4:
+                    yield from texts(item[3])
+        for index,(_,tag,attrs,kids) in enumerate(child.tree.dom):
+            if cls._frame_style_inactive(child.tree,index):
+                continue
+            media_name = attrs.get("media","").strip().lower()
+            if media_name not in ("","all","screen"):
+                continue
+            if tag=="style" and "disabled" not in attrs and cls._frame_css_type(attrs):
+                entries.extend(("text",value) for value in texts(kids))
+            elif tag=="link":
+                rel = attrs.get("rel","").lower().split()
+                href = attrs.get("href","")
+                if ("stylesheet" in rel and "alternate" not in rel and href and
+                        "disabled" not in attrs and "integrity" not in attrs and
+                        cls._frame_css_type(attrs)):
+                    entries.append(("url",href))
+        return entries
+
+    @classmethod
+    def _frame_styles(cls,child):
+        """Return only still-connected parser-approved child stylesheets."""
+        if (not child.paint_styles or child.tree.base!=child.style_base or
+                not child.style_links or not child.style_sheets):
+            return {}
+        live = {}
+        for index,(ref,tag,attrs,_) in enumerate(child.tree.dom):
+            if not cls._frame_style_inactive(child.tree,index):
+                live[ref] = tag,attrs
+        sheets = {}
+        for ref,(href,target) in child.style_links.items():
+            current = live.get(ref)
+            if current is None:
+                continue
+            tag,attrs = current
+            rel = attrs.get("rel","").lower().split()
+            media_name = attrs.get("media","").strip().lower()
+            if (tag!="link" or "stylesheet" not in rel or "alternate" in rel or
+                    attrs.get("href")!=href or "disabled" in attrs or "integrity" in attrs or
+                    not cls._frame_css_type(attrs) or media_name not in ("","all","screen") or
+                    target not in child.style_sheets):
+                continue
+            try:
+                current_target = urldefrag(urljoin(child.style_base,href))[0]
+            except (ValueError,UnicodeError):
+                continue
+            if current_target==target:
+                sheets[href] = child.style_sheets[target]
+        return sheets
+
+    def _load_frame_styles(self, child, policy):
+        """Fetch initial child CSS through the frame's existing hard budget.
+
+        The initial DOM is the sole source of request authority. Integrity is
+        rejected until stylesheet SRI can be checked over raw representation
+        bytes. Dynamic, rewritten and disconnected links can never inherit an
+        admitted response merely by spelling the same URL later.
+        """
+        if not child.paint_styles or self._frame_deadline is None:
+            return
+        child_origin = origin(child.address)
+        candidates = {}
+        for index,(ref,tag,attrs,_) in enumerate(child.tree.dom):
+            rel = attrs.get("rel","").lower().split()
+            media_name = attrs.get("media","").strip().lower()
+            href = attrs.get("href","")
+            if (self._frame_style_inactive(child.tree,index) or tag!="link" or
+                    "stylesheet" not in rel or "alternate" in rel or not href or
+                    len(href)>8192 or "disabled" in attrs or "integrity" in attrs or
+                    not self._frame_css_type(attrs) or media_name not in ("","all","screen")):
+                continue
+            try:
+                target = urldefrag(urljoin(child.style_base,href))[0]
+                validate(target)
+                if origin(target)!=child_origin or (policy is not None and
+                        not policy.permits_url("style-src-elem",child.address,target)):
+                    continue
+            except (ValueError,UnicodeError):
+                continue
+            candidates.setdefault(target,[]).append((ref,href))
+
+        def admitted(url):
+            try:
+                return (origin(url)==child_origin and (policy is None or
+                        policy.permits_url("style-src-elem",child.address,url)))
+            except (ValueError,UnicodeError):
+                return False
+
+        for target,links in candidates.items():
+            if self._frame_request_count>=_FRAME_REQUESTS:
+                break
+            remaining = _FRAME_TOTAL-self._frame_bytes
+            if remaining<=0 or monotonic()>=self._frame_deadline:
+                break
+            limit = min(_FRAME_FILE,remaining)
+            self._frame_request_count += 1
+            row = {"id":len(child.style_loads)+1}
+            child.style_loads.append(row)
+            try:
+                reply = fetch(target,self.mode,self.cafile,within=child_origin,
+                              media_types=("text/css",),jar=None,max_bytes=limit,
+                              deadline=self._frame_deadline,url_policy=admitted,
+                              allow_redirects=False)
+                if (reply.status!=200 or reply.address!=target or reply.media!="text/css" or
+                        not isinstance(reply.body,str) or not admitted(reply.address)):
+                    raise ValueError("Invalid child stylesheet response.")
+                used = max(len(reply.body.encode("utf-8")),reply.resource_bytes)
+                if used>limit:
+                    raise ValueError("Child stylesheet exceeds shared budget.")
+            except (HTTPException,OSError,UnicodeError,ValueError) as exc:
+                # The transport cannot reliably expose a partial read. Keep
+                # the complete allowance spent so repeated failures cannot
+                # evade the parent-owned frame budget.
+                self._frame_bytes += limit
+                row.update(error=type(exc).__name__,network_phase=network_phase(exc))
+                continue
+            self._frame_bytes += used
+            row.update(status=reply.status,bytes=used)
+            child.style_sheets[target] = reply.body
+            child.style_links.update((ref,(href,target)) for ref,href in links)
+
     def _frame_paint(self,store=True):
         """Lay out the current child separately and expose only inert paint data.
 
@@ -641,7 +819,8 @@ class Session:
             return None
         if child.paint_surface is not None:
             return child.paint_surface
-        model = child.tree.finish({},child.width)
+        model = child.tree.finish(self._frame_styles(child),child.width,
+                                  style_entries=self._frame_style_entries(child))
         if not child.paint_styles:
             # An unsupported or restrictive child CSP must not become a paint
             # bypass. Preserve readable structure, hidden state and text, but
@@ -717,7 +896,8 @@ class Session:
         context = FrameContext(request["node"],request["generation"],expected,
                                reply.address,tree,status="blocked-csp" if has_csp and policy is None else "static",
                                script_loads=loads,width=width,height=height,
-                               paint_styles=not has_csp or policy is not None)
+                               paint_styles=not has_csp or policy is not None,
+                               policy_headers=reply.policies,style_policy_image=policies)
         if has_csp and policy is None:
             return context
         # Child external scripts need a network budget shared with the frame
@@ -728,7 +908,13 @@ class Session:
                                    allow_external=False)
         context.script_source_limit = sources.source_limit
         if not (sources or handlers):
+            self._load_frame_styles(context,policy)
             return context
+        # A child Realm can add and remove a restrictive meta CSP within one
+        # command, leaving no policy in the final snapshot. Until the runtime
+        # exposes a monotonic activation log, scripted children receive no
+        # external, element or attribute style capability at all.
+        context.disable_styles()
         realm = None
         try:
             realm = Realm(self.engine,reply.address,tree,sources,width,restricted=has_csp,
@@ -737,6 +923,7 @@ class Session:
             snapshot = realm.snapshot_if_changed()
             if snapshot is not None:
                 tree = Document.from_snapshot(reply.address,snapshot)
+                context.observe_style_policies(tree)
             context.tree = tree
             context.realm = realm
             context.status = "active"
