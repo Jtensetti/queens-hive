@@ -736,6 +736,9 @@ class Realm:
                     failure = {"JavaScript exception":"exception",
                                "JavaScript budget":"budget"}.get(reply.get("error"),"runtime")
                     detail = {"source":index,"kind":kind,"failure":failure}
+                    if reply.get("category") in ("TypeError","ReferenceError","SyntaxError",
+                                                  "RangeError","EvalError","URIError"):
+                        detail["category"] = reply["category"][:-5].lower()
                     metadata = getattr(sources,"execution",{}).get(index,{})
                     detail.update({key:metadata[key] for key in
                                    ("candidate","external","phase") if key in metadata})

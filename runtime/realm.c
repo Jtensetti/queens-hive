@@ -472,11 +472,33 @@ static JSValue select_current_script(JSContext *ctx, JSValueConst driver,
     return JS_TRUE;
 }
 
+/* Capture built-ins before page code. Never access a thrown value's name,
+   stack, message or proxy traps. The category is diagnostic only. */
+static const char *const error_types[] = {
+    "TypeError", "ReferenceError", "SyntaxError", "RangeError", "EvalError", "URIError"
+};
+enum { ERROR_COUNT = sizeof(error_types)/sizeof(error_types[0]) };
+static JSValue error_prototypes[ERROR_COUNT];
+
+static const char *classic_error(JSContext *ctx, JSValueConst value) {
+    if (!JS_IsError(ctx,value)) return NULL;
+    JSValue proto = JS_GetPrototype(ctx,value);
+    const char *name = NULL;
+    for (int i=0; i<ERROR_COUNT; i++) {
+        if (JS_StrictEq(ctx,proto,error_prototypes[i])) {
+            name = error_types[i];
+            break;
+        }
+    }
+    JS_FreeValue(ctx,proto);
+    return name;
+}
+
 /* Set the approved parser script for synchronous classic evaluation, then
    clear it before the shared Promise-job checkpoint in respond(). Preserve a
    page exception across the private clear operation without exposing it. */
 static JSValue run_classic(JSContext *ctx, JSValueConst driver, JSValueConst arg,
-                           int *fatal) {
+                           int *fatal, const char **category) {
     if (!JS_IsObject(arg) || JS_IsArray(ctx,arg))
         return JS_ThrowTypeError(ctx,"Invalid classic script command");
     JSValue node = JS_GetPropertyStr(ctx,arg,"node");
@@ -512,7 +534,10 @@ static JSValue run_classic(JSContext *ctx, JSValueConst driver, JSValueConst arg
         return cleared;
     }
     JS_FreeValue(ctx,cleared);
-    if (!JS_IsUndefined(saved)) return JS_Throw(ctx,saved);
+    if (JS_IsException(result)) {
+        *category = classic_error(ctx,saved);
+        return JS_Throw(ctx,saved);
+    }
     return result;
 }
 
@@ -521,6 +546,7 @@ static int respond(JSContext *ctx, JSRuntime *rt, Registry *table, JSValue drive
     JSValue answer = JS_UNDEFINED;
     JSValue module = JS_UNDEFINED;
     int fatal = 0;
+    const char *category = NULL;
     if (JS_IsException(arg)) return -1;
     if (line[0] == 'r') {
         answer = register_module(ctx, table, arg);
@@ -528,7 +554,7 @@ static int respond(JSContext *ctx, JSRuntime *rt, Registry *table, JSValue drive
         module = run_module(ctx, table, arg);
         answer = JS_IsException(module) ? JS_EXCEPTION : JS_TRUE;
     } else if (line[0] == 'c') {
-        answer = run_classic(ctx,driver,arg,&fatal);
+        answer = run_classic(ctx,driver,arg,&fatal,&category);
         if (fatal) { JS_FreeValue(ctx,arg); return -1; }
         /* Script return values are private to the realm and never serialized. */
         if (!JS_IsException(answer)) { JS_FreeValue(ctx,answer); answer = JS_TRUE; }
@@ -580,7 +606,8 @@ static int respond(JSContext *ctx, JSRuntime *rt, Registry *table, JSValue drive
     JS_FreeValue(ctx,module);
     if (JS_IsException(answer)) {
         JS_FreeValue(job_ctx, JS_GetException(job_ctx));
-        puts("{\"error\":\"JavaScript exception\"}");
+        if (category) printf("{\"error\":\"JavaScript exception\",\"category\":\"%s\"}\n",category);
+        else puts("{\"error\":\"JavaScript exception\"}");
     } else {
         JSValue json = JS_JSONStringify(ctx,answer,JS_UNDEFINED,JS_UNDEFINED);
         size_t n;
@@ -606,6 +633,15 @@ int main(int argc, char **argv) {
     JSContext *ctx = JS_NewContext(rt);
     if (!ctx || isolate() != 0) return 2;
     if (restricted) QH_LockCodegen(ctx);
+    JSValue global = JS_GetGlobalObject(ctx);
+    for (int i=0; i<ERROR_COUNT; i++) {
+        JSValue constructor = JS_GetPropertyStr(ctx,global,error_types[i]);
+        if (!JS_IsFunction(ctx,constructor)) return 3;
+        error_prototypes[i] = JS_GetPropertyStr(ctx,constructor,"prototype");
+        JS_FreeValue(ctx,constructor);
+        if (!JS_IsObject(error_prototypes[i])) return 3;
+    }
+    JS_FreeValue(ctx,global);
     Registry table = {0};
     JS_SetModuleLoaderFunc2(rt,resolve_module,load_module,module_attributes,&table);
     JS_SetInterruptHandler(rt,interrupted,NULL);
@@ -643,6 +679,7 @@ int main(int argc, char **argv) {
         JS_FreeCString(ctx,table.entries[i].path);
         JS_FreeCString(ctx,table.entries[i].source);
     }
+    for (int i=0; i<ERROR_COUNT; i++) JS_FreeValue(ctx,error_prototypes[i]);
     free(line); JS_FreeValue(ctx,driver); JS_FreeContext(ctx); JS_FreeRuntime(rt);
     return 0;
 }
