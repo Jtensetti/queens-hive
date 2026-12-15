@@ -1036,9 +1036,9 @@ def prepare(css, nodes, width, palette=None, margins=None, columns=None, *, root
     budget = 65536
     ranked = sorted(merged,key=priority)
     chosen = set(ranked[:cap])
-    if len(chosen)==cap and backgrounds:
+    if len(chosen)==cap:
         # Never evict display:none or visibility. Only trade isolated
-        # inline hints for a surface and its grid tracks.
+        # inline hints for surfaces, grid containers and their tracks.
         slots = [sel for sel in ranked[:cap] if inline_hint(merged[sel][1])
                  and sel not in positions and sel not in backgrounds]
         boxes = {sel.rsplit(" ",1)[-1] for sel in chosen
@@ -1049,11 +1049,11 @@ def prepare(css, nodes, width, palette=None, margins=None, columns=None, *, root
                 break
             if sel not in merged and color.startswith("#") and sel.rsplit(" ",1)[-1] in boxes:
                 surfaces.append(sel)
-        if surfaces:
+        if slots:
             room = budget - sum(len(encode(s,merged[s][1])) for s in chosen)
-            tracks = (s for s in ranked[cap:] if len(merged[s][1])==1
-                      and "grid-template-columns" in merged[s][1] and s not in positions)
-            for sel in surfaces + list(islice(tracks,len(slots)-len(surfaces))):
+            grids = (s for s in ranked[cap:] if len(merged[s][1])==1 and s not in positions
+                     and (merged[s][1].get("display")=="grid" or "grid-template-columns" in merged[s][1]))
+            for sel in surfaces + list(islice(grids,len(slots)-len(surfaces))):
                 if sel not in merged:
                     index,color = backgrounds.pop(sel)
                     merged[sel] = index,{"background-color":color}
