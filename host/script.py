@@ -228,6 +228,20 @@ def _decoded_source(ref, value, integrity):
     return value if isinstance(value,str) else None
 
 
+def _direct_classic(tree, address, attrs):
+    # Avoid base-dependent resolution in the locked realm. No credentials,
+    # redirects, modules or cross-origin loads, even with a matching nonce.
+    src = attrs["src"]
+    if (tree.has_base or not src.startswith(("/", "https://")) or src.startswith("//")
+            or src != src.strip() or any(ord(c)<32 or ord(c)==127 for c in src)
+            or attrs.get("crossorigin","").lower() not in ("","anonymous")):
+        return False
+    try:
+        return origin(urljoin(tree.base,src)) == origin(address)
+    except ValueError:
+        return False
+
+
 def scripts(tree, address, mode, cafile, jar=None, *, policy=None, observations=None, startup=None,
             engine=None, allow_external=True):
     planned = []
@@ -249,8 +263,9 @@ def scripts(tree, address, mode, cafile, jar=None, *, policy=None, observations=
         if policy is not None:
             if tag!="script" or ref in tree.ineligible_nonces:
                 continue
-            if policy.locked_sinks and ("src" in attrs or not policy.grants(attrs.get("nonce"))
-                    or attrs.get("type","").strip().lower() not in ("",*JS_MEDIA)):
+            if policy.locked_sinks and (not policy.grants(attrs.get("nonce"))
+                    or attrs.get("type","").strip().lower() not in ("",*JS_MEDIA)
+                    or ("src" in attrs and not _direct_classic(tree,address,attrs))):
                 continue
             if attrs.get("src") and attrs["src"].strip()==attrs["src"]:
                 try:
@@ -316,6 +331,8 @@ def scripts(tree, address, mode, cafile, jar=None, *, policy=None, observations=
     options = {"module_keys":module_keys, "module_ceiling":SCRIPT_FILE_BYTES,
                "expanded_keys":expanded_keys, "expanded_ceiling":SCRIPT_FILE_BYTES,
                "key_ceilings":key_ceilings}
+    if policy is not None and policy.locked_sinks:
+        options["direct_anonymous"] = True
     if anonymous_refs:
         options["anonymous_keys"] = anonymous_refs
     if source_refs:

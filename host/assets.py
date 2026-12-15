@@ -178,7 +178,7 @@ def assets(refs, base, page, mode, cafile, *, media, count, size, jar=None, prev
            observations=None, module_keys=(), module_ceiling=0, module_addresses=None,
            expanded_keys=(), expanded_ceiling=0, anonymous_keys=(), source_keys=(), url_policy=None,
            key_ceilings=None, aggregate_size=None, accepted_costs=None, expand=None,
-           dependency_keys=None):
+           dependency_keys=None, direct_anonymous=False):
     site = origin(page)
     # These sets grow only between joined rounds when ``expand`` discovers a
     # static module dependency. Workers therefore always see a stable view.
@@ -239,10 +239,10 @@ def assets(refs, base, page, mode, cafile, *, media, count, size, jar=None, prev
             limit = max(size,*(key_ceiling(key) for key in urls[url]))
             reply = fetch(url,mode,cafile,within=target,deadline=deadline,media_types=media,max_bytes=size if share else limit,_batch=tls,
                           _pool=connections, **({"raw_body":True} if raw else {}),
-                          **({"jar":jar} if jar and target==site else {}),
+                          **({"jar":jar} if jar and target==site and not direct_anonymous else {}),
                           **({"url_policy":url_policy} if constrained and url_policy else {}),
                           **({"resource_origin":site} if target!=site else {}),
-                          **({"allow_redirects":False} if any(key in dependency_keys for key in urls[url]) else {}),
+                          **({"allow_redirects":False} if direct_anonymous or any(key in dependency_keys for key in urls[url]) else {}),
                           **({"_budget":share,"_ceiling":limit} if share else {}))
             if row is not None:
                 row["status"] = reply.status

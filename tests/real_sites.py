@@ -556,6 +556,8 @@ def media_entry(url):
                     script_commands=session.realm.source_count if session.realm else 0,
                     parser_nonce_scripts=session.realm.nonce_count if session.realm else None,
                     failed_commands=session.realm.failed_sources if session.realm else [],
+                    failures=session.realm.failed_source_details if session.realm else [],
+                    script_ok=sum(r.get("status")==200 for r in session.script_loads),
                     javascript=page["javascript"], errors=page["scriptErrors"],
                     scripts=len(scripts), nonce_scripts=sum(bool(a.get("nonce")) for a in scripts),
                     script_requests=len(session.script_loads), script_limit=bool(session.script_source_limit),
