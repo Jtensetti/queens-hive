@@ -184,6 +184,76 @@ def capture_thumbnails(Session, rows):
                 film.assert_not_called()
     except Exception as exc:
         row["failure"] = type(exc).__name__
+        return
+    capture_pictures(Session,rows,url,still.body)
+
+
+def capture_pictures(Session, rows, url, png):
+    """Compare art direction with a direct img and the view restored by Back."""
+    from transport import Reply
+
+    picture = """<picture>
+        <source type="image/unknown" srcset="unknown.xyz">
+        <source media="(max-width: 600px)" srcset="portrait.png" width="120">
+        <source media="(min-width: 900px)" type="image/png" width="300"
+                sizes="50vw" srcset="medium.png 640w, large.png 960w">
+        <img src="fallback.png" width="160" alt="Play"></picture>"""
+    markup = """<a href="watch">%s</a>
+        <video hidden controls src="movie.mp4" poster="poster.png"></video>
+        <script>
+        const card=document.querySelector("a"), film=document.querySelector("video");
+        card.addEventListener("click", e=>{
+            e.preventDefault(); history.pushState({watch:1},"",card.href);
+            card.setAttribute("hidden",""); film.removeAttribute("hidden");
+        });
+        window.addEventListener("popstate",()=>{
+            film.setAttribute("hidden",""); card.removeAttribute("hidden");
+        });
+        </script>"""
+
+    for width,name,size in ((390,"portrait.png",120),(760,"fallback.png",160),
+                            (1024,"medium.png",300),(1440,"large.png",300)):
+        row = dict(name=f"picture-{width}",kind="offline-fixture",width=width,captured=False)
+        rows.append(row)
+        def capture_stage(stage,session,page):
+            output = dict(name=f"picture-{width}{stage}")
+            snapshot(output,session,page,width)
+            if output.get("failure") or page["scriptErrors"] or session.listener_errors:
+                raise ValueError("Invalid picture frame")
+            return (OUT / (output["name"]+".png")).read_bytes()
+        def render(content):
+            fetch.return_value = Reply(markup % content,url,"text/html","","","")
+            return Session(url,"compatible",BUNDLE/"hive-page",width=width,height=800)
+        def image(address,*args,**kwargs):
+            return Reply(png,address,"image/png","","","")
+        try:
+            with patch("browser.fetch") as fetch, patch("assets.fetch",side_effect=image) as load, patch("media.fetch") as film:
+                with closing(render(f'<img src="{name}" width="{size}" alt="Play">')) as direct:
+                    reference = capture_stage("-direct",direct,direct.render())
+                load.reset_mock()
+                with closing(render(picture)) as session:
+                    page = session.render()
+                    row["same_png"] = reference == capture_stage("",session,page)
+                    row["captured"] = True
+                    card, = [r for r in page["runs"] if r["kind"]=="image"]
+                    row["image"] = card["image"]
+                    row["width_px"] = card.get("mediaWidth")
+                    row["selected"] = (row["image"]==name and row["width_px"]==f"{size}px"
+                                       and name in page["images"] and card["href"]==url+"watch")
+                    watch = session.click(card["target"])
+                    capture_stage("-watch",session,watch)
+                    row["click"] = (watch["address"]==url+"watch" and "poster.png" in watch["images"] and
+                                    [r["videoURL"] for r in watch["runs"] if r.get("videoURL")]==[url+"movie.mp4"])
+                    back = session.traverse(-1)
+                    returned = capture_stage("-back",session,back)
+                    row["back"] = back["address"]==url and back["runs"]==page["runs"] and returned==reference
+                    row["requests_match"] = (fetch.call_count==2 and
+                        [c.args[0] for c in load.call_args_list]==[url+name,url+"poster.png"])
+                    film.assert_not_called()
+                    if not all(row[k] for k in ("same_png","selected","click","back","requests_match")):
+                        row["failure"] = "picture mismatch"
+        except Exception as exc:
+            row["failure"] = type(exc).__name__
 
 
 def main():

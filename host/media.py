@@ -4,13 +4,14 @@ import sys
 import time
 from urllib.parse import urljoin, urlsplit
 
+from styles import screen
 from transport import fetch, origin
 
 MAX_VIDEO = 32 * 1024 * 1024
 LABEL = "Spela video i helskärm"
 
 
-def candidates(tree, address, policies):
+def candidates(tree, address, policies, width=1280):
     # Until full CSP source expressions are supported, fail closed for restricted media.
     if any(d.strip().lower().split()[:1] in (["media-src"], ["default-src"], ["sandbox"])
            for rule in policies for d in rule.replace(",", ";").split(";")):
@@ -22,6 +23,10 @@ def candidates(tree, address, policies):
         options = [attrs] if "src" in attrs else (
             tree.dom[j][2] for j in tree.nodes[i]["children"] if tree.dom[j][1]=="source")
         for option in options:
+            if option is not attrs and (query := option.get("media","").strip()):
+                tree.responsive = True
+                if len(query)>2048 or not screen(query,width):
+                    continue
             src = option.get("src","").strip()
             mime = option.get("type","").split(";")[0].strip().lower()
             if not src or mime not in ("","video/mp4"):
