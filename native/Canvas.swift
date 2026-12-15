@@ -511,21 +511,21 @@ final class Canvas: NSView, NSTextFieldDelegate {
             switch r.kind {
             case "frame":
                 flush()
-                guard let key=r.frame, let child=childFrames[key],
+                guard let key = r.frame, let child = childFrames[key],
                       (1...8192).contains(child.width), (1...8192).contains(child.height) else { continue }
-                let frameWidth=min(measure,CGFloat(child.width)*scale)
-                let frameHeight=CGFloat(child.height)*scale
-                let box=CGRect(x:margin,y:y,width:max(1,frameWidth),height:max(1,frameHeight)).integral
-                let viewport=InertFrameView(frame:box)
-                viewport.drawsBackground=true; viewport.backgroundColor=.white
+                let frameWidth = min(measure, CGFloat(child.width) * scale)
+                let frameHeight = CGFloat(child.height) * scale
+                let box = CGRect(x:margin, y:y, width:max(1, frameWidth), height:max(1, frameHeight)).integral
+                let viewport = InertFrameView(frame:box)
+                viewport.drawsBackground = true; viewport.backgroundColor = .white
                 viewport.borderType = .noBorder
-                viewport.hasHorizontalScroller=false; viewport.hasVerticalScroller=false
-                let childCanvas=Canvas(frame:CGRect(origin:.zero,size:box.size))
-                viewport.documentView=childCanvas
+                viewport.hasHorizontalScroller = false; viewport.hasVerticalScroller = false
+                let childCanvas = Canvas(frame:CGRect(origin:.zero, size:box.size))
+                viewport.documentView = childCanvas
                 addSubview(viewport)
-                childCanvas.show(child.runs,images:child.images,scale:scale)
+                childCanvas.show(child.runs, images:child.images, scale:scale)
                 frameViews.append(viewport)
-                y=box.maxY+7*scale
+                y = box.maxY + 7 * scale
             case "toggle":
                 // Reserve one em inside the real paragraph. Core Text determines
                 // the button position, including wraps and responsive columns.
