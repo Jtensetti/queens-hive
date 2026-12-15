@@ -7,7 +7,7 @@ from time import monotonic
 from urllib.parse import urljoin
 
 from network_phase import network_phase
-from transport import context, decode_text, fetch, idle_usable, origin
+from transport import ResponseRejected, context, decode_text, fetch, idle_usable, origin
 from visuals import svg_paths
 
 IMAGES = ("image/png", "image/jpeg", "image/gif", "image/webp", "image/svg+xml")
@@ -73,7 +73,8 @@ class _ScriptBudget:
         with self.lock:
             available = min(ceiling-current,self.spare)
             if available < required-current:
-                raise ValueError("Script response exceeds the available budget.")
+                raise ResponseRejected("file-limit" if required > ceiling else "shared-limit",
+                                       "Script response exceeds the available budget.")
             grant = min(available,max(required-current,65536))
             self.spare -= grant
             return current+grant
@@ -133,7 +134,8 @@ class _OrderedScriptBudget:
                 self.condition.wait(remaining)
             available = min(ceiling-current,self.spare)
             if available < required-current:
-                raise ValueError("Script response exceeds the available budget.")
+                raise ResponseRejected("file-limit" if required > ceiling else "shared-limit",
+                                       "Script response exceeds the available budget.")
             grant = min(available,max(required-current,65536))
             self.spare -= grant
             return current+grant

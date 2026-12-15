@@ -18,6 +18,13 @@ GROUPS = {
 }
 
 
+class ResponseRejected(ValueError):
+    """Fixed rejection phase for diagnostics, independent of server text."""
+    def __init__(self, phase, message):
+        super().__init__(message)
+        self.phase = phase
+
+
 class RedirectError(ValueError):
     """Keep only the reason and hop count, never a Location or cookie."""
     def __init__(self, reason, count):
@@ -352,7 +359,7 @@ def fetch(address, mode, cafile=None, *, media_types=("text/html", "text/plain")
                 jar.accept(address, response.headers)
             if response.status in (301, 302, 303, 307, 308):
                 if not allow_redirects:
-                    raise ValueError("Redirect is not allowed for this request.")
+                    raise ResponseRejected("redirect", "Redirect is not allowed for this request.")
                 selected = tuple((name.lower(),value) for name,value in response.headers.raw_items()
                                  if name.lower().startswith("access-control-allow-"))
                 if cors_cross and not _cors_origin_allowed(selected,document):
@@ -378,14 +385,14 @@ def fetch(address, mode, cafile=None, *, media_types=("text/html", "text/plain")
             if cors_cross and not _cors_origin_allowed(selected,document):
                 raise ValueError("CORS response was refused.")
             if response.status >= 400 and not fetch_api and not (show_denial and response.status in (403,429)):
-                raise ValueError(f"Server returned HTTP {response.status}.")
+                raise ResponseRejected("status", f"Server returned HTTP {response.status}.")
             if resource_origin is not None and origin(address)!=resource_origin:
                 policies = response.headers.get_all("Cross-Origin-Resource-Policy", [])
                 if policies and (len(policies)!=1 or policies[0].strip().lower()!="cross-origin"):
                     raise ValueError("Cross-origin resource policy blocks the response.")
             media = response.headers.get_content_type()
             if media not in media_types and "*/*" not in media_types:
-                raise ValueError(f"Unsupported content type: {media}.")
+                raise ResponseRejected("media-type", f"Unsupported content type: {media}.")
             policies = tuple(response.headers.get_all("Content-Security-Policy", []))
             frame_options = tuple(response.headers.get_all("X-Frame-Options", []))
             # A trusted host policy can reject the final response from headers
@@ -396,10 +403,10 @@ def fetch(address, mode, cafile=None, *, media_types=("text/html", "text/plain")
                 raise PermissionError("Response policy blocks this resource.")
             encoding = response.getheader("Content-Encoding", "identity").lower().strip()
             if encoding not in ("identity","gzip","deflate"):
-                raise ValueError("Unsupported content encoding.")
+                raise ResponseRejected("encoding", "Unsupported content encoding.")
             if response.length is not None and response.length > max_bytes:
                 if _budget is None or response.length>_ceiling:
-                    raise ValueError("Response exceeds the size limit.")
+                    raise ResponseRejected("file-limit", "Response exceeds the size limit.")
                 max_bytes = _budget.grow(max_bytes,_ceiling,response.length)
             chunks = bytearray()
             while len(chunks) <= max_bytes:
@@ -432,9 +439,9 @@ def fetch(address, mode, cafile=None, *, media_types=("text/html", "text/plain")
                     break
                 chunks.extend(part)
             if response.length:
-                raise ValueError("Incomplete HTTP response.")
+                raise ResponseRejected("incomplete", "Incomplete HTTP response.")
             if len(chunks) > max_bytes:
-                raise ValueError("Response exceeds the size limit.")
+                raise ResponseRejected("file-limit", "Response exceeds the size limit.")
             data = bytes(chunks)
             if deadline is not None:
                 _fetch_timeout(deadline)
@@ -453,9 +460,9 @@ def fetch(address, mode, cafile=None, *, media_types=("text/html", "text/plain")
                         data += probe
                         data += unpack.decompress(unpack.unconsumed_tail,max_bytes-len(data))
                 except zlib.error as exc:
-                    raise ValueError("Invalid compressed response.") from exc
+                    raise ResponseRejected("compressed", "Invalid compressed response.") from exc
                 if len(data)>max_bytes or not unpack.eof or unpack.unused_data:
-                    raise ValueError("Compressed response exceeds the limit or is incomplete.")
+                    raise ResponseRejected("compressed", "Compressed response exceeds the limit or is incomplete.")
             if deadline is not None:
                 _fetch_timeout(deadline)
             if (media.startswith("image/") or media=="video/mp4") and "*/*" not in media_types:

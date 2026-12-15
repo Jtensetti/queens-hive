@@ -41,3 +41,32 @@ class PublicBatch(unittest.TestCase):
         self.assertEqual(row["network_phase"],"headers")
         self.assertNotIn("secret",repr(row))
         request.assert_called_once()
+
+    def test_asset_rejections_keep_only_the_phase(self):
+        from assets import assets, JS_MEDIA
+        from network_phase import network_phase
+        from test_script_integrity import response
+        from transport import ResponseRejected
+
+        base = "https://library.test/"
+        def observe(expected, body=b"private", known=False, limit=8, **options):
+            record = response(body, **options)
+            if known:
+                record[1].length = len(body)
+            rows = []
+            with patch("assets.context",return_value=object()), patch("transport._exchange",return_value=record):
+                loaded = assets([(1,"/private")],base,base,"compatible",None,media=JS_MEDIA,
+                                count=1,size=4,expanded_keys={1},expanded_ceiling=limit,observations=rows)
+            self.assertEqual(loaded, {})
+            self.assertEqual(len(rows), 1)
+            self.assertEqual(rows[0]["network_phase"], expected)
+            self.assertNotIn("private",repr(rows))
+
+        for known in [False, True]:
+            observe("shared-limit",known=known)
+            observe("file-limit",known=known,limit=4)
+        observe("media-type",media="text/private")
+        observe("status",status=403)
+        observe("encoding",encoding="private")
+        observe("compressed",encoding="gzip",body=b"bad")
+        self.assertEqual(network_phase(ResponseRejected("private","private")), "unknown")
