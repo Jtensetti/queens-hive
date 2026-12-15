@@ -9,6 +9,7 @@ import html
 from http.client import HTTPException
 from time import monotonic, monotonic_ns, sleep, time_ns
 import json
+import os
 from pathlib import Path
 import subprocess
 import sys
@@ -90,6 +91,33 @@ _FRAME_POLICY_COUNT = 32
 _FRAME_POLICY_BYTES = 64 * 1024
 _FRAME_PAINT_WIRE = 1024 * 1024
 _FRAME_PAINT_RUNS = 36_000
+_LAYOUT_SECONDS = 15
+_LAYOUT_INPUT_PRIME_SECONDS = .01
+
+
+def _prime_renderer_input(process,payload,deadline):
+    """Feed what fits without letting an unresponsive renderer block the host."""
+    data = memoryview(payload.encode("utf-8"))
+    descriptor = process.stdin.fileno()
+    os.set_blocking(descriptor,False)
+    prime_deadline = min(deadline,monotonic()+_LAYOUT_INPUT_PRIME_SECONDS)
+    while data and monotonic()<prime_deadline:
+        try:
+            written = os.write(descriptor,data)
+        except BlockingIOError:
+            break
+        except BrokenPipeError:
+            process.stdin.close()
+            process.stdin = None
+            return None
+        if written<=0:
+            break
+        data = data[written:]
+    if not data:
+        process.stdin.close()
+        process.stdin = None
+        return None
+    return data.tobytes()
 
 
 class FrameContext:
@@ -1111,13 +1139,11 @@ class Session:
             # keeps page data in a pipe and avoids a temporary executor thread.
             # Keep the one-shot processes separate: their models, node
             # namespaces and failure domains must never merge.
-            started = monotonic()
+            deadline = monotonic()+_LAYOUT_SECONDS
             pending = subprocess.Popen([self.engine],stdin=subprocess.PIPE,stdout=subprocess.PIPE,
-                                       stderr=subprocess.PIPE,text=True,encoding="utf-8")
+                                       stderr=subprocess.PIPE)
             try:
-                pending.stdin.write(payload)
-                pending.stdin.close()
-                pending.stdin = None
+                remaining_input = _prime_renderer_input(pending,payload,deadline)
             except BaseException:
                 pending.kill()
                 pending.communicate()
@@ -1126,13 +1152,15 @@ class Session:
                 prepared_surface = self._frame_paint(store=False)
             except (OSError,ValueError,RecursionError,subprocess.TimeoutExpired) as exc:
                 prepared_error = exc
-            remaining = max(.001,15-(monotonic()-started))
+            remaining = max(.001,deadline-monotonic())
             try:
-                stdout,stderr = pending.communicate(timeout=remaining)
+                stdout,stderr = pending.communicate(input=remaining_input,timeout=remaining)
             except subprocess.TimeoutExpired:
                 pending.kill()
                 pending.communicate()
                 raise
+            stdout = stdout.decode("utf-8","replace")
+            stderr = stderr.decode("utf-8","replace")
             process = subprocess.CompletedProcess(
                 pending.args,pending.returncode,stdout,stderr)
             if process.returncode:
@@ -1141,7 +1169,7 @@ class Session:
             self.layout_cache = (style_key,wire) if self.realm is not None and len(wire)<=1024*1024 else None
         else:
             process = subprocess.run([self.engine],input=payload or json.dumps(model,ensure_ascii=False),capture_output=True,
-                                     text=True,encoding="utf-8",timeout=15)
+                                     text=True,encoding="utf-8",timeout=_LAYOUT_SECONDS)
             if process.returncode:
                 raise ValueError("Bee kunde inte rendera dokumentet. " + process.stderr[:200])
             wire = process.stdout

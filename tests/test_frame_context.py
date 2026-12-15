@@ -4,12 +4,13 @@ import json
 from pathlib import Path
 import subprocess
 import sys
+from time import monotonic
 import unittest
 from unittest.mock import patch
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0,str(ROOT/"host"))
-from browser import Session
+from browser import Session, _prime_renderer_input
 from transport import Reply
 
 ENGINE = Path(os.environ.get("HIVE_ENGINE",ROOT/".build/hive-page"))
@@ -41,6 +42,42 @@ class FrameContexts(unittest.TestCase):
             session = Session(SITE,"strict",ENGINE)
         self.addCleanup(session.close)
         return session,calls
+
+    def test_parent_input_priming_does_not_block_on_a_stalled_renderer(self):
+        process = subprocess.Popen(
+            [sys.executable,"-c","import time;time.sleep(60)"],
+            stdin=subprocess.PIPE,stdout=subprocess.PIPE,stderr=subprocess.PIPE)
+        started = monotonic()
+        try:
+            remaining = _prime_renderer_input(process,"x"*(2*1024*1024),started+.05)
+            self.assertIsNotNone(remaining)
+            self.assertGreater(len(remaining),0)
+            self.assertLess(monotonic()-started,.5)
+        finally:
+            process.kill()
+            process.communicate()
+
+    def test_stalled_parent_renderer_is_killed_within_the_shared_deadline(self):
+        child = Reply("<p>bounded child</p>",FRAME,"text/html","","","")
+        session,_ = self.open('<iframe src="/frame"></iframe><p>parent</p><script>0</script>',[child])
+        original_popen = subprocess.Popen
+        parent = []
+
+        def stalled_parent(args,*rest,**kwargs):
+            if not parent:
+                process = original_popen(
+                    [sys.executable,"-c","import time;time.sleep(60)"],*rest,**kwargs)
+                parent.append(process)
+                return process
+            return original_popen(args,*rest,**kwargs)
+
+        with patch("browser._LAYOUT_SECONDS",.05), \
+             patch("browser.subprocess.Popen",side_effect=stalled_parent):
+            with self.assertRaises(subprocess.TimeoutExpired):
+                session.render()
+
+        self.assertIsNotNone(parent[0].poll())
+        self.assertIsNone(session.child_frame.paint_surface)
 
     def test_child_gets_own_realm_and_parent_load_fires_once(self):
         parent = """<body data-loaded="0"><iframe id="child" src="/frame"></iframe>
