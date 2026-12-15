@@ -69,6 +69,39 @@ class PerformanceClock(unittest.TestCase):
         self.assertEqual(later,origin)
         self.assertGreaterEqual(elapsed,first+34)
 
+    def test_legacy_navigation_timing_has_bounded_real_phases(self):
+        page = self.page("""
+            const timing=performance.timing, initial=[
+                timing instanceof PerformanceTiming,
+                Object.prototype.toString.call(timing)==="[object PerformanceTiming]",
+                timing.navigationStart===performance.timeOrigin,
+                Number.isInteger(timing.responseStart) && timing.responseStart>=timing.navigationStart,
+                Number.isInteger(timing.responseEnd) && timing.responseEnd>=timing.responseStart,
+                timing.domLoading>=timing.responseEnd,
+                timing.domInteractive===0 && timing.domComplete===0 && timing.loadEventEnd===0,
+                PerformanceTiming.length===0
+            ];
+            // This is the general legacy access pattern used by early page
+            // bootstrap code. It must not fail before the page can construct UI.
+            const start=window.performance ? window.performance.timing.responseStart : null;
+            setTimeout(()=>{
+                const values=timing.toJSON();
+                const ordered=values.domLoading<=values.domInteractive &&
+                    values.domInteractive<=values.domContentLoadedEventStart &&
+                    values.domContentLoadedEventStart<=values.domContentLoadedEventEnd &&
+                    values.domContentLoadedEventEnd<=values.domComplete &&
+                    values.domComplete<=values.loadEventStart &&
+                    values.loadEventStart<=values.loadEventEnd;
+                let illegal=0;
+                for (const run of [()=>new PerformanceTiming(),()=>timing.toJSON.call({}),
+                    ()=>Object.getOwnPropertyDescriptor(PerformanceTiming.prototype,"responseStart").get.call({})]) {
+                    try { run(); } catch(e) { illegal+=e instanceof TypeError; }
+                }
+                document.title=JSON.stringify([...initial,start===timing.responseStart,ordered,illegal===3]);
+            },0);
+        """,delay=0.035)
+        self.assertEqual(json.loads(page.render()["title"]),[True]*11)
+
     def test_first_script_counts_time_spent_transferring_the_tree(self):
         exchange = Realm.exchange
         def delayed_exchange(realm, value, kind):

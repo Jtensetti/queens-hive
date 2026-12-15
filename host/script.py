@@ -660,7 +660,8 @@ def scripts(tree, address, mode, cafile, jar=None, *, policy=None, observations=
 class Realm:
     def __init__(self, engine, address, tree, sources, width=1280, *, restricted=False,
                  storage=None, height=800, defer_ready=False, navigation_start=None,
-                 framed=False, style_elements=True, style_attributes=True):
+                 framed=False, style_elements=True, style_attributes=True,
+                 response_ages=(0,0)):
         command = [Path(engine).with_name("crownboard-js")]
         if restricted:
             command.append("--restrict-codegen")
@@ -706,7 +707,9 @@ class Realm:
                 # Sample after DOM transfer and before the first script. Only
                 # share an epoch and a coarse age, never the host clock value.
                 epoch, start = navigation_start
-                self.command({"op":"timing", "epoch":epoch, "age":(monotonic_ns()-start)//1_000_000})
+                response_start,response_end=response_ages
+                self.command({"op":"timing", "epoch":epoch, "age":(monotonic_ns()-start)//1_000_000,
+                              "responseStart":response_start,"responseEnd":response_end})
             # Register only modules that passed all tag, policy, integrity and
             # size checks. Register before executing so either tag order works.
             paths = getattr(sources,"module_paths",{})

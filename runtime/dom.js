@@ -3095,6 +3095,9 @@
         "fetchStart domainLookupStart domainLookupEnd connectStart connectEnd secureConnectionStart "+
         "requestStart responseStart responseEnd domLoading domInteractive domContentLoadedEventStart "+
         "domContentLoadedEventEnd domComplete loadEventStart loadEventEnd").split(" "));
+    const legacyValues=Object.create(null);
+    for (const name of legacyTiming) legacyValues[name]=0;
+    let legacyTimeline;
     function timingName(value) {
         const name=tokenString(value);
         if (name.length>8192) throw new DOMException("Timing name too long","QuotaExceededError");
@@ -3152,6 +3155,22 @@
             return data.detail;
         }
     }
+    class PerformanceTiming {
+        constructor() { throw new TypeError("Illegal constructor"); }
+        toJSON() {
+            if (this!==legacyTimeline) throw new TypeError("Illegal invocation");
+            const result={};
+            for (const name of legacyTiming) result[name]=legacyValues[name];
+            return result;
+        }
+    }
+    for (const name of legacyTiming) Object.defineProperty(PerformanceTiming.prototype,name,{
+        enumerable:true,configurable:true,
+        get() {
+            if (this!==legacyTimeline) throw new TypeError("Illegal invocation");
+            return legacyValues[name];
+        }
+    });
     function timingCost(value,seen) {
         if (typeof value==="string") return value.length+8;
         if (value===null || typeof value!=="object" || seen.has(value)) return 8;
@@ -3195,6 +3214,10 @@
     }
     class Performance extends EventTarget {
         constructor() { throw new TypeError("Illegal constructor"); }
+        get timing() {
+            if (this!==timeline) throw new TypeError("Illegal invocation");
+            return legacyTimeline;
+        }
         get timeOrigin() {
             if (this!==timeline) throw new TypeError("Illegal invocation");
             return epoch;
@@ -3254,7 +3277,8 @@
         }
     }
     const timeline=Object.create(Performance.prototype);
-    for (const ctor of [Performance,PerformanceEntry,PerformanceMark,PerformanceMeasure]) {
+    legacyTimeline=Object.create(PerformanceTiming.prototype);
+    for (const ctor of [Performance,PerformanceEntry,PerformanceMark,PerformanceMeasure,PerformanceTiming]) {
         for (const key of Object.getOwnPropertyNames(ctor.prototype))
             if (key!=="constructor") Object.defineProperty(ctor.prototype,key,{enumerable:true});
         Object.defineProperty(ctor.prototype,Symbol.toStringTag,{value:ctor.name,configurable:true});
@@ -3527,8 +3551,16 @@
             return true;
         }
         case "timing":
+            if (!Number.isSafeInteger(message.epoch) || !Number.isSafeInteger(message.age) ||
+                !Number.isSafeInteger(message.responseStart) || !Number.isSafeInteger(message.responseEnd) ||
+                message.epoch<=0 || message.age<0 || message.responseStart<0 ||
+                message.responseEnd<message.responseStart || message.responseEnd>message.age) return false;
             epoch=message.epoch;
             originTime=clock()-message.age;
+            legacyValues.navigationStart=legacyValues.fetchStart=epoch;
+            legacyValues.responseStart=epoch+message.responseStart;
+            legacyValues.responseEnd=epoch+message.responseEnd;
+            legacyValues.domLoading=epoch+message.age;
             return true;
         case "currentScript": {
             if (message.node===null) { activeScript=null; return true; }
@@ -3722,29 +3754,44 @@
             if (readyPhase>=1) return true;
             readyPhase=1;
             document.readyState="interactive";
+            legacyValues.domInteractive=epoch+elapsedTime();
+            legacyValues.domContentLoadedEventStart=epoch+elapsedTime();
             document.dispatchEvent(new Event("DOMContentLoaded",{bubbles:true}));
+            legacyValues.domContentLoadedEventEnd=epoch+elapsedTime();
             return true;
         case "complete":
             if (readyPhase===0) {
                 readyPhase=1;
                 document.readyState="interactive";
+                legacyValues.domInteractive=epoch+elapsedTime();
+                legacyValues.domContentLoadedEventStart=epoch+elapsedTime();
                 document.dispatchEvent(new Event("DOMContentLoaded",{bubbles:true}));
+                legacyValues.domContentLoadedEventEnd=epoch+elapsedTime();
             }
             if (readyPhase>=2) return true;
             readyPhase=2;
             document.readyState="complete";
+            legacyValues.domComplete=epoch+elapsedTime();
+            legacyValues.loadEventStart=epoch+elapsedTime();
             globalThis.dispatchEvent(new Event("load"));
+            legacyValues.loadEventEnd=epoch+elapsedTime();
             return true;
         case "ready":
             if (readyPhase===0) {
                 readyPhase=1;
                 document.readyState="interactive";
+                legacyValues.domInteractive=epoch+elapsedTime();
+                legacyValues.domContentLoadedEventStart=epoch+elapsedTime();
                 document.dispatchEvent(new Event("DOMContentLoaded",{bubbles:true}));
+                legacyValues.domContentLoadedEventEnd=epoch+elapsedTime();
             }
             if (readyPhase<2) {
                 readyPhase=2;
                 document.readyState="complete";
+                legacyValues.domComplete=epoch+elapsedTime();
+                legacyValues.loadEventStart=epoch+elapsedTime();
                 globalThis.dispatchEvent(new Event("load"));
+                legacyValues.loadEventEnd=epoch+elapsedTime();
             }
             return true;
         case "commitSearch": {

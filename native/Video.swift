@@ -105,6 +105,8 @@ final class VideoPlayerController: NSObject, NSWindowDelegate {
     private var controlsBottom: NSLayoutConstraint!
     private let message = NSTextField(labelWithString: "")
     private let stamp = NSTextField(labelWithString: "0:00")
+    private let compactClock = NSStackView()
+    private let compactStamp = NSTextField(labelWithString: "")
     private lazy var timeline = NSSlider(value: 0, minValue: 0, maxValue: 1, target: self, action: #selector(scrub))
     private lazy var play = button("play.fill", "Spela", #selector(toggle))
     private lazy var audio = button("speaker.wave.2.fill", "Stäng av ljud", #selector(mute))
@@ -160,23 +162,30 @@ final class VideoPlayerController: NSObject, NSWindowDelegate {
         stamp.font = .monospacedDigitSystemFont(ofSize: 13, weight: .medium)
         stamp.textColor = .white
         stamp.setContentHuggingPriority(.required, for: .horizontal)
+        compactClock.identifier = NSUserInterfaceItemIdentifier("QueenHiveCompactClock")
+        compactStamp.font = .monospacedDigitSystemFont(ofSize: 12, weight: .medium)
+        compactStamp.textColor = .white
+        compactStamp.setAccessibilityElement(false)
+        compactClock.edgeInsets = NSEdgeInsets(top: 4, left: 8, bottom: 4, right: 8)
+        compactClock.addArrangedSubview(compactStamp)
+        compactClock.isHidden = true
         bar.addArrangedSubview(button("gobackward.10", "Spola tillbaka 10 sekunder", #selector(back)))
         bar.addArrangedSubview(play)
         bar.addArrangedSubview(button("goforward.10", "Spola fram 10 sekunder", #selector(forwardTen)))
         bar.addArrangedSubview(timeline)
         bar.addArrangedSubview(stamp)
         bar.addArrangedSubview(audio)
-        for view in [bar, exit, expand] as [NSView] {
+        for view in [bar, exit, expand, compactClock] as [NSView] {
             view.wantsLayer = true
             view.layer?.backgroundColor = NSColor(white: 0.09, alpha: 0.87).cgColor
-            view.layer?.cornerRadius = 22
+            view.layer?.cornerRadius = view === compactClock ? 12 : 22
         }
         message.font = .systemFont(ofSize: 17, weight: .medium)
         message.textColor = .white
         message.alignment = .center
         message.lineBreakMode = .byWordWrapping
         message.maximumNumberOfLines = 2
-        for view in [image, bar, exit, expand, message] as [NSView] {
+        for view in [image, bar, exit, expand, compactClock, message] as [NSView] {
             view.translatesAutoresizingMaskIntoConstraints = false
             root.addSubview(view)
         }
@@ -193,6 +202,8 @@ final class VideoPlayerController: NSObject, NSWindowDelegate {
             exitTop,
             expand.leadingAnchor.constraint(equalTo: root.leadingAnchor, constant: 8),
             expand.topAnchor.constraint(equalTo: exit.topAnchor),
+            compactClock.centerXAnchor.constraint(equalTo: root.centerXAnchor),
+            compactClock.centerYAnchor.constraint(equalTo: exit.centerYAnchor),
             controlsBottom,
             bar.centerXAnchor.constraint(equalTo: root.centerXAnchor),
             width, bar.widthAnchor.constraint(lessThanOrEqualTo: root.widthAnchor, constant: -16),
@@ -216,6 +227,7 @@ final class VideoPlayerController: NSObject, NSWindowDelegate {
         for width in transportWidths { width.constant = buttonWidth }
         surface.frame = frame
         surface.bounds = CGRect(x:0, y:0, width:frame.width * scale, height:frame.height * scale)
+        updateClock()
     }
 
     private func showInline(in host: NSView) {
@@ -346,8 +358,25 @@ final class VideoPlayerController: NSObject, NSWindowDelegate {
     fileprivate func reveal() {
         lastInput = ProcessInfo.processInfo.systemUptime
         bar.isHidden = !message.isHidden
+        compactClock.isHidden = bar.isHidden || !stamp.isHidden
         exit.isHidden = false
         expand.isHidden = inlineHost == nil || file == nil
+    }
+
+    private func updateClock() {
+        let elapsed = LocalMovie.clock(timeline.doubleValue)
+        let time = elapsed + " / " + LocalMovie.clock(timeline.maxValue)
+        if stamp.stringValue != time {
+            stamp.stringValue = time
+            timeline.setAccessibilityValueDescription(time)
+        }
+        compactClock.isHidden = bar.isHidden || !stamp.isHidden
+        guard stamp.isHidden, let font = compactStamp.font else { return }
+        // Keep the seek strip intact and leave both 44 pt corner buttons clear.
+        let width = (time as NSString).size(withAttributes: [.font: font]).width
+        let available = surface.bounds.width - 2 * (8 + 44 + 4) - 16
+        let value = width <= available ? time : elapsed
+        if compactStamp.stringValue != value { compactStamp.stringValue = value }
     }
 
     @objc private func tick() {
@@ -370,15 +399,15 @@ final class VideoPlayerController: NSObject, NSWindowDelegate {
         if timeline.cell?.isHighlighted != true {
             timeline.maxValue = duration
             timeline.doubleValue = current
-            stamp.stringValue = LocalMovie.clock(current) + " / " + LocalMovie.clock(duration)
-            timeline.setAccessibilityValueDescription(stamp.stringValue)
         }
+        updateClock()
         let point = surface.convert(active.mouseLocationOutsideOfEventStream, from:nil)
         let hide = playing && now - lastInput > 2.8 && active.firstResponder === surface &&
                    !NSWorkspace.shared.isVoiceOverEnabled && !bar.frame.contains(point) && !exit.frame.contains(point)
                    && (inlineHost == nil || !expand.frame.contains(point))
         if hide != bar.isHidden {
             bar.isHidden = hide
+            compactClock.isHidden = hide || !stamp.isHidden
             exit.isHidden = hide
             expand.isHidden = hide || inlineHost == nil
         }
@@ -445,6 +474,7 @@ final class VideoPlayerController: NSObject, NSWindowDelegate {
     @objc private func failed() {
         cleanup()
         bar.isHidden = true
+        compactClock.isHidden = true
         exit.isHidden = false
         expand.isHidden = true
         message.stringValue = "Videon kunde inte spelas. Stäng med Esc."

@@ -347,6 +347,7 @@ class Session:
         self._layout_sent = []
         self.status = "none"
         self.http_status = 200
+        self.response_start_age = self.response_end_age = 0
         if self.local:
             source = (resources / LOCAL[address]).read_text(encoding="utf-8")
             self.security, policy = "Lokal sida", False
@@ -355,6 +356,11 @@ class Session:
             if form_origin is not None:
                 options["form_origin"] = form_origin
             reply = fetch(address, mode, cafile=cafile, navigation=True, _initial=initial, **options)
+            response_end = monotonic_ns()
+            response_start = reply.response_start_ns or response_end
+            nav_start = self.navigation_start[1]
+            self.response_start_age = max(0,(response_start-nav_start)//1_000_000)
+            self.response_end_age = max(self.response_start_age,(response_end-nav_start)//1_000_000)
             self.http_status = reply.status
             source, address = reply.body, reply.address
             if reply.media == "text/plain":
@@ -429,7 +435,8 @@ class Session:
             try:
                 self.realm = Realm(engine, address, self.tree, sources,self.width,restricted=self.has_csp,
                                    height=self.height,storage=self.storage_seed(),defer_ready=True,
-                                   navigation_start=self.navigation_start)
+                                   navigation_start=self.navigation_start,
+                                   response_ages=(self.response_start_age,self.response_end_age))
                 if locked_policy:
                     self.nonce_policy = locked_policy
                     self.blocked = False
@@ -502,7 +509,8 @@ class Session:
             raise ValueError("Skriptet är för stort.")
         if self.realm is None:
             self.realm = Realm(self.engine,self.address,self.tree,[],self.width,height=self.height,
-                               storage=self.storage_seed(),navigation_start=self.navigation_start)
+                               storage=self.storage_seed(),navigation_start=self.navigation_start,
+                               response_ages=(self.response_start_age,self.response_end_age))
         try:
             self._sync_layout_styles()
             self.sync_scroll(scroll_y)

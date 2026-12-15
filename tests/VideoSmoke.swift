@@ -268,6 +268,24 @@ struct VideoSmoke {
             precondition(surface.bounds.contains(controls.frame) && timeline.frame.width >= minSeekWidth,
                          "Player \(surface.bounds), strip \(controls.frame), seek \(timeline.frame)")
             precondition(buttons.count == 4 && buttons.allSatisfy { !$0.isHidden && $0.frame.width >= 28 })
+            guard let clock = surface.subviews.first(where: { $0.identifier?.rawValue == "QueenHiveCompactClock" }) as? NSStackView,
+                  let label = clock.arrangedSubviews.first as? NSTextField else {
+                fatalError("Missing video time")
+            }
+            let compact = surface.bounds.width < 416
+            let stamp = controls.arrangedSubviews.compactMap({ $0 as? NSTextField }).first
+            precondition(clock.isHidden != compact && (stamp?.isHidden ?? true) == compact)
+            let elapsed = LocalMovie.clock(timeline.doubleValue)
+            if compact {
+                precondition(label.stringValue == elapsed + " / 0:25" || label.stringValue == elapsed)
+                precondition(clock.frame.width > 0 && surface.bounds.contains(clock.frame))
+                precondition(!clock.frame.intersects(controls.frame))
+                for button in surface.subviews.compactMap({ $0 as? NSButton }) {
+                    precondition(!clock.frame.intersects(button.frame))
+                }
+            } else {
+                precondition(stamp?.stringValue == elapsed + " / 0:25")
+            }
         }
         checkStrip(44)
         expand.performClick(nil)
@@ -281,6 +299,7 @@ struct VideoSmoke {
         precondition(layer.player === player && player.currentItem === item && player.rate == 0 && player.isMuted == muted)
         precondition(abs(player.currentTime().seconds - position) < 0.1 && fm.fileExists(atPath:file.path))
         try captureControls("inline-returned")
+        checkStrip(100)
         controller.updateInlineFrame(CGRect(x:10,y:10,width:204,height:115))
         try captureControls("inline-small")
         checkStrip(44)
