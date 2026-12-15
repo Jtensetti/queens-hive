@@ -1102,3 +1102,13 @@ De separata proven utan flikhistorik börjar på resultatsidan i Trelleborg och 
 Ett separat lokalt HTTPS-prov med två ursprung och bibehållen skriptgräns skilde mellan tre stopp. Två externa skript fick HTTP 200. Med 772 819 byte för tidigare beroenden fick komponentens 757 896 byte inte plats. Även vid en bytes överskridande uteblev dataanropet. Exakt vid 1 048 576 byte gav nekad förhandsförfrågan enbart OPTIONS. Ett tillåtet svar gav OPTIONS och POST samt en synlig artikellänk. Detta isolerar gränsen i ett syntetiskt prov. Lunds riktiga beroenden och serversvar återstår att verifiera.
 
 **Alla 19 krav är öppna.** Nästa sökprov ska köra den kompletta beroendekedjan inom dokumenterade gränser och följa två artiklar utan att kringgå CORS. För video återstår bland annat strömning, textning, spelning från sidans egna kontroller och mätningar på fysiska enheter. Referensserierna på samtliga plattformar saknas.
+
+### 15 december 2026 • betrodd navigation och dynamiska formulärresultat
+
+[Kandidat 0bd345a och rådata](results/navigation-search-0bd345a.json) lägger parseridentitet, angränsande DOM-insättning, dokumentordning, privata skärmmått och de vanligaste Location-tilldelningarna bakom samma isolerade gräns. Automatisk dokumentnavigation kan bara uppstå synkront under värdens verkliga klick. Uppstart, timer och Promise får ingen klickrättighet; värden kontrollerar HTTPS, credentials och längd på nytt. Formbunden dynamisk sökning binds till exakt verifierat fält. Ett tidigare same-name-formulär får därför inte ta över den andra frågan.
+
+CI 162 klarade 781 av 781 tester, 115 av 115 låsta URL-fall, jQuery och båda Mac-arkitekturerna. Lund gick från noll verifierade resultat till 9 dynamiska länkar, 2 säkra rubrikträffar, artikel, Bakåt, 6 säkra träffar för nästa fråga och en annan artikel. Trelleborg, Lund, Helsingborg och Ystad klarade hela resan, alltså 4 av 5 kommuner. Malmö fick timeout före TLS. Lunds andra fråga gav fyra lyssnarfel trots slutförd uppgift.
+
+Feed och Hacker News var 28,1 respektive 24,2 procent snabbare än den låsta Crownboard-referensen med identisk renderhash. MDN Grid var 27,1 procent långsammare och använde 14,8 procent mer toppminne. DOM-ID tog 380,5 ns mot Chrome 158:s 75,0 ns. DuckDuckGo klarade det låsta leverantörsflödet; Mojeek gav 403 och Qwant samt Google gav inga verifierade träffar.
+
+**Samtliga 19 slutkrav är fortsatt öppna.** Nästa nätkontroll ska skilja server- eller runnerblockering från adressfamiljsproblem för Malmö utan domänspecialfall. Därefter återstår Lunds fyra lyssnarfel, standardsenlig verifieringshjälp för Mojeek, MDN Grid och DOM-hotpathen samt aktuella kandidater för Windows, Linux, iOS, Android och F-Droid.

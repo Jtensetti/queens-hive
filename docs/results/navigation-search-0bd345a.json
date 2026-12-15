@@ -1,0 +1,74 @@
+{
+  "date": "2026-12-15",
+  "candidate": {
+    "branch": "ux/first-navigation",
+    "commit": "0bd345a17fe821c1d2c5d11a3de9723fc265c167",
+    "ciRun": 49516964077,
+    "ciNumber": 162,
+    "liveArtifact": 16867656783
+  },
+  "scope": {
+    "affectedRequirements": ["Q4", "Q5", "Q8", "Q10", "C3", "C4", "C6", "C8"],
+    "qualifiedRequirements": [],
+    "allNineteenRequirementsRemainOpen": true
+  },
+  "changes": [
+    "Parser script identity, insertAdjacentElement and Node.compareDocumentPosition",
+    "Read-only privacy-bounded screen dimensions",
+    "Trusted click navigation through location.href, location.assign, window.location and document.location",
+    "Exact query state in ordinary query strings and query-like fragments",
+    "Form-bound dynamic result verification with exact field binding"
+  ],
+  "verification": {
+    "localProjectTests": {"passed": 781, "total": 781},
+    "ciProjectTests": {"passed": 781, "total": 781},
+    "lockedWpt": {"passed": 115, "total": 115, "incomplete": 0},
+    "jquery": "3.7.1 passed",
+    "securityReview": "No blocking finding after exact-field decoy regression",
+    "macArchitectures": ["x86_64", "arm64"]
+  },
+  "municipalFlows": {
+    "complete": 4,
+    "total": 5,
+    "passed": ["Trelleborg", "Lund", "Helsingborg", "Ystad"],
+    "lund": {
+      "firstQuery": {"dynamicLinks": 9, "safeHeadingLinks": 2, "scriptErrors": 0, "listenerErrors": 0},
+      "backRestored": true,
+      "secondQuery": {"safeHeadingLinks": 6, "distinctArticle": true, "scriptErrors": 4, "listenerErrors": 4},
+      "network": "settings GET, search POST and log POST returned HTTP 200",
+      "receivedBytes": 91656
+    },
+    "failed": {
+      "Malmo": {"phase": "connect", "seconds": 10.25, "outcome": "TimeoutError"}
+    }
+  },
+  "searchProviders": {
+    "Mojeek": {"httpStatus": 403, "outcome": "verification_or_automation_block"},
+    "Qwant": {"httpStatus": 200, "links": 18, "outcome": "no_verified_result"},
+    "DuckDuckGo": {"httpStatus": 200, "links": 11, "outcome": "opened_and_returned"},
+    "Google": {"httpStatus": 200, "links": 1, "outcome": "no_verified_result"}
+  },
+  "performance": {
+    "feed": {"candidateMs": 51.848, "referenceMs": 72.083, "sameRender": true},
+    "hackerNews": {"candidateMs": 98.06, "referenceMs": 129.425, "sameRender": true},
+    "trelleborg": {"candidateMs": 138.412, "referenceMs": 193.072, "sameRender": false},
+    "mdnGrid": {"candidateMs": 11.678, "referenceMs": 9.189, "candidatePeakMiB": 7.773, "referencePeakMiB": 6.773, "sameRender": false},
+    "domId": {"crownboardNs": 380.5, "chrome158Ns": 75.0, "ratio": 5.07}
+  },
+  "macArtifacts": {
+    "fullscreenX86_64": 16869560530,
+    "fullscreenArm64": 16868588055,
+    "appX86_64": 16868607621,
+    "appArm64": 16869670438,
+    "screenshotsPerArchitecture": 21
+  },
+  "knownLosses": [
+    "Lund completes the user flow but the second query records four listener errors",
+    "Malmo remains unverified because the public host times out before TLS",
+    "Only DuckDuckGo completes the locked live provider flow",
+    "MDN Grid is slower and uses more peak memory than the locked Crownboard reference",
+    "DOM ID lookup is 5.07 times slower than Chrome 158",
+    "Strict TLS passes zero of eight public pages and hybrid passes six of eight",
+    "Windows, Linux desktop, iOS, Android and F-Droid lack equivalent current product builds"
+  ]
+}
