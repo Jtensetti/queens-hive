@@ -528,6 +528,44 @@ final class Probe {
         }
         print("PASS card background and hit order across cover and inline images")
 
+        let thumbnail = Array(frames[15].runs.prefix(1))
+        guard let image = thumbnail.first, image.kind == "image", image.data.isEmpty else { fail("Image fixture") }
+        preview.show(thumbnail,images:[:],scale:1,provisional:true)
+        guard preview.linkBounds(for:image,below:0) == nil else { fail("Premature image error") }
+        preview.show(thumbnail,images:[:],scale:1,completing:true)
+        guard let linkBox = preview.linkBounds(for:image,below:0), linkBox.height == 44,
+              let openLink = preview.accessibilityCustomActions()?.first?.handler else { fail("Lost image link") }
+        followed.removeAll()
+        tap(linkBox.midX,linkBox.midY)
+        key(48); key(36)
+        guard openLink(), followed == Array(repeating:image.href,count:3) else { fail("Missing image activation") }
+        preview.show(thumbnail,images:frames[15].images,scale:1)
+        guard !openLink(), preview.linkBounds(for:image,below:0)?.height == 180 else { fail("Stale missing image") }
+        print("PASS missing thumbnail, keyboard, accessibility and bitmap replacement")
+        let destination = "https://library.test/#content"
+        func jump(_ label: String) -> Run {
+            Run(node:123,videoURL:nil,banner:nil,visual:nil,accent:nil,menu:nil,target:-1,
+                textLines:nil,medium:nil,tracks:[],kind:"focusLink",data:label,href:destination,
+                color:"",size:"",anchor:"",align:"",family:"",image:"",indent:0,
+                bold:false,italic:false,mono:false,pre:false)
+        }
+        followed.removeAll()
+        preview.show([jump("Skip "),jump("ahead")] + results,images:[:],scale:1)
+        guard window.makeFirstResponder(preview), preview.focusedLinkTitle == nil,
+              preview.linkBounds(for:jump("Skip"),below:0) == nil,
+              preview.linkBounds(for:one,below:0) == box,
+              let action = preview.accessibilityCustomActions()?.first, action.name == "Skip ahead",
+              let skip = action.handler else { fail("Clipped link altered layout or accessibility") }
+        key(48)
+        guard preview.focusedLinkTitle == "Skip ahead" else { fail("Clipped link missing on Tab") }
+        key(36); key(48); key(36)
+        guard preview.focusedLinkTitle == nil, skip(), followed == [destination,firstURL,destination] else {
+            fail("Clipped link target, focus order or accessibility")
+        }
+        preview.show([],images:[:],scale:1)
+        guard !skip() else { fail("Stale clipped link") }
+        print("PASS clipped link, one focus stop, Enter and accessible navigation")
+
         var movies: [String] = []
         var movieNodes: [Int] = []
         preview.playVideo = { node, url in movieNodes.append(node); movies.append(url) }

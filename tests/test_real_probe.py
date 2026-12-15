@@ -314,8 +314,8 @@ class MediaEntry(unittest.TestCase):
         from real_sites import media_entry
         from transport import ResponseRejected
         url="https://example.test/"
-        html="""<img src="first.png"><img src="first.png">
-                <img src="second.png"><img src="third.png"><img src="private.png">
+        html="""<a href="/private"><img src="first.png"></a><a href="/two"><img src="first.png"></a>
+                <a href="/three"><img src="second.png"></a><img src="third.png"><img src="private.png">
                 <img hidden src="secret.png">"""
         def image(address, *args, **options):
             if address.endswith("first.png"):
@@ -332,6 +332,8 @@ class MediaEntry(unittest.TestCase):
         self.assertEqual(row["image_fetch"],{"requests":4,"http_200":1,"progressive":True,"denied_statuses":{},
                                              "failures":{"timeout":1,"media-type":2}})
         self.assertEqual((row["cached_images"],row["loaded_images"]),(1,2))
+        self.assertEqual((row["linked_images"],row["distinct_linked_sources"],
+                          row["distinct_loaded_destinations"],row["missing_linked_images"]),(2,1,2,1))
         for secret in ("private","first.png","example.test","secret.png"):
             self.assertNotIn(secret,repr(row))
 

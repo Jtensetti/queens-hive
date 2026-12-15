@@ -42,6 +42,20 @@ import Foundation
     }
 
     static func main() throws {
+        func link(_ kind:String = "image", _ text:String = "", href:String = "https://library.test/news") throws -> Run {
+            let item: [String:Any] = ["kind":kind,"data":text,"href":href,"image":"cover.png",
+                "target":-1,"tracks":[],"color":"","size":"","anchor":"","align":"","family":"",
+                "indent":0,"bold":false,"italic":false,"mono":false,"pre":false]
+            return try JSONDecoder().decode(Run.self,from:JSONSerialization.data(withJSONObject:item))
+        }
+        let missing = try link(), text = try link("text","News"), labelled = try link("image","Harbour")
+        let unlinked = try link(href:""), other = try link(href:"https://library.test/clip")
+        precondition(Run.missingImageLinks([missing,missing,other,unlinked]) { _ in false } == [0,2])
+        precondition(Run.missingImageLinks([missing,text]) { _ in false }.isEmpty)
+        precondition(Run.missingImageLinks([labelled,missing]) { _ in false }.isEmpty)
+        precondition(Run.missingImageLinks([other]) { $0 == "cover.png" }.isEmpty)
+        print("PASS unnamed image link fallback without duplicate or decorative links")
+
         let address = "https://library.test/search?q=books"
         let template = "https://library.test:443/find?lang=sv&q={searchTerms}&page=1"
         let search = SiteSearch(page:address,template:template)

@@ -4,7 +4,7 @@ import re
 from css_declarations import declarations as _declarations
 from sibling_spacing import SiblingSpacing
 
-PROPERTIES = set("""display visibility grid-template-columns gap row-gap column-gap grid-gap grid-column-gap
+PROPERTIES = set("""display visibility clip-path position grid-template-columns gap row-gap column-gap grid-gap grid-column-gap
 grid-row-gap flex-direction flex-wrap flex flex-grow font-family font-weight font-style font-size
 white-space text-align text-decoration text-decoration-line list-style list-style-type color
 background background-color padding margin margin-top width height aspect-ratio""".split())
@@ -343,6 +343,12 @@ def properties(text, variables, width, resolved=None, paint=None):
             if val not in LIST_TYPES:
                 continue
             key = "list-style-type"
+        if key=="position" and val.lower() not in ("absolute","fixed","static","relative","sticky","initial","inherit","unset"):
+            continue
+        if key=="clip-path":
+            val = val.lower()
+            if re.fullmatch(r"inset\(\s*50%\s*\)",val):
+                val = "inset(50%)"
         if key=="visibility":
             val = val.strip().lower()
             if val not in ("visible","hidden","collapse","initial","inherit","unset"):
@@ -940,6 +946,7 @@ def prepare(css, nodes, width, palette=None, margins=None, columns=None, *, root
                 yield sel
 
     paint = None
+    clipping = "clip-path" in css.lower() or any("clip-path" in n.get("style","").lower() for n in nodes)
     rules = islice(blocks(css,width),24001)
     wrapping = [] if columns is not None and "flex-wrap" in css.lower() else None
     wrap_slots = 1024
@@ -966,6 +973,8 @@ def prepare(css, nodes, width, palette=None, margins=None, columns=None, *, root
                 else:
                     wrapping.append((admitted,body))
         props = properties(body,variables,width,resolved,paint)
+        if not clipping:
+            props.pop("position",None)
         if not props:
             continue
         background = props.pop("background-color","")
@@ -1011,7 +1020,7 @@ def prepare(css, nodes, width, palette=None, margins=None, columns=None, *, root
         props = merged[selector][1]
         # Break ties in favour of standalone rules and state selectors
         # targeting them. Admission never changes their cascade order.
-        return (not any(key in props for key in ("display","visibility","grid-template-columns")),
+        return (not any(key in props for key in ("display","visibility","grid-template-columns","clip-path")),
                 -len(props),selector.rsplit(" ",1)[-1] not in merged)
 
     def encode(sel,props):

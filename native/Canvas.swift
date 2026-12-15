@@ -122,6 +122,7 @@ final class Canvas: NSView, NSTextFieldDelegate {
     }
 
     #if QH_SMOKE
+    var focusedLinkTitle: String? { focusedLink?.0 }
     var hasKeyboardFocusRegion: Bool { regions.indices.contains(focused) }
     var posterBounds: CGRect? { regions.first(where: { $0.0.hasPrefix("video:") })?.1 }
     private(set) var contentExtentHeight: CGFloat = 0
@@ -156,6 +157,21 @@ final class Canvas: NSView, NSTextFieldDelegate {
     var requestedRun: Int?
     private(set) var requestedY: CGFloat?
     private var regions: [(String, CGRect)] = []
+    private var focusLinks: [Int:String] = [:]
+    private var focusedLink: (String, CGRect)? {
+        guard window?.firstResponder === self, regions.indices.contains(focused),
+              let label = focusLinks[focused] else { return nil }
+        let font = NSFont.systemFont(ofSize:16*scale)
+        let width = (label as NSString).size(withAttributes:[.font:font]).width + 24
+        return (label, CGRect(x:visibleRect.minX+6,y:visibleRect.minY+6,
+                              width:max(1,min(visibleRect.width-12,width)),height:24*scale+16))
+    }
+
+    override func resignFirstResponder() -> Bool {
+        let resigned = super.resignFirstResponder()
+        if resigned && focusLinks[focused] != nil { focused = -1; needsDisplay = true }
+        return resigned
+    }
     // Inner handlers win over the containing anchor. These mouse-only
     // fallbacks never add an extra Tab stop to scripted content.
     private var linkSurfaces: [(String, CGRect)] = []
@@ -175,6 +191,8 @@ final class Canvas: NSView, NSTextFieldDelegate {
     private var matches: [CGRect] = []
     private var matchIndex = -1
     private var source: [Run] = []
+    private var imageLinks = Set<Int>()
+    private var actionScope = NSObject()
     private var childFrames: [String:ChildFrame] = [:]
     private var frameViews: [NSScrollView] = []
     private var scale: CGFloat = 1
@@ -344,6 +362,7 @@ final class Canvas: NSView, NSTextFieldDelegate {
             bitmaps = next
         }
         source = runs
+        imageLinks = provisional || home ? [] : Run.missingImageLinks(runs) { bitmaps[$0] != nil }
         self.scale = scale
         reflow()
         if let previous, completing || (previous == restore && toggleActions.contains(previous)) {
@@ -433,6 +452,8 @@ final class Canvas: NSView, NSTextFieldDelegate {
         toggleActions.removeAll()
         var hasToggle = false
         lines = []; dividers = []; regions = []; anchors = [:]
+        focusLinks = [:]
+        var focusSlots: [Int:Int] = [:]
         requestedY = nil
 
         func flush() {
@@ -495,8 +516,25 @@ final class Canvas: NSView, NSTextFieldDelegate {
         var drawn=Set<Int>(), attempted=Set<Int>()
         var cover:CGRect?
         var suppressButton:Int?
+        actionScope = NSObject()
+        var unavailable: [NSAccessibilityCustomAction] = []
         for (index,r) in source.enumerated() {
             if let color = r.canvasColor { pageColor = cssColor(color) ?? .white }
+            if r.kind == "focusLink" {
+                guard let node = r.node, !r.href.isEmpty, !inert else { continue }
+                let title = r.data.split(whereSeparator: { $0.isWhitespace }).joined(separator:" ")
+                guard !title.isEmpty else { continue }
+                // A clipped anchor can span several runs. Give it one keyboard
+                // stop and no pointer target until it receives focus.
+                let slot = focusSlots[node] ?? regions.count
+                if slot == regions.count {
+                    focusSlots[node] = slot
+                    regions.append((destination(r),.zero))
+                }
+                focusLinks[slot] = (focusLinks[slot].map { $0 + " " } ?? "") + title
+                plain += title + "\n"
+                continue
+            }
             if let id=r.banner {
                 if drawn.contains(id) { continue }
                 if attempted.insert(id).inserted, let group=banners[id],
@@ -653,6 +691,26 @@ final class Canvas: NSView, NSTextFieldDelegate {
                     let action = destination(r)
                     if !action.isEmpty { regions.append((action,box)) }
                     plain += r.data + "\n"; y += h + 7 * scale
+                } else if imageLinks.contains(index) {
+                    let w = min(180*scale,mediaWidth(r.mediaWidth,intrinsic:180,available:measure,scale:scale))
+                    guard w >= 28*scale else { continue }
+                    flush()
+                    let box = CGRect(x:margin,y:y,width:w,height:44*scale)
+                    let action = destination(r)
+                    let label = w >= 140*scale ? "Bild saknas  ↗" : (w >= 66*scale ? "Länk  ↗" : "↗")
+                    pill(label,rect:box,background:NSColor(white:0.94,alpha:1),
+                         foreground:NSColor(white:0.20,alpha:1),action:action)
+                    let host = URLComponents(string:r.href)?.host ?? ""
+                    let name = "Öppna bildlänk \(unavailable.count+1), \(host)"
+                    unavailable.append(NSAccessibilityCustomAction(name:name) { [weak self, weak scope = actionScope] in
+                        guard let self, let scope, scope === self.actionScope, !self.inert,
+                              self.regions.last(where: { $0.1.contains(CGPoint(x:box.midX,y:box.midY)) })?.0 == action
+                        else { return false }
+                        self.scrollToVisible(box)
+                        self.activate(action)
+                        return true
+                    })
+                    y = box.maxY + 7*scale
                 } else if !r.data.isEmpty {
                     paragraph.append(NSAttributedString(string:r.data, attributes:attributes(r)))
                 }
@@ -773,7 +831,17 @@ final class Canvas: NSView, NSTextFieldDelegate {
                 return true
             }
         }
-        setAccessibilityCustomActions(actions)
+        let jumps: [NSAccessibilityCustomAction] = focusLinks.keys.sorted().compactMap { slot in
+            guard let name = focusLinks[slot], regions.indices.contains(slot) else { return nil }
+            let target = regions[slot].0
+            return NSAccessibilityCustomAction(name:name) { [weak self, weak scope = actionScope] in
+                guard let self, let scope, scope === self.actionScope, self.focusLinks[slot] == name, self.regions.indices.contains(slot),
+                      self.regions[slot].0 == target else { return false }
+                self.activate(target)
+                return true
+            }
+        }
+        setAccessibilityCustomActions(jumps + actions + unavailable)
         if !query.isEmpty { indexMatches() }
         window?.invalidateCursorRects(for: self)
         needsDisplay = true
@@ -830,7 +898,12 @@ final class Canvas: NSView, NSTextFieldDelegate {
             CTLineDraw(row.line, ctx)
             ctx.restoreGState()
         }
-        if regions.indices.contains(focused) {
+        if let (label,box) = focusedLink {
+            NSColor.black.setFill()
+            NSBezierPath(roundedRect:box,xRadius:5,yRadius:5).fill()
+            (label as NSString).draw(in:box.insetBy(dx:10,dy:8),
+                withAttributes:[.font:NSFont.systemFont(ofSize:16*scale),.foregroundColor:NSColor.white])
+        } else if regions.indices.contains(focused) && focusLinks[focused] == nil {
             amber.setStroke()
             NSBezierPath(roundedRect: regions[focused].1.insetBy(dx: -3, dy: -1), xRadius: 3, yRadius: 3).stroke()
         }
@@ -895,6 +968,10 @@ final class Canvas: NSView, NSTextFieldDelegate {
     override func mouseDown(with event: NSEvent) {
         window?.makeFirstResponder(self)
         let p = convert(event.locationInWindow, from: nil)
+        if let (_,box) = focusedLink, box.contains(p) {
+            activate(regions[focused].0)
+            return
+        }
         if let link = regions.last(where: { $0.1.contains(p) }) ?? linkSurfaces.last(where: { $0.1.contains(p) }) {
             activate(link.0)
         }
@@ -902,7 +979,8 @@ final class Canvas: NSView, NSTextFieldDelegate {
     override func keyDown(with event: NSEvent) {
         if event.keyCode == 48 && !regions.isEmpty {
             focused = (focused + (event.modifierFlags.contains(.shift) ? regions.count - 1 : 1) + regions.count) % regions.count
-            scrollToVisible(regions[focused].1); needsDisplay = true
+            if focusLinks[focused] == nil { scrollToVisible(regions[focused].1) }
+            needsDisplay = true
         } else if regions.indices.contains(focused) &&
                     (event.keyCode == 36 || (event.keyCode == 49 &&
                         (toggleActions.contains(regions[focused].0) || regions[focused].0.hasPrefix("video:")))) {

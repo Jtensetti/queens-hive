@@ -582,6 +582,10 @@ def media_entry(url, *, sample=None):
                     image_runs=sum(r["kind"]=="image" for r in page["runs"]),
                     cached_images=len(session.pictures), loaded_images=len(images),
                     linked_images=sum(bool(r.get("href")) for r in images),
+                    distinct_linked_sources=len({r["image"] for r in images if r.get("href")}),
+                    distinct_loaded_destinations=len({r["href"] for r in images if r.get("href")}),
+                    missing_linked_images=sum(r["kind"]=="image" and bool(r["href"])
+                                              and r["image"] not in page["images"] for r in page["runs"]),
                     videos=sum(t=="video" for _,t,_,_ in dom),
                     posters=sum(t=="video" and bool(a.get("poster")) for _,t,a,_ in dom),
                     controls=sum(bool(r.get("videoURL")) for r in page["runs"]),

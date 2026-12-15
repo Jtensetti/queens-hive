@@ -36,6 +36,23 @@ struct PageLink: Decodable {
 }
 
 struct Run: Decodable {
+    // A final bitmap can fail both in transit and at native decode time.
+    // Keep an otherwise unnamed link reachable without duplicating its caption.
+    static func missingImageLinks(_ runs: [Run], decoded: (String) -> Bool) -> Set<Int> {
+        var named = Set<String>(), missing = [String:Int]()
+        for (i, run) in runs.enumerated() where !run.href.isEmpty {
+            guard run.kind == "image" || run.kind == "text" else { continue }
+            if !run.data.trimmingCharacters(in:.whitespacesAndNewlines).isEmpty ||
+               (run.kind == "image" && decoded(run.image)) {
+                named.insert(run.href)
+            } else if run.kind == "image", run.visual == nil, missing[run.href] == nil,
+                      run.href.hasPrefix("https://") {
+                missing[run.href] = i
+            }
+        }
+        return Set(missing.compactMap { named.contains($0.key) ? nil : $0.value })
+    }
+
     var node: Int? = nil
     var frame: String? = nil
     var canvasColor: String? = nil
