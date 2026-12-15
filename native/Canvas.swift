@@ -518,7 +518,11 @@ final class Canvas: NSView, NSTextFieldDelegate {
                       (1...8192).contains(child.width), (1...8192).contains(child.height) else { continue }
                 let frameWidth = min(measure, CGFloat(child.width) * scale)
                 let frameHeight = CGFloat(child.height) * scale
-                let box = CGRect(x:margin, y:y, width:max(1, frameWidth), height:max(1, frameHeight)).integral
+                // Align without CGRect.integral expanding a fixed author width
+                // when the parent margin starts on a fractional point.
+                let box = CGRect(x:margin.rounded(), y:y.rounded(),
+                                 width:max(1, frameWidth.rounded()),
+                                 height:max(1, frameHeight.rounded()))
                 let viewport = InertFrameView(frame:box)
                 viewport.drawsBackground = true; viewport.backgroundColor = .white
                 viewport.borderType = .noBorder
