@@ -364,7 +364,8 @@ class Document(HTMLParser):
             doc.component_states[ref] = {v for v in values if STATE_NAME.fullmatch(v)}
         return doc
 
-    def finish(self, sheets=None, width=1280, *, custom_css="", style_entries=None):
+    def finish(self, sheets=None, width=1280, *, custom_css="", style_entries=None,
+               allow_style_attributes=True):
         self.close()
         while len(self.stack) > 1:
             self.pop()
@@ -375,10 +376,15 @@ class Document(HTMLParser):
         self.top_margins = {}
         wrapping = {}
         nodes = self.nodes.copy()
+        if not allow_style_attributes:
+            # CSP must apply before CSS preparation: blanking declarations
+            # after prepare() would still let forbidden geometry influence
+            # wrapping, visibility and the page's observable layout.
+            nodes = [dict(node,style="") for node in nodes]
         root = next(((i,self.dom[i][2]) for i in nodes[0]["children"] if nodes[i]["tag"]=="html"),None)
         css, self.responsive = prepare("\n".join(parts),nodes,width,palette,self.top_margins,wrapping,
                                        root=root,custom_css=custom_css)
-        for i,node in enumerate(self.nodes):
+        for i,node in enumerate(nodes):
             attrs = self.dom[i][2]
             # Reuse Bee's input geometry and CSS visibility. Do not copy the
             # control's submission value into a text field or an atom.

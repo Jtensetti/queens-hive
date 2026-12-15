@@ -200,12 +200,50 @@ class FrameContexts(unittest.TestCase):
         surface, = session.render()["frames"].values()
         self.assertIn("before","".join(r["data"] for r in surface["runs"]))
 
+    def test_transient_parent_meta_csp_blocks_a_later_frame_request(self):
+        parent = """<script>
+            const policy=document.createElement('meta');
+            policy.setAttribute('http-equiv','Content-Security-Policy');
+            policy.setAttribute('content',"frame-src 'none'");
+            document.head.appendChild(policy);
+            policy.remove();
+            const child=document.createElement('iframe');
+            child.src='/frame'; document.body.appendChild(child);
+        </script>"""
+        child = Reply("<p>must not load</p>",FRAME,"text/html","","","")
+        session,calls = self.open(parent,[child])
+
+        self.assertEqual([url for url,_ in calls],[SITE])
+        self.assertIsNone(session.child_frame)
+        self.assertEqual(session.frame_loads[-1]["error"],"PermissionError")
+
+    def test_frame_policy_is_independent_of_an_unrelated_style_restriction(self):
+        parent = """<script>
+            const policy=document.createElement('meta');
+            policy.setAttribute('http-equiv','Content-Security-Policy');
+            policy.setAttribute('content',"frame-src 'self'; style-src 'self'");
+            document.head.appendChild(policy);
+            policy.remove();
+            const child=document.createElement('iframe');
+            child.src='/frame'; document.body.appendChild(child);
+        </script>"""
+        child = Reply("<p>allowed child</p>",FRAME,"text/html","","","")
+        session,calls = self.open(parent,[child])
+
+        self.assertEqual([url for url,_ in calls],[SITE,FRAME])
+        self.assertIsNotNone(session.child_frame)
+        self.assertIn("allowed child","".join(
+            run["data"] for surface in session.render()["frames"].values()
+            for run in surface["runs"]))
+
     def test_child_csp_cannot_bypass_inline_style_policy_during_paint(self):
         child = Reply('<style>p{color:red}</style><p style="color:blue">plain</p>',
                       FRAME,"text/html","","", "", True,
                       ("script-src 'none'; style-src 'none'; frame-ancestors 'self'",))
         session,_ = self.open('<iframe src="/frame"></iframe>',[child])
-        self.assertEqual(session.child_frame.status,"blocked-csp")
+        self.assertEqual(session.child_frame.status,"static")
+        self.assertFalse(session.child_frame.element_styles)
+        self.assertFalse(session.child_frame.attribute_styles)
         surface, = session.render()["frames"].values()
         text = next(r for r in surface["runs"] if r["kind"]=="text" and r["data"]=="plain")
         self.assertNotIn(text["color"].lower(),("blue","red"))

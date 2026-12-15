@@ -7,7 +7,8 @@ from unittest.mock import patch
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0,str(ROOT/"host"))
-from browser import Session
+from browser import FrameContext, Session
+from document import Document
 from transport import Reply
 
 ENGINE = Path(os.environ.get("HIVE_ENGINE",ROOT/".build/hive-page"))
@@ -116,17 +117,41 @@ class FrameStyles(unittest.TestCase):
         self.assertEqual(session._frame_bytes,len(source.encode())+256*1024)
         self.assertEqual(self.child_text(session.render()).get("color",""),"")
 
-    def test_external_only_style_policy_remains_fail_closed(self):
+    def test_external_only_style_policy_opens_only_the_external_channel(self):
         policy = "frame-ancestors 'self'; style-src 'self'; script-src 'none'"
+        href = "https://library.test:8080/child.css"
         child = Reply('<link rel="stylesheet" href="/child.css"><p>child</p>',
                       FRAME,"text/html","","","",True,(policy,))
+        css = Reply("p{color:#123456}",href,"text/css","","","")
 
-        session,calls = self.open('<iframe src="/frame"></iframe>',child)
-        self.assertEqual([url for url,_ in calls],[SITE,FRAME])
-        self.assertEqual(session.child_frame.status,"blocked-csp")
-        self.assertFalse(session.child_frame.paint_styles)
-        self.assertEqual(session.child_frame.style_loads,[])
-        self.assertEqual(self.child_text(session.render()).get("color",""),"")
+        session,calls = self.open('<iframe src="/frame"></iframe>',child,{href:css})
+        self.assertEqual([url for url,_ in calls],[SITE,FRAME,href])
+        self.assertEqual(session.child_frame.status,"static")
+        self.assertTrue(session.child_frame.external_styles)
+        self.assertFalse(session.child_frame.element_styles)
+        self.assertFalse(session.child_frame.attribute_styles)
+        self.assertEqual(self.child_text(session.render()).get("color","").lower(),"#123456")
+
+    def test_element_and_attribute_style_channels_do_not_open_each_other(self):
+        element_policy = ("frame-ancestors 'self'; script-src 'none'; "
+                          "style-src-elem 'unsafe-inline'; style-src-attr 'none'")
+        element_child = Reply(
+            '<style>p{color:#123456}</style><p style="color:#abcdef">child</p>',
+            FRAME,"text/html","","","",True,(element_policy,))
+        element,_ = self.open('<iframe src="/frame"></iframe>',element_child)
+        self.assertTrue(element.child_frame.element_styles)
+        self.assertFalse(element.child_frame.attribute_styles)
+        self.assertEqual(self.child_text(element.render())["color"].lower(),"#123456")
+
+        attribute_policy = ("frame-ancestors 'self'; script-src 'none'; "
+                            "style-src-elem 'none'; style-src-attr 'unsafe-inline'")
+        attribute_child = Reply(
+            '<style>p{color:#123456}</style><p style="color:#abcdef">child</p>',
+            FRAME,"text/html","","","",True,(attribute_policy,))
+        attribute,_ = self.open('<iframe src="/frame"></iframe>',attribute_child)
+        self.assertFalse(attribute.child_frame.element_styles)
+        self.assertTrue(attribute.child_frame.attribute_styles)
+        self.assertEqual(self.child_text(attribute.render())["color"].lower(),"#abcdef")
 
     def test_integrity_cross_origin_and_dynamic_links_never_gain_authority(self):
         allowed = "https://library.test:8080/allowed.css"
@@ -148,6 +173,52 @@ class FrameStyles(unittest.TestCase):
         # A scripted child receives no style authority, so neither the
         # original, rewritten nor dynamically inserted link can load or paint.
         self.assertEqual(self.child_text(session.render()).get("color",""),"")
+
+    def test_same_href_link_cannot_borrow_an_admitted_stylesheet_body(self):
+        href = "/shared.css"
+        target = "https://library.test:8080/shared.css"
+        tree = Document(FRAME)
+        tree.feed('<link id="original" rel="stylesheet" href="/shared.css">'
+                  '<link id="clone" rel="stylesheet" href="/shared.css">'
+                  '<p>child</p>')
+        tree.close()
+        original = tree.dom[tree.ids["original"]][0]
+        clone = tree.dom[tree.ids["clone"]][0]
+        child = FrameContext(1,1,FRAME,FRAME,tree,
+                             style_links={original:(href,target)},
+                             style_sheets={target:"p{color:#123456}"})
+
+        self.assertEqual(Session._frame_styles(child),{
+            original:"p{color:#123456}"})
+        entries = Session._frame_style_entries(child)
+        self.assertEqual(entries.count(("url",original)),1)
+        self.assertNotIn(("url",clone),entries)
+        self.assertNotIn(("url",href),entries)
+
+    def test_replacement_link_with_same_href_has_no_style_authority(self):
+        href = "/shared.css"
+        target = "https://library.test:8080/shared.css"
+        initial = Document(FRAME)
+        initial.feed('<link id="original" rel="stylesheet" href="/shared.css">')
+        initial.close()
+        original = initial.dom[initial.ids["original"]][0]
+
+        live = Document(FRAME)
+        live.feed('<link id="replacement" rel="stylesheet" href="/shared.css"><p>child</p>')
+        live.close()
+        replacement = live.dom[live.ids["replacement"]][0]
+        # Model a genuine replacement ref. Snapshot validation independently
+        # guarantees uniqueness; URL equality alone must never recover access.
+        if replacement==original:
+            live.dom[live.ids["replacement"]] = (
+                original+100,*live.dom[live.ids["replacement"]][1:])
+            replacement = original+100
+        child = FrameContext(1,1,FRAME,FRAME,live,
+                             style_links={original:(href,target)},
+                             style_sheets={target:"p{color:#123456}"})
+
+        self.assertEqual(Session._frame_styles(child),{})
+        self.assertNotIn(("url",replacement),Session._frame_style_entries(child))
 
     def test_transient_meta_csp_cannot_hide_a_style_mutation_from_the_host(self):
         href = "https://library.test:8080/child.css"
@@ -171,6 +242,26 @@ class FrameStyles(unittest.TestCase):
         self.assertEqual(session.child_frame.style_links,{})
         self.assertNotIn(self.child_text(session.render()).get("color","").lower(),
                          ("#123456","#abcdef","#ff0000"))
+
+    def test_revoked_child_styles_cannot_influence_script_geometry(self):
+        source = """<style>#element{width:333px}</style>
+            <div id="element"></div><div id="attribute" style="width:321px"></div>
+            <p id="result">pending</p><script>
+              document.getElementById('result').textContent=
+                document.getElementById('element').getBoundingClientRect().width+'|'+
+                document.getElementById('attribute').getBoundingClientRect().width;
+            </script>"""
+        child = Reply(source,FRAME,"text/html","","","")
+        session,calls = self.open('<iframe src="/frame"></iframe>',child)
+
+        self.assertEqual([url for url,_ in calls],[SITE,FRAME])
+        text = "".join(session.child_frame.tree.titles)
+        result = next(kids for _,tag,attrs,kids in session.child_frame.tree.dom
+                      if tag=="p" and attrs.get("id")=="result")
+        self.assertEqual(len(result),1,text)
+        element_width,attribute_width = result[0].split("|")
+        self.assertNotEqual(float(element_width),333)
+        self.assertNotEqual(float(attribute_width),321)
 
     def test_removing_initial_meta_csp_never_restores_style_authority(self):
         href = "https://library.test:8080/child.css"

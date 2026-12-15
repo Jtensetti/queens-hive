@@ -25,7 +25,8 @@ import continuation
 from visuals import decorate, inactive_search, menu_label
 from document import Document
 from styles import measurement_sheets, selector_names
-from csp import NoncePolicy, allows_embedding, document_policies, split_policies, allows_link_offer
+from csp import (NoncePolicy, StylePolicy, allows_embedding, document_policies,
+                 split_policies, allows_link_offer)
 from script import Realm, scripts
 from transport import fetch, origin, validate, validated_author_headers, InitialConnection
 from network_phase import network_phase
@@ -96,6 +97,57 @@ _LAYOUT_SECONDS = 15
 _LAYOUT_INPUT_PRIME_SECONDS = .01
 
 
+def _validated_meta_csp_activations(value, previous=()):
+    """Validate one append-only runtime policy log and its retained prefix."""
+    if (type(value) is not dict or set(value)!={"policies","overflow"} or
+            type(value["overflow"]) is not bool or type(value["policies"]) is not list or
+            len(value["policies"])>_FRAME_POLICY_COUNT):
+        raise ValueError("Invalid meta CSP activation log.")
+    policies = value["policies"]
+    try:
+        used = sum(len(policy.encode("utf-8")) for policy in policies
+                   if type(policy) is str)
+    except UnicodeError as exc:
+        raise ValueError("Invalid meta CSP activation log.") from exc
+    if (any(type(policy) is not str for policy in policies) or
+            len(set(policies))!=len(policies) or used>_FRAME_POLICY_BYTES):
+        raise ValueError("Invalid meta CSP activation log.")
+    current = tuple(policies)
+    if len(current)<len(previous) or current[:len(previous)]!=tuple(previous):
+        raise ValueError("Meta CSP activation log moved backwards.")
+    return current,value["overflow"]
+
+
+def _initial_meta_csp_activations(tree):
+    """Mirror the runtime's direct-head insertion rule for the parser tree."""
+    policies = []
+    seen = set()
+    size = 0
+    overflow = False
+    for index,(_,tag,attrs,_) in enumerate(tree.dom):
+        path = tree.nodes[index]["path"]
+        if (index in tree.template_content or tag!="meta" or len(path)<2 or
+                tree.nodes[path[-2]]["tag"]!="head" or
+                attrs.get("http-equiv","").strip(" \t\r\n\f").lower()!=
+                "content-security-policy"):
+            continue
+        policy = attrs.get("content","")
+        if not policy or policy in seen:
+            continue
+        try:
+            used = len(policy.encode("utf-8"))
+        except UnicodeError:
+            overflow = True
+            break
+        if len(policies)==_FRAME_POLICY_COUNT or used>_FRAME_POLICY_BYTES-size:
+            overflow = True
+            break
+        policies.append(policy)
+        seen.add(policy)
+        size += used
+    return tuple(policies),overflow
+
+
 def _frame_style_inactive(tree,index):
     return (index in tree.template_content or any(
         tree.nodes[parent]["tag"] in _FRAME_INERT_STYLE_TAGS
@@ -140,7 +192,8 @@ class FrameContext:
     def __init__(self,node,generation,source_url,address,tree,realm=None,*,status="static",
                  script_loads=None,script_source_limit=None,width=_FRAME_WIDTH,height=_FRAME_HEIGHT,
                  paint_styles=True,style_base=None,style_links=None,style_sheets=None,
-                 style_loads=None,policy_headers=(),style_policy_image=()):
+                 style_loads=None,policy_headers=(),style_policy_image=(),
+                 external_styles=None,element_styles=None,attribute_styles=None):
         self.node = node
         self.generation = generation
         self.source_url = source_url
@@ -152,7 +205,11 @@ class FrameContext:
         self.script_source_limit = script_source_limit
         self.width = width
         self.height = height
-        self.paint_styles = paint_styles
+        self.external_styles = paint_styles if external_styles is None else external_styles
+        self.element_styles = paint_styles if element_styles is None else element_styles
+        self.attribute_styles = paint_styles if attribute_styles is None else attribute_styles
+        self.paint_styles = bool(
+            self.external_styles or self.element_styles or self.attribute_styles)
         # Child assets never share the parent's cookie-bearing cache. Retain
         # only parser-approved link identities and their credentialless
         # same-origin representations so a later DOM snapshot cannot turn a
@@ -163,12 +220,18 @@ class FrameContext:
         self.style_loads = [] if style_loads is None else style_loads
         self.policy_headers = tuple(policy_headers)
         self.style_policy_image = tuple(style_policy_image)
+        self.meta_csp_activations,self.meta_csp_overflow = _initial_meta_csp_activations(tree)
         self.paint_surface = None
         self.hidden_paint_key = None
+        if self.meta_csp_overflow:
+            self.disable_styles()
 
     def disable_styles(self):
         """Permanently remove every child style capability and cached surface."""
         self.paint_styles = False
+        self.external_styles = False
+        self.element_styles = False
+        self.attribute_styles = False
         self.style_links.clear()
         self.style_sheets.clear()
         self.paint_surface = None
@@ -186,6 +249,19 @@ class FrameContext:
         current = tuple(_frame_document_policies(self.policy_headers,tree))
         if current!=self.style_policy_image:
             self.disable_styles()
+
+    def observe_csp_activations(self, snapshot):
+        """Accept only a monotonic log; new child policy closes all styles."""
+        try:
+            current,overflow = _validated_meta_csp_activations(
+                snapshot.get("metaCSPActivations"),self.meta_csp_activations)
+        except (UnicodeError,ValueError):
+            self.disable_styles()
+            return
+        if overflow or current!=self.meta_csp_activations:
+            self.disable_styles()
+        self.meta_csp_activations = current
+        self.meta_csp_overflow = self.meta_csp_overflow or overflow
 
     def close(self):
         self.paint_surface = None
@@ -290,7 +366,8 @@ class Session:
         # later navigation can never regain authority by deleting the meta.
         self._frame_policies = []
         self._frame_policy_bytes = 0
-        self._frame_policy_blocked = False
+        self._frame_meta_activations,initial_meta_overflow = _initial_meta_csp_activations(self.tree)
+        self._frame_policy_blocked = initial_meta_overflow
         self._observe_frame_policies(self.tree,self.base_policies)
         self.apply_base(self.tree)
         self.media_policies = policies if policies or not (policy or self.tree.csp) else ["media-src 'none'"]
@@ -636,6 +713,22 @@ class Session:
             self._frame_policies.append(policy)
             self._frame_policy_bytes += size
 
+    def _observe_meta_csp_activations(self, snapshot):
+        """Intersect transient meta policies before any proposed frame request."""
+        if self._frame_policy_blocked:
+            return
+        try:
+            current,overflow = _validated_meta_csp_activations(
+                snapshot.get("metaCSPActivations"),self._frame_meta_activations)
+        except (UnicodeError,ValueError):
+            self._frame_policy_blocked = True
+            return
+        additions = current[len(self._frame_meta_activations):]
+        self._frame_meta_activations = current
+        self._observe_frame_policies(self.tree,additions)
+        if overflow:
+            self._frame_policy_blocked = True
+
     def _prune_child_frame(self, frames):
         child = self.child_frame
         if child is None:
@@ -656,6 +749,7 @@ class Session:
                             raise ValueError("Child resize was rejected.")
                         snapshot = child.realm.snapshot_if_changed()
                         if snapshot is not None:
+                            child.observe_csp_activations(snapshot)
                             tree = Document.from_snapshot(child.address,snapshot)
                             child.observe_style_policies(tree)
                             child.tree = tree
@@ -703,9 +797,15 @@ class Session:
 
     @classmethod
     def _frame_style_entries(cls, child):
-        """Rebuild the child's active style order without fallback/foreign CSS."""
+        """Rebuild style order without letting another link borrow a body.
+
+        External sheets use the parser node reference as their cascade key.
+        A later link with the same URL is therefore not interchangeable with
+        the exact node that supplied request authority.
+        """
         if not child.paint_styles:
             return []
+        external = cls._frame_styles(child)
         entries = []
         def texts(children):
             for item in children:
@@ -713,27 +813,23 @@ class Session:
                     yield item
                 elif isinstance(item,list) and len(item)==4:
                     yield from texts(item[3])
-        for index,(_,tag,attrs,kids) in enumerate(child.tree.dom):
+        for index,(ref,tag,attrs,kids) in enumerate(child.tree.dom):
             if cls._frame_style_inactive(child.tree,index):
                 continue
             media_name = attrs.get("media","").strip().lower()
             if media_name not in ("","all","screen"):
                 continue
-            if tag=="style" and "disabled" not in attrs and cls._frame_css_type(attrs):
+            if (tag=="style" and child.element_styles and "disabled" not in attrs and
+                    cls._frame_css_type(attrs)):
                 entries.extend(("text",value) for value in texts(kids))
-            elif tag=="link":
-                rel = attrs.get("rel","").lower().split()
-                href = attrs.get("href","")
-                if ("stylesheet" in rel and "alternate" not in rel and href and
-                        "disabled" not in attrs and "integrity" not in attrs and
-                        cls._frame_css_type(attrs)):
-                    entries.append(("url",href))
+            elif tag=="link" and ref in external:
+                entries.append(("url",ref))
         return entries
 
     @classmethod
     def _frame_styles(cls,child):
-        """Return only still-connected parser-approved child stylesheets."""
-        if (not child.paint_styles or child.tree.base!=child.style_base or
+        """Return sheets keyed by their exact parser-approved node reference."""
+        if (not child.external_styles or child.tree.base!=child.style_base or
                 not child.style_links or not child.style_sheets):
             return {}
         live = {}
@@ -758,7 +854,7 @@ class Session:
             except (ValueError,UnicodeError):
                 continue
             if current_target==target:
-                sheets[href] = child.style_sheets[target]
+                sheets[ref] = child.style_sheets[target]
         return sheets
 
     def _load_frame_styles(self, child, policy):
@@ -769,7 +865,7 @@ class Session:
         bytes. Dynamic, rewritten and disconnected links can never inherit an
         admitted response merely by spelling the same URL later.
         """
-        if not child.paint_styles or self._frame_deadline is None:
+        if not child.external_styles or self._frame_deadline is None:
             return
         child_origin = origin(child.address)
         candidates = {}
@@ -786,7 +882,7 @@ class Session:
                 target = urldefrag(urljoin(child.style_base,href))[0]
                 validate(target)
                 if origin(target)!=child_origin or (policy is not None and
-                        not policy.permits_url("style-src-elem",child.address,target)):
+                        not policy.permits_url(child.address,target)):
                     continue
             except (ValueError,UnicodeError):
                 continue
@@ -795,7 +891,7 @@ class Session:
         def admitted(url):
             try:
                 return (origin(url)==child_origin and (policy is None or
-                        policy.permits_url("style-src-elem",child.address,url)))
+                        policy.permits_url(child.address,url)))
             except (ValueError,UnicodeError):
                 return False
 
@@ -845,7 +941,8 @@ class Session:
         if child.paint_surface is not None:
             return child.paint_surface
         model = child.tree.finish(self._frame_styles(child),child.width,
-                                  style_entries=self._frame_style_entries(child))
+                                  style_entries=self._frame_style_entries(child),
+                                  allow_style_attributes=child.attribute_styles)
         for index,node in enumerate(model["nodes"]):
             if (self._frame_style_inactive(child.tree,index) or
                     child.tree.nodes[index]["tag"] in (*_FRAME_INERT_STYLE_TAGS,"template")):
@@ -923,38 +1020,50 @@ class Session:
         tree.base,tree.has_base = self._frame_base(tree,reply.address)
         policies = _frame_document_policies(reply.policies,tree)
         has_csp = bool(reply.csp or policies)
-        policy = NoncePolicy.from_headers(policies,tree) if has_csp else None
+        script_policy = (NoncePolicy.from_headers(
+            policies,tree,require_inline_styles=False) if has_csp else None)
+        style_policy = StylePolicy.from_headers(policies,tree) if has_csp else None
+        policy_valid = not has_csp or (script_policy is not None and style_policy is not None)
+        element_styles = not has_csp or (style_policy is not None and
+                                         style_policy.permits_inline("element"))
+        attribute_styles = not has_csp or (style_policy is not None and
+                                           style_policy.permits_inline("attribute"))
         loads = []
         width,height = self._frame_viewport(attrs)
         context = FrameContext(request["node"],request["generation"],expected,
-                               reply.address,tree,status="blocked-csp" if has_csp and policy is None else "static",
+                               reply.address,tree,status="blocked-csp" if not policy_valid else "static",
                                script_loads=loads,width=width,height=height,
-                               paint_styles=not has_csp or policy is not None,
+                               paint_styles=policy_valid,
+                               external_styles=policy_valid,
+                               element_styles=policy_valid and element_styles,
+                               attribute_styles=policy_valid and attribute_styles,
                                policy_headers=reply.policies,style_policy_image=policies)
-        if has_csp and policy is None:
+        if not policy_valid:
             return context
         # Child external scripts need a network budget shared with the frame
         # document. Until that budget exists, admit inline code only rather
         # than silently granting another four seconds and three MiB.
         sources,handlers = scripts(tree,reply.address,self.mode,self.cafile,jar=None,
-                                   policy=policy,observations=loads,engine=self.engine,
+                                   policy=script_policy,observations=loads,engine=self.engine,
                                    allow_external=False)
         context.script_source_limit = sources.source_limit
         if not (sources or handlers):
-            self._load_frame_styles(context,policy)
+            self._load_frame_styles(context,style_policy)
             return context
-        # A child Realm can add and remove a restrictive meta CSP within one
-        # command, leaving no policy in the final snapshot. Until the runtime
-        # exposes a monotonic activation log, scripted children receive no
-        # external, element or attribute style capability at all.
+        # The runtime now reports transient meta activation monotonically, but
+        # scripted-frame CSS remains closed until every later event turn can
+        # reconcile that log before resource loading and paint. This candidate
+        # removes CSS from runtime geometry as well as the final surface.
         context.disable_styles()
         realm = None
         try:
             realm = Realm(self.engine,reply.address,tree,sources,width,restricted=has_csp,
-                          storage=False,height=height,defer_ready=True,framed=True)
+                          storage=False,height=height,defer_ready=True,framed=True,
+                          style_elements=False,style_attributes=False)
             realm.command({"op":"ready"})
             snapshot = realm.snapshot_if_changed()
             if snapshot is not None:
+                context.observe_csp_activations(snapshot)
                 tree = Document.from_snapshot(reply.address,snapshot)
                 context.observe_style_policies(tree)
             context.tree = tree
@@ -986,7 +1095,8 @@ class Session:
         if not requests:
             return False
         frame_policies = self._frame_policies
-        frame_policy = NoncePolicy.from_headers(frame_policies,self.tree) if frame_policies else None
+        frame_policy = (NoncePolicy.from_headers(
+            frame_policies,self.tree,require_inline_styles=False) if frame_policies else None)
         if self._frame_deadline is None:
             self._frame_deadline = monotonic()+_FRAME_SECONDS
         deadline = self._frame_deadline
@@ -1107,6 +1217,7 @@ class Session:
         if snapshot is None:
             return
         self.layout_cache = None
+        self._observe_meta_csp_activations(snapshot)
         tree = Document.from_snapshot(self.address, snapshot)
         self.replacement = snapshot.get("replaceLocation")
         replacement = snapshot.get("historyURL")

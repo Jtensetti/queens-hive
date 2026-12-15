@@ -537,7 +537,7 @@ def scripts(tree, address, mode, cafile, jar=None, *, policy=None, observations=
 class Realm:
     def __init__(self, engine, address, tree, sources, width=1280, *, restricted=False,
                  storage=None, height=800, defer_ready=False, navigation_start=None,
-                 framed=False):
+                 framed=False, style_elements=True, style_attributes=True):
         command = [Path(engine).with_name("crownboard-js")]
         if restricted:
             command.append("--restrict-codegen")
@@ -557,7 +557,10 @@ class Realm:
             if parts.scheme=="https" and parts.hostname and storage is not False:
                 initial["webStorage"] = storage or {"local":[], "session":[]}
             self.command({**initial,"op":"init","width":width,"height":height,"restricted":restricted,
-                          "framed":framed is True, "tree":tree.dom[0][3], "base":tree.base,
+                          "framed":framed is True,
+                          "styleElements":style_elements is True,
+                          "styleAttributes":style_attributes is True,
+                          "tree":tree.dom[0][3], "base":tree.base,
                           "location":{"href":address, "protocol":parts.scheme + ":", "host":parts.netloc,
                                       "hostname":parts.hostname or "", "pathname":parts.path or "/",
                                       "search":"?"+parts.query if parts.query else "",

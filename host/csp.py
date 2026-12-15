@@ -139,7 +139,7 @@ class NoncePolicy:
         return upgraded if _url_parts(upgraded) else ""
 
     @classmethod
-    def from_headers(cls, headers, tree):
+    def from_headers(cls, headers, tree, *, require_inline_styles=True):
         if not headers:
             return None
         policies = []
@@ -149,13 +149,15 @@ class NoncePolicy:
                 return None
             if tree.has_base and "base-uri" in policy:
                 return None
-            # The current painter applies style text and attributes. Don't
-            # enable scripts if doing so could introduce forbidden inline CSS.
-            for directive in ("style-src-elem","style-src-attr"):
-                sources = _sources(policy,directive,"style-src","default-src")
-                if sources is not None and ("'unsafe-inline'" not in sources or
-                        any(t.lower().startswith(("'nonce-","'sha")) for t in sources)):
-                    return None
+            if require_inline_styles:
+                # The ordinary painter still applies style text and attributes
+                # as one surface. Callers with independently gated style
+                # channels may opt out and use StylePolicy below instead.
+                for directive in ("style-src-elem","style-src-attr"):
+                    sources = _sources(policy,directive,"style-src","default-src")
+                    if sources is not None and ("'unsafe-inline'" not in sources or
+                            any(t.lower().startswith(("'nonce-","'sha")) for t in sources)):
+                        return None
             policies.append(policy)
         # A valid CSP can restrict images, forms or connections without
         # restricting scripts. Keep that policy so the other directives are
@@ -256,6 +258,63 @@ class NoncePolicy:
                 continue
             return False
         return True
+
+
+class StylePolicy:
+    """Independent, intersected CSP decisions for the three style channels.
+
+    Crownboard does not yet attest style nonces or hashes against immutable
+    parser nodes. Such tokens therefore never grant inline authority. A policy
+    without an effective style directive does not restrict that channel, while
+    every effective policy must independently admit it.
+    """
+    def __init__(self, policies):
+        self.policies = policies
+
+    @classmethod
+    def from_headers(cls, headers, tree):
+        policies = []
+        for raw in headers:
+            policy = _parse(raw)
+            if not policy or (tree.has_base and "base-uri" in policy):
+                return None
+            policies.append(policy)
+        return cls(policies)
+
+    @staticmethod
+    def _inline_sources(policy, channel):
+        if channel == "element":
+            return _sources(policy,"style-src-elem","style-src","default-src")
+        if channel == "attribute":
+            return _sources(policy,"style-src-attr","style-src","default-src")
+        return ()
+
+    def permits_inline(self, channel):
+        if channel not in ("element","attribute"):
+            return False
+        for policy in self.policies:
+            sources = self._inline_sources(policy,channel)
+            if sources is None:
+                continue
+            lowered = {token.lower() for token in sources}
+            if ("'unsafe-inline'" not in lowered or "'none'" in lowered or
+                    any(token.startswith(("'nonce-","'sha")) for token in lowered)):
+                return False
+        return True
+
+    def permits_url(self, document_url, target_url):
+        document, target = _url_parts(document_url), _url_parts(target_url)
+        if not document or not target:
+            return False
+        for policy in self.policies:
+            sources = _sources(policy,"style-src-elem","style-src","default-src")
+            if sources is None:
+                continue
+            if (not sources or any(token.lower()=="'none'" for token in sources) or
+                    not any(token.lower() in ("https:","*") or
+                            _matches_source(token,document,target) for token in sources)):
+                return False
+        return bool(self.policies)
 
 
 def allows_embedding(headers, child_url, parent_url, frame_options=()):

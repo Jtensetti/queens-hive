@@ -5,8 +5,15 @@ globalThis.__qhGeometry = function(dom) {
     const {state,root,compileSelector,tester,matchesWidth,width,height}=dom;
     const edges=["top","right","bottom","left"];
     const skip=new Set(["head","base","link","meta","style","script","title","template","noscript"]);
+    // These elements own inert or foreign browsing/model contexts. Author
+    // styles below them must never enter this document's selector index.
+    const inertStyleRoots=new Set(["template","iframe","noscript","svg","math","object"]);
     const dimensions=/^(?:(?:min-|max-)?(?:width|height)|box-sizing|display|flex-direction|flex-shrink|flex-wrap|overflow|overflow-x|transform|gap|column-gap|row-gap|line-height|font-size|margin(?:-(?:top|right|bottom|left))?|padding(?:-(?:top|right|bottom|left))?|border(?:-(?:top|right|bottom|left))?(?:-width|-style)?)$/;
     let boxes, bottom=0, y=0, requested, scriptPosition=false, sheets=new Map();
+    // The host may permanently revoke either inline style surface after CSP
+    // evaluation. These booleans are intentionally monotonic within a realm:
+    // later page activity can never restore authority that was removed.
+    let elementStyles=true, attributeStyles=true;
     let selectorTokens=new Set(), clipped=[];
     const inline=/^(a|b|em|i|span|strong|small|label)$/;
     // A small CSS arithmetic grammar. + and - require compatible dimensions,
@@ -141,13 +148,13 @@ globalThis.__qhGeometry = function(dom) {
         }
         const todo=[doc];
         while (todo.length && remaining>0) {
-            const n=todo.pop(), s=state(n);
-            if (n.localName==="style" && (!s.attrs.media || matchesWidth(s.attrs.media)))
+            const n=todo.pop(), s=state(n), tag=s.tag ?? n.localName;
+            if (elementStyles && tag==="style" && (!s.attrs.media || matchesWidth(s.attrs.media)))
                 collect(n.textContent);
-            if (n.localName==="link" && sheets.has(s.attrs.href) &&
+            if (tag==="link" && sheets.has(s.attrs.href) &&
                 /(?:^|\s)stylesheet(?:\s|$)/i.test(s.attrs.rel) && (!s.attrs.media || matchesWidth(s.attrs.media)))
                 collect(sheets.get(s.attrs.href));
-            if (n.localName!=="template")
+            if (!inertStyleRoots.has(tag))
                 for (let i=s.kids.length-1;i>=0;i--) if (state(s.kids[i]).type===1) todo.push(s.kids[i]);
         }
         if (lastRules && lastRules.viewport===width() && lastRules.sources.length===sources.length &&
@@ -249,7 +256,7 @@ globalThis.__qhGeometry = function(dom) {
                     keyList+=rule.order+",";
                 }
         }
-        const inline=attrs.style || "";
+        const inline=attributeStyles ? attrs.style || "" : "";
         const cacheable=inline.length<=256 && keyList.length<=512;
         const key=cacheable ? keyList+";"+inline : null;
         if (cacheable && shared.has(key)) return shared.get(key);
@@ -478,6 +485,19 @@ globalThis.__qhGeometry = function(dom) {
         invalidate(node) {
             if (boxes && (!node || (state(node).connected && state(node).owner===root()))) boxes=undefined;
         },
-        styles(entries) { sheets=new Map(entries); boxes=undefined; }
+        styles(entries) { sheets=new Map(entries); boxes=undefined; },
+        restrictStyles(elements,attributes) {
+            // Invalid or omitted decisions fail closed. Passing true can keep
+            // an open channel, but cannot reopen a channel already revoked.
+            const nextElements=elementStyles && elements===true;
+            const nextAttributes=attributeStyles && attributes===true;
+            if (nextElements!==elementStyles || nextAttributes!==attributeStyles) {
+                elementStyles=nextElements;
+                attributeStyles=nextAttributes;
+                lastRules=undefined;
+                boxes=undefined;
+            }
+            return elementStyles || attributeStyles;
+        }
     };
 };

@@ -225,6 +225,23 @@ class Geometry(unittest.TestCase):
         with page(html,script,800) as realm:
             self.assertEqual(json.loads(self.title(realm)),[[71,29],[88,29],[53,29],[64,29],[64,32]])
 
+    def test_styles_below_inert_contexts_never_enter_document_geometry(self):
+        html="""<!doctype html><title>Start</title>
+            <style>.guard{width:41px}</style><main class="guard"></main>"""
+        script="""
+            const box=document.querySelector('main');
+            for (const tag of ['template','iframe','noscript','svg','math','object']) {
+                const root=document.createElement(tag);
+                const style=document.createElement('style');
+                style.textContent='.guard{width:333px}';
+                root.appendChild(style);
+                document.body.appendChild(root);
+            }
+            document.title=String(box.getBoundingClientRect().width);
+        """
+        with page(html,script,800) as realm:
+            self.assertEqual(self.title(realm),"41")
+
     def test_cached_declarations_follow_moves_and_hidden_ancestors(self):
         html="""<!doctype html><title>Start</title><style>
             main, section{width:200px} div{width:50%} section > div{width:75%}

@@ -1,7 +1,36 @@
 (() => {
     "use strict";
+    // Keep the host-facing wire value independent of page-modified prototypes.
+    // JSON.stringify consults inherited toJSON methods and indexed writes can
+    // hit prototype setters, so every wire container has no prototype.
+    const primordialDefine=Object.defineProperty, primordialDefines=Object.defineProperties;
+    const primordialCreate=Object.create, primordialDescriptor=Object.getOwnPropertyDescriptor;
+    const primordialSetPrototype=Object.setPrototypeOf;
+    const primordialApply=Reflect.apply, primordialBind=Function.prototype.bind;
+    const primordialWeakGet=WeakMap.prototype.get;
+    const primordialMapGet=Map.prototype.get, primordialMapHas=Map.prototype.has;
+    const primordialMapForEach=Map.prototype.forEach;
+    const primordialSetHas=Set.prototype.has, primordialSetAdd=Set.prototype.add;
+    const primordialSetForEach=Set.prototype.forEach;
+    const primordialLower=String.prototype.toLowerCase, primordialSlice=String.prototype.slice;
+    const primordialCharCode=String.prototype.charCodeAt;
+    function wireArray(values=[]) {
+        // Array literals define initial own indices without invoking inherited
+        // setters. Remove the prototype immediately so later indexed writes
+        // cannot be intercepted and inherited serializers are absent.
+        return primordialSetPrototype(values,null);
+    }
+    const wireRecord=()=>primordialCreate(null);
+    const dataFunction=(target,key)=>typeof primordialDescriptor(target,key)?.value==="function";
+    const bind=(fn,target)=>primordialApply(primordialBind,fn,[target]);
+    const weakGet=(table,key)=>primordialApply(primordialWeakGet,table,[key]);
+    const mapGet=(table,key)=>primordialApply(primordialMapGet,table,[key]);
+    const mapHas=(table,key)=>primordialApply(primordialMapHas,table,[key]);
+    const lower=value=>primordialApply(primordialLower,value,[]);
     const nodes = new WeakMap(), byId = new Map(), listeners = new WeakMap();
     const pendingFrames = new Map(), initialFrames = new Set(), MAX_FRAME_REQUESTS = 16;
+    const metaCSPPolicies=wireArray(), metaCSPSeen=new Set();
+    let metaCSPBytes=0, metaCSPOverflow=false;
     let nextId = 1, document, loadURL, historyURL, listenerErrors = 0;
     let restrictedScripts = false;
     let viewport=1280, viewportHeight=800;
@@ -9,7 +38,10 @@
         compileSelector,tester,matchesWidth,width:()=>viewport,height:()=>viewportHeight});
     delete globalThis.__qhGeometry;
     const element = node => node instanceof Element;
-    const state = node => nodes.get(node);
+    // This is the hottest DOM primitive. Bind the captured intrinsic once so
+    // prototype hardening does not add Reflect.apply and an argument array to
+    // every selector, layout and mutation access.
+    const state = bind(primordialWeakGet,nodes);
     const children = node => state(node).kids;
     const walk = function* (node) {
         for (const child of children(node)) {
@@ -125,12 +157,56 @@
                 if (element(node)) upgradeElement(node,definitions.get(node.localName));
         }
     };
+    function utf8Bytes(value) {
+        let total=0;
+        for (let i=0;i<value.length;i++) {
+            const code=primordialApply(primordialCharCode,value,[i]);
+            if (code<0x80) total++;
+            else if (code<0x800) total+=2;
+            else if (code>=0xd800 && code<=0xdbff && i+1<value.length) {
+                const next=primordialApply(primordialCharCode,value,[i+1]);
+                if (next>=0xdc00 && next<=0xdfff) { total+=4; i++; }
+                else total+=3;
+            } else total+=3;
+            if (total>65536) return total;
+        }
+        return total;
+    }
+    function asciiTrim(value) {
+        let start=0, end=value.length;
+        const whitespace=code=>code===0x09 || code===0x0a || code===0x0c || code===0x0d || code===0x20;
+        while (start<end && whitespace(primordialApply(primordialCharCode,value,[start]))) start++;
+        while (end>start && whitespace(primordialApply(primordialCharCode,value,[end-1]))) end--;
+        return primordialApply(primordialSlice,value,[start,end]);
+    }
+    function recordMetaCSP(node) {
+        if (metaCSPOverflow) return;
+        const s=state(node);
+        if (s.tag!=="meta" || !s.connected || s.owner!==document ||
+                !s.parent || state(s.parent).tag!=="head") return;
+        const equiv=s.attrs["http-equiv"], content=s.attrs.content;
+        if (typeof equiv!=="string" || lower(asciiTrim(equiv))!=="content-security-policy" ||
+                typeof content!=="string" || !content) return;
+        if (primordialApply(primordialSetHas,metaCSPSeen,[content])) return;
+        const size=utf8Bytes(content);
+        if (metaCSPPolicies.length===32 || size>65536-metaCSPBytes) {
+            metaCSPOverflow=true;
+            return;
+        }
+        primordialApply(primordialSetAdd,metaCSPSeen,[content]);
+        metaCSPPolicies[metaCSPPolicies.length]=content;
+        metaCSPBytes+=size;
+    }
     function connect(node, on, owner, reactions=null) {
         const root = !reactions && definitions.size>0;
         if (root) reactions=[];
         const s = state(node), wasConnected=s.connected;
         s.connected = on;
         s.owner = owner;
+        // Process a fully configured meta only at insertion. Attribute edits
+        // while connected do not activate CSP; reinsertion evaluates the
+        // current raw content and can only tighten this monotonic log.
+        if (on && owner===document && s.type===1) recordMetaCSP(node);
         if (!on && s.popoverOpen) dropPopover(node);
         if (s.type === 1 && owner===document && (on || wasConnected)) {
             if (on) byId.set(s.id,node); else byId.delete(s.id);
@@ -1369,9 +1445,17 @@
             if (def || id===undefined) id=nextId++;
             super(1);
             const info=tagInfo(String(tag));
-            this.localName=info.local;
-            this.tagName=info.upper;
-            Object.assign(state(this),{id,attrs:Object.create(null)});
+            // DOM names are immutable. Besides matching the platform API this
+            // gives security hooks a stable identity that page code cannot
+            // rewrite with assignment or Object.defineProperty.
+            primordialDefines(this,{
+                localName:{value:info.local,enumerable:true},
+                tagName:{value:info.upper,enumerable:true}
+            });
+            const own=state(this);
+            own.id=id;
+            own.tag=info.local;
+            own.attrs=primordialCreate(null);
             this.style=cssStyle(this);
             if (def) state(this).definition=def;
             if (this.localName==="template") {
@@ -2109,17 +2193,49 @@
             initialFrames.add(n);
         return n;
     }
+    function snapshotFindId(node,id) {
+        const kids=children(node);
+        for (let i=0;i<kids.length;i++) {
+            const child=kids[i], current=state(child);
+            if (current.type===1 && current.attrs.id===id) return child;
+            const found=snapshotFindId(child,id);
+            if (found) return found;
+        }
+        return null;
+    }
+    function snapshotPopoverButton(n,s) {
+        if (s.attrs.popovertarget===undefined) return false;
+        const type=lower(s.attrs.type ?? (s.tag==="button" ? "submit" : "text"));
+        if (s.tag==="input") return type==="button";
+        if (s.tag!=="button") return false;
+        if (type==="button") return true;
+        if (s.attrs.form!==undefined) {
+            const owner=s.attrs.form ? snapshotFindId(document,s.attrs.form) : null;
+            return state(owner)?.tag!=="form";
+        }
+        for (let parent=s.parent;parent;parent=state(parent).parent)
+            if (state(parent).tag==="form") return false;
+        return true;
+    }
     function pack(n) {
-        if(n.nodeType===3) return n.textContent;
-        const s=state(n), clickable=!!listeners.get(n)?.get("click")?.length || typeof n.onclick==="function";
+        const s=state(n);
+        if(s.type===3) return s.data;
+        const table=weakGet(listeners,n), clickable=!!(table && mapGet(table,"click")?.length) || dataFunction(n,"onclick");
         // The host serializes form requests from the snapshot. Reflect live
         // checkedness there without modifying the page's [checked] selector.
+        const inputType=s.tag==="input" ? lower(s.attrs.type ?? "text") : "";
+        const checkable=inputType==="checkbox" || inputType==="radio";
         let attrs=s.attrs;
-        if (isCheckable(n) && n.checked!==n.defaultChecked) {
-            attrs={...attrs};
-            if (n.checked) attrs.checked=""; else delete attrs.checked;
+        if (checkable && !!s.checked!==(s.attrs.checked!==undefined)) {
+            attrs=wireRecord();
+            for (const key in s.attrs) attrs[key]=s.attrs[key];
+            if (s.checked) attrs.checked=""; else delete attrs.checked;
         }
-        return [s.id,n.localName,attrs,children(n).map(pack),clickable || popoverButton(n),n.localName === "input" ? n.value : null];
+        const packed=wireArray();
+        const kids=children(n);
+        for (let i=0;i<kids.length;i++) packed[packed.length]=pack(kids[i]);
+        const value=s.tag==="input" ? (checkable ? s.attrs.value ?? "on" : s.value ?? s.attrs.value ?? "") : null;
+        return wireArray([s.id,s.tag,attrs,packed,clickable || snapshotPopoverButton(n,s),value]);
     }
     // Each realm owns only its live document's entries. State objects never
     // cross into the host or a subsequently loaded document.
@@ -3128,6 +3244,9 @@
         case "init": {
             restrictedScripts=message.restricted===true;
             document = new Document(); globalThis.document=document;
+            // Host policy is installed before parser nodes or page code can
+            // ask geometry questions. The gate is monotonic for this realm.
+            geometry.restrictStyles(message.styleElements,message.styleAttributes);
             let parentWindow=globalThis;
             if (message.framed===true) {
                 // Never alias a framed realm back to itself and never inject
@@ -3341,18 +3460,56 @@
         case "snapshot": {
             framesLeft=2;
             timersLeft=timerLimit;
-            const scrollToNode=byId.has(pendingScroll) ? pendingScroll : undefined;
+            const scrollToNode=mapHas(byId,pendingScroll) ? pendingScroll : undefined;
             pendingScroll=undefined;
-            const states=Object.create(null), mixedInputs=[];
-            if (definitions.size || hasMixed) for (const [id,node] of byId) {
-                const s=state(node);
-                if (s.definition && s.internals) states[id]=[...s.internals.states].slice(0,128);
-                if (s.indeterminate && node.type==="checkbox") mixedInputs.push(id);
+            const states=wireRecord(), mixedInputs=wireArray();
+            if (definitions.size || hasMixed)
+                primordialApply(primordialMapForEach,byId,[(node,id)=>{
+                    const s=state(node);
+                    if (s.definition && s.internals) {
+                        const values=wireArray();
+                        primordialApply(primordialSetForEach,s.internals.states,[value=>{
+                            // Custom states are strings at the host boundary. Do
+                            // not serialize a page object or invoke its toJSON.
+                            if (values.length<128 && typeof value==="string") values[values.length]=value;
+                        }]);
+                        states[id]=values;
+                    }
+                    const type=s.tag==="input" ? lower(s.attrs.type ?? "text") : "";
+                    if (s.indeterminate && type==="checkbox") mixedInputs[mixedInputs.length]=id;
+                }]);
+            const result=wireRecord(), position=historyPosition(), tree=wireArray();
+            const roots=children(document);
+            for (let i=0;i<roots.length;i++) tree[tree.length]=pack(roots[i]);
+            result.states=states;
+            if (position.documentIndex!==undefined) {
+                result.documentIndex=position.documentIndex;
+                result.documentLength=position.documentLength;
+                result.documentRevision=position.documentRevision;
             }
-            return {states,...historyPosition(),...(mixedInputs.length ? {mixedInputs} : {}),
-                ...(openPopovers.size ? {openPopovers:Array.from(openPopovers,n=>state(n).id)} : {}),
-                historyURL,replaceLocation,tree:children(document).map(pack), scrollToNode, scrollY:geometry.takeScroll(), listenerErrors, rootClick:!!listeners.get(document)?.get("click")?.length ||
-                !!listeners.get(globalThis)?.get("click")?.length || typeof document.onclick==="function" || typeof globalThis.onclick==="function"};
+            if (mixedInputs.length) result.mixedInputs=mixedInputs;
+            const popovers=wireArray();
+            primordialApply(primordialSetForEach,openPopovers,[node=>{
+                popovers[popovers.length]=state(node).id;
+            }]);
+            if (popovers.length) result.openPopovers=popovers;
+            const policies=wireArray();
+            for (let i=0;i<metaCSPPolicies.length;i++) policies[policies.length]=metaCSPPolicies[i];
+            const activations=wireRecord();
+            activations.policies=policies;
+            activations.overflow=metaCSPOverflow;
+            result.metaCSPActivations=activations;
+            result.historyURL=historyURL;
+            result.replaceLocation=replaceLocation;
+            result.tree=tree;
+            result.scrollToNode=scrollToNode;
+            result.scrollY=geometry.takeScroll();
+            result.listenerErrors=listenerErrors;
+            const documentListeners=weakGet(listeners,document), windowListeners=weakGet(listeners,globalThis);
+            result.rootClick=!!(documentListeners && mapGet(documentListeners,"click")?.length) ||
+                !!(windowListeners && mapGet(windowListeners,"click")?.length) ||
+                dataFunction(document,"onclick") || dataFunction(globalThis,"onclick");
+            return result;
         }
         default: throw new Error("Unknown document command");
         }
