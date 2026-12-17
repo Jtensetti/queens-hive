@@ -610,6 +610,7 @@ final class VideoPlayerController: NSObject, NSWindowDelegate {
         timeline.doubleValue = 0
         timeline.maxValue = 1
         player.allowsExternalPlayback = false
+        player.automaticallyWaitsToMinimizeStalling = progressive == nil
         picture.player = audioOnly ? nil : player
         finished = false
         player.replaceCurrentItem(with: item)

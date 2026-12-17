@@ -114,6 +114,10 @@ final class Probe {
         let file = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString + ".mp4")
         defer { localTransport.close(); try? FileManager.default.removeItem(at:file) }
         let movie = try await movingFixture()
+        guard let moov = movie.range(of:Data("moov".utf8))?.lowerBound,
+              let mdat = movie.range(of:Data("mdat".utf8))?.lowerBound, moov < mdat else {
+            fail("Fixture is not fast-start MP4")
+        }
         let count = (movie.count / 2 / 65536) * 65536
         guard count > 0 else { fail("Fixture is too short for progressive transport") }
         try Data(movie.prefix(count)).write(to:file,options:.withoutOverwriting)

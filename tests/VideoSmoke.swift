@@ -389,6 +389,7 @@ struct VideoSmoke {
               let progressiveLayer = progressiveRoot.subviews.compactMap({$0.layer as? AVPlayerLayer}).first,
               let progressivePlayer = progressiveLayer.player,
               let progressiveItem = progressivePlayer.currentItem else { fatalError("Missing progressive player") }
+        precondition(!progressivePlayer.automaticallyWaitsToMinimizeStalling)
         func displaying() -> Bool {
             progressiveItem.status == .readyToPlay && progressiveLayer.isReadyForDisplay &&
                 progressivePlayer.currentTime().seconds > 0.02
@@ -475,6 +476,7 @@ struct VideoSmoke {
               let player = layer.player, let item = player.currentItem,
               let expand = surface.subviews.compactMap({$0 as? NSButton}).first(where:{$0.toolTip == "Helskärm"})
               else { fatalError("Missing embedded player") }
+        precondition(player.automaticallyWaitsToMinimizeStalling)
         precondition(controller.isInline && controller.window == nil && surface.frame == rect)
         precondition(player !== shortPlayer && shortPlayer.currentItem == nil && player.isMuted == initialMute)
         wait("Embedded clip did not start", startup:player) { timeline.maxValue == 25 && timeline.doubleValue > 0 && layer.isReadyForDisplay }
