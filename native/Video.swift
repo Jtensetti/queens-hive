@@ -270,6 +270,7 @@ final class VideoPlayerController: NSObject, NSWindowDelegate {
     private var file: URL?
     private var progressiveMovie: ProgressiveMovie?
     private var player = AVPlayer()
+    private var audioOnly = false
     private var userMuted = false
     private let picture = AVPlayerLayer()
     private var observers: [NSObjectProtocol] = []
@@ -357,7 +358,6 @@ final class VideoPlayerController: NSObject, NSWindowDelegate {
         timeline.identifier = NSUserInterfaceItemIdentifier("QueenHiveTimeline")
         timeline.isContinuous = false
         timeline.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
-        timeline.setAccessibilityLabel("Spola i videon")
         timeline.toolTip = "Spola 10 sekunder med ← och → eller 1 sekund med Skift + pil. Tryck 0–9 för 0–90 %, Home för början eller End för slutet."
         timeline.setAccessibilityHelp(timeline.toolTip)
         timeline.setAccessibilityCustomActions([-1.0, 1.0].map { step in
@@ -369,9 +369,7 @@ final class VideoPlayerController: NSObject, NSWindowDelegate {
         volume.identifier = NSUserInterfaceItemIdentifier("QueenHiveVolume")
         volume.isContinuous = true
         volume.widthAnchor.constraint(equalToConstant: 92).isActive = true
-        volume.toolTip = "Videons volym"
-        volume.setAccessibilityLabel("Videons volym")
-        volume.setAccessibilityHelp("Ändrar endast videons ljudnivå. M slår på eller av ljudet.")
+        volume.setAccessibilityHelp("Ändrar endast spelarens ljudnivå. M slår på eller av ljudet.")
         let speedHelp = "Ändra hastighet med < och >. Återställ till 1× med =."
         speed.identifier = NSUserInterfaceItemIdentifier("QueenHiveSpeed")
         speed.isBordered = false
@@ -536,7 +534,7 @@ final class VideoPlayerController: NSObject, NSWindowDelegate {
     }
 
     @objc private func toggleScreen() {
-        guard let host = inlineHost, let source = browser, host.window === source else { return }
+        guard !audioOnly, let host = inlineHost, let source = browser, host.window === source else { return }
         if isInline {
             showFullscreen(from:source)
         } else {
@@ -549,27 +547,34 @@ final class VideoPlayerController: NSObject, NSWindowDelegate {
     /// Takes ownership of the app's temporary MP4, including on failure. The caller
     /// keeps this controller alive and calls close() before locking or terminating.
     func present(file: URL, from source: NSWindow, inlineIn host: NSView? = nil, frame: CGRect = .zero,
-                 muted: Bool = false, progressive: ProgressiveMovie? = nil) {
+                 muted: Bool = false, progressive: ProgressiveMovie? = nil, audioOnly: Bool = false) {
         close()
         guard LocalMovie.temporaryFile(file), progressive?.matches(file) != false else {
             progressive?.cancel()
             return
         }
         self.file = file
+        self.audioOnly = audioOnly
         progressiveMovie = progressive
         progressive?.onFailure = { [weak self, weak progressive] in
             guard self?.progressiveMovie === progressive else { return }
             self?.failed()
         }
         browser = source
-        message.stringValue = "Öppnar videon…"
+        message.stringValue = audioOnly ? "Öppnar ljudet…" : "Öppnar videon…"
         message.isHidden = false
+        surface.layer?.cornerRadius = audioOnly ? 12 : 0
+        icon(exit, "xmark", audioOnly ? "Stäng ljudspelaren" : "Stäng videon")
+        timeline.setAccessibilityLabel(audioOnly ? "Spola i ljudet" : "Spola i videon")
+        volume.toolTip = audioOnly ? "Ljudspelarens volym" : "Videons volym"
+        volume.setAccessibilityLabel(volume.toolTip)
         if let host {
             guard host.window === source, !frame.isEmpty else { close(); return }
             inlineHost = host
             inlineFrame = frame
             showInline(in:host)
         } else {
+            guard !audioOnly else { close(); return }
             showFullscreen(from:source)
             guard window != nil else { return }
         }
@@ -596,11 +601,7 @@ final class VideoPlayerController: NSObject, NSWindowDelegate {
                 self.failed()
             }
         ]
-        if player.status == .failed {
-            let replacement = AVPlayer()
-            replacement.volume = player.volume
-            player = replacement
-        }
+        if player.status == .failed { replacePlayer() }
         speedIndex = Self.normalSpeed
         // A page may start this clip muted, but cannot undo the user's mute
         // or silently change the audio preference for the next clip.
@@ -609,7 +610,7 @@ final class VideoPlayerController: NSObject, NSWindowDelegate {
         timeline.doubleValue = 0
         timeline.maxValue = 1
         player.allowsExternalPlayback = false
-        picture.player = player
+        picture.player = audioOnly ? nil : player
         finished = false
         player.replaceCurrentItem(with: item)
         if progressive == nil { player.play() }
@@ -645,7 +646,7 @@ final class VideoPlayerController: NSObject, NSWindowDelegate {
         bar.isHidden = !message.isHidden
         compactClock.isHidden = bar.isHidden || (!stamp.isHidden && lastInput >= feedbackUntil)
         exit.isHidden = false
-        expand.isHidden = inlineHost == nil || file == nil
+        expand.isHidden = audioOnly || inlineHost == nil || file == nil
     }
 
     private func showFeedback(speed: Bool) {
@@ -701,14 +702,14 @@ final class VideoPlayerController: NSObject, NSWindowDelegate {
         }
         updateClock()
         let point = surface.convert(active.mouseLocationOutsideOfEventStream, from:nil)
-        let hide = playing && now - lastInput > 2.8 && active.firstResponder === surface &&
+        let hide = !audioOnly && playing && now - lastInput > 2.8 && active.firstResponder === surface &&
                    !NSWorkspace.shared.isVoiceOverEnabled && !bar.frame.contains(point) && !exit.frame.contains(point)
                    && (inlineHost == nil || !expand.frame.contains(point))
         if hide != bar.isHidden {
             bar.isHidden = hide
             compactClock.isHidden = hide || !stamp.isHidden
             exit.isHidden = hide
-            expand.isHidden = hide || inlineHost == nil
+            expand.isHidden = audioOnly || hide || inlineHost == nil
         }
     }
 
@@ -740,7 +741,7 @@ final class VideoPlayerController: NSObject, NSWindowDelegate {
             return true
         }
         switch event.keyCode {
-        case 3 where inlineHost != nil:
+        case 3 where inlineHost != nil && !audioOnly:
             if !event.isARepeat { toggleScreen() }
         case 49 where !(surface.window?.firstResponder is NSButton):
             if !event.isARepeat { toggle() }
@@ -886,9 +887,15 @@ final class VideoPlayerController: NSObject, NSWindowDelegate {
         compactClock.isHidden = true
         exit.isHidden = false
         expand.isHidden = true
-        message.stringValue = "Videon kunde inte spelas. Stäng med Esc."
+        message.stringValue = audioOnly ? "Ljudet kunde inte spelas. Stäng med Esc." : "Videon kunde inte spelas. Stäng med Esc."
         message.isHidden = false
         NSAccessibility.post(element: message, notification: .valueChanged)
+    }
+
+    private func replacePlayer() {
+        let gain = player.volume
+        player = AVPlayer()
+        player.volume = gain
     }
 
     private func cleanup() {
@@ -901,7 +908,11 @@ final class VideoPlayerController: NSObject, NSWindowDelegate {
         observers.removeAll()
         picture.player = nil
         player.replaceCurrentItem(with: nil)
-        progressiveMovie?.cancel()
+        if let stream = progressiveMovie, stream.completedFile == nil {
+            // Failed or cancelled range requests can outlive the current item.
+            replacePlayer()
+            stream.cancel()
+        }
         progressiveMovie = nil
         if let file {
             try? FileManager.default.removeItem(at: file)

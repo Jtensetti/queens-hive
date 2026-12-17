@@ -162,6 +162,29 @@ XShsjxZLgOX7fz54tz/H9P9frzd9T/8v+gWHRN1BcNqQ+lrTCCComTxc88X0nERfRl68DAwSE8Z4FgCI
 UPwX1Xneeeee/fKKLgEYgbRw
 """, options: .ignoreUnknownCharacters)!
 
+// Four seconds of silent AAC-LC in MP4, with no video track.
+private let soundOnly = Data(base64Encoded: """
+AAAAHGZ0eXBpc29tAAACAGlzb21pc28ybXA0MQAAAuptb292AAAAbG12aGQAAAAAAAAAAAAAAAAA
+AAPoAAAPoAABAAABAAAAAAAAAAAAAAAAAQAAAAAAAAAAAAAAAAAAAAEAAAAAAAAAAAAAAAAAAEAA
+AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAACAAACOXRyYWsAAABcdGtoZAAAAAMAAAAAAAAA
+AAAAAAEAAAAAAAAPoAAAAAAAAAAAAAAAAQEAAAAAAQAAAAAAAAAAAAAAAAAAAAEAAAAAAAAAAAAA
+AAAAAEAAAAAAAAAAAAAAAAAAACRlZHRzAAAAHGVsc3QAAAAAAAAAAQAAD6AAAAQAAAEAAAAAAbFt
+ZGlhAAAAIG1kaGQAAAAAAAAAAAAAAAAAAD6AAAD+AFXEAAAAAAAtaGRscgAAAAAAAAAAc291bgAA
+AAAAAAAAAAAAAFNvdW5kSGFuZGxlcgAAAAFcbWluZgAAABBzbWhkAAAAAAAAAAAAAAAkZGluZgAA
+ABxkcmVmAAAAAAAAAAEAAAAMdXJsIAAAAAEAAAEgc3RibAAAAH5zdHNkAAAAAAAAAAEAAABubXA0
+YQAAAAAAAAABAAAAAAAAAAAAAQAQAAAAAD6AAAAAAAA2ZXNkcwAAAAADgICAJQABAASAgIAXQBUA
+AAAAAQ2IAAAB9wWAgIAFFAhW5QAGgICAAQIAAAAUYnRydAAAAAAAAQ2IAAAB9wAAACBzdHRzAAAA
+AAAAAAIAAAA/AAAEAAAAAAEAAAIAAAAAHHN0c2MAAAAAAAAAAQAAAAEAAABAAAAAAQAAABRzdHN6
+AAAAAAAAAAQAAABAAAAAFHN0Y28AAAAAAAAAAQAAAxYAAAAac2dwZAEAAAByb2xsAAAAAgAAAAH/
+/wAAABxzYmdwAAAAAHJvbGwAAAABAAAAQAAAAAEAAAA9dWR0YQAAADVtZXRhAAAAAAAAACFoZGxy
+AAAAAAAAAABtZGlyYXBwbAAAAAAAAAAAAAAAAAhpbHN0AAAACGZyZWUAAAEIbWRhdAEYIAcBGCAH
+ARggBwEYIAcBGCAHARggBwEYIAcBGCAHARggBwEYIAcBGCAHARggBwEYIAcBGCAHARggBwEYIAcB
+GCAHARggBwEYIAcBGCAHARggBwEYIAcBGCAHARggBwEYIAcBGCAHARggBwEYIAcBGCAHARggBwEY
+IAcBGCAHARggBwEYIAcBGCAHARggBwEYIAcBGCAHARggBwEYIAcBGCAHARggBwEYIAcBGCAHARgg
+BwEYIAcBGCAHARggBwEYIAcBGCAHARggBwEYIAcBGCAHARggBwEYIAcBGCAHARggBwEYIAcBGCAH
+ARggBwEYIAcBGCAHARggBwEYIAc=
+""", options: .ignoreUnknownCharacters)!
+
 private final class VideoPage: NSView {
     override var isFlipped: Bool { true }
     override var acceptsFirstResponder: Bool { true }
@@ -218,12 +241,23 @@ struct VideoSmoke {
         precondition(controls.layer?.cornerRadius == CGFloat(12),
                      "Video controls should read as one compact control group, not a pill")
         precondition(panel.frame == screen.frame, "Video frame \(panel.frame) does not match screen \(screen.frame)")
-        func wait(_ reason: String, _ condition: () -> Bool) {
-            let deadline = Date().addingTimeInterval(15)
+        func wait(_ reason: String, startup: AVPlayer? = nil, _ condition: () -> Bool) {
+            let attached = root.subviews.compactMap { ($0.layer as? AVPlayerLayer)?.player }.first
+            let observed = startup ?? attached ?? initialPlayer
+            let observedItem = observed.currentItem
+            let deadline = Date().addingTimeInterval(startup == nil ? 15 : 20)
             while !condition() && Date() < deadline {
                 RunLoop.current.run(until: Date().addingTimeInterval(0.05))
             }
-            precondition(condition(), "\(reason), timeline \(timeline.doubleValue)/\(timeline.maxValue), \(root.subviews.compactMap { ($0 as? NSTextField)?.stringValue })")
+            if !condition() {
+                let ranges = observedItem?.loadedTimeRanges.map { $0.timeRangeValue.duration.seconds } ?? []
+                let waiting = observed.reasonForWaitingToPlay?.rawValue ?? "-"
+                let labels = root.subviews.compactMap { ($0 as? NSTextField)?.stringValue }
+                fatalError("\(reason), timeline \(timeline.doubleValue)/\(timeline.maxValue), \(labels), " +
+                           "player \(observed.status.rawValue), item \(observedItem?.status.rawValue ?? -1), " +
+                           "time \(observed.currentTime().seconds), rate \(observed.rate), " +
+                           "clock \(observed.timeControlStatus.rawValue), waiting \(waiting), buffers \(ranges)")
+            }
         }
         func waitForSeek(_ reason: String, _ player: AVPlayer, _ target: Double, tolerance: Double = 0.1) {
             wait(reason) {
@@ -251,7 +285,7 @@ struct VideoSmoke {
             }
             try png.write(to: folder.appendingPathComponent("seek-" + name + ".png"), options: .atomic)
         }
-        wait("Video did not play") { timeline.maxValue == 25 && timeline.doubleValue > 0 }
+        wait("Video did not play", startup:initialPlayer) { timeline.maxValue == 25 && timeline.doubleValue > 0 }
         key(49)
         precondition(controls.arrangedSubviews.contains { $0.toolTip == "Spela" },
                      "Pause control did not update synchronously")
@@ -318,7 +352,7 @@ struct VideoSmoke {
               let audioControls = audioRoot.subviews.compactMap({$0 as? NSStackView}).first else {
             fatalError("Missing audio player")
         }
-        wait("Audio clip did not become playable") { audioItem.status == .readyToPlay }
+        wait("Audio clip did not become playable", startup:audioPlayer) { audioItem.status == .readyToPlay }
         precondition(audioItem.asset.tracks(withMediaType:.audio).count == 1)
         let initialMute = audioPlayer.isMuted
         precondition(initialMute, "A new clip must respect the user's earlier mute")
@@ -378,7 +412,7 @@ struct VideoSmoke {
         progressive.finish(success:true)
         precondition(progressive.completedFile == progressiveFile &&
                      controller.completedFile(for:progressiveItem) == progressiveFile)
-        wait("Small movie failed to play after completion", displaying)
+        wait("Small movie failed to play after completion", startup:progressivePlayer, displaying)
         precondition(progressive.completedFile(for:AVURLAsset(url:progressiveFile)) == nil)
         controller.close()
         precondition(progressiveCancelled == 0)
@@ -391,6 +425,8 @@ struct VideoSmoke {
         var cancellations = 0
         cancelled.onCancel = { cancellations += 1 }
         controller.present(file:cancelledFile,from:source,progressive:cancelled)
+        guard let cancelling = progressiveLayer.player else { fatalError("Missing cancellable player") }
+        cancelling.volume = 0.75
         controller.close()
         precondition(cancellations == 1 && cancelled.completedFile == nil &&
                      !fm.fileExists(atPath:cancelledFile.path))
@@ -403,6 +439,8 @@ struct VideoSmoke {
         var failures = 0
         failed.onCancel = { failures += 1 }
         controller.present(file:failedFile,from:source,progressive:failed)
+        precondition(progressiveLayer.player !== cancelling && progressiveLayer.player?.volume == 0.75)
+        progressiveLayer.player?.volume = 1
         failed.finish(success:false)
         precondition(failures == 1 && failed.completedFile == nil &&
                      !fm.fileExists(atPath:failedFile.path) && controller.window?.contentView?.subviews.contains {
@@ -418,6 +456,7 @@ struct VideoSmoke {
         var shortFailures = 0
         short.onCancel = { shortFailures += 1 }
         controller.present(file:failedFile,from:source,progressive:short)
+        guard let shortPlayer = progressiveLayer.player else { fatalError("Missing short player") }
         short.finish(success:true)
         precondition(shortFailures == 1 && short.completedFile == nil &&
                      !fm.fileExists(atPath:failedFile.path) && controller.window?.contentView?.subviews.contains {
@@ -437,7 +476,8 @@ struct VideoSmoke {
               let expand = surface.subviews.compactMap({$0 as? NSButton}).first(where:{$0.toolTip == "Helskärm"})
               else { fatalError("Missing embedded player") }
         precondition(controller.isInline && controller.window == nil && surface.frame == rect)
-        wait("Embedded clip did not start") { timeline.maxValue == 25 && timeline.doubleValue > 0 && layer.isReadyForDisplay }
+        precondition(player !== shortPlayer && shortPlayer.currentItem == nil && player.isMuted == initialMute)
+        wait("Embedded clip did not start", startup:player) { timeline.maxValue == 25 && timeline.doubleValue > 0 && layer.isReadyForDisplay }
         precondition(source.makeFirstResponder(host))
         precondition(!controller.handleInlineKey(event(49,in:source)) && player.rate > 0)
         precondition(!controller.handleInlineKey(event(125,in:source)) && player.volume == 1)
@@ -650,7 +690,7 @@ struct VideoSmoke {
         try movieWithAudio.write(to:audioFile)
         controller.present(file:audioFile,from:source,inlineIn:host,frame:rect,muted:true)
         precondition(layer.player === player && player.isMuted && audio.toolTip == "Slå på ljud")
-        wait("Muted AAC clip did not start") {
+        wait("Muted AAC clip did not start", startup:player) {
             player.currentItem?.status == .readyToPlay && !expand.isHidden
         }
         expand.performClick(nil)
@@ -664,6 +704,24 @@ struct VideoSmoke {
         precondition(layer.player === player && !player.isMuted && abs(player.volume - 0.1) < 0.001)
         controller.close()
         print("PASS initial muted attribute, fullscreen and independent user audio settings")
+
+        try soundOnly.write(to:audioFile)
+        let strip = CGRect(x:0,y:0,width:204,height:116)
+        controller.present(file:audioFile,from:source,inlineIn:host,frame:strip,audioOnly:true)
+        wait("Standalone AAC did not advance", startup:player) {
+            timeline.doubleValue > 0 && player.rate > 0 && !controls.isHidden
+        }
+        precondition(controller.isInline && layer.player == nil && expand.isHidden && surface.frame == strip)
+        precondition(timeline.accessibilityLabel() == "Spola i ljudet")
+        precondition(!controller.handleInlineKey(event(3,in:source)) && controller.window == nil)
+        precondition(controller.handleInlineKey(event(49,in:source)) && player.rate == 0)
+        precondition(controller.handleInlineKey(event(23,in:source,text:"5")))
+        waitForSeek("Audio seek failed",player,timeline.maxValue / 2,tolerance:0.15)
+        precondition(controller.handleInlineKey(event(126,in:source)) && abs(player.volume - 0.2) < 0.001)
+        try captureControls("local-audio")
+        precondition(controller.handleInlineKey(event(53,in:source)))
+        precondition(!controller.isInline && !fm.fileExists(atPath:audioFile.path))
+        print("PASS local AAC only, inline, pause, seek, volume, no fullscreen and close")
     }
 }
 #endif

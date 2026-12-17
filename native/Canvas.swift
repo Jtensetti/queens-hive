@@ -35,11 +35,17 @@ final class Canvas: NSView, NSTextFieldDelegate {
     override var acceptsFirstResponder: Bool { !inert }
     override func hitTest(_ point: NSPoint) -> NSView? { inert ? nil : super.hitTest(point) }
     var playVideo: (Int, String) -> Void = { _, _ in }
+    var playAudio: (Int, String) -> Void = { _, _ in }
     var videoLayoutChanged: () -> Void = {}
     private var videoSurfaces: [Int:(url:String, frame:CGRect)] = [:]
+    private var audioSurfaces: [Int:(url:String, frame:CGRect)] = [:]
     private(set) var imageBoxes: [Int:CGRect] = [:]
     func videoFrame(node: Int, url: String) -> CGRect? {
         guard let surface = videoSurfaces[node], surface.url == url else { return nil }
+        return surface.frame
+    }
+    func audioFrame(node: Int, url: String) -> CGRect? {
+        guard let surface = audioSurfaces[node], surface.url == url else { return nil }
         return surface.frame
     }
     var follow: (String) -> Void = { _ in }
@@ -118,6 +124,7 @@ final class Canvas: NSView, NSTextFieldDelegate {
 
     private func destination(_ run: Run) -> String {
         if run.videoURL != nil, let node = run.node { return "video:" + String(node) }
+        if run.audioURL != nil, let node = run.node { return "audio:" + String(node) }
         return run.target >= 0 ? "node:" + String(run.target) : run.href
     }
 
@@ -158,6 +165,9 @@ final class Canvas: NSView, NSTextFieldDelegate {
         if action.hasPrefix("video:") {
             guard let node = Int(action.dropFirst(6)), let surface = videoSurfaces[node] else { return }
             playVideo(node, surface.url)
+        } else if action.hasPrefix("audio:") {
+            guard let node = Int(action.dropFirst(6)), let surface = audioSurfaces[node] else { return }
+            playAudio(node, surface.url)
         } else if action.hasPrefix("menu:"), let i=Int(action.dropFirst(5)), menus.indices.contains(i) {
             let menu=NSMenu()
             for link in menus[i] {
@@ -265,6 +275,27 @@ final class Canvas: NSView, NSTextFieldDelegate {
         }
     }
 
+    private func drawAudioButton(_ box: CGRect, label: String) {
+        let scale = min(1.5, self.scale)
+        fill(box, NSColor(white:0.94,alpha:1), 12 * scale)
+        paints.append { _ in
+            let radius = min(19 * scale, box.height * 0.3)
+            let center = CGPoint(x:box.minX + 30 * scale, y:box.midY)
+            NSColor(white:0.12,alpha:1).setFill()
+            NSBezierPath(ovalIn:CGRect(x:center.x-radius,y:center.y-radius,
+                                       width:2*radius,height:2*radius)).fill()
+            let triangle = NSBezierPath()
+            triangle.move(to:CGPoint(x:center.x-0.22*radius,y:center.y-0.38*radius))
+            triangle.line(to:CGPoint(x:center.x+0.42*radius,y:center.y))
+            triangle.line(to:CGPoint(x:center.x-0.22*radius,y:center.y+0.38*radius))
+            triangle.close(); NSColor.white.setFill(); triangle.fill()
+            let font = NSFont.systemFont(ofSize:15*scale,weight:.medium)
+            let text = NSAttributedString(string:label,attributes:[.font:font,.foregroundColor:ink])
+            text.draw(in:CGRect(x:center.x+radius+12*scale,y:box.midY-10*scale,
+                                width:max(1,box.maxX-center.x-radius-24*scale),height:22*scale))
+        }
+    }
+
     private func fill(_ box:CGRect, _ color:NSColor, _ radius:CGFloat) {
         paints.append { _ in
             color.setFill()
@@ -295,7 +326,7 @@ final class Canvas: NSView, NSTextFieldDelegate {
     private func banner(_ runs:[Run], width:CGFloat, top:CGFloat, plain:inout String) -> CGFloat? {
         guard let logo=runs.first(where:{$0.kind=="image"}), let picture=bitmaps[logo.image],
               picture.width > picture.height, runs.filter({$0.kind=="image"}).count==1,
-              !runs.contains(where:{$0.kind=="input" || $0.kind=="toggle" || $0.videoURL != nil}) else { return nil }
+              !runs.contains(where:{$0.kind=="input" || $0.kind=="toggle" || $0.videoURL != nil || $0.audioURL != nil}) else { return nil }
         let items=runs.filter { $0.kind=="text" && !$0.data.trimmingCharacters(in:.whitespacesAndNewlines).isEmpty && $0.visual != "drawer" }
         guard !items.isEmpty, items.count<=10, items.allSatisfy({!destination($0).isEmpty || $0.menu != nil}),
               !runs.contains(where:{$0.visual=="drawer"}) || items.contains(where:{$0.menu != nil}) else { return nil }
@@ -493,6 +524,7 @@ final class Canvas: NSView, NSTextFieldDelegate {
         var link: OpenLink?
         linkSurfaces.removeAll(keepingCapacity:true)
         videoSurfaces.removeAll(keepingCapacity:true)
+        audioSurfaces.removeAll(keepingCapacity:true)
         imageBoxes.removeAll(keepingCapacity:true)
         toggleActions.removeAll()
         var hasToggle = false
@@ -644,6 +676,18 @@ final class Canvas: NSView, NSTextFieldDelegate {
                 let box = CGRect(origin:CGPoint(x:margin,y:y),size:size)
                 drawVideoButton(box,poster:poster)
                 videoSurfaces[node] = (url,box)
+                regions.append((destination(r),box))
+                plain += r.data + "\n"
+                y = box.maxY + 7 * scale
+                continue
+            }
+            if let url = r.audioURL, let node = r.node {
+                flush()
+                let width = mediaWidth(r.mediaWidth, intrinsic:320, available:measure, scale:scale)
+                guard width >= 204 else { continue }
+                let box = CGRect(x:margin,y:y,width:width,height:116)
+                drawAudioButton(box,label:r.data)
+                audioSurfaces[node] = (url,box)
                 regions.append((destination(r),box))
                 plain += r.data + "\n"
                 y = box.maxY + 7 * scale
@@ -880,13 +924,17 @@ final class Canvas: NSView, NSTextFieldDelegate {
                 return true
             }
         } : source.compactMap { run in
-            guard let video = run.videoURL, let node = run.node,
-                  videoFrame(node:node,url:video) != nil else { return nil }
+            guard let node = run.node else { return nil }
+            if let audio = run.audioURL, audioFrame(node:node,url:audio) != nil {
+                return NSAccessibilityCustomAction(name:run.data) { [weak self] in
+                    guard let self, let frame = self.audioFrame(node:node,url:audio) else { return false }
+                    self.scrollToVisible(frame); self.playAudio(node,audio); return true
+                }
+            }
+            guard let video = run.videoURL, videoFrame(node:node,url:video) != nil else { return nil }
             return NSAccessibilityCustomAction(name:run.data) { [weak self] in
                 guard let self, let frame = self.videoFrame(node:node,url:video) else { return false }
-                self.scrollToVisible(frame)
-                self.playVideo(node,video)
-                return true
+                self.scrollToVisible(frame); self.playVideo(node,video); return true
             }
         }
         let jumps: [NSAccessibilityCustomAction] = focusLinks.keys.sorted().compactMap { slot in
@@ -1035,7 +1083,8 @@ final class Canvas: NSView, NSTextFieldDelegate {
             needsDisplay = true
         } else if regions.indices.contains(focused) &&
                     (event.keyCode == 36 || (event.keyCode == 49 &&
-                        (toggleActions.contains(regions[focused].0) || regions[focused].0.hasPrefix("video:")))) {
+                        (toggleActions.contains(regions[focused].0) || regions[focused].0.hasPrefix("video:") ||
+                         regions[focused].0.hasPrefix("audio:")))) {
             let action = regions[focused].0
             if toggleActions.contains(action) { keyboardFilter = Int(action.dropFirst(5)) }
             defer { keyboardFilter = nil }

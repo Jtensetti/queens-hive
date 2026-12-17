@@ -419,6 +419,7 @@ class MediaEntry(unittest.TestCase):
             row=media_entry(url)
             self.assertEqual((row["videos"],row["controls"],row["playback_verified"]),(1,1,False))
             self.assertEqual(row["audios"],2)
+            self.assertEqual(row["audio_controls"],0)
             self.assertEqual(row["audio_sources"],dict(
                 direct=dict(missing=1,same_origin=1,cross_origin=0,data=0,invalid=0),
                 children=dict(missing=0,same_origin=1,cross_origin=0,data=0,invalid=0),
@@ -427,6 +428,16 @@ class MediaEntry(unittest.TestCase):
             film.assert_not_called()
         with patch("browser.fetch",side_effect=TimeoutError("private")):
             self.assertEqual(media_entry(url),{"error":"TimeoutError","playback_verified":False})
+
+    def test_audio_control_is_not_a_video_or_evidence_of_playback(self):
+        from real_sites import media_entry
+        url="https://example.test/"
+        html='<audio controls aria-label="private" src="private.m4a"></audio>'
+        with patch("browser.fetch",return_value=Reply(html,url,"text/html","","","")), patch("media.fetch") as film:
+            row=media_entry(url)
+        self.assertEqual((row["audio_controls"],row["controls"],row["playback_verified"]),(1,0,False))
+        self.assertNotIn("private",str(row))
+        film.assert_not_called()
 
 
 class FirstCardDiagnostics(unittest.TestCase):

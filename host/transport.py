@@ -429,7 +429,7 @@ def fetch(address, mode, cafile=None, *, media_types=("text/html", "text/plain")
             # bounded length. Encoded and unframed bodies need full validation.
             length = response.length
             stream = (_body_sink is not None and _budget is None and _pool is None and
-                      within is not None and media_types == ("video/mp4",) and
+                      within is not None and media_types in (("video/mp4",),("audio/mp4",)) and
                       response.status == 200 and length is not None and length > 0 and
                       response.headers.get_all("Content-Length") == [str(length)] and
                       len(response.headers.get_all("Content-Type", [])) == 1 and
@@ -499,7 +499,7 @@ def fetch(address, mode, cafile=None, *, media_types=("text/html", "text/plain")
                     raise ResponseRejected("compressed", "Compressed response exceeds the limit or is incomplete.")
             if deadline is not None:
                 _fetch_timeout(deadline)
-            if (media.startswith("image/") or media=="video/mp4") and "*/*" not in media_types:
+            if (media.startswith("image/") or media in ("video/mp4","audio/mp4")) and "*/*" not in media_types:
                 reply = Reply(data, address, media, tls, group, cipher, status=response.status,
                               cors_headers=selected,frame_options=frame_options,
                               response_start_ns=response_start_ns)

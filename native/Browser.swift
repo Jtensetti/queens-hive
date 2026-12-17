@@ -66,6 +66,7 @@ final class Browser: NSObject, NSApplicationDelegate, NSWindowDelegate, NSTextFi
     private let movie = VideoPlayerController()
     private let mediaDownload = MediaDownload()
     private var videoTarget: (node: Int, url: String)?
+    private var audioTarget: (node: Int, url: String)?
     private lazy var startPage: Page? = {
         guard let url = Bundle.main.url(forResource:"Start", withExtension:"json"),
               let data = try? Data(contentsOf:url),
@@ -303,15 +304,21 @@ final class Browser: NSObject, NSApplicationDelegate, NSWindowDelegate, NSTextFi
         scroll.hasVerticalScroller = NSScroller.preferredScrollerStyle == .overlay
         canvas.playVideo = { [weak self] node, url in
             guard let self, self.tab.page?.runs.contains(where: { $0.node == node && $0.videoURL == url }) == true else { return }
-            self.startVideo(page:self.tab.address,url:url,node:node)
+            self.startMedia(page:self.tab.address,url:url,node:node)
+        }
+        canvas.playAudio = { [weak self] node, url in
+            guard let self, self.tab.page?.runs.contains(where: { $0.node == node && $0.audioURL == url }) == true else { return }
+            self.startMedia(page:self.tab.address,url:url,node:node,audioOnly:true)
         }
         canvas.videoLayoutChanged = { [weak self] in
-            guard let self, let target = self.videoTarget else { return }
-            guard let box = self.canvas.videoFrame(node:target.node,url:target.url) else {
-                self.stopVideo()
-                return
+            guard let self else { return }
+            if let target = self.videoTarget {
+                guard let box = self.canvas.videoFrame(node:target.node,url:target.url) else { self.stopVideo(); return }
+                self.movie.updateInlineFrame(box)
+            } else if let target = self.audioTarget {
+                guard let box = self.canvas.audioFrame(node:target.node,url:target.url) else { self.stopVideo(); return }
+                self.movie.updateInlineFrame(box)
             }
-            self.movie.updateInlineFrame(box)
         }
         canvas.follow = { [weak self] url in
             guard let self else { return }
@@ -973,20 +980,24 @@ final class Browser: NSObject, NSApplicationDelegate, NSWindowDelegate, NSTextFi
 
     private func stopVideo() {
         videoTarget = nil
+        audioTarget = nil
         if mediaDownload.pending { pageNotice.isHidden = true }
         mediaDownload.cancel()
         movie.close()
     }
 
-    private func startVideo(page: String, url: String, node: Int? = nil) {
+    private func startMedia(page: String, url: String, node: Int? = nil, audioOnly: Bool = false) {
         guard let dir = Bundle.main.resourceURL else { return }
         stopVideo()
-        if let node { videoTarget = (node,url) }
+        if let node {
+            if audioOnly { audioTarget = (node,url) }
+            else { videoTarget = (node,url) }
+        }
         let current = tab, generation = current.sequence
-        pageNotice.stringValue = "Hämtar video…  Esc för att avbryta"
+        pageNotice.stringValue = audioOnly ? "Hämtar ljud…  Esc för att avbryta" : "Hämtar video…  Esc för att avbryta"
         pageNotice.toolTip = pageNotice.stringValue
         pageNotice.isHidden = false
-        mediaDownload.start(page:page,url:url,mode:current.mode,resources:dir) { [weak self,weak current] file,stream in
+        mediaDownload.start(page:page,url:url,mode:current.mode,resources:dir,audioOnly:audioOnly) { [weak self,weak current] file,stream in
             guard let self, let current, self.tab === current, current.sequence == generation else {
                 stream?.onCancel?()
                 if let file { try? FileManager.default.removeItem(at:file) }
@@ -995,24 +1006,33 @@ final class Browser: NSObject, NSApplicationDelegate, NSWindowDelegate, NSTextFi
             self.pageNotice.isHidden = true
             guard let file else {
                 self.videoTarget = nil
-                self.showPageNotice("Videon kunde inte öppnas. Välj en tillgänglig MP4-fil på högst 32 MiB.", in:current)
+                self.audioTarget = nil
+                self.showPageNotice(audioOnly ? "Ljudet kunde inte öppnas." : "Videon kunde inte öppnas. Välj en tillgänglig MP4-fil på högst 32 MiB.", in:current)
                 return
             }
             var muted = false
             if let node {
-                guard current.address == page,
-                      let control = current.page?.runs.first(where: { $0.node == node && $0.videoURL == url }),
-                      let box = self.canvas.videoFrame(node:node,url:url) else {
+                let control = current.page?.runs.first(where: { run in
+                    run.node == node && (audioOnly ? run.audioURL == url : run.videoURL == url)
+                })
+                let box = audioOnly ? self.canvas.audioFrame(node:node,url:url) : self.canvas.videoFrame(node:node,url:url)
+                guard current.address == page, let control, let box else {
                     stream?.onCancel?()
                     try? FileManager.default.removeItem(at:file)
                     self.videoTarget = nil
+                    self.audioTarget = nil
                     return
                 }
-                muted = control.videoMuted == true
-                if box.width >= 260 && box.height >= 146 {
-                    self.movie.present(file:file,from:self.window,inlineIn:self.canvas,frame:box,muted:muted,progressive:stream)
+                muted = audioOnly ? control.audioMuted == true : control.videoMuted == true
+                if audioOnly || (box.width >= 260 && box.height >= 146) {
+                    self.movie.present(file:file,from:self.window,inlineIn:self.canvas,frame:box,
+                                       muted:muted,progressive:stream,audioOnly:audioOnly)
                     return
                 }
+            }
+            guard !audioOnly else {
+                stream?.onCancel?(); try? FileManager.default.removeItem(at:file)
+                self.audioTarget = nil; return
             }
             self.movie.present(file:file,from:self.window,muted:muted,progressive:stream)
         }
@@ -1028,7 +1048,7 @@ final class Browser: NSObject, NSApplicationDelegate, NSWindowDelegate, NSTextFi
 
     private func visit(_ address: String, fromPage: Bool = false, siteSearch: Bool = false) {
         if !fromPage, let url = URL(string:address), url.scheme == "https", url.pathExtension.lowercased() == "mp4" {
-            startVideo(page:address,url:address)
+            startMedia(page:address,url:address)
             return
         }
         tab.initiator = fromPage ? Workspaces.site(tab.address) ?? "" : ""

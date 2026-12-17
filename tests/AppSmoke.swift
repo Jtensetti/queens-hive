@@ -124,12 +124,15 @@ final class Probe {
         guard let panel = localTransport.window, let surface = panel.contentView,
               let layer = surface.subviews.compactMap({$0.layer as? AVPlayerLayer}).first,
               let item = layer.player?.currentItem else { fail("Missing local player") }
-        for _ in 0..<120 {
+        let opening = Date().addingTimeInterval(20)
+        while Date() < opening {
             if layer.isReadyForDisplay && item.currentTime().seconds > 0.25 { break }
             try await Task.sleep(nanoseconds:50_000_000)
         }
         guard layer.isReadyForDisplay, item.currentTime().seconds > 0.25,
-              stream.completedFile == nil else { fail("No playback with the tail withheld") }
+              stream.completedFile == nil else {
+            fail("No progressive picture, bytes \(count)/\(movie.count), item \(item.status.rawValue), time \(item.currentTime().seconds), waiting \(layer.player?.reasonForWaitingToPlay?.rawValue ?? "none")")
+        }
         if #available(macOS 14.4, *) {
             guard let png = try await movingPNG(panel,surface:surface,layer:layer,item:item,authorized:{
                 panel.parent === window && self.localTransport.window === panel && stream.completedFile == nil
@@ -596,7 +599,7 @@ final class Probe {
         let path = URL(fileURLWithPath:".build/filter-frames.json")
         guard let data = try? Data(contentsOf:path),
               let frames = try? JSONDecoder().decode([Page].self,from:data),
-              frames.count == 17 else { fail("Missing packaged controls") }
+              frames.count == 18 else { fail("Missing packaged controls") }
         let scroll = NSScrollView(frame:NSRect(x:0,y:0,width:390,height:190))
         let preview = Canvas()
         scroll.documentView = preview
@@ -909,6 +912,24 @@ final class Probe {
         guard preview.videoFrame(node:movieNodes[3],url:clip) == nil, !playThird(),
               movieNodes.count == 6 else { fail("Stale video") }
         print("PASS poster click, distinct accessibility actions and one Tab stop per video")
+
+        var sounds = [Int]()
+        preview.playAudio = { node, _ in sounds.append(node) }
+        preview.show(frames[17].runs,images:[:],scale:1)
+        guard let sound = frames[17].runs.first(where:{ $0.audioURL != nil }),
+              let soundNode = sound.node, let soundURL = sound.audioURL,
+              let strip = preview.audioFrame(node:soundNode,url:soundURL), strip.height == 116,
+              preview.videoFrame(node:soundNode,url:soundURL) == nil,
+              let audioAction = preview.accessibilityCustomActions()?.first,
+              audioAction.name == "Spela ljud, Uppläsning", let listen = audioAction.handler
+            else { fail("Missing inline audio or accessible label") }
+        capture(preview,"local-audio-control")
+        tap(strip.midX,strip.midY)
+        key(48); key(49)
+        guard listen(), sounds == [soundNode,soundNode,soundNode], movieNodes.count == 6 else { fail("Audio activation") }
+        preview.show([],images:[:],scale:1)
+        guard !listen() else { fail("Stale audio action") }
+        print("PASS audio click, keyboard and accessible action")
     }
 
     private func testProgressiveInput(in window: NSWindow) {

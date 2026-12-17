@@ -670,6 +670,7 @@ def media_entry(url, *, sample=None, first_card=False):
                                               and r["image"] not in page["images"] for r in page["runs"]),
                     videos=sum(t=="video" for _,t,_,_ in dom),video_sources=video_sources(session),
                     audios=sum(t=="audio" for _,t,_,_ in dom),audio_sources=audio_sources(session),
+                    audio_controls=sum(bool(r.get("audioURL")) for r in page["runs"]),
                     posters=sum(t=="video" and bool(a.get("poster")) for _,t,a,_ in dom),
                     controls=sum(bool(r.get("videoURL")) for r in page["runs"]),
                     playback_verified=False)

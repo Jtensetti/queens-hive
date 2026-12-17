@@ -1013,7 +1013,7 @@ class Session:
             # edit, cookie or Keychain channel until a generation-bound event
             # namespace exists.
             row.update(target=-1,href="")
-            for key in ("linkBox","submitTarget","videoURL","menu","controlLabel"):
+            for key in ("linkBox","submitTarget","videoURL","audioURL","audioMuted","menu","controlLabel"):
                 row.pop(key,None)
             if row.get("kind") in ("input","toggle"):
                 attrs = child.tree.dom[node][2]
@@ -1506,9 +1506,12 @@ class Session:
                 if tag=="meta" and attrs.get("http-equiv","").strip().lower()=="content-security-policy"]
         videos = {} if self.local or self.http_status >= 400 else media.candidates(
             tree,self.address,self.media_policies+meta,self.width,self.engine)
+        audios = {} if self.local or self.http_status >= 400 else media.audio_candidates(
+            tree,self.address,self.media_policies+meta,self.width,self.engine,16-len(videos))
         for i in tree.inactive:
             videos.pop(i,None)
-        media.insert_controls(tree,model,videos)
+            audios.pop(i,None)
+        media.insert_controls(tree,model,videos,audios)
         posters = media.pending_posters(tree,model,videos,self.nonce_policy) if not self.local and self.http_status<400 else {}
         if self.realm is None:
             inactive_search(tree,model)
@@ -1684,6 +1687,13 @@ class Session:
                     r["mediaHeight"] = box["height"]
                 if box["aspect"]:
                     r["mediaAspect"] = box["aspect"]
+                continue
+            if r["node"] in audios and r["kind"]=="audio":
+                box = json.loads(r["data"])
+                r.update(kind="text",data=media.AUDIO_LABEL+box["name"],audioURL=audios[r["node"]],
+                         target=-1,href="")
+                if box["muted"]:
+                    r["audioMuted"] = True
                 continue
             if r["href"]:
                 r["href"] = self.resolve(r["href"])

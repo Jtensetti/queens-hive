@@ -17,11 +17,12 @@ final class MediaDownload {
         file = nil
     }
 
-    func start(page: String, url: String, mode: Policy, resources: URL,
+    func start(page: String, url: String, mode: Policy, resources: URL, audioOnly: Bool = false,
                completion: @escaping (URL?, ProgressiveMovie?) -> Void) {
         cancel()
-        guard let data = try? JSONSerialization.data(withJSONObject:["page":page,"url":url,"mode":mode.rawValue,
-                                                                    "progressive":true]),
+        var job: [String:Any] = ["page":page,"url":url,"mode":mode.rawValue,"progressive":true]
+        if audioOnly { job["audio"] = true }
+        guard let data = try? JSONSerialization.data(withJSONObject:job),
               data.count < 65536 else { completion(nil,nil); return }
         var path = FileManager.default.temporaryDirectory.appendingPathComponent("QueensHive-XXXXXXXX.mp4").path.utf8CString
         let fd = path.withUnsafeMutableBufferPointer { mkstemps($0.baseAddress!,4) }

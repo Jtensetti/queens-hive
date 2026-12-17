@@ -13,6 +13,7 @@ from transport import fetch, origin
 
 MAX_VIDEO = 32 * 1024 * 1024
 LABEL = "Spela video"
+AUDIO_LABEL = "Spela ljud"
 
 
 def _codecs(value):
@@ -49,28 +50,30 @@ def _command(engine, name, payload):
         return None
 
 
-def _supported(tree, engine, offers):
-    cached = getattr(tree,"_mp4_support",None)
+def _supported(tree, engine, offers, command="mp4-types"):
+    cache_name = "_mp4_audio_support" if command == "mp4-audio-types" else "_mp4_support"
+    cached = getattr(tree,cache_name,None)
     if cached and cached[:2]==(engine,offers):
         return cached[2]
-    flags = _command(engine,"mp4-types",offers)
+    flags = _command(engine,command,offers)
     if not isinstance(flags,list) or len(flags)!=len(offers) or any(type(b)!=bool for b in flags):
         return set()
     allowed = {offer for offer,ok in zip(offers,flags) if ok}
-    tree._mp4_support = (engine,offers,allowed)
+    setattr(tree,cache_name,(engine,offers,allowed))
     return allowed
 
 
-def candidates(tree, address, policies, width=1280, engine=None):
+def _candidates(tree, address, policies, width, engine, tag_name, mime_type, extensions,
+                command, limit):
     # Until full CSP source expressions are supported, fail closed for restricted media.
     if any(d.strip().lower().split()[:1] in (["media-src"], ["default-src"], ["sandbox"])
            for rule in policies for d in rule.replace(",", ";").split(";")):
         return {}
     choices, offers = {}, {}
     for i, (_, tag, attrs, _) in enumerate(tree.dom):
-        if len(choices)>=16:
+        if len(choices)>=limit:
             break
-        if tag != "video" or i in tree.template_content:
+        if tag != tag_name or i in tree.template_content or (tag_name=="audio" and "controls" not in attrs):
             continue
         options = [attrs] if "src" in attrs else (
             tree.dom[j][2] for j in tree.nodes[i]["children"] if tree.dom[j][1]=="source")
@@ -82,11 +85,11 @@ def candidates(tree, address, policies, width=1280, engine=None):
             src = option.get("src","").strip()
             declared = option.get("type","").strip()
             mime = declared.split(";",1)[0].strip().lower()
-            if not src or mime not in ("","video/mp4"):
+            if not src or mime not in ("",mime_type):
                 continue
             try:
                 url = urljoin(tree.base,src)
-                if not mime and not urlsplit(url).path.lower().endswith(".mp4"):
+                if not mime and not urlsplit(url).path.lower().endswith(extensions):
                     continue
                 if origin(url)!=origin(address):
                     continue
@@ -102,7 +105,7 @@ def candidates(tree, address, policies, width=1280, engine=None):
             choices.setdefault(i,[]).append((url,codecs))
             if not codecs:
                 break
-    supported = _supported(tree,engine,tuple(offers)) if offers else set()
+    supported = _supported(tree,engine,tuple(offers),command) if offers else set()
     urls = {}
     for i,options in choices.items():
         for url,codecs in options:
@@ -110,6 +113,16 @@ def candidates(tree, address, policies, width=1280, engine=None):
                 urls[i] = url
                 break
     return urls
+
+
+def candidates(tree, address, policies, width=1280, engine=None):
+    return _candidates(tree,address,policies,width,engine,"video","video/mp4",(".mp4",),
+                       "mp4-types",16)
+
+
+def audio_candidates(tree, address, policies, width=1280, engine=None, limit=16):
+    return _candidates(tree,address,policies,width,engine,"audio","audio/mp4",(".mp4",".m4a"),
+                       "mp4-audio-types",max(0,min(16,limit)))
 
 
 def pending_posters(tree, model, videos, policy):
@@ -156,27 +169,30 @@ def pending_posters(tree, model, videos, policy):
     return posters
 
 
-def insert_controls(tree, model, videos):
-    if not videos:
+def insert_controls(tree, model, videos, audios=None):
+    audios = audios or {}
+    players = {**videos,**audios}
+    if not players:
         return
     # Keep source, track and fallback content in the DOM. Only the paint
     # stream of a playable element is replaced, including nested fallback links.
     fallback = set()
     for i, node in enumerate(model["nodes"]):
-        if node["parent"] in videos or node["parent"] in fallback:
+        if node["parent"] in players or node["parent"] in fallback:
             fallback.add(i)
     atoms = []
     for atom in model["atoms"]:
         i = atom["node"]
-        if i in fallback or (i in videos and atom["kind"] == "text"):
+        if i in fallback or (i in players and atom["kind"] == "text"):
             continue
         atoms.append(atom)
-        if atom["kind"]=="open" and i in videos:
+        if atom["kind"]=="open" and i in players:
             attrs = tree.dom[i][2]
             fields = [attrs.get(key,"")[:160] for key in ("aria-label","title")]
             if tree.video_muted.get(i,"muted" in attrs):
                 fields.append("muted")
-            atoms.append(dict(kind="video",node=i,data=json.dumps(fields,ensure_ascii=False)))
+            atoms.append(dict(kind="audio" if i in audios else "video",node=i,
+                              data=json.dumps(fields,ensure_ascii=False)))
     model["atoms"] = atoms
 
 
@@ -285,11 +301,12 @@ class MovieWriter:
             self.announced = self.written
 
 
-def download(address, url, mode, cafile=None, *, stream=None):
+def download(address, url, mode, cafile=None, *, stream=None, audio=False):
     site = origin(address)
     if origin(url)!=site:
         raise ValueError("Video origin mismatch")
-    reply = fetch(url,mode,cafile,within=site,media_types=("video/mp4",),
+    media_type = "audio/mp4" if audio else "video/mp4"
+    reply = fetch(url,mode,cafile,within=site,media_types=(media_type,),
                   max_bytes=MAX_VIDEO,deadline=time.monotonic()+35,_body_sink=stream)
     if stream is not None and stream.written:
         return b""
@@ -303,9 +320,12 @@ def download(address, url, mode, cafile=None, *, stream=None):
 if __name__=="__main__":
     try:
         job = json.loads(sys.stdin.buffer.readline(65536))
+        audio = job.get("audio",False)
+        if type(audio) is not bool:
+            raise ValueError("Invalid media kind")
         writer = MovieWriter(Path(__file__).resolve().parents[1]/"hive-commands",
                              sys.stdout.buffer,sys.stderr.buffer) if job.get("progressive") else None
-        sys.stdout.buffer.write(download(job["page"],job["url"],job["mode"],stream=writer))
+        sys.stdout.buffer.write(download(job["page"],job["url"],job["mode"],stream=writer,audio=audio))
         sys.stdout.buffer.flush()
     except Exception:
         sys.exit(1)

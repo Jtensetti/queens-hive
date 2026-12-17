@@ -73,6 +73,8 @@ struct Run: Decodable {
     var submitTarget: Int? = nil
     let videoURL: String?
     var videoMuted: Bool? = nil
+    var audioURL: String? = nil
+    var audioMuted: Bool? = nil
     let banner: Int?
     let visual, accent: String?
     let menu: [PageLink]?
@@ -225,7 +227,7 @@ struct Page: Decodable {
     var emptyNotice: String? {
         guard provisional != true, (frames?.isEmpty ?? true), !runs.contains(where: { run in
             if run.kind == "input" || run.kind == "toggle" { return true }
-            if run.node != nil && run.videoURL?.isEmpty == false { return true }
+            if run.node != nil && (run.videoURL?.isEmpty == false || run.audioURL?.isEmpty == false) { return true }
             if run.kind == "image" && (!run.image.isEmpty || run.canShowImageLink) { return true }
             return (run.kind == "text" || run.kind == "image") &&
                 !run.data.trimmingCharacters(in:.whitespacesAndNewlines).isEmpty

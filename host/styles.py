@@ -951,7 +951,7 @@ def prepare(css, nodes, width, palette=None, margins=None, columns=None, *, root
     ids = {node["ident"] for node in nodes}
     variables, merged, backgrounds, padding = {}, {}, {}, {}
     media_widths, video_heights, video_ratios = {}, {}, {}
-    has_media = bool(tags & {"img","video"})
+    has_media = bool(tags & {"img","video","audio"})
     positions = {}
     important_tracks = set()
     spacing = SiblingSpacing() if margins is not None else None

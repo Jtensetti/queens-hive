@@ -132,4 +132,11 @@ with patch("browser.fetch",return_value=Reply(separate,address,"text/html","",""
         page = session.click(hit["target"])
         assert expected in [r["data"] for r in page["runs"]]
 
+sound = """<audio controls aria-label="Uppläsning">
+    <source type='audio/mp4; codecs="mp4a.40.2"' src="speech.m4a"></audio>"""
+with patch("browser.fetch",return_value=Reply(sound,address,"text/html","","","")), \
+        patch("media.fetch") as download, closing(Session(address,"compatible",bundle/"hive-page")) as session:
+    frames.append(session.render())
+    download.assert_not_called()
+
 print(json.dumps(frames))

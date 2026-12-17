@@ -188,7 +188,7 @@ fn media_dimension(value: Text) -> Text =
     if token == "initial" or token == "unset" then "auto" else token
 
 fn media_width(tag: Text, inline: Dict[Text, Text], ms: List[Match]) -> Text =
-    if tag != "img" and tag != "video" then ""
+    if tag != "img" and tag != "video" and tag != "audio" then ""
     else media_dimension(inline["width"] ?? property(ms, "width", inline["-qh-source-width"] ?? (inline["-qh-media-width"] ?? "")))
 
 let empty_video = VideoBox(height:"", aspect:"")
@@ -273,7 +273,7 @@ fn kind(a: Atom, current: Style) -> Text =
     else if a.kind == "open" and current.editable then "input"
     else if a.kind == "open" and current.tag == "img" then "image"
     else if a.kind == "videoAction" then if current.tag == "video" and current.listener and tally(layout.words(a.data)) > 0 then "text" else "skip"
-    else if a.kind == "video" and current.tag == "video" then "video"
+    else if a.kind == current.tag and a.kind in ["audio","video"] then a.kind
     else if a.kind == "poster" and current.tag == "video" then "image"
     else if a.kind == "open" and current.display == "block" and current.tag == "li" then "item"
     else if current.display in ["block","grid","flex"] then "block"
@@ -365,9 +365,14 @@ fn inside_frame(i: Int) -> Bool =
     has_iframes and true in [true for parent in (doc.nodes[i] ?? first_node).path where parent != i and (doc.nodes[parent] ?? first_node).tag == "iframe"]
 
 let kinds = [if inside_frame(a.node) or (paints[a.node] ?? fallback_paint).kind == "skip" then "skip" else if has_clipped and (paints[a.node] ?? fallback_paint).kind == "focusLink" then (if a.kind == "text" and strip(a.data) != "" then "focusLink" else "skip") else kind(a, styles[a.node] ?? empty) for a in doc.atoms]
-let players = if "video" in kinds then [(doc.atoms[i] ?? empty_atom).node for i in steps(tally(kinds)) where (kinds[i] ?? "") == "video"] else []
+fn player_nodes(kind_name: Text) -> List[Int] =
+    if kind_name in kinds then [(doc.atoms[i] ?? empty_atom).node for i in steps(tally(kinds)) where (kinds[i] ?? "") == kind_name] else []
 
-fn video_control(a: Atom) -> Text =
+let video_players = player_nodes("video")
+let audio_players = player_nodes("audio")
+
+fn media_control(a: Atom) -> Text =
+    let players = if a.kind == "audio" then audio_players else video_players
     let box = (styles[a.node] ?? empty).videoBox
     let fields: List[Text] = read_json(if a.data == "" then "[]" else a.data)
     let aria = stitch(layout.words(fields[0] ?? ""), " ")
@@ -380,7 +385,7 @@ fn paint_atom(a: Atom, k: Text) -> Run =
     let base = paints[a.node] ?? fallback_paint
     let box = base.background != "" and (k == "block" or k == "item")
     let link = if k == "block" and base.linkBox != "" then (if a.kind == "open" then base.linkBox else "end") else ""
-    base with {linkBox: link, background: if box and a.kind == "open" then base.background else "", backgroundEnd: box and a.kind == "close", kind: if k == "item" and base.data == "" then "block" else k, data: if k == "video" then video_control(a) else if a.kind == "videoAction" then stitch(layout.words(a.data), " ") else if k == "item" then base.data else a.data, anchor: if a.kind == "open" then base.anchor else "", image: if k == "image" and a.kind == "poster" then spell_value(a.node) else if k == "image" then base.image else ""}
+    base with {linkBox: link, background: if box and a.kind == "open" then base.background else "", backgroundEnd: box and a.kind == "close", kind: if k == "item" and base.data == "" then "block" else k, data: if k == "video" or k == "audio" then media_control(a) else if a.kind == "videoAction" then stitch(layout.words(a.data), " ") else if k == "item" then base.data else a.data, anchor: if a.kind == "open" then base.anchor else "", image: if k == "image" and a.kind == "poster" then spell_value(a.node) else if k == "image" then base.image else ""}
 
 let runs = [paint_atom(doc.atoms[i] ?? empty_atom, kinds[i] ?? "skip") for i in steps(tally(kinds)) where (kinds[i] ?? "skip") != "skip"]
 print write_json(runs)
