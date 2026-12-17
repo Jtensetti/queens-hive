@@ -67,7 +67,7 @@ fn valid_declaration(d: Text) -> Bool =
 fn declarations(src: Text) -> Dict[Text, Text] =
     {prop_name(d): prop_value(prop_name(d),strip(cut_text(d, ":")[1] ?? "")) for d in cut_text(src, ";") where has_text(d, ":") and valid_declaration(d)}
 
-fn parts(s: Text) -> List[Text] = layout.words(swap_text(swap_text(s, "#", " #"), ".", " ."))
+fn selector_parts(s: Text) -> List[Text] = layout.words(swap_text(swap_text(s, "#", " #"), ".", " ."))
 
 let class_rank = 65536
 let id_rank = class_rank * class_rank
@@ -78,10 +78,10 @@ fn rank_part(p: Text) -> Int =
 fn selector(s: Text) -> Selector =
     let terms = layout.words(swap_text(s, ">", " > "))
     let n = tally(terms)
-    let chain = [Step(parts: parts(terms[i] ?? ""), direct: i > 0 and (terms[i-1] ?? "") == ">") for i in steps(n) where (terms[i] ?? "") != ">"]
+    let chain = [Step(parts: selector_parts(terms[i] ?? ""), direct: i > 0 and (terms[i-1] ?? "") == ">") for i in steps(n) where (terms[i] ?? "") != ">"]
     let valid = tally(chain) > 0 and tally(chain) <= 8 and (terms[0] ?? ">") != ">" and (terms[n-1] ?? ">") != ">" and tally([true for i in steps(n) where i>0 and (terms[i] ?? "") == ">" and (terms[i-1] ?? "") == ">"]) == 0
     let mode = if not valid then "unsupported" else if n == 1 then "simple" else if n == 2 then "ancestor" else if n == 3 and (terms[1] ?? "") == ">" then "parent" else "chain"
-    Selector(right: parts(terms[n-1] ?? ""), left: if n>1 then parts(terms[0] ?? "") else [], kind: mode, chain: chain, rank: total([total([rank_part(p) for p in entry.parts]) for entry in chain]))
+    Selector(right: selector_parts(terms[n-1] ?? ""), left: if n>1 then selector_parts(terms[0] ?? "") else [], kind: mode, chain: chain, rank: total([total([rank_part(p) for p in entry.parts]) for entry in chain]))
 
 fn selector_key(s: Selector) -> Text =
     let key = s.right[tally(s.right) - 1] ?? ""
