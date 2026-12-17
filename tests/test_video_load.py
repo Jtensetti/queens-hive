@@ -69,6 +69,31 @@ class VideoLoad(unittest.TestCase):
             clip,=[r for r in selected["runs"] if r.get("videoURL")]
             self.assertEqual((clip["videoURL"],clip["videoMuted"]),(BASE+"chosen.mp4",True))
 
+    def test_child_src_selects_once_after_click_without_explicit_load(self):
+        body = """<video aria-label="Select" controls><source></video><script>
+            const v=document.querySelector("video"), s=v.firstElementChild;
+            let starts=0;
+            v.addEventListener("loadstart",()=>{
+                starts++;
+                document.title+=v.currentSrc;
+                v.muted=true;
+            });
+            v.addEventListener("click",()=>{
+                s.src="stale.mp4";
+                s.setAttribute("src","chosen.mp4");
+                if(v.currentSrc!=="") throw 1;
+                document.title="selected|";
+                setTimeout(()=>{if(starts!==1) document.title="unexpected";});
+            });
+        </script>"""
+        with self.open(body) as session:
+            target,=[r["target"] for r in session.render()["runs"] if r["data"]=="Select"]
+            selected=session.click(target)
+            self.assertEqual((selected["scriptErrors"],session.listener_errors),(0,0))
+            self.assertEqual(selected["title"],"selected|"+BASE+"chosen.mp4")
+            clip,=[r for r in selected["runs"] if r.get("videoURL")]
+            self.assertEqual((clip["videoURL"],clip["videoMuted"]),(BASE+"chosen.mp4",True))
+
     def test_direct_src_respects_policy_and_origin(self):
         for src,policies in (("other.mp4",("media-src 'none'",)),("https://else.test/v.mp4",())):
             body = """<video controls></video><script>

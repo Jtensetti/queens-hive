@@ -94,6 +94,42 @@ class ScriptDataInput(unittest.TestCase):
             self.assertEqual(plan[1:], [("s",compact)] if not adjustment else [])
         self.assertEqual(self.plan(source,size),[("s","0;")])
 
+    def test_complete_global_json_assignment_uses_the_same_safe_escapes(self):
+        source = r'window["pageState"] = {"query":"a\u0026b","literal":"\\u0026"};'
+        compact = source.replace(r"\u0026","&",1)
+        self.assertEqual(self.plan(source,len(source)-2),[("s","0;"),("s",compact)])
+        other = source.replace("window","globalThis",1)
+        self.assertEqual(self.plan(other,len(other)-2),
+                         [("s","0;"),("s",other.replace(r"\u0026","&",1))])
+
+    def test_global_json_rewrite_rejects_ambiguous_targets_and_trailing_code(self):
+        value = r'{"query":"a\u0026b"}'
+        for source in (f'window["__proto__"]={value};',
+                       f'window["pageState"]={value};run();',
+                       f"window['pageState']={value};",
+                       f'window[pageState]={value};',
+                       r'window["pageState"]={"__proto__":"\u0026"};'):
+            with self.subTest(source=source):
+                self.assertEqual(self.plan(source,len(source)-2),[("s","0;")])
+
+    def test_global_json_rewrite_preserves_runtime_value_and_dom_source(self):
+        prefix = "var ready=true;"
+        config = r'window["opts"]={"q":"\u0026\u0026\u0026\u0026"};'
+        external = ('if(ready && window.opts.q==="&&&&")'
+                    'document.querySelector("source").src="/clip.mp4";')
+        budget = len(prefix+config+external)-10
+        html = ('<video><source></video><script>'+prefix+'</script><script>'+config+'</script>'
+                '<script src="/mount.js"></script>')
+        with patch("script.MAX_SCRIPT_BYTES",budget), \
+                patch("browser.fetch",return_value=Reply(html,SITE,"text/html","","","")), \
+                patch("assets.fetch",return_value=Reply(external,SITE+"mount.js","application/javascript","","","")), \
+                closing(Session(SITE,"compatible",ENGINE)) as session:
+            page = session.render()
+            self.assertEqual(page["scriptErrors"],0)
+            self.assertEqual(session.initializer_bytes_saved,20)
+            self.assertEqual([r["videoURL"] for r in page["runs"] if r.get("videoURL")],[SITE+"clip.mp4"])
+            self.assertTrue(any(config in kids for _,tag,_,kids in session.tree.dom if tag=="script"))
+
     def test_code_and_ambiguous_values_stay_intact(self):
         payload = r'"v":"\u0026",'
         for tail in ('"v":1', r'"\u0076":1', '"__proto__":{}', r'"__prot\u006f__":{}',

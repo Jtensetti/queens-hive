@@ -45,6 +45,9 @@ class ScriptPlan(list):
 
 
 _DATA_VAR = re.compile(r"[ \t\r\n]*var[ \t\r\n]+([a-zA-Z_$][a-zA-Z0-9_$]{0,127})[ \t\r\n]*=[ \t\r\n]*")
+_DATA_GLOBAL = re.compile(
+    r'[ \t\r\n]*(?:window|globalThis)[ \t\r\n]*\[[ \t\r\n]*"'
+    r'([a-zA-Z_$][a-zA-Z0-9_$]{0,127})"[ \t\r\n]*\][ \t\r\n]*=[ \t\r\n]*')
 _RESERVED = frozenset("""
     arguments await break case catch class const continue debugger default delete do else enum
     eval export extends false finally for function if implements import in instanceof interface
@@ -274,7 +277,9 @@ _ASCII_ESCAPE = re.compile(r"(?<!\\)\\u00([2-6][0-9a-fA-F]|7[0-9a-eA-E])")
 def _initializer_input(source):
     """Shorten literal escapes in a complete JSON declaration, never in function source."""
     match = _DATA_VAR.match(source)
-    if not match or match[1] in _RESERVED:
+    if match is None:
+        match = _DATA_GLOBAL.match(source)
+    if not match or match[1] in _RESERVED or match[1] in {"__proto__","constructor","prototype"}:
         return source,"not-var"
     if not source.startswith(("{","["), match.end()):
         return source,"expression"

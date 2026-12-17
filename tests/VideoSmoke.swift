@@ -164,6 +164,8 @@ struct VideoSmoke {
               let slide = volume.action else {
             fatalError("Missing video player controls (screen available: \(source.screen != nil))")
         }
+        precondition(controls.layer?.cornerRadius == CGFloat(12),
+                     "Video controls should read as one compact control group, not a pill")
         precondition(panel.frame == screen.frame, "Video frame \(panel.frame) does not match screen \(screen.frame)")
         func wait(_ reason: String, _ condition: () -> Bool) {
             let deadline = Date().addingTimeInterval(15)

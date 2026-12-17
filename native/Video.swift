@@ -254,7 +254,7 @@ final class VideoPlayerController: NSObject, NSWindowDelegate {
         for view in [bar, exit, expand, compactClock] as [NSView] {
             view.wantsLayer = true
             view.layer?.backgroundColor = NSColor(white: 0.09, alpha: 0.87).cgColor
-            view.layer?.cornerRadius = view === compactClock ? 12 : 22
+            view.layer?.cornerRadius = view === exit || view === expand ? 22 : 12
         }
         message.font = .systemFont(ofSize: 17, weight: .medium)
         message.textColor = .white

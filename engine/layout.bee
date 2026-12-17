@@ -29,10 +29,12 @@ fn column(s: Text) -> Column =
     else if n > 0 then Column(fraction: n, pixels: 0, percent: 0) else Column(fraction: -1, pixels: 0, percent: 0)
 
 fn track(s: Text) -> Column =
-    if not begins_with(s, "minmax(0,") then column(s)
+    if not begins_with(s, "minmax(0") then column(s)
     else
-        let upper = cut_text(cut_text(s, ",")[1] ?? "", ")")[0] ?? ""
-        in column(if finishes_with(upper, "fr") and s == "minmax(0," + upper + ")" then upper else "")
+        let args = cut_text(cut_text(cut_text(s, "minmax(")[1] ?? "", ")")[0] ?? "", ",")
+        in let lower = args[0] ?? ""
+        in let upper = args[1] ?? ""
+        in column(if lower in ["0","0px","0%"] and tally(args) == 2 and finishes_with(upper, "fr") and s == "minmax(" + lower + "," + upper + ")" then upper else "")
 
 fn grid_columns(src: Text) -> List[Column] =
     let spaced = stitch(words(quiet(src)), " ")

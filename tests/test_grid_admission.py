@@ -7,6 +7,9 @@ class GridAdmission(unittest.TestCase):
     def test_linked_thumbnails_keep_columns_with_spaced_grid_functions(self):
         cards = "".join(f'<a href="/{i}"><img src="/{i}.png">{i}</a>' for i in range(3))
         for tracks, columns in (("repeat( 3, minmax( 0 , 1fr ) )", [0, 1, 2]),
+                                ("repeat(3,minmax(0px,1fr))", [0, 1, 2]),
+                                ("repeat(3,minmax(0%,1fr))", [0, 1, 2]),
+                                ("repeat(3,minmax(1px,1fr))", [0, 0, 0]),
                                 ("repeat(3,minmax(0,1fr,2fr))", [0, 0, 0])):
             with self.subTest(tracks=tracks):
                 page = f'<main style="display:grid;grid-template-columns:{tracks}">{cards}</main>'
@@ -23,7 +26,7 @@ class GridAdmission(unittest.TestCase):
             .group.raised .item {{background-color:#ffeb23}}
             .grid {{display:grid}}
             {hints}
-            @media (min-width:800px) {{.wide {{grid-template-columns:repeat(3,1fr)}}}}
+            @media (min-width:800px) {{.wide {{grid-template-columns:repeat(3,minmax(0px,1fr))}}}}
             </style><main class="group raised grid wide">
             <section class="item">One</section><section class="item">Two</section>
             <section class="item">Three</section></main>
