@@ -14,7 +14,7 @@ smoke="$PWD/.build/QHSmoke.app/Contents"
 mkdir -p "$smoke/MacOS"
 cp "$app/Contents/Info.plist" "$smoke/Info.plist"
 ln -sfn "$app/Contents/Resources" "$smoke/Resources"
-MACOSX_DEPLOYMENT_TARGET=14.0 swiftc -D QH_SMOKE -module-cache-path .build/module-cache native/Browser.swift native/Video.swift native/MediaDownload.swift native/Canvas.swift native/Commands.swift native/Model.swift native/Workspace.swift native/Flow.swift tests/AppSmoke.swift -o "$smoke/MacOS/QueensHive"
+MACOSX_DEPLOYMENT_TARGET=14.0 swiftc -D QH_SMOKE -module-cache-path .build/module-cache native/Browser.swift native/Video.swift native/MediaDownload.swift native/Canvas.swift native/Commands.swift native/Model.swift native/Workspace.swift native/Flow.swift tests/VideoSmoke.swift tests/AppSmoke.swift -o "$smoke/MacOS/QueensHive"
 # A blocked AppKit main thread cannot fire the in-process test timer.
 python3 - "$smoke/MacOS/QueensHive" <<'PYTHON'
 import json
@@ -36,7 +36,8 @@ if (os.environ.get("QH_SMOKE_LIVE")=="1" and
                     23:"destination-changed",24:"no-single-player",25:"no-advancing-frame",
                     26:"timeout",27:"capture-rejected",
                     29:"ineligible-address",30:"no-clickable-fragment",
-                    31:"no-single-player back-restored"}
+                    31:"no-single-player back-restored",32:"pause-failed",
+                    33:"seek-failed",34:"resume-failed",35:"player-or-gain-changed"}
         try:
             status = subprocess.run([sys.argv[1]], env=dict(os.environ,QH_MEDIA_FIRST="1"),
                                     stdout=subprocess.DEVNULL,stderr=subprocess.DEVNULL,timeout=140).returncode
@@ -44,10 +45,11 @@ if (os.environ.get("QH_SMOKE_LIVE")=="1" and
             status = 26
         if 40 <= status <= 43:
             print("MEDIA first-card advancing fullscreen-return back-restored",
-                  "audio-track",bool(status & 2),"screenshot",bool(status & 1))
+                  "audio-track",bool(status & 2),"screenshot",bool(status & 1),
+                  "pause seek resume gain-preserved", "audible unverified" if status & 2 else "no enabled audio track")
         else:
             print("MEDIA first-card",outcomes.get(status,"test-error"))
-            if status == 27 or status not in outcomes:
+            if status in (27,32,33,34,35) or status not in outcomes:
                 failed = True
     if "[media-probe]" in message:
         try:

@@ -33,6 +33,9 @@ cHBsAAAAAAAAAAAAAAAALGlsc3QAAAAkqXRvbwAAABxkYXRhAAAAAQAAAABMYXZmNjEuNy4xMDA=
 
 """, options: .ignoreUnknownCharacters)!
 
+#if QH_SMOKE
+let transportFixture = movie
+#else
 // One-second H.264/AAC fixture. Regenerate with:
 // ffmpeg -f lavfi -i color=black:s=32x32:r=1:d=1 -f lavfi -i sine=frequency=440:sample_rate=44100:duration=1
 // -c:v libx264 -g 1 -pix_fmt yuv420p -c:a aac -b:a 24k -movflags +faststart -map_metadata -1 -shortest av.mp4
@@ -496,3 +499,4 @@ struct VideoSmoke {
         print("PASS initial muted attribute, fullscreen and independent user audio settings")
     }
 }
+#endif

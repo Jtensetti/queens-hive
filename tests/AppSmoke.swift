@@ -57,6 +57,7 @@ final class Probe {
     private var missingPlayer = false
     private var watchProof = false
     private var watchAudio = false
+    private lazy var localTransport = VideoPlayerController()
 
     init() {
         if firstCard { step = 200 }
@@ -96,6 +97,82 @@ final class Probe {
         guard valid(), item.currentTime().seconds > start, let last = MediaProof.samples(b),
               MediaProof.moved(first,last) else { return nil }
         return NSBitmapImageRep(cgImage:b).representation(using:.png,properties:[:])
+    }
+
+    @MainActor private func checkTransport(_ panel: NSWindow, layer: AVPlayerLayer,
+                                            item: AVPlayerItem, canvas: Canvas) async {
+        func stop(_ code: Int32, _ reason: String) -> Never {
+            if firstCard { exit(code) }
+            fail(reason)
+        }
+        guard let surface = panel.contentView, let player = layer.player,
+              let play = descendants(surface).compactMap({ $0 as? NSButton }).first(where: {
+                  $0.toolTip == "Pausa" && !$0.isHiddenOrHasHiddenAncestor
+              }), let slider = descendants(surface).compactMap({ $0 as? NSSlider }).first(where: {
+                  $0.identifier?.rawValue == "QueenHiveTimeline" && !$0.isHiddenOrHasHiddenAncestor
+              }), let scrub = slider.action else { stop(32,"Missing transport controls") }
+        if !firstCard && !watch {
+            guard let volume = descendants(surface).compactMap({ $0 as? NSSlider }).first(where: {
+                $0.identifier?.rawValue == "QueenHiveVolume"
+            }), let change = volume.action else { fail("Missing local volume control") }
+            volume.doubleValue = 37
+            guard volume.sendAction(change,to:volume.target), abs(player.volume - 0.37) < 0.001,
+                  player.isMuted else { fail("Local gain changed mute") }
+        }
+        let muted = player.isMuted, gain = player.volume, rate = player.rate
+        @MainActor func check() {
+            if firstCard || watch {
+                guard let browser = NSApp.delegate as? Browser, browser.isGuest,
+                      let page = browser.settledPage, page.address == watchAddress, page.refusal == nil,
+                      !hasAccessPrompt(canvas.accessibilityValue() as? String ?? "") else {
+                    if firstCard { exit(21) }
+                    print("MEDIA watch access-stop")
+                    exit(0)
+                }
+            }
+            guard panel.isVisible, panel.contentView === surface, layer.player === player,
+                  player.currentItem === item, player.isMuted == muted, player.volume == gain else {
+                stop(35,"Player or audio settings changed")
+            }
+        }
+        check()
+        let duration = item.duration.seconds
+        guard duration.isFinite, duration >= 1, rate > 0 else { stop(32,"Missing playable timeline") }
+        play.performClick(nil)
+        for _ in 0..<20 {
+            if player.timeControlStatus == .paused { break }
+            try? await Task.sleep(nanoseconds:50_000_000)
+            check()
+        }
+        let paused = item.currentTime().seconds
+        try? await Task.sleep(nanoseconds:220_000_000)
+        check()
+        guard player.rate == 0, player.timeControlStatus == .paused, play.toolTip == "Spela",
+              abs(item.currentTime().seconds - paused) < 0.05 else { stop(32,"Pause failed") }
+
+        let target = duration * (paused < duration * 0.4 ? 0.6 : 0.1)
+        slider.doubleValue = target
+        guard slider.sendAction(scrub,to:slider.target) else { stop(33,"Seek unavailable") }
+        for _ in 0..<60 {
+            try? await Task.sleep(nanoseconds:50_000_000)
+            check()
+            guard player.rate == 0, player.timeControlStatus == .paused else { stop(33,"Seek resumed playback") }
+            if abs(item.currentTime().seconds - target) < 0.08 { break }
+        }
+        let landed = item.currentTime().seconds
+        guard abs(landed - target) < 0.08, abs(landed - paused) > 0.1 else { stop(33,"Seek did not land") }
+        let start = ProcessInfo.processInfo.systemUptime
+        play.performClick(nil)
+        for _ in 0..<60 {
+            try? await Task.sleep(nanoseconds:50_000_000)
+            check()
+            let delta = item.currentTime().seconds - landed
+            let elapsed = ProcessInfo.processInfo.systemUptime - start
+            guard delta >= -0.08, delta <= elapsed * Double(rate) + 0.1 else { stop(34,"Resume jumped") }
+            if player.rate == rate, player.timeControlStatus == .playing, layer.isReadyForDisplay,
+               play.toolTip == "Pausa", delta >= 0.2 { return }
+        }
+        stop(34,"No advancement after resume")
     }
 
     private func fail(_ message: String) -> Never {
@@ -1289,7 +1366,27 @@ final class Probe {
             }
             print("Scroll requests \(scrollRequests), clip \(y), document \(canvas.frame.height), viewport \(scroll.contentSize.height)")
             print("PASS native viewport height and script-requested scroll position")
-            exit(0)
+            guard let window = canvas.window else { fail("Missing local player host") }
+            let file = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString + ".mp4")
+            do { try transportFixture.write(to:file,options:.withoutOverwriting) }
+            catch { fail("Missing local transport fixture") }
+            localTransport.present(file:file,from:window,muted:true)
+        case 24:
+            guard movieStep != .capturing, let panel = localTransport.window, let surface = panel.contentView,
+                  let layer = surface.subviews.compactMap({$0.layer as? AVPlayerLayer}).first,
+                  let player = layer.player, let item = player.currentItem, layer.isReadyForDisplay,
+                  player.timeControlStatus == .playing, item.currentTime().seconds >= 0.6 else { return }
+            guard player.isMuted, !item.tracks.contains(where: { $0.assetTrack?.mediaType == .audio }) else {
+                fail("Unexpected local fixture or mute state")
+            }
+            movieStep = .capturing
+            Task { @MainActor in
+                await self.checkTransport(panel,layer:layer,item:item,canvas:canvas)
+                self.localTransport.close()
+                print("PASS local H.264, no audio track, pause, seek while paused, resume and gain")
+                exit(0)
+            }
+            return
         case 11:
             guard text.contains("My shopping list") else { return }
             guard let field = canvas.subviews.compactMap({$0 as? NSTextField}).first,
@@ -1521,6 +1618,7 @@ final class Probe {
                     print("MEDIA watch interrupted")
                     exit(0)
                 }
+                let gain = player.volume, muted = player.isMuted
                 watchAudio = item.tracks.contains { $0.isEnabled && $0.assetTrack?.mediaType == .audio }
                 guard let expand = surface.subviews.compactMap({$0 as? NSButton}).first(where: {
                     $0.toolTip == "Helskärm" && !$0.isHiddenOrHasHiddenAncestor
@@ -1544,16 +1642,22 @@ final class Probe {
                         self.savePNG(png,self.firstCard ? "first-card-player" : "youtube-player")
                         self.watchProof = true
                     }
+                    await self.checkTransport(panel,layer:layer,item:item,canvas:canvas)
                     expand.performClick(nil)
                     guard surface.superview === canvas, layer.player === player, player.currentItem === item else {
                         self.fail("Live fullscreen did not preserve the current movie")
+                    }
+                    guard player.isMuted == muted, player.volume == gain else {
+                        if self.firstCard { exit(35) }
+                        self.fail("Fullscreen changed audio settings")
                     }
                     self.movieStep = .done
                 }
                 return
             }
             guard watchItem === item else { fail("Player changed after fullscreen") }
-            print("MEDIA watch advancing fullscreen-return, audio track \(watchAudio), screenshot \(watchProof)")
+            print("MEDIA watch advancing fullscreen-return, audio track \(watchAudio), screenshot \(watchProof), pause seek resume gain-preserved,",
+                  watchAudio ? "audible unverified" : "no enabled audio track")
             click("Bakåt")
         case 105:
             guard let page = browser.settledPage, palette.isHidden else { return }
