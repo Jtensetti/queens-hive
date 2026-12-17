@@ -296,6 +296,14 @@ class FailureReport(unittest.TestCase):
 
 
 class MediaEntry(unittest.TestCase):
+    def test_redirect_failure_retains_only_the_reason_and_count(self):
+        from transport import RedirectError
+        from real_sites import media_entry
+        for reason,count in (("limit",6),("missing",1)):
+            with patch("browser.fetch",side_effect=RedirectError(reason,count)):
+                self.assertEqual(media_entry("https://example.test/"),dict(error="RedirectError",
+                    redirect_reason=reason,redirect_count=count,playback_verified=False))
+
     def test_watch_is_a_separate_control_only_after_verified_navigation(self):
         from real_sites import media_probes
         ok=dict(http=200,redirected=False,site_action=True)

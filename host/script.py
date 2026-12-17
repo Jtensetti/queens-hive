@@ -849,6 +849,15 @@ def scripts(tree, address, mode, cafile, jar=None, *, policy=None, observations=
     return plan, handlers
 
 
+def receiver_operation(reply):
+    if (reply.get("cause") in ("null-receiver","undefined-receiver") and
+            reply.get("access") in ("read","write") and reply.get("operation") in (
+                "other","index","events","media","query","tree","presentation","text",
+                "sequence","storage","async","navigation","geometry","attribute","time","length")):
+        return dict(access=reply["access"],operation=reply["operation"])
+    return {}
+
+
 class Realm:
     def __init__(self, engine, address, tree, sources, width=1280, *, restricted=False,
                  storage=None, height=800, defer_ready=False, navigation_start=None,
@@ -946,11 +955,7 @@ class Realm:
                     if reply.get("category")=="TypeError" and reply.get("cause") in (
                             "not-callable","not-constructor","null-receiver","undefined-receiver","read-only"):
                         detail["cause"] = reply["cause"]
-                        if (reply["cause"] in ("null-receiver","undefined-receiver") and
-                                reply.get("access") in ("read","write") and reply.get("operation") in (
-                                    "other","index","events","media","query","tree","presentation","text",
-                                    "sequence","storage","async","navigation","geometry","attribute","time","length")):
-                            detail.update(access=reply["access"],operation=reply["operation"])
+                        detail.update(receiver_operation(reply))
                     metadata = getattr(sources,"execution",{}).get(index,{})
                     detail.update({key:metadata[key] for key in
                                    ("candidate","external","phase") if key in metadata})

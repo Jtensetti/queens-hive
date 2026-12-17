@@ -28,7 +28,7 @@ from document import Document
 from styles import measurement_sheets, selector_names
 from csp import (NoncePolicy, StylePolicy, allows_embedding, document_policies,
                  split_policies, allows_link_offer)
-from script import Realm, scripts
+from script import Realm, receiver_operation, scripts
 from transport import fetch, origin, validate, validated_author_headers, InitialConnection
 from network_phase import network_phase
 
@@ -1311,7 +1311,8 @@ class Session:
                     "custom","upgrade","resize","mutation-limit","mutation","queue-limit","xhr","frame","task","timer")
                 and detail.get("cause") in ("TypeError","ReferenceError","SyntaxError","RangeError","EvalError",
                     "URIError","not-callable","not-constructor","null-receiver","undefined-receiver","read-only","other")):
-            self.first_callback_error = dict(phase=detail["phase"],cause=detail["cause"])
+            self.first_callback_error = dict(phase=detail["phase"],cause=detail["cause"],
+                                             **receiver_operation(detail))
 
     def close(self):
         child, self.child_frame = self.child_frame, None

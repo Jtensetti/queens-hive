@@ -670,6 +670,9 @@ def media_entry(url, *, sample=None, first_card=False):
                 session=None
                 row["site_results"]=media_entry(target)
         return row
+    except RedirectError as exc:
+        return dict(error="RedirectError",redirect_reason=exc.reason,redirect_count=exc.count,
+                    playback_verified=False)
     except Exception as exc:
         return dict(error=type(exc).__name__,playback_verified=False)
     finally:

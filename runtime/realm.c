@@ -500,6 +500,14 @@ static JSValue callback_error_class(JSContext *ctx, JSValueConst self, int argc,
     (void)self;
     const char *name = argc ? classic_error(ctx,argv[0]) : NULL;
     const char *cause = name && !strcmp(name,"TypeError") ? QH_TypeErrorCause(ctx,argv[0]) : NULL;
+    int write = 0;
+    const char *group = cause ? QH_ReceiverOperation(ctx,argv[0],&write) : NULL;
+    /* argv[1] is the driver's fresh null-prototype wire record. */
+    if (group && argc == 2) {
+        if (JS_SetPropertyStr(ctx,argv[1],"access",JS_NewString(ctx,write ? "write" : "read")) < 0 ||
+            JS_SetPropertyStr(ctx,argv[1],"operation",JS_NewString(ctx,group)) < 0)
+            return JS_EXCEPTION;
+    }
     return JS_NewString(ctx,cause ? cause : name ? name : "other");
 }
 
@@ -663,7 +671,7 @@ int main(int argc, char **argv) {
     JS_SetInterruptHandler(rt,interrupted,NULL);
     deadline = now()+1;
     if (install_clock(ctx) <= 0) return 3;
-    JSValue classify = JS_NewCFunction(ctx, callback_error_class, "__qhErrorClass", 1);
+    JSValue classify = JS_NewCFunction(ctx, callback_error_class, "__qhErrorClass", 2);
     JSValue root = JS_GetGlobalObject(ctx);
     if (JS_IsException(classify) ||
         JS_DefinePropertyValueStr(ctx,root,"__qhErrorClass",classify,JS_PROP_CONFIGURABLE) <= 0) return 3;

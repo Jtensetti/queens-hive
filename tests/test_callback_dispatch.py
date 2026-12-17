@@ -52,8 +52,20 @@ class CallbackDispatch(TestCase):
         with patch("browser.fetch",return_value=Reply('<html><body>'+html+'</body></html>',SITE,"text/html","","","")):
             result = media_entry(SITE)
         self.assertEqual((result["errors"],result["failures"],result["videos"]),(1,[],1))
-        self.assertEqual(result["first_callback_error"],dict(phase="dom-ready",cause="undefined-receiver"))
+        self.assertEqual(result["first_callback_error"],dict(phase="dom-ready",cause="undefined-receiver",
+                                                           access="read",operation="other"))
         self.assertNotIn("privateName",repr(result))
+
+    def test_ready_failure_identifies_only_standard_member_group(self):
+        for expression,access,group in [("null.addEventListener","read","events"),
+                                        ("null.src='privateName'","write","media")]:
+            with self.subTest(expression=expression):
+                html='<script>document.addEventListener("DOMContentLoaded",()=>{'+expression+'});</script>'
+                with patch("browser.fetch",return_value=Reply(html,SITE,"text/html","","","")):
+                    result=media_entry(SITE)
+                self.assertEqual(result["first_callback_error"],
+                                 dict(phase="dom-ready",cause="null-receiver",access=access,operation=group))
+                self.assertNotIn("privateName",repr(result))
 
     def test_custom_event_and_exception_properties_remain_private(self):
         html = """<script>

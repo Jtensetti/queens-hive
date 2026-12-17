@@ -109,7 +109,7 @@
         if (firstCallbackError) return;
         firstCallbackError=wireRecord();
         firstCallbackError.phase=phase;
-        firstCallbackError.cause=errorClass ? errorClass(error) : "other";
+        firstCallbackError.cause=errorClass ? errorClass(error,firstCallbackError) : "other";
     }
     function eventPhase(type) {
         switch(type) {
