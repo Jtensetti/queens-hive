@@ -2768,6 +2768,10 @@
         get location() { return null; }
         get URL() { return state(this).parsedURL ?? "about:blank"; }
         get documentURI() { return this.URL; }
+        // The network jar is host-only and navigations omit Referer.
+        get referrer() { return ""; }
+        get cookie() { return ""; }
+        set cookie(value) { tokenString(value); }
         get baseURI() { return this.URL; }
         get contentType() { return "text/html"; }
         get currentScript() { return this===document ? activeScript : null; }
