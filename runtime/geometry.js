@@ -229,6 +229,7 @@ globalThis.__qhGeometry = function(dom) {
         return lastRules;
     }
 
+    const emptyStyle=Object.create(null), zeros=Object.freeze([0,0,0,0]);
     function computeStyle(node,attrs,index,shared) {
         // Matching still reads the live DOM. Identical matched rule
         // sequences within this pass share the same immutable declarations.
@@ -257,6 +258,7 @@ globalThis.__qhGeometry = function(dom) {
                 }
         }
         const inline=attributeStyles ? attrs.style || "" : "";
+        if (!inline && !keyList) return emptyStyle;
         const cacheable=inline.length<=256 && keyList.length<=512;
         const key=cacheable ? keyList+";"+inline : null;
         if (cacheable && shared.has(key)) return shared.get(key);
@@ -296,14 +298,16 @@ globalThis.__qhGeometry = function(dom) {
             }
             const css=entry.css;
             if (css.display==="none" || (attrs.hidden!==undefined && !css.display)) return 0;
-            const margin=edges.map(k=>pixels(css["margin-"+k],available,tag==="body" && css["margin-"+k]===undefined ? 8 : 0));
-            const padding=edges.map(k=>Math.max(0,pixels(css["padding-"+k],available,s.popoverOpen ? 4 : 0)));
-            const border=edges.map(k=>{
+            // Only styled margins can be adjusted for auto positioning.
+            const bare=tag!=="body" && !s.popoverOpen && css===emptyStyle;
+            const margin=bare ? zeros : edges.map(k=>pixels(css["margin-"+k],available,tag==="body" && css["margin-"+k]===undefined ? 8 : 0));
+            const padding=bare ? zeros : edges.map(k=>Math.max(0,pixels(css["padding-"+k],available,s.popoverOpen ? 4 : 0)));
+            const border=bare ? zeros : edges.map(k=>{
                 const style=css["border-"+k+"-style"] ?? (s.popoverOpen ? "solid" : "");
                 return !style || style==="none" || style==="hidden" ? 0 :
                     Math.max(0,Math.floor(pixels(css["border-"+k+"-width"],available,3)));
             });
-            const [pt,pr,pb,pl]=padding.map((n,i)=>n+border[i]);
+            const [pt,pr,pb,pl]=bare ? zeros : padding.map((n,i)=>n+border[i]);
             const adjust=css["box-sizing"]==="border-box";
             function dimension(name,basis,insets,auto) {
                 const resolve=(key,fallback)=>{
@@ -314,8 +318,8 @@ globalThis.__qhGeometry = function(dom) {
                 return n===undefined ? n : Math.max(resolve("min-"+name,insets),
                     Math.min(resolve("max-"+name,Infinity),n));
             }
-            const w=dimension("width",available,pl+pr,available-margin[1]-margin[3]);
-            let h=dimension("height",parentHeight,pt+pb,undefined);
+            const w=bare ? Math.max(0,available) : dimension("width",available,pl+pr,available-margin[1]-margin[3]);
+            let h=bare ? undefined : dimension("height",parentHeight,pt+pb,undefined);
             const leftAuto=css["margin-left"]==="auto", rightAuto=css["margin-right"]==="auto";
             if (leftAuto) margin[3]=Math.max(0,available-w-margin[1])/(rightAuto ? 2 : 1);
             // Collapse adjoining vertical margins of ordinary flow siblings.
@@ -323,13 +327,13 @@ globalThis.__qhGeometry = function(dom) {
             const before=collapsed-priorMargin;
             // A translation moves the coordinate space of the entire subtree,
             // without moving the next sibling or changing the element size.
-            const shift=/^translatex\(\s*([^()]+?)\s*\)$/.exec(css.transform);
+            const shift=bare ? null : /^translatex\(\s*([^()]+?)\s*\)$/.exec(css.transform);
             const dx=shift ? pixels(shift[1],w,NaN) : NaN;
             const left=x+margin[3]+(Number.isFinite(dx) ? dx : 0), top=y+before;
             const content=w-pl-pr;
             const flex=css.display==="flex" || css.display==="inline-flex";
             const row=flex && css["flex-direction"]!=="column";
-            const gap=Math.max(0,pixels(css[row ? "column-gap" : "row-gap"],content));
+            const gap=bare ? 0 : Math.max(0,pixels(css[row ? "column-gap" : "row-gap"],content));
             let flow=0, across=0, previous=0, hasChild=false, onLine=false;
             for (const child of s.kids) {
                 const item=state(child);
@@ -376,7 +380,7 @@ globalThis.__qhGeometry = function(dom) {
                     previous=0;
                 }
             }
-            if (h===undefined) h=dimension("height",parentHeight,pt+pb,flow+pt+pb);
+            if (h===undefined) h=bare ? Math.max(0,flow) : dimension("height",parentHeight,pt+pb,flow+pt+pb);
             const line=!flexItem && (css.display==="inline" || (!css.display && inline.test(tag)));
             const strip=row && Number.isFinite(dx) && (!css["flex-direction"] || css["flex-direction"]==="row") &&
                 (!css["flex-wrap"] || css["flex-wrap"]==="nowrap");

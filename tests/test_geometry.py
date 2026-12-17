@@ -264,6 +264,28 @@ class Geometry(unittest.TestCase):
         with page(html,script,800) as realm:
             self.assertEqual(json.loads(self.title(realm)),[100,60,150,0,17,150,26,26,"60px"])
 
+    def test_unstyled_rows_reflow_after_sidebar_change(self):
+        html="""<title>Start</title><style>.narrow {width:50%;margin-left:auto}</style>
+            <body><nav><div>One</div><div>Two</div></nav></body>"""
+        script="""
+            const nav=document.querySelector("nav"), first=nav.firstElementChild;
+            const read=()=>[nav.offsetWidth, nav.offsetHeight,
+                first.getBoundingClientRect().left, nav.lastElementChild.offsetWidth];
+            const before=read();
+            first.className="narrow";
+            nav.lastElementChild.hidden=true;
+            const after=read();
+            first.className="";
+            nav.lastElementChild.hidden=false;
+            document.title=JSON.stringify([before,after,read()]);
+        """
+        for width in (390,1280):
+            full=width-16
+            initial=[full,38,8,full]
+            with self.subTest(width=width), page(html,script,width) as realm:
+                self.assertEqual(json.loads(self.title(realm)),
+                                 [initial,[full,19,8+full//2,0],initial])
+
     def test_css_controls(self):
         for name, (css, code, expected) in CSS_CASES.items():
             with self.subTest(case=name), page(css_html(css), measure(code), 800) as realm:
