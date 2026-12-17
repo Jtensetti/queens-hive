@@ -678,9 +678,11 @@
         }
         return first ? null : found;
     }
-    const dispatching=new WeakSet(), uninitializedEvents=new WeakSet();
+    const dispatching=new WeakMap(), uninitializedEvents=new WeakSet();
+    const beginDispatch=bind(WeakMap.prototype.set,dispatching);
+    const endDispatch=bind(WeakMap.prototype.delete,dispatching);
     function initializeEvent(event,type,bubbles,cancelable) {
-        if (dispatching.has(event)) return false;
+        if (weakGet(dispatching,event)) return false;
         event.type=type;
         event.bubbles=!!bubbles;
         event.cancelable=!!cancelable;
@@ -700,9 +702,18 @@
             if (!arguments.length) throw new TypeError("Event requires a type");
             initializeEvent(this,tokenString(type),bubbles,cancelable);
         }
+        get eventPhase() { return weakGet(dispatching,this)?.phase ?? 0; }
+        composedPath() {
+            const active=weakGet(dispatching,this);
+            return active ? [...active.path] : [];
+        }
         preventDefault() { if (this.cancelable) this.defaultPrevented = true; }
         stopPropagation() { this.cancelBubble = true; }
         stopImmediatePropagation() { this.cancelBubble = this.immediate = true; }
+    }
+    for (const [key,value] of Object.entries({NONE:0,CAPTURING_PHASE:1,AT_TARGET:2,BUBBLING_PHASE:3})) {
+        primordialDefine(Event,key,{value,enumerable:true});
+        primordialDefine(Event.prototype,key,{value,enumerable:true});
     }
     class CustomEvent extends Event {
         #detail;
@@ -788,7 +799,7 @@
             if (!arguments.length) throw new TypeError("MouseEvent requires a type");
             const data=mouseData({screenX,screenY,clientX,clientY,ctrlKey,altKey,
                                   shiftKey,metaKey,button,buttons:0,relatedTarget});
-            if (dispatching.has(this)) return;
+            if (weakGet(dispatching,this)) return;
             super.initUIEvent(type,bubbles,cancelable,view,detail);
             mouseEvents.set(this,data);
         }
@@ -844,13 +855,16 @@
         }
         dispatchEvent(event) {
             if (!(event instanceof Event)) throw new TypeError("Expected an Event");
-            if (uninitializedEvents.has(event) || dispatching.has(event))
+            if (uninitializedEvents.has(event) || weakGet(dispatching,event))
                 throw new DOMException("Event not ready for dispatch","InvalidStateError");
             const path = [this];
             for (let p = this.parentNode; p; p = p.parentNode) path.push(p);
             if (path.at(-1) === document) path.push(globalThis);
             event.target = this;
+            // The path is fixed before listeners can detach or reparent the target.
+            const active={path,phase:0};
             function invoke(n, capture) {
+                active.phase=n===path[0] ? 2 : capture ? 1 : 3;
                 event.currentTarget = n;
                 const type=event.type, group=listeners.get(n)?.get(type) ?? [];
                 for (const row of [...group]) {
@@ -870,7 +884,7 @@
                     } catch (error) { callbackFailed(eventPhase(type),error); }
                 }
             }
-            dispatching.add(event);
+            beginDispatch(event,active);
             try {
                 for (const n of path.slice(1).reverse()) { invoke(n,true); if (event.cancelBubble) return !event.defaultPrevented; }
                 invoke(this,true);
@@ -880,7 +894,7 @@
                 }
                 return !event.defaultPrevented;
             } finally {
-                dispatching.delete(event);
+                endDispatch(event);
                 event.currentTarget=null;
                 event.cancelBubble=event.immediate=false;
             }
