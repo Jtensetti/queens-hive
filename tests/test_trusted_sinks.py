@@ -60,6 +60,7 @@ class TrustedSinks(unittest.TestCase):
         const p=document.getElementById("status"), s=document.createElement("script");
         const frame=document.createElement("iframe");
         for (const op of [
+            ()=>p.insertAdjacentHTML("beforeend","<b>dirty</b>"),
             ()=>p.innerHTML="<b>dirty</b>",
             ()=>new DOMParser().parseFromString("<p>dirty</p>","text/html"),
             ()=>frame.srcdoc="dirty", ()=>frame.setAttributeNS(null,"srcdoc","dirty"),

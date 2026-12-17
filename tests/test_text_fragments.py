@@ -109,6 +109,58 @@ class TextFragments(unittest.TestCase):
             self.assertEqual(menu_label(session.tree.dom[session.tree.ids["jump"]]),"Results")
             self.assertEqual(session.click(runs[1]["target"])["title"],"label")
 
+    def test_adjacent_positions_preserve_existing_nodes_and_order(self):
+        self.check_script("""
+            list.innerHTML="<b>middle</b>";
+            const original=list.firstChild;
+            list.insertAdjacentHTML("AFTERBEGIN",'<span id="one">1</span>2');
+            list.insertAdjacentHTML("beforeend","3<i>4</i>");
+            original.insertAdjacentHTML("beforebegin","<b>A</b>B");
+            original.insertAdjacentHTML("afterend","<b>C</b>D");
+            check(list.textContent==="12ABmiddleCD34" && list.childNodes[4]===original);
+            check(document.getElementById("one")===list.firstChild);
+        """)
+
+    def test_adjacent_markup_preserves_sink_limits_and_context(self):
+        self.check_script("""
+            const raw='<div id="early"></div><img src="/x">';
+            list.insertAdjacentHTML("beforeend",raw);
+            check(!document.getElementById("early") && list.textContent===raw);
+            const el=document.createElement("textarea");
+            el.insertAdjacentHTML("afterbegin","<b>&amp;</b>");
+            check(!el.firstElementChild && el.textContent==="<b>&</b>");
+            for (const [node,pos,value,name] of [
+                [list,"bad","x","SyntaxError"], [el,"beforebegin","x","NoModificationAllowedError"],
+                [document.documentElement,"afterend","x","NoModificationAllowedError"],
+                [list,"afterbegin","x".repeat(65537),"RangeError"]]) {
+                let error;
+                try { node.insertAdjacentHTML(pos,value); } catch (e) { error=e.name; }
+                check(error===name);
+            }
+            check(list.textContent===raw);
+        """)
+
+    def test_adjacent_control_selects_media_on_click(self):
+        html = """<section id="list"></section><video controls><source></video>
+        <script>
+        document.addEventListener("DOMContentLoaded",()=>{
+            document.getElementById("list").insertAdjacentHTML("beforeend",'<span id="choice">Select</span>');
+            document.getElementById("choice").addEventListener("click",()=>{
+                document.querySelector("source").src="film.mp4";
+                document.querySelector("video").load();
+            });
+        });
+        </script>"""
+        with patch("browser.fetch",return_value=Reply(html,URL,"text/html","","","")), \
+                patch("media.fetch") as film, closing(Session(URL,"compatible",ENGINE)) as session:
+            page=session.render()
+            self.assertEqual(page["scriptErrors"],0)
+            target,=[r["target"] for r in page["runs"] if r["data"]=="Select"]
+            self.assertGreaterEqual(target,0)
+            self.assertEqual([r["videoURL"] for r in session.click(target)["runs"] if r.get("videoURL")],
+                             [URL+"film.mp4"])
+            film.assert_not_called()
+
     def test_unknown_attributes_or_markup_reject_the_entire_fragment(self):
         self.check_script(r"""
             for(const tail of ['<div onclick="go()"></div>', '<span href="/next"></span>',

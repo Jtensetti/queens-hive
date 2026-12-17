@@ -2004,6 +2004,23 @@
         set classList(value) { this.classList.value=value; }
         matches(s) { return tester(compileSelector(s),this,undefined,true)(this); }
         closest(s) { const match=tester(compileSelector(s),this); for (let n=this;n;n=n.parentElement) if(match(n)) return n; return null; }
+        insertAdjacentHTML(position,markup) {
+            if (state(this)?.type!==1 || arguments.length<2) throw new TypeError("Expected position and markup");
+            if (lockedSinks) rejectString();
+            const where=lower(tokenString(position)), source=tokenString(markup);
+            let parent=this, reference=null;
+            if (where==="beforebegin" || where==="afterend") {
+                parent=state(this).parent;
+                if (!parent || state(parent).type===9)
+                    throw new DOMException("No writable parent","NoModificationAllowedError");
+                reference=where==="beforebegin" ? this : sibling(this,1);
+            } else if (where==="afterbegin") reference=children(this)[0] ?? null;
+            else if (where!=="beforeend") throw new DOMException("Invalid insertion position","SyntaxError");
+            // Use the same bounded, non-fetching vocabulary as innerHTML.
+            const context=state(parent);
+            const fragment=textFragment(source,true,context.owner!==document,context.tag);
+            invoke(nodeInsertBefore,parent,[fragment,reference]);
+        }
         insertAdjacentElement(position,newElement) {
             if (state(this)?.type!==1) throw new TypeError("Invalid Element receiver");
             // Web IDL converts the position before validating the Element
