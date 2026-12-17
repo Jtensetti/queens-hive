@@ -249,6 +249,9 @@ struct VideoSmoke {
         precondition(controller.window?.contentView?.subviews.contains {
             ($0 as? NSTextField)?.stringValue.contains("kunde inte spelas") == true && !$0.isHidden
         } == true)
+        guard let failedPanel = controller.window else { fatalError("Missing video error") }
+        failedPanel.sendEvent(event(46,in:failedPanel))
+        precondition(initialPlayer.isMuted, "A failed video changed the mute preference")
         controller.close()
         controller.close()
         precondition(controller.window == nil)
@@ -376,6 +379,10 @@ struct VideoSmoke {
         precondition(audio.accessibilityValueDescription()?.contains("90 %") == true)
         try captureControls("inline-volume")
         wait("Volume should give way to elapsed time") { label.stringValue.contains(":") }
+        precondition(controller.handleInlineKey(event(46,in:source)))
+        precondition(!player.isMuted && !badge.isHidden && label.stringValue == "90 %")
+        precondition(controller.handleInlineKey(event(46,in:source)))
+        precondition(player.isMuted && label.stringValue == "Tyst 90 %")
         precondition(!controller.handleInlineKey(event(23,in:source,text:"5",flags:.command)))
         precondition(controller.handleInlineKey(event(23,in:source,text:"5")))
         precondition(timeline.doubleValue == 12.5 && label.stringValue.hasPrefix("0:12"))
@@ -460,6 +467,10 @@ struct VideoSmoke {
         again.sendEvent(event(29,in:again,text:"0"))
         waitForSeek("Fullscreen start", player, 0)
         precondition(player.rate == 0 && player.isMuted == muted)
+        again.sendEvent(event(46,in:again))
+        precondition(!player.isMuted && !badge.isHidden && label.stringValue == "Volym 90 %")
+        again.sendEvent(event(46,in:again))
+        precondition(player.isMuted && label.stringValue == "Tyst 90 %")
         print("PASS focused numeric seeking, paused audio state and shortcut isolation")
         precondition(fullscreenButtons.allSatisfy { abs($0.frame.width - 44) < 0.01 },
                      "Fullscreen button frames \(fullscreenButtons.map { $0.frame.width }); " +

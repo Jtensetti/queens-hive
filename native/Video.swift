@@ -630,7 +630,6 @@ final class VideoPlayerController: NSObject, NSWindowDelegate {
     @discardableResult private func setVolume(_ level: Int) -> Bool {
         guard player.currentItem?.status == .readyToPlay else { return false }
         player.volume = Float(min(100, max(0, level))) / 100
-        showFeedback(speed: false)
         updateAudio()
         return true
     }
@@ -646,6 +645,7 @@ final class VideoPlayerController: NSObject, NSWindowDelegate {
         volume.setAccessibilityValueDescription(value)
         for item in audio.menu?.items ?? [] { item.state = item.tag == percent ? .on : .off }
         if notify {
+            showFeedback(speed: false)
             updateClock()
             NSAccessibility.post(element: audio, notification: .valueChanged)
             if !volume.isHidden { NSAccessibility.post(element: volume, notification: .valueChanged) }
@@ -653,6 +653,7 @@ final class VideoPlayerController: NSObject, NSWindowDelegate {
     }
 
     @objc private func mute() {
+        guard player.currentItem != nil else { return }
         if player.volume == 0 {
             player.volume = 0.1
             player.isMuted = false
@@ -660,7 +661,6 @@ final class VideoPlayerController: NSObject, NSWindowDelegate {
             player.isMuted.toggle()
         }
         userMuted = player.isMuted
-        showingSpeed = false
         updateAudio()
     }
 
