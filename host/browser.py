@@ -342,6 +342,7 @@ class Session:
         self.local = address in LOCAL
         self.realm = None
         self.sheets, self.pictures = {}, {}
+        self._image_view = ()
         self.sheet_costs = {}
         self._early_failures = set()
         self._layout_sources = {}
@@ -1789,11 +1790,25 @@ class Session:
             refs = {k:self.nonce_policy.image_reference(v) for k,v in refs.items()}
         if videos:
             media.insert_posters(tree,runs,refs,videos,self.nonce_policy)
-        if (not isinstance(image_focus,list) or not 1 <= len(image_focus) <= IMAGE_LIMIT
-                or not all(type(i) is int and 0 <= i < len(runs) for i in image_focus)
-                or len(set(image_focus)) != len(image_focus)):
-            image_focus = ()
-        refs = media.image_order(tree,runs,refs,self.engine,image_focus) if refs else {}
+        # Revalidate the card after reflow. A run index alone may now refer
+        # to a different link, and a cached image can still lose its frame slot.
+        def card(r):
+            key = r.get("image")
+            if (r["kind"]=="image" and not r.get("visual") and key in refs
+                    and r.get("href","").startswith("https://")):
+                return (r["node"],r["href"],refs[key])
+        if image_focus is not None:
+            self._image_view = ()
+            if (isinstance(image_focus,list) and 1 <= len(image_focus) <= IMAGE_LIMIT
+                    and all(type(i) is int and 0 <= i < len(runs) for i in image_focus)
+                    and len(set(image_focus)) == len(image_focus)):
+                self._image_view = tuple(c for i in image_focus if (c := card(runs[i])))
+        focus = ()
+        if self._image_view:
+            cards = {c:r["image"] for r in runs if (c := card(r))}
+            self._image_view = tuple(c for c in self._image_view if c in cards)
+            focus = tuple(cards[c] for c in self._image_view)
+        refs = media.image_order(tree,runs,refs,self.engine,focus) if refs else {}
         title = " ".join("".join(tree.titles).split())[:256]
         submit_targets = {}
         for node, button in self.form_buttons.items():

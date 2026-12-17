@@ -218,30 +218,24 @@ def image_order(tree, runs, refs, engine, focus=()):
         hint = attrs.get("fetchpriority","") if tag=="img" else ""
         keys[k] = hint if hint.isascii() and len(hint) <= 4 else ""
         hinted |= bool(keys[k])
-    # The native viewport can promote existing links, never supply a URL.
-    # This internal priority is longer than any admitted author hint.
-    for i in focus:
-        r = runs[i]
-        if (r.get("kind") == "image" and not r.get("visual") and r.get("image") in keys
-                and r.get("href","").startswith("https://")):
-            keys[r["image"]] = "@view"
-            hinted = True
     ordered = list(keys)
-    if hinted and 1 < len(keys) <= 4096:
-        ids = _priority_indices(tree,engine,tuple(keys.values()))
+    if (hinted or focus) and 1 < len(keys) <= 4096:
+        positions = {key:i for i,key in enumerate(keys)} if focus else {}
+        visible = tuple(dict.fromkeys(positions[k] for k in focus if k in positions))
+        ids = _priority_indices(tree,engine,tuple(keys.values()),visible)
         if ids is not None:
             ordered = [ordered[i] for i in ids]
     return {k:refs[k] for k in ordered}
 
 
-def _priority_indices(tree, engine, hints):
+def _priority_indices(tree, engine, hints, visible):
     # A resize can change every URL without changing priority. Retain only
     # one verified permutation per document, never a request or a response.
     cached = getattr(tree,"_image_priority",None)
-    if cached and cached[:2] == (engine,hints):
-        return cached[2]
+    if cached and cached[:3] == (engine,hints,visible):
+        return cached[3]
     try:
-        request = "image-order " + json.dumps(hints)
+        request = "image-order " + json.dumps(dict(hints=hints,visible=visible) if visible else hints)
         answer = subprocess.run([engine.with_name("hive-commands")],input=request.encode(),
                                 capture_output=True,check=True,timeout=1,env={})
         ids = json.loads(answer.stdout)
@@ -249,8 +243,8 @@ def _priority_indices(tree, engine, hints):
         return None
     if (isinstance(ids,list) and len(ids)==len(hints) and all(type(i) is int for i in ids)
             and set(ids)==set(range(len(hints)))):
-        tree._image_priority = (engine,hints,tuple(ids))
-        return tree._image_priority[2]
+        tree._image_priority = (engine,hints,visible,tuple(ids))
+        return tree._image_priority[3]
     return None
 
 

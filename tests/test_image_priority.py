@@ -41,6 +41,29 @@ class ImagePriority(unittest.TestCase):
                 self.assertEqual([restored["runs"][i]["image"] for i in focus],[f"{i-2}.png" for i in focus])
                 self.assertEqual(set(again),{ROOT+f"{i}.png" for i in [*range(14),*range(59,65)]})
 
+    def test_returned_thumbnail_keeps_its_frame_slot_across_resizes(self):
+        html = "".join(f'<a href="/watch/{i}"><img src="{i}.png"></a>' for i in range(7))
+        doc = Reply(html,ROOT,"text/html","","","")
+        data = b"x"*(2*1024*1024)
+        def image(url,*args,**kwargs):
+            return Reply(data,url,"image/png","","","")
+        with patch("browser.fetch",return_value=doc), patch("assets.fetch",side_effect=image) as load, \
+                closing(Session(ROOT,"compatible",ENGINE,width=390)) as s:
+            for width in (390,1024,1440,390):
+                page = s.render(image_focus=[6]) if not load.called else s.resize(width)
+                with self.subTest(width=width):
+                    self.assertEqual(len(page["images"]),5)
+                    self.assertEqual(page["runs"][-1]["image"],"6.png")
+                    self.assertEqual([r["href"] for r in page["runs"]],[ROOT+f"watch/{i}" for i in range(7)])
+                    self.assertEqual(load.call_count,7)
+
+    def test_first_visible_card_wins_under_frame_pressure(self):
+        html = "".join(f'<a href="/watch/{i}"><img src="{i}.png"></a>' for i in range(7))
+        page,urls = self.load(html,payload=b"x"*(2*1024*1024),focus=[6,5,4,3,2,1])
+        self.assertEqual(len(urls),7)
+        self.assertEqual(list(page["images"]),[f"{i}.png" for i in (6,5,4,3,2)])
+        self.assertEqual([r["href"] for r in page["runs"]],[ROOT+f"watch/{i}" for i in range(7)])
+
     def test_viewport_hint_cannot_be_forged_or_override_policy(self):
         html = FILL + '<a href="/x"><img src="later.png" fetchpriority="@view"></a>'
         for invalid in (None, "20", [False,20], [-1,20], [20,20], [20,21], list(range(21))):
