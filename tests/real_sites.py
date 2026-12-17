@@ -638,6 +638,7 @@ def media_entry(url, *, sample=None, first_card=False):
                     first_script_limit=session.script_source_limit,
                     largest_initializer_attempt=session.largest_initializer_attempt,
                     initializer_bytes_saved=session.initializer_bytes_saved,
+                    map_comment_bytes_saved=session.map_comment_bytes_saved,
                     javascript=page["javascript"], errors=page["scriptErrors"],
                     scripts=len(scripts), nonce_scripts=sum(bool(a.get("nonce")) for a in scripts),
                     script_requests=len(session.script_loads), script_limit=bool(session.script_source_limit),

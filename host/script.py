@@ -38,6 +38,7 @@ class ScriptPlan(list):
         self.nodes = {}
         self.source_limit = None
         self.initializer_bytes_saved = 0
+        self.map_comment_bytes_saved = 0
         self.largest_initializer_attempt = None
         self.execution = {}
         self.resource_events = {}
@@ -249,6 +250,22 @@ def _classic_input(source):
     if not tail.strip():
         return source
     return "\n"*header.count("\n") + tail
+
+
+_MAP_LINE = re.compile(r"//# sourceMappingURL=[A-Za-z0-9._~:/?&=+%@,-]{1,2048}")
+
+
+def _without_map_line(source):
+    """QuickJS ignores source maps. Only omit a dedicated, terminal ASCII directive."""
+    end = len(source)
+    if source.endswith("\n"):
+        end -= 2 if source.endswith("\r\n") else 1
+    start = source.rfind("\n", max(0,end-2080), end) + 1
+    # No quotes, backticks, escapes or comment terminators can follow the
+    # marker. Never rewrite a function body, string, or sourceURL directive.
+    if not start or not _MAP_LINE.fullmatch(source,start,end) or not source[:start].strip():
+        return source
+    return source[:start] + source[end:]
 
 
 _ASCII_ESCAPE = re.compile(r"(?<!\\)\\u00([2-6][0-9a-fA-F]|7[0-9a-eA-E])")
@@ -586,6 +603,7 @@ def scripts(tree, address, mode, cafile, jar=None, *, policy=None, observations=
     decoded = []
     decoded_integrity = {}
     classics = {}
+    map_savings = {}
     empty_responses = set()
     execution_metadata = {}
     transient_demand = 0
@@ -616,9 +634,13 @@ def scripts(tree, address, mode, cafile, jar=None, *, policy=None, observations=
         if kind=="s" and "src" in attrs and size is not None and size<=MAX_SCRIPT_BYTES:
             key = id(source)
             if key not in classics:
-                compiled = _classic_input(source)
-                classics[key] = (compiled, size if compiled is source else len(compiled.encode("utf-8")))
-            source, size = classics[key]
+                body = _classic_input(source)
+                compiled = _without_map_line(body)
+                length = size if compiled is source else len(compiled.encode("utf-8"))
+                classics[key] = (compiled, length, len(body)-len(compiled))
+            source, size, saved = classics[key]
+            if saved:
+                map_savings[ref] = saved
         # A skipped classic neither spends execution bytes nor unlocks deferred
         # borrowing. Keep the candidate position and oversized-file diagnostics.
         if kind=="s" and size is not None and size<=MAX_SCRIPT_BYTES and _BLANK_CLASSIC.fullmatch(source):
@@ -756,6 +778,7 @@ def scripts(tree, address, mode, cafile, jar=None, *, policy=None, observations=
             # classic script. It was fetched within the same bounded batch.
             continue
         plan.append((kind,source))
+        plan.map_comment_bytes_saved += map_savings.get(ref,0)
         plan.execution[len(plan)] = dict(execution_metadata[ref],kind=kind)
         if kind=="s":
             plan.nodes[len(plan)] = ref
