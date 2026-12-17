@@ -50,6 +50,39 @@ class VideoLoad(unittest.TestCase):
                 self.assertEqual((selected["title"],clip["videoURL"],clip["videoMuted"]),
                                  ("selected|"+expected,expected,True))
 
+    def test_direct_src_selects_once_after_click_without_explicit_load(self):
+        body = """<video aria-label="Select" controls><source></video><script>
+            const v=document.querySelector("video");
+            v.addEventListener("loadstart",()=>{document.title+=v.currentSrc;v.muted=true;});
+            v.addEventListener("click",()=>{
+                v.src="stale.mp4";
+                v.setAttribute("src","chosen.mp4");
+                if(v.currentSrc!=="") throw 1;
+                document.title="selected|";
+            });
+        </script>"""
+        with self.open(body) as session:
+            target,=[r["target"] for r in session.render()["runs"] if r["data"]=="Select"]
+            selected=session.click(target)
+            self.assertEqual((selected["scriptErrors"],session.listener_errors),(0,0))
+            self.assertEqual(selected["title"],"selected|"+BASE+"chosen.mp4")
+            clip,=[r for r in selected["runs"] if r.get("videoURL")]
+            self.assertEqual((clip["videoURL"],clip["videoMuted"]),(BASE+"chosen.mp4",True))
+
+    def test_direct_src_respects_policy_and_origin(self):
+        for src,policies in (("other.mp4",("media-src 'none'",)),("https://else.test/v.mp4",())):
+            body = """<video controls></video><script>
+                const v=document.querySelector("video");
+                v.addEventListener("loadstart",()=>{document.title="unexpected";});
+                v.src="%s";
+                setTimeout(()=>{if(v.currentSrc) document.title="unexpected";});
+            </script>""" % src
+            with self.subTest(src=src), self.open(body,policies) as session:
+                page=session.render()
+                self.assertEqual((page["scriptErrors"],session.listener_errors),(0,0))
+                self.assertNotEqual(page["title"],"unexpected")
+                self.assertFalse(any(r.get("videoURL") for r in page["runs"]))
+
     def test_reselection_is_asynchronous_and_keeps_mute(self):
         html = """<video controls><source src="one.mp4"></video><script>
             const v=document.querySelector("video"), s=v.firstElementChild;

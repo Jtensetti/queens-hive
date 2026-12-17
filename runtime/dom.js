@@ -1855,6 +1855,7 @@
             try { node[k]=Function("event",String(v)); } catch (_) { node[k]=null; }
         }
         changed(node,k,old,v);
+        if (!initializing && k==="src" && s.tag==="video" && !s.namespace) selectVideo(node);
         if (!initializing && (k==="src" || k==="srcdoc") && node.localName==="iframe") scheduleFrame(node);
     }
     function deleteAttribute(node,k) {
@@ -2488,12 +2489,15 @@
         // script inspection. A rejected replacement must still clear it.
         return hasSource ? "" : null;
     }
-    function selectVideo(node) {
+    function selectVideo(node,explicit=false) {
         const s=state(node);
         if (s?.tag!=="video" || s.namespace) throw new TypeError("Expected video element");
         const choice=s.videoChoice;
         if (choice.pending || !mediaSelectionAllowed(s)) return;
-        if (documentTasks.length>=32) throw new DOMException("Task limit reached","QuotaExceededError");
+        if (documentTasks.length>=32) {
+            if (explicit) throw new DOMException("Task limit reached","QuotaExceededError");
+            return;
+        }
         choice.pending=true;
         documentTasks.push(()=>{
             if (choice.active) {
@@ -2515,7 +2519,7 @@
             primordialDefine(state(this),"muted",{value:undefined,writable:true});
             primordialDefine(state(this),"videoChoice",{value:wireRecord()});
         }
-        load() { selectVideo(this); }
+        load() { selectVideo(this,true); }
         get currentSrc() {
             const s=state(this);
             if (s?.tag!=="video" || s.namespace) throw new TypeError("Expected video element");
