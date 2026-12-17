@@ -4,6 +4,16 @@ from test_page import Document, render
 
 
 class GridAdmission(unittest.TestCase):
+    def test_linked_thumbnails_keep_columns_with_spaced_grid_functions(self):
+        cards = "".join(f'<a href="/{i}"><img src="/{i}.png">{i}</a>' for i in range(3))
+        for tracks, columns in (("repeat( 3, minmax( 0 , 1fr ) )", [0, 1, 2]),
+                                ("repeat(3,minmax(0,1fr,2fr))", [0, 0, 0])):
+            with self.subTest(tracks=tracks):
+                page = f'<main style="display:grid;grid-template-columns:{tracks}">{cards}</main>'
+                images = [r for r in render(page) if r["kind"] == "image"]
+                self.assertEqual([(r["href"], r["tracks"][0]["column"]) for r in images],
+                                 [(f"/{i}", col) for i, col in enumerate(columns)])
+
     def test_scoped_surfaces_and_responsive_columns_under_selector_cap(self):
         hints = "".join(f".hint{i}{{display:inline-flex}}" for i in range(360))
         elements = "".join(f'<i class="hint{i}"></i>' for i in range(360))
