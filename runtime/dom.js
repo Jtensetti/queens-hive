@@ -1855,10 +1855,10 @@
             try { node[k]=Function("event",String(v)); } catch (_) { node[k]=null; }
         }
         changed(node,k,old,v);
-        if (!initializing && k==="src" && s.tag==="video" && !s.namespace) selectVideo(node);
+        if (!initializing && k==="src" && (s.tag==="video" || s.tag==="audio") && !s.namespace) selectMedia(node);
         if (!initializing && k==="src" && s.tag==="source" && !s.namespace) {
             const parent=state(s.parent);
-            if (parent?.tag==="video" && !parent.namespace) selectVideo(s.parent);
+            if ((parent?.tag==="video" || parent?.tag==="audio") && !parent.namespace) selectMedia(s.parent);
         }
         if (!initializing && (k==="src" || k==="srcdoc") && node.localName==="iframe") scheduleFrame(node);
     }
@@ -2425,10 +2425,10 @@
     }
     // Report only the MP4 path backed by the native H.264/AAC player.
     // Format support never authorizes a request or implies autoplay.
-    function videoSupport(type) {
+    function mediaSupport(type,audioOnly=false) {
         if (type.length>256) return "";
         const [essence,...params]=type.split(";");
-        if (lower(essence.trim())!=="video/mp4") return "";
+        if (lower(essence.trim())!==(audioOnly ? "audio/mp4" : "video/mp4")) return "";
         let codecs;
         for (const param of params) {
             if (!param.trim()) continue;
@@ -2455,6 +2455,7 @@
                 video=true;
             }
         }
+        if (audioOnly && (video || !audio)) return "";
         return "probably";
     }
     // Resolve only the source proposal for the script. The host still checks
@@ -2464,17 +2465,18 @@
     function mediaSelectionAllowed(s) {
         return topLevelMedia && !metaCSPOverflow && !metaCSPPolicies.length && s.owner===document;
     }
-    function videoChoice(s) {
+    function mediaChoice(s) {
         if (!mediaSelectionAllowed(s)) return "";
         function resolve(attrs) {
             const src=attrs.src?.trim(), type=attrs.type?.trim();
             if (!src || src.length>8192 || /[\x00-\x1f\x7f\\]/.test(src) ||
-                (type && !videoSupport(type))) return "";
+                (type && !mediaSupport(type,s.tag==="audio"))) return "";
             try {
                 const url=new PageURL(src,document.baseURI);
                 if (url.href.length<=8192 && url.protocol==="https:" &&
                     url.hostname===loadURL.hostname && url.port===loadURL.port &&
-                    (type || lower(url.pathname).endsWith(".mp4"))) return url.href;
+                    (type || lower(url.pathname).endsWith(".mp4") ||
+                        (s.tag==="audio" && lower(url.pathname).endsWith(".m4a")))) return url.href;
             } catch (_) {}
             return "";
         }
@@ -2493,10 +2495,10 @@
         // script inspection. A rejected replacement must still clear it.
         return hasSource ? "" : null;
     }
-    function selectVideo(node,explicit=false) {
+    function selectMedia(node,explicit=false) {
         const s=state(node);
-        if (s?.tag!=="video" || s.namespace) throw new TypeError("Expected video element");
-        const choice=s.videoChoice;
+        if ((s?.tag!=="video" && s?.tag!=="audio") || s.namespace) throw new TypeError("Expected media element");
+        const choice=s.mediaChoice;
         if (choice.pending || !mediaSelectionAllowed(s)) return;
         if (documentTasks.length>=32) {
             if (explicit) throw new DOMException("Task limit reached","QuotaExceededError");
@@ -2509,7 +2511,7 @@
                 invoke(dispatchMediaEvent,node,[new Event("emptied")]);
             }
             choice.pending=false;
-            const url=videoChoice(s);
+            const url=mediaChoice(s);
             if (url===null) return;
             choice.url=url;
             choice.active=!!url;
@@ -2521,19 +2523,19 @@
             if (token!==inputToken) throw new TypeError("Illegal constructor");
             super(tag,id);
             primordialDefine(state(this),"muted",{value:undefined,writable:true});
-            primordialDefine(state(this),"videoChoice",{value:wireRecord()});
+            primordialDefine(state(this),"mediaChoice",{value:wireRecord()});
         }
-        load() { selectVideo(this,true); }
+        load() { selectMedia(this,true); }
         get currentSrc() {
             const s=state(this);
-            if (s?.tag!=="video" || s.namespace) throw new TypeError("Expected video element");
-            return mediaSelectionAllowed(s) ? s.videoChoice.url ?? "" : "";
+            if ((s?.tag!=="video" && s?.tag!=="audio") || s.namespace) throw new TypeError("Expected media element");
+            return mediaSelectionAllowed(s) ? s.mediaChoice.url ?? "" : "";
         }
         canPlayType(type) {
             const s=state(this);
-            if (!arguments.length || s?.tag!=="video" || s.namespace)
+            if (!arguments.length || (s?.tag!=="video" && s?.tag!=="audio") || s.namespace)
                 throw new TypeError("Expected media element and content type");
-            return videoSupport(tokenString(type));
+            return mediaSupport(tokenString(type),s.tag==="audio");
         }
         get src() { return mediaURL(this,"src"); }
         set src(value) { invoke(setAttribute,this,["src",tokenString(value)]); }
@@ -2563,6 +2565,11 @@
         set width(value) { invoke(setAttribute,this,["width",value>>>0]); }
         get height() { return imageDimension(state(this).attrs.height); }
         set height(value) { invoke(setAttribute,this,["height",value>>>0]); }
+    }
+    class HTMLAudioElement extends HTMLMediaElement {
+        constructor(token,id) {
+            super(token,"audio",id);
+        }
     }
     class HTMLSourceElement extends Element {
         constructor(token,id) {
@@ -2681,6 +2688,7 @@
         if (namespace===svgNamespace) return new SVGElement(inputToken,tag,id);
         if (tag==="canvas") return new HTMLCanvasElement(inputToken,id);
         if (tag==="video") return new HTMLVideoElement(inputToken,id);
+        if (tag==="audio") return new HTMLAudioElement(inputToken,id);
         if (tag==="source") return new HTMLSourceElement(inputToken,id);
         if (tag==="img") return new HTMLImageElement(inputToken,id);
         if (tag==="input") return new HTMLInputElement(inputToken,id);
@@ -3140,7 +3148,7 @@
         let value=null;
         if (s.tag==="input") value=checkable ? s.attrs.value ?? "on" : s.value ?? s.attrs.value ?? "";
         // Keep the live property separate from the attribute used by CSS.
-        if (s.tag==="video" && !s.namespace && s.muted!==undefined)
+        if ((s.tag==="video" || s.tag==="audio") && !s.namespace && s.muted!==undefined)
             value=s.muted ? "muted" : "audible";
         return wireArray([s.id,s.tag,attrs,packed,clickable || snapshotPopoverButton(n,s),value]);
     }
@@ -4159,7 +4167,7 @@
         return proxy;
     }
     Object.assign(globalThis,{requestAnimationFrame,cancelAnimationFrame,setTimeout,clearTimeout,btoa,atob,DOMTokenList,
-        HTMLImageElement,Image,HTMLMediaElement,HTMLVideoElement,HTMLSourceElement,HTMLCanvasElement,CharacterData,Text:TextNode,
+        HTMLImageElement,Image,HTMLMediaElement,HTMLVideoElement,HTMLAudioElement,HTMLSourceElement,HTMLCanvasElement,CharacterData,Text:TextNode,
         Comment,ProcessingInstruction,CDATASection,SVGElement});
     class Window extends EventTarget {
         constructor() { throw new TypeError("Illegal constructor"); }
