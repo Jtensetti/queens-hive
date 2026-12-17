@@ -160,6 +160,7 @@ struct VideoSmoke {
               let controls = root.subviews.first(where: { $0 is NSStackView }) as? NSStackView,
               let timeline = controls.arrangedSubviews.first(where: { $0.identifier?.rawValue == "QueenHiveTimeline" }) as? NSSlider,
               let volume = controls.arrangedSubviews.first(where: { $0.identifier?.rawValue == "QueenHiveVolume" }) as? NSSlider,
+              let speed = controls.arrangedSubviews.first(where: { $0.identifier?.rawValue == "QueenHiveSpeed" }) as? NSButton,
               let slide = volume.action else {
             fatalError("Missing video player controls (screen available: \(source.screen != nil))")
         }
@@ -299,6 +300,7 @@ struct VideoSmoke {
         precondition(!controller.handleInlineKey(event(49,in:source)) && player.rate > 0)
         precondition(!controller.handleInlineKey(event(125,in:source)) && player.volume == 1)
         precondition(!controller.handleInlineKey(event(23,in:source,text:"5")))
+        precondition(!controller.handleInlineKey(event(29,in:source,text:"=",flags:.shift)))
         precondition(!controller.handleInlineKey(event(124,in:source,flags:.shift)))
         precondition(!controller.handleInlineKey(event(119,in:source)) && player.rate > 0)
         precondition(source.makeFirstResponder(surface))
@@ -310,7 +312,15 @@ struct VideoSmoke {
         let muted = player.isMuted
         try captureControls("inline-260")
         func checkStrip(_ minSeekWidth: CGFloat) {
-            let buttons = controls.arrangedSubviews.compactMap { $0 as? NSButton }
+            let buttons = controls.arrangedSubviews.compactMap { $0 as? NSButton }.filter { $0 !== speed }
+            precondition(speed.isHidden == (surface.bounds.width < 600))
+            if !speed.isHidden {
+                let point = surface.convert(NSPoint(x:speed.bounds.midX, y:speed.bounds.midY), from:speed)
+                precondition(controls.hitTest(point) === speed && speed.action != nil)
+                precondition(speed.accessibilityLabel() == "Uppspelningshastighet")
+                precondition(speed.attributedTitle.size().width < speed.bounds.width)
+                precondition(abs(speed.frame.width - 44) < 0.01 && !speed.frame.intersects(timeline.frame))
+            }
             precondition(surface.bounds.contains(controls.frame) && timeline.frame.width >= minSeekWidth,
                          "Player \(surface.bounds), strip \(controls.frame), seek \(timeline.frame)")
             precondition(buttons.count == 4 && buttons.allSatisfy { !$0.isHidden && $0.frame.width >= 28 })
@@ -401,6 +411,11 @@ struct VideoSmoke {
         precondition(!badge.isHidden && label.stringValue == "1,25×" && speeds.items[normal].state == .off)
         precondition(repeatButton.accessibilityValueDescription() == "Hastighet 1,25×")
         try captureControls("inline-speed")
+        precondition(!controller.handleInlineKey(event(29,in:source,text:"=",flags:[.command,.shift])))
+        precondition(controller.handleInlineKey(event(29,in:source,text:"=",flags:.shift)))
+        precondition(speeds.items[normal].state == .on && label.stringValue == "1×")
+        precondition(abs(timeline.doubleValue - 13.5) < 0.1 && player.rate == 0 && player.isMuted == muted)
+        precondition(controller.handleInlineKey(event(10,in:source,text:">",flags:.shift)))
         precondition(controller.handleInlineKey(event(119,in:source)))
         precondition(repeatButton.toolTip == "Spela igen" && label.stringValue.hasPrefix("0:25"))
         precondition(controller.handleInlineKey(event(115,in:source)))
@@ -412,10 +427,12 @@ struct VideoSmoke {
         precondition(abs(player.volume - 0.9) < 0.001)
         surface.layoutSubtreeIfNeeded()
         checkStrip(100)
+        precondition(speed.attributedTitle.string == "1,25×" && speed.accessibilityValueDescription() == "1,25×")
+        try captureControls("fullscreen-speed")
         let fullscreenButtons = controls.arrangedSubviews.compactMap { $0 as? NSButton }
         again.sendEvent(event(49,in:again))
         wait("Fullscreen did not resume at the chosen speed") { player.rate == 1.25 && player.currentTime().seconds > 0.1 }
-        precondition(faster() && player.rate == 1.5)
+        precondition(faster() && player.rate == 1.5 && speed.attributedTitle.string == "1,5×")
         again.sendEvent(event(43,in:again,text:"<",flags:.shift))
         precondition(player.rate == 1.25 && player.isMuted == muted && volume.doubleValue == 90)
         again.sendEvent(event(49,in:again))

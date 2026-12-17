@@ -110,6 +110,7 @@ final class VideoPlayerController: NSObject, NSWindowDelegate {
     private let compactStamp = NSTextField(labelWithString: "")
     private lazy var timeline = NSSlider(value: 0, minValue: 0, maxValue: 1, target: self, action: #selector(scrub))
     private lazy var volume = NSSlider(value: 100, minValue: 0, maxValue: 100, target: self, action: #selector(slideVolume))
+    private lazy var speed = MovieButton(title: "1×", target: self, action: #selector(showSpeeds))
     private lazy var play = button("play.fill", "Spela", #selector(toggle))
     private lazy var audio = button("speaker.wave.2.fill", "Stäng av ljud", #selector(mute))
     private lazy var exit = button("xmark", "Stäng videon", #selector(close), fixed: true)
@@ -194,7 +195,16 @@ final class VideoPlayerController: NSObject, NSWindowDelegate {
         volume.toolTip = "Videons volym"
         volume.setAccessibilityLabel("Videons volym")
         volume.setAccessibilityHelp("Ändrar endast videons ljudnivå. M slår på eller av ljudet.")
-        play.setAccessibilityHelp("Ändra hastigheten med < och > eller högerklicka för att välja hastighet.")
+        let speedHelp = "Ändra hastighet med < och >. Återställ till 1× med =."
+        speed.identifier = NSUserInterfaceItemIdentifier("QueenHiveSpeed")
+        speed.isBordered = false
+        speed.translatesAutoresizingMaskIntoConstraints = false
+        speed.widthAnchor.constraint(equalToConstant: 44).isActive = true
+        speed.heightAnchor.constraint(equalToConstant: 44).isActive = true
+        speed.toolTip = "Uppspelningshastighet. " + speedHelp
+        speed.setAccessibilityLabel("Uppspelningshastighet")
+        speed.setAccessibilityHelp(speedHelp)
+        play.setAccessibilityHelp(speedHelp + " Högerklicka för att välja hastighet.")
         play.setAccessibilityCustomActions([-1, 1].map { step in
             NSAccessibilityCustomAction(name: step < 0 ? "Spela långsammare" : "Spela snabbare") { [weak self] in
                 guard let self else { return false }
@@ -238,6 +248,7 @@ final class VideoPlayerController: NSObject, NSWindowDelegate {
         bar.addArrangedSubview(button("goforward.10", "Spola fram 10 sekunder", #selector(forwardTen)))
         bar.addArrangedSubview(timeline)
         bar.addArrangedSubview(stamp)
+        bar.addArrangedSubview(speed)
         bar.addArrangedSubview(audio)
         bar.addArrangedSubview(volume)
         for view in [bar, exit, expand, compactClock] as [NSView] {
@@ -287,10 +298,12 @@ final class VideoPlayerController: NSObject, NSWindowDelegate {
         let scale = max(1, 196 / frame.width, 112 / frame.height)
         guard scale.isFinite else { close(); return }
         stamp.isHidden = frame.width < 416
-        if frame.width < 544, surface.window?.firstResponder === volume {
+        if (frame.width < 544 && surface.window?.firstResponder === volume) ||
+           (frame.width < 600 && surface.window?.firstResponder === speed) {
             surface.window?.makeFirstResponder(surface)
         }
         volume.isHidden = frame.width < 544
+        speed.isHidden = frame.width < 600
         // Reserve 48 pt for seeking, 16 for margins, 10 for padding and 8 for spacing.
         let buttonWidth = max(28, min(44, floor((frame.width - 82) / 4)))
         for width in transportWidths { width.constant = buttonWidth }
@@ -335,6 +348,7 @@ final class VideoPlayerController: NSObject, NSWindowDelegate {
         for width in transportWidths { width.constant = 44 }
         stamp.isHidden = false
         volume.isHidden = false
+        speed.isHidden = false
         icon(expand, "arrow.down.right.and.arrow.up.left", "Lämna helskärm")
         panel.contentView = surface
         panel.setFrame(screen.frame, display: false)
@@ -524,6 +538,7 @@ final class VideoPlayerController: NSObject, NSWindowDelegate {
             return true
         }
         guard event.modifierFlags.intersection([.command, .option, .control]).isEmpty else { return false }
+        if event.characters == "=" { return event.isARepeat || setSpeed(Self.normalSpeed) }
         if let text = event.characters, text == "<" || text == ">" {
             return event.isARepeat || setSpeed(speedIndex + (text == ">" ? 1 : -1))
         }
@@ -570,6 +585,12 @@ final class VideoPlayerController: NSObject, NSWindowDelegate {
         }
     }
 
+    @objc private func showSpeeds() {
+        guard let menu = play.menu, let current = menu.item(withTag: speedIndex) else { return }
+        menu.popUp(positioning: current, at: NSPoint(x: 0, y: speed.bounds.midY), in: speed)
+        reveal()
+    }
+
     @objc private func pickSpeed(_ item: NSMenuItem) { setSpeed(item.tag) }
 
     @discardableResult private func setSpeed(_ index: Int) -> Bool {
@@ -587,7 +608,12 @@ final class VideoPlayerController: NSObject, NSWindowDelegate {
     }
 
     private func updateSpeedControl() {
-        play.setAccessibilityValueDescription("Hastighet " + speeds[speedIndex].label)
+        let label = speeds[speedIndex].label
+        speed.attributedTitle = NSAttributedString(string: label, attributes: [
+            .foregroundColor: NSColor.white, .font: NSFont.monospacedDigitSystemFont(ofSize: 12, weight: .semibold)
+        ])
+        speed.setAccessibilityValueDescription(label)
+        play.setAccessibilityValueDescription("Hastighet " + label)
         for option in play.menu?.items ?? [] {
             option.state = option.tag == speedIndex ? .on : .off
             option.isEnabled = speeds[option.tag].rate >= 1 || player.currentItem?.canPlaySlowForward == true
