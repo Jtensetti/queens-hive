@@ -117,7 +117,13 @@ final class VideoPlayerController: NSObject, NSWindowDelegate {
     private var timer: Timer?
     private var deadline: TimeInterval = 0
     private var lastInput: TimeInterval = 0
-    private var volumeUntil: TimeInterval = 0
+    private var feedbackUntil: TimeInterval = 0
+    private var showingSpeed = false
+    private let speeds: [(rate: Float, label: String)] = [
+        (0.5, "0,5×"), (0.75, "0,75×"), (1, "1×"), (1.25, "1,25×"), (1.5, "1,5×"), (1.75, "1,75×"), (2, "2×")
+    ]
+    private static let normalSpeed = 2
+    private var speedIndex = VideoPlayerController.normalSpeed
     private var volumePercent: Int { Int((player.volume * 100).rounded()) }
     private var finished = false
     private var pendingSeek: (id: UUID, seconds: Double)?
@@ -188,6 +194,21 @@ final class VideoPlayerController: NSObject, NSWindowDelegate {
         volume.toolTip = "Videons volym"
         volume.setAccessibilityLabel("Videons volym")
         volume.setAccessibilityHelp("Ändrar endast videons ljudnivå. M slår på eller av ljudet.")
+        play.setAccessibilityHelp("Ändra hastigheten med < och > eller högerklicka för att välja hastighet.")
+        play.setAccessibilityCustomActions([-1, 1].map { step in
+            NSAccessibilityCustomAction(name: step < 0 ? "Spela långsammare" : "Spela snabbare") { [weak self] in
+                guard let self else { return false }
+                return self.setSpeed(self.speedIndex + step)
+            }
+        })
+        let rates = NSMenu(title: "Uppspelningshastighet")
+        rates.autoenablesItems = false
+        for (index, choice) in speeds.enumerated() {
+            let item = rates.addItem(withTitle: "Hastighet " + choice.label, action: #selector(pickSpeed(_:)), keyEquivalent: "")
+            item.target = self
+            item.tag = index
+        }
+        play.menu = rates
         audio.setAccessibilityHelp("Ändra volymen med ↑ och ↓ eller högerklicka för att välja nivå.")
         audio.setAccessibilityCustomActions([-10, 10].map { step in
             NSAccessibilityCustomAction(name: step < 0 ? "Sänk volymen" : "Höj volymen") { [weak self] in
@@ -381,6 +402,7 @@ final class VideoPlayerController: NSObject, NSWindowDelegate {
             replacement.volume = player.volume
             player = replacement
         }
+        speedIndex = Self.normalSpeed
         // A page may start this clip muted, but cannot undo the user's mute
         // or silently change the audio preference for the next clip.
         player.isMuted = userMuted || muted
@@ -421,7 +443,7 @@ final class VideoPlayerController: NSObject, NSWindowDelegate {
     fileprivate func reveal() {
         lastInput = ProcessInfo.processInfo.systemUptime
         bar.isHidden = !message.isHidden
-        compactClock.isHidden = bar.isHidden || (!stamp.isHidden && lastInput >= volumeUntil)
+        compactClock.isHidden = bar.isHidden || (!stamp.isHidden && lastInput >= feedbackUntil)
         exit.isHidden = false
         expand.isHidden = inlineHost == nil || file == nil
     }
@@ -433,10 +455,10 @@ final class VideoPlayerController: NSObject, NSWindowDelegate {
             stamp.stringValue = time
             timeline.setAccessibilityValueDescription(time)
         }
-        if ProcessInfo.processInfo.systemUptime < volumeUntil {
+        if ProcessInfo.processInfo.systemUptime < feedbackUntil {
             compactClock.isHidden = bar.isHidden
             let prefix = player.isMuted ? "Tyst " : (stamp.isHidden ? "" : "Volym ")
-            let value = prefix + "\(volumePercent) %"
+            let value = showingSpeed ? speeds[speedIndex].label : prefix + "\(volumePercent) %"
             if compactStamp.stringValue != value { compactStamp.stringValue = value }
             return
         }
@@ -461,6 +483,7 @@ final class VideoPlayerController: NSObject, NSWindowDelegate {
         }
         if !message.isHidden {
             message.isHidden = true
+            updateSpeedControl()
             reveal()
         }
         let playing = player.rate != 0 && !finished
@@ -501,6 +524,9 @@ final class VideoPlayerController: NSObject, NSWindowDelegate {
             return true
         }
         guard event.modifierFlags.intersection([.command, .option, .control]).isEmpty else { return false }
+        if let text = event.characters, text == "<" || text == ">" {
+            return event.isARepeat || setSpeed(speedIndex + (text == ">" ? 1 : -1))
+        }
         if let text = event.characters, text.utf8.count == 1, let digit = text.utf8.first,
            (48...57).contains(digit), let item = player.currentItem, item.status == .readyToPlay {
             if !event.isARepeat { seek(item.duration.seconds * (Double(digit - 48) / 10)) }
@@ -539,8 +565,32 @@ final class VideoPlayerController: NSObject, NSWindowDelegate {
         }
         else {
             if finished { seek(0, notify: false) }
-            player.play()
+            player.rate = speeds[speedIndex].rate
             updatePlayControl(playing: true, notify: true)
+        }
+    }
+
+    @objc private func pickSpeed(_ item: NSMenuItem) { setSpeed(item.tag) }
+
+    @discardableResult private func setSpeed(_ index: Int) -> Bool {
+        guard let item = player.currentItem, item.status == .readyToPlay, speeds.indices.contains(index),
+              speeds[index].rate >= 1 || item.canPlaySlowForward else { return false }
+        speedIndex = index
+        if player.rate != 0 && !finished { player.rate = speeds[speedIndex].rate }
+        reveal()
+        showingSpeed = true
+        feedbackUntil = lastInput + 1.4
+        updateSpeedControl()
+        updateClock()
+        NSAccessibility.post(element: play, notification: .valueChanged)
+        return true
+    }
+
+    private func updateSpeedControl() {
+        play.setAccessibilityValueDescription("Hastighet " + speeds[speedIndex].label)
+        for option in play.menu?.items ?? [] {
+            option.state = option.tag == speedIndex ? .on : .off
+            option.isEnabled = speeds[option.tag].rate >= 1 || player.currentItem?.canPlaySlowForward == true
         }
     }
 
@@ -551,7 +601,8 @@ final class VideoPlayerController: NSObject, NSWindowDelegate {
         guard player.currentItem?.status == .readyToPlay else { return false }
         player.volume = Float(min(100, max(0, level))) / 100
         reveal()
-        volumeUntil = lastInput + 1.4
+        showingSpeed = false
+        feedbackUntil = lastInput + 1.4
         updateAudio()
         return true
     }
@@ -581,6 +632,7 @@ final class VideoPlayerController: NSObject, NSWindowDelegate {
             player.isMuted.toggle()
         }
         userMuted = player.isMuted
+        showingSpeed = false
         updateAudio()
     }
 
@@ -591,7 +643,7 @@ final class VideoPlayerController: NSObject, NSWindowDelegate {
     @discardableResult private func seek(_ seconds: Double, notify: Bool = true) -> Bool {
         guard let item = player.currentItem, item.status == .readyToPlay,
               let time = LocalMovie.target(seconds, duration: item.duration.seconds) else { return false }
-        volumeUntil = 0
+        feedbackUntil = 0
         finished = time >= item.duration.seconds
         // Replay can be pressed before AVPlayer completes the seek to the end.
         if finished { player.pause() }
@@ -626,7 +678,7 @@ final class VideoPlayerController: NSObject, NSWindowDelegate {
 
     private func cleanup() {
         pendingSeek = nil
-        volumeUntil = 0
+        feedbackUntil = 0
         timer?.invalidate()
         timer = nil
         player.pause()

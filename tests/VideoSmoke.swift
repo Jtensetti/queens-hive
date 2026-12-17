@@ -385,6 +385,19 @@ struct VideoSmoke {
         waitForSeek("Compact one-second seek", player, 13.5)
         precondition(player.rate == 0 && player.isMuted == muted && volume.doubleValue == 90)
         try captureControls("inline-fine")
+        guard let speeds = repeatButton.menu,
+              let normal = speeds.items.firstIndex(where: { $0.title == "Hastighet 1×" }),
+              let slower = repeatButton.accessibilityCustomActions()?.first(where: { $0.name == "Spela långsammare" })?.handler,
+              let faster = repeatButton.accessibilityCustomActions()?.first(where: { $0.name == "Spela snabbare" })?.handler else {
+            fatalError("Missing playback speed menu or accessibility actions")
+        }
+        precondition(speeds.items[normal].state == .on)
+        precondition(!controller.handleInlineKey(event(47,in:source,text:">",flags:[.command,.shift])))
+        precondition(controller.handleInlineKey(event(47,in:source,text:">",flags:.shift)))
+        precondition(player.rate == 0 && abs(player.currentTime().seconds - 13.5) < 0.1)
+        precondition(!badge.isHidden && label.stringValue == "1,25×" && speeds.items[normal].state == .off)
+        precondition(repeatButton.accessibilityValueDescription() == "Hastighet 1,25×")
+        try captureControls("inline-speed")
         precondition(controller.handleInlineKey(event(119,in:source)))
         precondition(repeatButton.toolTip == "Spela igen" && label.stringValue.hasPrefix("0:25"))
         precondition(controller.handleInlineKey(event(115,in:source)))
@@ -397,6 +410,17 @@ struct VideoSmoke {
         surface.layoutSubtreeIfNeeded()
         checkStrip(100)
         let fullscreenButtons = controls.arrangedSubviews.compactMap { $0 as? NSButton }
+        again.sendEvent(event(49,in:again))
+        wait("Fullscreen did not resume at the chosen speed") { player.rate == 1.25 && player.currentTime().seconds > 0.1 }
+        precondition(faster() && player.rate == 1.5)
+        again.sendEvent(event(43,in:again,text:"<",flags:.shift))
+        precondition(player.rate == 1.25 && player.isMuted == muted && volume.doubleValue == 90)
+        again.sendEvent(event(49,in:again))
+        precondition(player.rate == 0 && slower() && speeds.items[normal].state == .on)
+        precondition(faster() && player.rate == 0)
+        speeds.performActionForItem(at: normal)
+        precondition(player.rate == 0 && speeds.items[normal].state == .on && label.stringValue == "1×")
+        print("PASS playback speed at 204 pt, fullscreen, keyboard, menu and accessibility")
         again.sendEvent(event(25,in:again,text:"9"))
         waitForSeek("Fullscreen 90 percent", player, 22.5)
         again.sendEvent(event(29,in:again,text:"0"))
@@ -449,7 +473,7 @@ struct VideoSmoke {
         precondition(controller.handleInlineKey(event(53,in:source)))
         precondition(!controller.isInline && surface.superview == nil && !fm.fileExists(atPath:file.path))
         precondition(!louder())
-        precondition(!earlier() && !later())
+        precondition(!earlier() && !later() && !slower() && !faster())
         print("PASS volume slider, compact speaker menu, accessibility action and playback position")
         print("PASS embedded player, focus, seek, fullscreen round trips and file lifetime")
 
