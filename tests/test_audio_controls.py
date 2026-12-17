@@ -80,6 +80,7 @@ class AudioControls(unittest.TestCase):
             target, = [r["target"] for r in page["runs"] if r["data"]=="Choose"]
             selected = session.click(target)
             fetch.assert_not_called()
+            self.assertEqual(session.listener_errors,0)
         self.assertEqual((selected["javascript"],selected["scriptErrors"],selected["title"]),
                          ("active",0,"selected|"+BASE+"speech.m4a"))
         sound, = [r for r in selected["runs"] if r.get("audioURL")]
