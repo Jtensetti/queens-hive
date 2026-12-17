@@ -48,7 +48,9 @@ class AudioControls(unittest.TestCase):
         self.assertEqual(len(self.render(clip*17)),16)
 
     def test_script_selects_audio_after_click_without_fetching_or_pretending_to_play(self):
-        markup = """<button>Choose</button><script>
+        preamble = "function setLabel(value){window.selectedLabel=value.label}"
+        config = r'setLabel({"label":"\u0073elected|"});'
+        action = """
             const button=document.querySelector("button");
             button.addEventListener("click",()=>{
                 const sound=document.createElement("audio");
@@ -63,13 +65,18 @@ class AudioControls(unittest.TestCase):
                 sound.setAttribute("src","speech.m4a");
                 document.body.append(sound);
                 if (sound.currentSrc!=="") throw 3;
-                document.title="selected|";
+                document.title=window.selectedLabel;
             });
-        </script>"""
+        """
+        markup = (f"<script>{preamble}</script><script>{config}</script>"
+                  f"<button>Choose</button><script>{action}</script>")
+        budget = sum(len(source.encode("utf-8")) for source in (preamble,config,action))-4
         reply = Reply(markup,BASE,"text/html","","","",False,())
-        with patch("browser.fetch",return_value=reply), patch("media.fetch") as fetch, \
+        with patch("script.MAX_SCRIPT_BYTES",budget), patch("browser.fetch",return_value=reply), \
+                patch("media.fetch") as fetch, \
                 closing(Session(BASE,"compatible",ENGINE)) as session:
             page = session.render()
+            self.assertEqual(session.initializer_bytes_saved,5)
             target, = [r["target"] for r in page["runs"] if r["data"]=="Choose"]
             selected = session.click(target)
             fetch.assert_not_called()
