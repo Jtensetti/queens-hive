@@ -61,31 +61,6 @@ class AssetPool:
         self.idle.clear()
 
 
-class _ScriptBudget:
-    """Reserve each unique URL's original share before any worker starts."""
-    def __init__(self, spare):
-        self.lock = Lock()
-        self.spare = spare
-
-    def grow(self, current, ceiling, required):
-        # Cover a known length up front. For an unframed stream
-        # borrow at most one more chunk at a time, never wait on other tasks.
-        with self.lock:
-            available = min(ceiling-current,self.spare)
-            if available < required-current:
-                raise ResponseRejected("file-limit" if required > ceiling else "shared-limit",
-                                       "Script response exceeds the available budget.")
-            grant = min(available,max(required-current,65536))
-            self.spare -= grant
-            return current+grant
-
-    def release(self, unused):
-        # Only a successfully read and decoded response gives bytes back.
-        # A failed transfer keeps its reservation, including any extension.
-        with self.lock:
-            self.spare += unused
-
-
 class _OrderedScriptBudget:
     """Bound accepted resource representations and publish credit in document order."""
     def __init__(self, count, total, base, deadline):

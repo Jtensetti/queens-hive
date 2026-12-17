@@ -41,3 +41,8 @@ class VideoCodecs(TestCase):
         with patch("media._supported",return_value=set()):
             self.assertEqual(self.choices("""<video><source type="video/mp4; codecs=avc1.4d001e"
                 src="a.mp4"><source src="b.mp4"></video>""")[1],[BASE+"b.mp4"])
+
+    def test_limit_counts_candidates_not_rejected_sources(self):
+        html = '<video src="https://else.test/f.mp4"></video>'*16
+        html += "".join(f'<video src="{i}.mp4"></video>' for i in range(17))
+        self.assertEqual(self.choices(html)[1],[BASE+f"{i}.mp4" for i in range(16)])

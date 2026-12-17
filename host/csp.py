@@ -118,6 +118,8 @@ def _matches_source(token, document, target):
 class NoncePolicy:
     def __init__(self, policies):
         self.policies = policies
+        self.script_sources = [sources for p in policies
+                               if (sources := _sources(p,"script-src-elem","script-src","default-src")) is not None]
         self.locked_sinks = any("require-trusted-types-for" in p for p in policies)
         self.upgrade_images = any(p.get("upgrade-insecure-requests")==[] for p in policies)
 
@@ -163,17 +165,13 @@ class NoncePolicy:
         # A valid CSP can restrict images, forms or connections without
         # restricting scripts. Keep that policy so the other directives are
         # still enforced, but don't invent a script-src 'none' fallback.
-        if any("require-trusted-types-for" in p for p in policies):
-            if not any(_sources(p,"script-src-elem","script-src","default-src") is not None
-                       for p in policies):
-                return None
-        return cls(policies)
+        parsed = cls(policies)
+        if parsed.locked_sinks and not parsed.script_sources:
+            return None
+        return parsed
 
     def grants(self, nonce):
-        for policy in self.policies:
-            sources = _sources(policy,"script-src-elem","script-src","default-src")
-            if sources is None:
-                continue
+        for sources in self.script_sources:
             if not nonce or not _NONCE.fullmatch(nonce):
                 return False
             if not sources or "'nonce-" + nonce + "'" not in sources:
@@ -184,17 +182,12 @@ class NoncePolicy:
 
     def permits_inline_data(self):
         """Only for static data. Never use this to admit a URL or page code."""
-        effective = False
-        for policy in self.policies:
-            sources = _sources(policy,"script-src-elem","script-src","default-src")
-            if sources is None:
-                continue
-            effective = True
+        for sources in self.script_sources:
             values = {s.lower() for s in sources}
             if ("'unsafe-inline'" not in values or {"'none'","'strict-dynamic'"} & values or
                     any(s.startswith(("'nonce-","'sha")) for s in values)):
                 return False
-        return effective
+        return bool(self.script_sources)
 
     def permits_script_url(self, document_url, target_url):
         """Require an exact URL source in every effective script list.
@@ -206,12 +199,7 @@ class NoncePolicy:
         document, target = _url_parts(document_url), _url_parts(target_url)
         if not document or not target:
             return False
-        effective = 0
-        for policy in self.policies:
-            sources = _sources(policy,"script-src-elem","script-src","default-src")
-            if sources is None:
-                continue
-            effective += 1
+        for sources in self.script_sources:
             if (not sources or any(t.lower() in ("'none'","'strict-dynamic'") for t in sources)
                     or not any(_matches_source(token,document,target) for token in sources)):
                 return False
@@ -219,7 +207,7 @@ class NoncePolicy:
         # does not expand Crownboard's ordinary script boundary. Same-origin
         # remains available; cross-origin still requires an explicit source in
         # every effective script policy.
-        return effective > 0 or document[:2] == target[:2]
+        return bool(self.script_sources) or document[:2] == target[:2]
 
     def permits_url(self, directive, document_url, target_url):
         """Match one HTTPS connection target against every effective policy.

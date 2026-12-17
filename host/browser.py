@@ -834,14 +834,10 @@ class Session:
         return dimension("width",_FRAME_WIDTH),dimension("height",_FRAME_HEIGHT)
 
     @staticmethod
-    def _frame_style_inactive(tree,index):
-        return _frame_style_inactive(tree,index)
-
-    @classmethod
-    def _frame_base(cls,tree,address):
+    def _frame_base(tree,address):
         """Resolve the first active child base without granting inert markup authority."""
         for index,(_,tag,attrs,_) in enumerate(tree.dom):
-            if tag!="base" or "href" not in attrs or cls._frame_style_inactive(tree,index):
+            if tag!="base" or "href" not in attrs or _frame_style_inactive(tree,index):
                 continue
             try:
                 return urljoin(address,attrs["href"]),True
@@ -850,63 +846,45 @@ class Session:
         return address,False
 
     @staticmethod
-    def _frame_css_type(attrs):
-        value = attrs.get("type","")
-        return value=="" or (value.isascii() and value.strip(" \t\r\n\f").lower()=="text/css")
+    def _frame_style_nodes(tree):
+        """Use the same eligibility checks at fetch and paint time."""
+        for index,(ref,tag,attrs,kids) in enumerate(tree.dom):
+            if tag not in ("style","link") or _frame_style_inactive(tree,index):
+                continue
+            if "disabled" in attrs or attrs.get("media","").strip().lower() not in ("","all","screen"):
+                continue
+            value = attrs.get("type","")
+            if value and not (value.isascii() and value.strip(" \t\r\n\f").lower()=="text/css"):
+                continue
+            if tag=="link":
+                rel = attrs.get("rel","").lower().split()
+                if ("stylesheet" not in rel or "alternate" in rel or "integrity" in attrs or
+                        not 0 < len(attrs.get("href","")) <= 8192):
+                    continue
+            yield ref,tag,attrs,kids
 
     @classmethod
-    def _frame_style_entries(cls, child):
-        """Rebuild style order without letting another link borrow a body.
-
-        External sheets use the parser node reference as their cascade key.
-        A later link with the same URL is therefore not interchangeable with
-        the exact node that supplied request authority.
-        """
+    def _frame_styles(cls,child):
+        """Rebuild the cascade in DOM order, keyed by the exact parser-approved node."""
+        sheets, entries = {}, []
         if not child.paint_styles:
-            return []
-        external = cls._frame_styles(child)
-        entries = []
+            return sheets, entries
         def texts(children):
             for item in children:
                 if isinstance(item,str):
                     yield item
                 elif isinstance(item,list) and len(item)==4:
                     yield from texts(item[3])
-        for index,(ref,tag,attrs,kids) in enumerate(child.tree.dom):
-            if cls._frame_style_inactive(child.tree,index):
+        external = child.external_styles and child.tree.base==child.style_base
+        for ref,tag,attrs,kids in cls._frame_style_nodes(child.tree):
+            if tag=="style":
+                if child.element_styles:
+                    entries.extend(("text",value) for value in texts(kids))
                 continue
-            media_name = attrs.get("media","").strip().lower()
-            if media_name not in ("","all","screen"):
+            if not external or ref not in child.style_links:
                 continue
-            if (tag=="style" and child.element_styles and "disabled" not in attrs and
-                    cls._frame_css_type(attrs)):
-                entries.extend(("text",value) for value in texts(kids))
-            elif tag=="link" and ref in external:
-                entries.append(("url",ref))
-        return entries
-
-    @classmethod
-    def _frame_styles(cls,child):
-        """Return sheets keyed by their exact parser-approved node reference."""
-        if (not child.external_styles or child.tree.base!=child.style_base or
-                not child.style_links or not child.style_sheets):
-            return {}
-        live = {}
-        for index,(ref,tag,attrs,_) in enumerate(child.tree.dom):
-            if not cls._frame_style_inactive(child.tree,index):
-                live[ref] = tag,attrs
-        sheets = {}
-        for ref,(href,target) in child.style_links.items():
-            current = live.get(ref)
-            if current is None:
-                continue
-            tag,attrs = current
-            rel = attrs.get("rel","").lower().split()
-            media_name = attrs.get("media","").strip().lower()
-            if (tag!="link" or "stylesheet" not in rel or "alternate" in rel or
-                    attrs.get("href")!=href or "disabled" in attrs or "integrity" in attrs or
-                    not cls._frame_css_type(attrs) or media_name not in ("","all","screen") or
-                    target not in child.style_sheets):
+            href,target = child.style_links[ref]
+            if attrs["href"]!=href or target not in child.style_sheets:
                 continue
             try:
                 current_target = urldefrag(urljoin(child.style_base,href))[0]
@@ -914,7 +892,8 @@ class Session:
                 continue
             if current_target==target:
                 sheets[ref] = child.style_sheets[target]
-        return sheets
+                entries.append(("url",ref))
+        return sheets, entries
 
     def _load_frame_styles(self, child, policy):
         """Fetch initial child CSS through the frame's existing hard budget.
@@ -928,15 +907,10 @@ class Session:
             return
         child_origin = origin(child.address)
         candidates = {}
-        for index,(ref,tag,attrs,_) in enumerate(child.tree.dom):
-            rel = attrs.get("rel","").lower().split()
-            media_name = attrs.get("media","").strip().lower()
-            href = attrs.get("href","")
-            if (self._frame_style_inactive(child.tree,index) or tag!="link" or
-                    "stylesheet" not in rel or "alternate" in rel or not href or
-                    len(href)>8192 or "disabled" in attrs or "integrity" in attrs or
-                    not self._frame_css_type(attrs) or media_name not in ("","all","screen")):
+        for ref,tag,attrs,_ in self._frame_style_nodes(child.tree):
+            if tag!="link":
                 continue
+            href = attrs["href"]
             try:
                 target = urldefrag(urljoin(child.style_base,href))[0]
                 validate(target)
@@ -999,11 +973,11 @@ class Session:
             return None
         if child.paint_surface is not None:
             return child.paint_surface
-        model = child.tree.finish(self._frame_styles(child),child.width,
-                                  style_entries=self._frame_style_entries(child),
+        sheets, entries = self._frame_styles(child)
+        model = child.tree.finish(sheets,child.width,style_entries=entries,
                                   allow_style_attributes=child.attribute_styles)
         for index,node in enumerate(model["nodes"]):
-            if (self._frame_style_inactive(child.tree,index) or
+            if (_frame_style_inactive(child.tree,index) or
                     child.tree.nodes[index]["tag"] in (*_FRAME_INERT_STYLE_TAGS,"template")):
                 # The shared parser retains these nodes for bounded DOM
                 # snapshots. They must not carry inline style authority into a

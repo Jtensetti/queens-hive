@@ -866,6 +866,23 @@
         row.removed=true;
         if (row.detach) row.detach();
     }
+    function deliver(node,type,event,row) {
+        const previous=lastLookup, previousHistory=lastIdHistory;
+        lastLookup="";
+        lastIdHistory=undefined;
+        try {
+            if (row) {
+                const fn=row.fn;
+                if (typeof fn==="function") primordialApply(fn,node,[event]);
+                else primordialApply(fn.handleEvent,fn,[event]);
+            } else {
+                const handler=node["on"+type];
+                if (typeof handler==="function" && primordialApply(handler,node,[event])===false)
+                    event.preventDefault();
+            }
+        } catch (error) { callbackFailed(eventPhase(type),error,lastLookup,lastIdHistory); }
+        finally { lastLookup=previous; lastIdHistory=previousHistory; }
+    }
     class EventTarget {
         addEventListener(type, fn, options) {
             const signal=options?.signal;
@@ -908,27 +925,10 @@
                 for (const row of [...group]) {
                     if (row.removed || row.capture !== capture) continue;
                     if (row.once) removeListener(group,row);
-                    const previous=lastLookup, previousHistory=lastIdHistory;
-                    lastLookup="";
-                    lastIdHistory=undefined;
-                    try {
-                        const fn=row.fn;
-                        if (typeof fn === "function") primordialApply(fn,n,[event]);
-                        else primordialApply(fn.handleEvent,fn,[event]);
-                    } catch (error) { callbackFailed(eventPhase(type),error,lastLookup,lastIdHistory); }
-                    finally { lastLookup=previous; lastIdHistory=previousHistory; }
+                    deliver(n,type,event,row);
                     if (event.immediate) return;
                 }
-                if (!capture) {
-                    const previous=lastLookup, previousHistory=lastIdHistory;
-                    lastLookup="";
-                    lastIdHistory=undefined;
-                    try {
-                        const handler = n["on" + type];
-                        if (typeof handler === "function" && primordialApply(handler,n,[event]) === false) event.preventDefault();
-                    } catch (error) { callbackFailed(eventPhase(type),error,lastLookup,lastIdHistory); }
-                    finally { lastLookup=previous; lastIdHistory=previousHistory; }
-                }
+                if (!capture) deliver(n,type,event);
             }
             beginDispatch(event,active);
             try {

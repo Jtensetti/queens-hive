@@ -188,9 +188,8 @@ class FrameStyles(unittest.TestCase):
                              style_links={original:(href,target)},
                              style_sheets={target:"p{color:#123456}"})
 
-        self.assertEqual(Session._frame_styles(child),{
-            original:"p{color:#123456}"})
-        entries = Session._frame_style_entries(child)
+        sheets, entries = Session._frame_styles(child)
+        self.assertEqual(sheets,{original:"p{color:#123456}"})
         self.assertEqual(entries.count(("url",original)),1)
         self.assertNotIn(("url",clone),entries)
         self.assertNotIn(("url",href),entries)
@@ -217,8 +216,9 @@ class FrameStyles(unittest.TestCase):
                              style_links={original:(href,target)},
                              style_sheets={target:"p{color:#123456}"})
 
-        self.assertEqual(Session._frame_styles(child),{})
-        self.assertNotIn(("url",replacement),Session._frame_style_entries(child))
+        sheets, entries = Session._frame_styles(child)
+        self.assertEqual(sheets,{})
+        self.assertNotIn(("url",replacement),entries)
 
     def test_transient_meta_csp_cannot_hide_a_style_mutation_from_the_host(self):
         href = "https://library.test:8080/child.css"

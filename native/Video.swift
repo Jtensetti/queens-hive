@@ -462,6 +462,12 @@ final class VideoPlayerController: NSObject, NSWindowDelegate {
         expand.isHidden = inlineHost == nil || file == nil
     }
 
+    private func showFeedback(speed: Bool) {
+        reveal()
+        showingSpeed = speed
+        feedbackUntil = lastInput + 1.4
+    }
+
     private func updateClock() {
         let elapsed = LocalMovie.clock(timeline.doubleValue)
         let time = elapsed + " / " + LocalMovie.clock(timeline.maxValue)
@@ -598,9 +604,7 @@ final class VideoPlayerController: NSObject, NSWindowDelegate {
               speeds[index].rate >= 1 || item.canPlaySlowForward else { return false }
         speedIndex = index
         if player.rate != 0 && !finished { player.rate = speeds[speedIndex].rate }
-        reveal()
-        showingSpeed = true
-        feedbackUntil = lastInput + 1.4
+        showFeedback(speed: true)
         updateSpeedControl()
         updateClock()
         NSAccessibility.post(element: play, notification: .valueChanged)
@@ -626,9 +630,7 @@ final class VideoPlayerController: NSObject, NSWindowDelegate {
     @discardableResult private func setVolume(_ level: Int) -> Bool {
         guard player.currentItem?.status == .readyToPlay else { return false }
         player.volume = Float(min(100, max(0, level))) / 100
-        reveal()
-        showingSpeed = false
-        feedbackUntil = lastInput + 1.4
+        showFeedback(speed: false)
         updateAudio()
         return true
     }

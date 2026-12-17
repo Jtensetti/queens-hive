@@ -3,14 +3,16 @@ from contextlib import closing
 import gzip
 import io
 import threading
+import time
 import unittest
 from unittest.mock import patch
 from test_page import Document, ENGINE
 from test_script_integrity import SITE, CODE, tag, sri, response
+from assets import _OrderedScriptBudget, JS_MEDIA
 from browser import Session
 from csp import NoncePolicy
 from script import scripts
-from transport import Reply
+from transport import Reply, fetch, origin
 
 K = 1024
 POLICY = "script-src 'self'; connect-src 'none'"
@@ -22,6 +24,10 @@ def module(data, path="/module.js"):
 
 def padded(n):
     return CODE.ljust(n,b" ")
+
+
+def single_budget():
+    return _OrderedScriptBudget(1,384*K,128*K,time.monotonic()+5)
 
 
 def stream(body, encoding="identity", *, known=False):
@@ -97,7 +103,6 @@ class ModuleBudget(unittest.TestCase):
         self.assertEqual([r["id"] for r in obs],list(range(1,25)))
 
     def test_reverse_completion_order_cannot_change_the_accepted_set(self):
-        import time
         large=padded(250*K)
         markup="".join(module(large if i==11 else CODE,f"/{i}.js") for i in range(24))
         outcomes=[]
@@ -113,8 +118,6 @@ class ModuleBudget(unittest.TestCase):
         self.assertEqual(outcomes[0][11],len(large.decode()))
 
     def test_earlier_large_candidate_wins_reused_credit_regardless_of_wakeup(self):
-        import time
-        from assets import _OrderedScriptBudget
         for delay_first,delay_second in ((0.01,0),(0,0.01)):
             budget=_OrderedScriptBudget(3,3*128*K,128*K,time.monotonic()+1)
             shares=[budget.share(i) for i in range(3)]
@@ -141,8 +144,6 @@ class ModuleBudget(unittest.TestCase):
             self.assertEqual(outcomes,{1:"accepted",2:"blocked"})
 
     def test_timeout_rejection_is_swept_when_earlier_ranks_finish(self):
-        import time
-        from assets import _OrderedScriptBudget
         budget=_OrderedScriptBudget(3,3*128*K,128*K,time.monotonic()-1)
         shares=[budget.share(i) for i in range(3)]
         with self.assertRaises(TimeoutError):
@@ -219,10 +220,9 @@ class ModuleBudget(unittest.TestCase):
         self.assertEqual([path for path,_ in plan.module_sources],["/root.js","/a.js"])
         self.assertEqual(len(deadlines),2)
         self.assertEqual(deadlines[0],deadlines[1])
-        self.assertLessEqual(deadlines[0]-__import__("time").monotonic(),4)
+        self.assertLessEqual(deadlines[0]-time.monotonic(),4)
 
     def overflow(self, roots, slots, *, children=None, slow=None, extra=""):
-        import time
         markup = "".join(module(body,path) for path,body in roots.items())+extra
         filler = 24-len(roots)-slots-int(bool(extra))
         markup += "".join(tag(sri(CODE),f"/f{i}.js") for i in range(filler))
@@ -300,7 +300,6 @@ class ModuleBudget(unittest.TestCase):
         self.assertEqual(len(plan),1)
 
     def test_dependency_bfs_order_does_not_depend_on_network_completion(self):
-        import time
         root=b'import "./a.js"; import "./b.js";'
         bodies={"/root.js":root,"/a.js":b'import "./a-child.js";',
                 "/b.js":b'import "./b-child.js";',"/a-child.js":CODE,"/b-child.js":CODE}
@@ -353,14 +352,13 @@ class ModuleBudget(unittest.TestCase):
         self.assertEqual(len(obs),1)
 
     def test_only_one_parallel_consumer_can_spend_the_remaining_share(self):
-        from assets import _ScriptBudget
         from concurrent.futures import ThreadPoolExecutor
-        budget=_ScriptBudget(256*K)
+        budget=single_budget()
         barrier=threading.Barrier(6)
         def borrow():
             barrier.wait(timeout=2)
             try:
-                return budget.grow(128*K,384*K,384*K)
+                return budget.share(0).grow(128*K,384*K,384*K)
             except ValueError:
                 return 0
         with ThreadPoolExecutor(max_workers=6) as pool:
@@ -369,10 +367,7 @@ class ModuleBudget(unittest.TestCase):
         self.assertEqual(budget.spare,0)
 
     def test_ordered_growth_and_decoding_cannot_cross_the_shared_deadline(self):
-        import time
         import zlib
-        from assets import _OrderedScriptBudget, _ScriptBudget, JS_MEDIA
-        from transport import fetch, origin
         expired=_OrderedScriptBudget(1,384*K,128*K,time.monotonic()-1)
         with self.assertRaises(TimeoutError):
             expired.share(0).grow(128*K,384*K,128*K+1)
@@ -391,31 +386,33 @@ class ModuleBudget(unittest.TestCase):
                 patch("transport.zlib.decompressobj",SlowDecoder),self.assertRaises(TimeoutError):
             fetch(SITE,"compatible",media_types=JS_MEDIA,within=origin(SITE),
                   deadline=time.monotonic()+0.01,max_bytes=128*K,_batch=object(),raw_body=True,
-                  _budget=_ScriptBudget(256*K),_ceiling=384*K)
+                  _budget=single_budget().share(0),_ceiling=384*K)
 
     def test_encoded_and_decoded_costs_and_partial_failures(self):
         import os
-        from assets import _ScriptBudget, JS_MEDIA
-        from transport import fetch, origin
         for data in [os.urandom(180*K),padded(384*K)]:
             encoded=gzip.compress(data)
-            budget=_ScriptBudget(256*K)
+            budget=single_budget()
+            share=budget.share(0)
             with patch("transport._exchange",return_value=stream(encoded,"gzip",known=True)):
                 result=fetch(SITE,"compatible",media_types=JS_MEDIA,within=origin(SITE),
-                             max_bytes=128*K,_batch=object(),raw_body=True,_budget=budget,_ceiling=384*K)
+                             max_bytes=128*K,_batch=object(),raw_body=True,_budget=share,_ceiling=384*K)
+            share.accept()
             self.assertEqual(result.body,data)
             self.assertEqual(result.resource_bytes,max(len(data),len(encoded)))
             self.assertEqual(budget.spare,384*K-max(len(data),len(encoded)))
-        budget=_ScriptBudget(256*K)
+        budget=single_budget()
+        share=budget.share(0)
         res=stream(padded(384*K),known=True)
         res[1].read1.side_effect=TimeoutError()
         with patch("transport._exchange",return_value=res),self.assertRaises(TimeoutError):
             fetch(SITE,"compatible",media_types=JS_MEDIA,within=origin(SITE),max_bytes=128*K,
-                  _batch=object(),raw_body=True,_budget=budget,_ceiling=384*K)
+                  _batch=object(),raw_body=True,_budget=share,_ceiling=384*K)
+        share.reject()
         self.assertEqual(budget.spare,0)
 
     def test_shared_url_keeps_each_tags_encoded_and_decoded_ceiling(self):
-        from assets import assets, JS_MEDIA
+        from assets import assets
         data=padded(128*K)
         reply=Reply(data,SITE+"shared.js","text/javascript","","","",resource_bytes=128*K+1)
         with patch("assets.context",return_value=object()),patch("assets.fetch",return_value=reply):

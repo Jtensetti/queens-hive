@@ -37,17 +37,21 @@ def _codecs(value):
     return codecs or ()
 
 
+def _command(engine, name, payload):
+    try:
+        wire = name + " " + json.dumps(payload)
+        result = subprocess.run([engine.with_name("hive-commands")],input=wire.encode(),
+                                capture_output=True,check=True,timeout=1,env={})
+        return json.loads(result.stdout)
+    except (OSError,ValueError,subprocess.SubprocessError):
+        return None
+
+
 def _supported(tree, engine, offers):
     cached = getattr(tree,"_mp4_support",None)
     if cached and cached[:2]==(engine,offers):
         return cached[2]
-    try:
-        wire = "mp4-types " + json.dumps(offers)
-        result = subprocess.run([engine.with_name("hive-commands")],input=wire.encode(),
-                                capture_output=True,check=True,timeout=1,env={})
-        flags = json.loads(result.stdout)
-    except (OSError,ValueError,subprocess.SubprocessError):
-        return set()
+    flags = _command(engine,"mp4-types",offers)
     if not isinstance(flags,list) or len(flags)!=len(offers) or any(type(b)!=bool for b in flags):
         return set()
     allowed = {offer for offer,ok in zip(offers,flags) if ok}
@@ -62,7 +66,9 @@ def candidates(tree, address, policies, width=1280, engine=None):
         return {}
     choices, offers = {}, {}
     for i, (_, tag, attrs, _) in enumerate(tree.dom):
-        if tag != "video" or i in tree.template_content or len(choices)>=16:
+        if len(choices)>=16:
+            break
+        if tag != "video" or i in tree.template_content:
             continue
         options = [attrs] if "src" in attrs else (
             tree.dom[j][2] for j in tree.nodes[i]["children"] if tree.dom[j][1]=="source")
@@ -78,20 +84,22 @@ def candidates(tree, address, policies, width=1280, engine=None):
                 continue
             try:
                 url = urljoin(tree.base,src)
-                if mime or urlsplit(url).path.lower().endswith(".mp4"):
-                    if origin(url)==origin(address):
-                        codecs = _codecs(declared) if declared else ()
-                        if codecs is None:
-                            continue
-                        if codecs:
-                            if engine is None or (codecs not in offers and len(offers)>=128):
-                                continue
-                            offers[codecs] = None
-                        choices.setdefault(i,[]).append((url,codecs))
-                        if not codecs:
-                            break
+                if not mime and not urlsplit(url).path.lower().endswith(".mp4"):
+                    continue
+                if origin(url)!=origin(address):
+                    continue
             except ValueError:
                 continue
+            codecs = _codecs(declared) if declared else ()
+            if codecs is None:
+                continue
+            if codecs:
+                if engine is None or (codecs not in offers and len(offers)>=128):
+                    continue
+                offers[codecs] = None
+            choices.setdefault(i,[]).append((url,codecs))
+            if not codecs:
+                break
     supported = _supported(tree,engine,tuple(offers)) if offers else set()
     urls = {}
     for i,options in choices.items():
@@ -99,8 +107,6 @@ def candidates(tree, address, policies, width=1280, engine=None):
             if not codecs or codecs in supported:
                 urls[i] = url
                 break
-        if len(urls)==16:
-            break
     return urls
 
 
@@ -137,10 +143,13 @@ def pending_posters(tree, model, videos, policy):
         atoms = []
         for atom in model["atoms"]:
             atoms.append(atom)
-            if atom["kind"] == "open" and str(atom["node"]) in posters:
-                atoms.append(dict(kind="poster",node=atom["node"],data=""))
-            if atom["kind"] == "open" and atom["node"] in actions:
-                atoms.append(dict(kind="videoAction",node=atom["node"],data=actions[atom["node"]]))
+            if atom["kind"] != "open":
+                continue
+            node = atom["node"]
+            if str(node) in posters:
+                atoms.append(dict(kind="poster",node=node,data=""))
+            if node in actions:
+                atoms.append(dict(kind="videoAction",node=node,data=actions[node]))
         model["atoms"] = atoms
     return posters
 
@@ -234,13 +243,7 @@ def _priority_indices(tree, engine, hints, visible):
     cached = getattr(tree,"_image_priority",None)
     if cached and cached[:3] == (engine,hints,visible):
         return cached[3]
-    try:
-        request = "image-order " + json.dumps(dict(hints=hints,visible=visible) if visible else hints)
-        answer = subprocess.run([engine.with_name("hive-commands")],input=request.encode(),
-                                capture_output=True,check=True,timeout=1,env={})
-        ids = json.loads(answer.stdout)
-    except (OSError,ValueError,subprocess.SubprocessError):
-        return None
+    ids = _command(engine,"image-order",dict(hints=hints,visible=visible) if visible else hints)
     if (isinstance(ids,list) and len(ids)==len(hints) and all(type(i) is int for i in ids)
             and set(ids)==set(range(len(hints)))):
         tree._image_priority = (engine,hints,visible,tuple(ids))

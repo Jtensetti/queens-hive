@@ -9,7 +9,6 @@ private final class InertFrameView: NSScrollView {
 
 private let toggleKey = NSAttributedString.Key("HiveToggleIndex")
 private let destinationKey = NSAttributedString.Key("HiveDestination")
-private let paper = NSColor(srgbRed: 0.991, green: 0.982, blue: 0.961, alpha: 1)
 let ink = NSColor(srgbRed: 0.16, green: 0.13, blue: 0.11, alpha: 1)
 let amber = NSColor(srgbRed: 0.57, green: 0.28, blue: 0.10, alpha: 1)
 

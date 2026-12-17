@@ -163,6 +163,7 @@ fn decoration(e: Element, value: Text) -> Int =
 
 let tag_names = {node.tag: true for node in doc.nodes}
 let has_list_items = "li" in tag_names
+let has_iframes = "iframe" in tag_names
 let has_indents = "ul" in tag_names or "ol" in tag_names or "blockquote" in tag_names
 
 fn list_type(t: Text, value: Text) -> Text =
@@ -208,8 +209,9 @@ fn styled(e: Element, ms: List[Match], inline: Dict[Text, Text]) -> Style =
     let visibility = quiet(inline["visibility"] ?? property(ms, "visibility", ""))
     let wrap = if declared == "flex" then inline["flex-wrap"] ?? property(ms, "flex-wrap", "nowrap") else "nowrap"
     let display = if wrap == "wrap" and (inline["-qh-columns"] ?? "") != "" then "grid" else declared
-    let size = inline["font-size"] ?? property(ms, "font-size", heading_size(e.tag))
-    let weight = inline["font-weight"] ?? property(ms, "font-weight", if heading_size(e.tag) != "" or e.tag in ["b","strong","th"] then "bold" else "")
+    let heading = heading_size(e.tag)
+    let size = inline["font-size"] ?? property(ms, "font-size", heading)
+    let weight = inline["font-weight"] ?? property(ms, "font-weight", if heading != "" or e.tag in ["b","strong","th"] then "bold" else "")
     let slant = inline["font-style"] ?? property(ms, "font-style", if e.tag in ["i","em","cite"] then "italic" else "")
     let lines = decoration(e, inline["text-decoration-line"] ?? property(ms, "text-decoration-line", ""))
     let background = paint_color(e, inline["background-color"] ?? property(ms, "background-color", ""))
@@ -228,10 +230,8 @@ fn styled(e: Element, ms: List[Match], inline: Dict[Text, Text]) -> Style =
     let padding = if e.tag in ["a","ul","ol"] then inline["padding"] ?? property(ms, "padding", "") else ""
     Style(clipped: clipped_link(e,ms,inline), visibility: visibility, videoBox: if e.tag == "video" then video_box(inline, ms) else empty_video, mediaWidth: media_width(e.tag, inline, ms), padding: padding, marker: marker, editable: e.editable, tag: e.tag, display: quiet(display), background: background, color: color, weight: quiet(weight), slant: quiet(slant), lines: lines, size: quiet(size), href: if e.tag == "a" then e.href else "", family: quiet(family), whitespace: quiet(space), align: quiet(align), ordinal: e.ordinal, hidden: e.hidden or invisible(e.tag) or quiet(display) == "none" or visibility == "collapse", ident: e.ident, ref: e.ref, listener: e.listener, columns: columns, direction: direction, gap: colgap, rowgap: rowgap, grow: grow)
 
-fn empty_style() -> Style = Style(clipped: false, visibility: "", videoBox: empty_video, mediaWidth: "", padding: "", marker: "", editable: false, tag: "", display: "inline", background: "", color: "", weight: "", slant: "", lines: 0, size: "", href: "", family: "", whitespace: "", align: "", ordinal: 0, hidden: false, ident: "", ref: -1, listener: false, columns: "", direction: "", gap: "0", rowgap: "0", grow: "1")
-
-let empty = empty_style()
 let plain = Element(editable: false, tag:"", ident:"", classes:[], style:"", href:"", hidden:false, ordinal:0, ref:0, listener:false, parent:-1, children:[], path:[])
+let empty = styled(plain, [], {}) with {ref: -1, direction: ""}
 let defaults = {tag: styled(plain with {tag: tag}, [], {}) for tag in labels(tag_names)}
 
 let tag_rules = {tag: [r for r in rules where "*" in r.keys or tag in r.keys] for tag in labels(tag_names)}
@@ -354,11 +354,11 @@ fn paint(idx: Int) -> Run =
     Run(mediaWidth: current.mediaWidth, linkBox: link, node: if clip >= 0 then clip else idx, background: if current.background == "" then "" else block_background(branch, current), backgroundEnd: false, textLines: marks, target: target, tracks: [t for t in slotpath where t.owner >= 0], kind: k, data: marker, href: last([s.href for s in branch where s.href != ""], ""), color: text_color(branch), size: last([s.size for s in branch where s.size != ""], "16px"), medium: w == "500", bold: w in ["bold","bolder","600","700","800","900"], italic: slant in ["italic","oblique"], mono: has_text(family, "monospace"), pre: last([s.whitespace for s in branch where s.whitespace != ""], "normal") in ["pre","pre-wrap"], indent: indent, align: alignment, family: family, image: if current.tag == "img" then spell_value(idx) else "", anchor: current.ident)
 
 let paints = [paint(i) for i in steps(tally(styles))]
-let fallback_paint = paint(0)
+let fallback_paint = paints[0] ?? paint(0)
 let empty_atom = Atom(kind:"",data:"",node:0)
 
 fn inside_frame(i: Int) -> Bool =
-    true in [true for parent in (doc.nodes[i] ?? first_node).path where parent != i and (doc.nodes[parent] ?? first_node).tag == "iframe"]
+    has_iframes and true in [true for parent in (doc.nodes[i] ?? first_node).path where parent != i and (doc.nodes[parent] ?? first_node).tag == "iframe"]
 
 let kinds = [if inside_frame(a.node) or (paints[a.node] ?? fallback_paint).kind == "skip" then "skip" else if has_clipped and (paints[a.node] ?? fallback_paint).kind == "focusLink" then (if a.kind == "text" and strip(a.data) != "" then "focusLink" else "skip") else kind(a, styles[a.node] ?? empty) for a in doc.atoms]
 let players = if "video" in kinds then [(doc.atoms[i] ?? empty_atom).node for i in steps(tally(kinds)) where (kinds[i] ?? "") == "video"] else []

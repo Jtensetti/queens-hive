@@ -144,6 +144,12 @@ class Nonces(unittest.TestCase):
                 self.assertFalse(permits(POLICY+", "+denied))
         self.assertFalse(permits(POLICY+"; style-src-attr 'none'"))
 
+    def test_empty_script_directive_is_not_an_absent_directive(self):
+        policy=NoncePolicy.from_headers(["img-src 'self'","script-src-elem; script-src 'self'"],Document(SITE))
+        self.assertFalse(policy.grants(TOKEN))
+        self.assertFalse(policy.permits_inline_data())
+        self.assertFalse(policy.permits_script_url(SITE,SITE+"app.js"))
+
     def test_origin_and_nonce_are_independent_policy_alternatives(self):
         mixed="script-src 'nonce-Y29kZQ==' 'self'"
         policy=NoncePolicy.from_headers([mixed],Document(SITE))
