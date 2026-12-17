@@ -292,9 +292,13 @@ let first_node = doc.nodes[0] ?? plain
 fn make_tracks(e: Element, pos: Int) -> Tracks =
     let parent = styles[pos] ?? empty
     let visible = [i for i in e.children where not (styles[i] ?? empty).hidden and not (styles[i] ?? empty).clipped]
-    let order = {spell_value(visible[j] ?? -1): j for j in steps(tally(visible))}
+    let n = tally(visible)
+    let backwards = (parent.display == "flex" or parent.display == "inline-flex") and parent.direction == "row-reverse"
+    let arranged = if backwards then [visible[n-i-1] ?? -1 for i in steps(n)] else visible
+    let order = {spell_value(arranged[j] ?? -1): j for j in steps(n)}
     let grid = if parent.display in ["grid","inline-grid"] then layout.grid_columns(parent.columns) else []
-    let weights = if tally(grid) > 0 then [t.fraction for t in grid] else if parent.direction == "column" then [1] else [layout.grow((styles[i] ?? empty).grow) for i in visible]
+    let vertical = parent.direction == "column"
+    let weights = if tally(grid) > 0 then [t.fraction for t in grid] else if vertical then [1] else [layout.grow((styles[i] ?? empty).grow) for i in arranged]
     Tracks(order: order, fractionEnds: layout.prefix_ends(weights,1), pixelEnds: layout.prefix_ends([t.pixels for t in grid],1), percentEnds: layout.prefix_ends([t.percent for t in grid],1), gap: parent.gap, rowgap: parent.rowgap)
 
 let has_frames = tally([true for s in styles where s.display in ["grid","flex","inline-grid","inline-flex"]]) > 0

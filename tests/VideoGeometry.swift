@@ -47,6 +47,19 @@ import CoreGraphics
             run.mediaWidth = width
             precondition(size(204) == .zero)
         }
-        print("PASS video percentage heights, resize, zoom, poster and explicit zero sizes")
+        // Bee keeps DOM order but assigns row-reverse items to their visual columns.
+        let primary = Track(owner:1, child:2, row:0, column:1, cols:2,
+                            offset:1, weight:2, units:3, beforePixels:0, pixels:0,
+                            totalPixels:0, beforePercent:0, percent:0, totalPercent:0,
+                            gap:"12px", rowgap:"0")
+        let secondary = Track(owner:1, child:3, row:0, column:0, cols:2,
+                              offset:0, weight:1, units:3, beforePixels:0, pixels:0,
+                              totalPixels:0, beforePercent:0, percent:0, totalPercent:0,
+                              gap:"12px", rowgap:"0")
+        var flow = Flow(), y: CGFloat = 0
+        let first = flow.move(to:[primary], y:&y, left:0, width:300, scale:1)
+        let second = flow.move(to:[secondary], y:&y, left:0, width:300, scale:1)
+        precondition(first == (108,192) && second == (0,96))
+        print("PASS video geometry and weighted reverse-row tracks")
     }
 }

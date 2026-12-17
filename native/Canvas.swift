@@ -927,12 +927,10 @@ final class Canvas: NSView, NSTextFieldDelegate {
                 let badge = NSRect(x:rect.maxX-62,y:rect.midY-12,width:45,height:23)
                 homeTint.withAlphaComponent(0.22).setFill()
                 NSBezierPath(roundedRect:badge,xRadius:9,yRadius:9).fill()
-                NSGraphicsContext.saveGraphicsState()
-                NSGraphicsContext.current?.cgContext.translateBy(x:badge.minX+10,y:badge.minY+19)
-                NSGraphicsContext.current?.cgContext.scaleBy(x:1,y:-1)
-                ("⌘ L" as NSString).draw(at:.zero,
-                    withAttributes:[.font:NSFont.systemFont(ofSize:12,weight:.medium),.foregroundColor:ink])
-                NSGraphicsContext.restoreGraphicsState()
+                let shortcut = NSAttributedString(string:"⌘ L",
+                    attributes:[.font:NSFont.systemFont(ofSize:12,weight:.medium),.foregroundColor:ink])
+                let size = shortcut.size()
+                shortcut.draw(at:NSPoint(x:badge.midX-size.width/2,y:badge.midY-size.height/2))
             }
         }
     }

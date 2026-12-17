@@ -170,6 +170,16 @@ class ProgressiveTransport(unittest.TestCase):
             writer(100000,bytes(65536))
         self.assertFalse(writer.progress.getvalue())
 
+    def test_short_movies_stay_on_the_complete_file_path(self):
+        for size in (5202,65536):
+            movie = PREFIX[:size]
+            writer = MovieWriter(ENGINE,BytesIO(),BytesIO())
+            writer(size,movie[:-128])
+            self.assertFalse(writer.progress.getvalue())
+            writer(size,movie[-128:])
+            self.assertFalse(writer.progress.getvalue())
+            self.assertEqual(writer.output.getvalue(),movie)
+
     def test_oversize_response_is_rejected_before_sink(self):
         parts = []
         with self.assertRaises(ResponseRejected) as rejected:

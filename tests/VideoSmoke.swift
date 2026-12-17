@@ -35,6 +35,53 @@ cHBsAAAAAAAAAAAAAAAALGlsc3QAAAAkqXRvbwAAABxkYXRhAAAAAQAAAABMYXZmNjEuNy4xMDA=
 
 #if QH_SMOKE
 let transportFixture = movie
+
+// Generate locally so the moving-frame test needs neither a network nor a bundled film.
+func movingFixture() async throws -> Data {
+    let url = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString + ".mp4")
+    defer { try? FileManager.default.removeItem(at:url) }
+    let writer = try AVAssetWriter(outputURL:url,fileType:.mp4)
+    writer.shouldOptimizeForNetworkUse = true
+    let input = AVAssetWriterInput(mediaType:.video,outputSettings:[
+        AVVideoCodecKey:AVVideoCodecType.h264, AVVideoWidthKey:320, AVVideoHeightKey:192,
+        AVVideoCompressionPropertiesKey:[AVVideoAverageBitRateKey:640000, AVVideoMaxKeyFrameIntervalKey:6]
+    ])
+    let adaptor = AVAssetWriterInputPixelBufferAdaptor(assetWriterInput:input,sourcePixelBufferAttributes:[
+        kCVPixelBufferPixelFormatTypeKey as String:kCVPixelFormatType_32BGRA,
+        kCVPixelBufferWidthKey as String:320, kCVPixelBufferHeightKey as String:192
+    ])
+    writer.add(input)
+    guard writer.startWriting() else { fatalError("Cannot write the motion fixture") }
+    writer.startSession(atSourceTime:.zero)
+    guard let pool = adaptor.pixelBufferPool else { fatalError("Missing video buffer pool") }
+    let deadline = Date().addingTimeInterval(10)
+    for frame in 0..<96 {
+        while !input.isReadyForMoreMediaData {
+            precondition(writer.status == .writing && Date() < deadline)
+            try await Task.sleep(nanoseconds:5_000_000)
+        }
+        var buffer: CVPixelBuffer?
+        let status = CVPixelBufferPoolCreatePixelBuffer(nil,pool,&buffer)
+        guard status == kCVReturnSuccess, let buffer else { fatalError("Missing video buffer") }
+        CVPixelBufferLockBaseAddress(buffer,[])
+        let pixels = CVPixelBufferGetBaseAddress(buffer)!.assumingMemoryBound(to:UInt32.self)
+        let stride = CVPixelBufferGetBytesPerRow(buffer)/4
+        for y in 0..<192 {
+            for x in 0..<320 {
+                let phase = (x + frame*7 + y*y/128) % 128
+                let tint = UInt32((x*13 + y*31 + frame) % 32) * 0x010101
+                pixels[y*stride+x] = (phase < 64 ? 0xff163348 : 0xffde9c23) + tint
+            }
+        }
+        CVPixelBufferUnlockBaseAddress(buffer,[])
+        let appended = adaptor.append(buffer,withPresentationTime:CMTime(value:Int64(frame),timescale:12))
+        precondition(appended)
+    }
+    input.markAsFinished()
+    await writer.finishWriting()
+    precondition(writer.status == .completed)
+    return try Data(contentsOf:url)
+}
 #else
 // One-second H.264/AAC fixture. Regenerate with:
 // ffmpeg -f lavfi -i color=black:s=32x32:r=1:d=1 -f lavfi -i sine=frequency=440:sample_rate=44100:duration=1
@@ -308,10 +355,17 @@ struct VideoSmoke {
               let progressiveLayer = progressiveRoot.subviews.compactMap({$0.layer as? AVPlayerLayer}).first,
               let progressivePlayer = progressiveLayer.player,
               let progressiveItem = progressivePlayer.currentItem else { fatalError("Missing progressive player") }
-        wait("Progressive clip did not display before completion") {
+        func displaying() -> Bool {
             progressiveItem.status == .readyToPlay && progressiveLayer.isReadyForDisplay &&
                 progressivePlayer.currentTime().seconds > 0.02
         }
+        // The network path never publishes a file this small before EOF.
+        // Keep the sub-threshold result separate from the growing movie in AppSmoke.
+        let cutoff = Date().addingTimeInterval(15)
+        while !displaying() && Date() < cutoff {
+            RunLoop.current.run(until: Date().addingTimeInterval(0.05))
+        }
+        print("OBSERVE sub-64 KiB frame before final 128 bytes:", displaying())
         let partialAttributes = try fm.attributesOfItem(atPath:progressiveFile.path)
         let partialSize = partialAttributes[.size] as? NSNumber
         precondition(partialSize?.intValue == initial)
@@ -324,6 +378,7 @@ struct VideoSmoke {
         progressive.finish(success:true)
         precondition(progressive.completedFile == progressiveFile &&
                      controller.completedFile(for:progressiveItem) == progressiveFile)
+        wait("Small movie failed to play after completion", displaying)
         precondition(progressive.completedFile(for:AVURLAsset(url:progressiveFile)) == nil)
         controller.close()
         precondition(progressiveCancelled == 0)
@@ -369,7 +424,7 @@ struct VideoSmoke {
                          ($0 as? NSTextField)?.stringValue.contains("kunde inte spelas") == true && !$0.isHidden
                      } == true)
         controller.close()
-        print("PASS progressive H.264/AAC frame, time, completion, cancellation and failure")
+        print("PASS small H.264/AAC playback, completion, cancellation and failure")
 
         try movie.write(to:file)
         let host = VideoPage(frame:source.contentView!.bounds)

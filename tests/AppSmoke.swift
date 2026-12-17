@@ -71,11 +71,19 @@ final class Probe {
     @MainActor private func watchPNG(_ panel: NSWindow, surface: NSView, layer: AVPlayerLayer,
                                      item: AVPlayerItem, canvas: Canvas) async throws -> Data? {
         guard #available(macOS 14.4, *), MediaProof.reviewed(item) else { return nil }
-        @MainActor func valid() -> Bool {
+        return try await movingPNG(panel,surface:surface,layer:layer,item:item) {
             guard let browser = NSApp.delegate as? Browser, browser.isGuest,
-                  let page = browser.settledPage, page.address == watchAddress, page.refusal == nil,
-                  !hasAccessPrompt(canvas.accessibilityValue() as? String ?? ""),
-                  panel.isVisible, !panel.styleMask.contains(.titled), panel.parent === canvas.window,
+                  let page = browser.settledPage, page.address == self.watchAddress, page.refusal == nil,
+                  !self.hasAccessPrompt(canvas.accessibilityValue() as? String ?? "") else { return false }
+            return panel.parent === canvas.window
+        }
+    }
+
+    @available(macOS 14.4, *)
+    @MainActor private func movingPNG(_ panel: NSWindow, surface: NSView, layer: AVPlayerLayer,
+                                      item: AVPlayerItem, authorized: @MainActor () -> Bool) async throws -> Data? {
+        @MainActor func valid() -> Bool {
+            guard authorized(), panel.isVisible, !panel.styleMask.contains(.titled),
                   panel.contentView === surface, surface.window === panel, surface.frame.size == panel.frame.size,
                   surface.subviews.contains(where: { $0.layer === layer && !$0.isHiddenOrHasHiddenAncestor }),
                   layer.player?.currentItem === item, layer.isReadyForDisplay, layer.player?.timeControlStatus == .playing
@@ -99,6 +107,43 @@ final class Probe {
         guard valid(), item.currentTime().seconds > start, let last = MediaProof.samples(b),
               MediaProof.moved(first,last) else { return nil }
         return NSBitmapImageRep(cgImage:b).representation(using:.png,properties:[:])
+    }
+
+    @MainActor private func checkGrowingMovie(in window: NSWindow) async throws {
+        guard !watch, !firstCard else { fail("Unexpected local fixture") }
+        let file = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString + ".mp4")
+        defer { localTransport.close(); try? FileManager.default.removeItem(at:file) }
+        let movie = try await movingFixture()
+        let count = (movie.count / 2 / 65536) * 65536
+        guard count > 0 else { fail("Fixture is too short for progressive transport") }
+        try Data(movie.prefix(count)).write(to:file,options:.withoutOverwriting)
+        try FileManager.default.setAttributes([.posixPermissions:0o600],ofItemAtPath:file.path)
+        guard let stream = ProgressiveMovie(file:file,length:movie.count) else { fail("Rejected local clip") }
+        stream.advance(to:count)
+        localTransport.present(file:file,from:window,muted:true,progressive:stream)
+        guard let panel = localTransport.window, let surface = panel.contentView,
+              let layer = surface.subviews.compactMap({$0.layer as? AVPlayerLayer}).first,
+              let item = layer.player?.currentItem else { fail("Missing local player") }
+        for _ in 0..<120 {
+            if layer.isReadyForDisplay && item.currentTime().seconds > 0.25 { break }
+            try await Task.sleep(nanoseconds:50_000_000)
+        }
+        guard layer.isReadyForDisplay, item.currentTime().seconds > 0.25,
+              stream.completedFile == nil else { fail("No playback with the tail withheld") }
+        if #available(macOS 14.4, *) {
+            guard let png = try await movingPNG(panel,surface:surface,layer:layer,item:item,authorized:{
+                panel.parent === window && self.localTransport.window === panel && stream.completedFile == nil
+            }) else { fail("No visible motion with the tail withheld") }
+            savePNG(png,"local-progressive-player")
+        }
+        let output = try FileHandle(forWritingTo:file)
+        let offset = try output.seekToEnd()
+        guard offset == UInt64(count) else { fail("Unexpected file growth") }
+        try output.write(contentsOf:movie.dropFirst(count))
+        try output.close()
+        stream.finish(success:true)
+        guard localTransport.completedFile(for:item) == file else { fail("Incomplete local movie") }
+        print("PASS local progressive playback before completion, \(count)/\(movie.count) bytes")
     }
 
     @MainActor private func checkTransport(_ panel: NSWindow, layer: AVPlayerLayer,
@@ -1386,6 +1431,9 @@ final class Probe {
                 await self.checkTransport(panel,layer:layer,item:item,canvas:canvas)
                 self.localTransport.close()
                 print("PASS local H.264, no audio track, pause, seek while paused, resume and gain")
+                guard let host = canvas.window else { self.fail("Missing host window") }
+                do { try await self.checkGrowingMovie(in:host) }
+                catch { self.fail("Growing movie: \(error)") }
                 exit(0)
             }
             return
