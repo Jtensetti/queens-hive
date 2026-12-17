@@ -1448,7 +1448,7 @@ class Session:
             self.update()
         return self.render()
 
-    def render(self, preview=None, *, image_observations=None):
+    def render(self, preview=None, *, image_observations=None, image_focus=None):
         tree = self.tree
         sheets = self._load_styles(v for kind,v in tree.styles if kind=="url")
         labels = {}
@@ -1787,7 +1787,11 @@ class Session:
             refs = {k:self.nonce_policy.image_reference(v) for k,v in refs.items()}
         if videos:
             media.insert_posters(tree,runs,refs,videos,self.nonce_policy)
-        refs = media.image_order(tree,runs,refs,self.engine) if refs else {}
+        if (not isinstance(image_focus,list) or not 1 <= len(image_focus) <= IMAGE_LIMIT
+                or not all(type(i) is int and 0 <= i < len(runs) for i in image_focus)
+                or len(set(image_focus)) != len(image_focus)):
+            image_focus = ()
+        refs = media.image_order(tree,runs,refs,self.engine,image_focus) if refs else {}
         title = " ".join("".join(tree.titles).split())[:256]
         submit_targets = {}
         for node, button in self.form_buttons.items():
@@ -2052,7 +2056,8 @@ def main():
                     page = dict(page,webStorage=update)
             print(json.dumps(page),flush=True)
         progressive = job.get("live") is True and job.get("progressive") is True
-        emit(session.render(preview=emit if progressive else None))
+        focus = job.get("imageFocus") if progressive and session.document_url == job["address"] else None
+        emit(session.render(preview=emit if progressive else None,image_focus=focus))
         if job.get("live"):
             for line in sys.stdin.buffer:
                 event = json.loads(line)

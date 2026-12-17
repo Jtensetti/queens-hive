@@ -12,7 +12,7 @@ FILL = "".join(f'<img src="{n}.png">' for n in range(20))
 
 
 class ImagePriority(unittest.TestCase):
-    def load(self, html, width=1024, policies=(), denied=None, payload=b"sample"):
+    def load(self, html, width=1024, policies=(), denied=None, payload=b"sample", focus=None):
         def image(url,*args,**kwargs):
             if url == denied:
                 raise ResponseRejected("status","Refused",status=403)
@@ -20,9 +20,37 @@ class ImagePriority(unittest.TestCase):
         doc = Reply(html,ROOT,"text/html","","","",bool(policies),policies)
         with patch("browser.fetch",return_value=doc), patch("assets.fetch",side_effect=image) as load, \
                 closing(Session(ROOT,"compatible",ENGINE,width=width)) as s:
-            page = s.render(preview=lambda _:None)
+            page = s.render(preview=lambda _:None, image_focus=focus)
             self.assertEqual(page["scriptErrors"],0)
             return page,[c.args[0] for c in load.call_args_list]
+
+    def test_return_to_scrolled_cards_reassigns_slots_without_moving_targets(self):
+        sources = [*range(20),0,1,*range(20,65)]
+        cards = "".join(f'<a href="/watch/{i}"><img src="{n}.png"></a>' for i,n in enumerate(sources))
+        for width in (390,1024,1440):
+            with self.subTest(width=width):
+                initial,first = self.load(cards,width)
+                focus = list(range(61,67))
+                restored,again = self.load(cards,width,focus=focus)
+                for page,urls in [(initial,first),(restored,again)]:
+                    self.assertEqual(len(urls),20)
+                    self.assertEqual(len(set(urls)),20)
+                    self.assertEqual(sum(bool(r["image"]) for r in page["runs"]),22)
+                    self.assertEqual([r["href"] for r in page["runs"]],[ROOT+f"watch/{i}" for i in range(67)])
+                self.assertFalse(any(initial["runs"][i]["image"] for i in focus))
+                self.assertEqual([restored["runs"][i]["image"] for i in focus],[f"{i-2}.png" for i in focus])
+                self.assertEqual(set(again),{ROOT+f"{i}.png" for i in [*range(14),*range(59,65)]})
+
+    def test_viewport_hint_cannot_be_forged_or_override_policy(self):
+        html = FILL + '<a href="/x"><img src="later.png" fetchpriority="@view"></a>'
+        for invalid in (None, "20", [False,20], [-1,20], [20,20], [20,21], list(range(21))):
+            self.assertNotIn(ROOT+"later.png",self.load(html,focus=invalid)[1])
+        html += '<a href="/y"><img src="https://blocked.test/x.png"></a>'
+        page,urls = self.load(html,policies=("img-src 'self'",),focus=[20,21],denied=ROOT+"later.png")
+        self.assertEqual(len(urls),20)
+        self.assertIn(ROOT+"later.png",urls)
+        self.assertNotIn("https://blocked.test/x.png",urls)
+        self.assertFalse(page["runs"][20]["image"])
 
     def test_srcset_only_card_does_not_lose_to_later_images(self):
         card = ('<a href="/watch"><img srcset="n.png 480w, w.png 1440w" sizes="100vw"></a>')

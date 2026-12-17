@@ -205,7 +205,7 @@ def insert_posters(tree, runs, refs, videos, policy):
         runs[:] = painted
 
 
-def image_order(tree, runs, refs, engine):
+def image_order(tree, runs, refs, engine, focus=()):
     # srcset-only images and posters can be discovered after ordinary src
     # entries. Recover their paint order before the shared request limit.
     keys = {}
@@ -218,6 +218,14 @@ def image_order(tree, runs, refs, engine):
         hint = attrs.get("fetchpriority","") if tag=="img" else ""
         keys[k] = hint if hint.isascii() and len(hint) <= 4 else ""
         hinted |= bool(keys[k])
+    # The native viewport can promote existing links, never supply a URL.
+    # This internal priority is longer than any admitted author hint.
+    for i in focus:
+        r = runs[i]
+        if (r.get("kind") == "image" and not r.get("visual") and r.get("image") in keys
+                and r.get("href","").startswith("https://")):
+            keys[r["image"]] = "@view"
+            hinted = True
     ordered = list(keys)
     if hinted and 1 < len(keys) <= 4096:
         ids = _priority_indices(tree,engine,tuple(keys.values()))
