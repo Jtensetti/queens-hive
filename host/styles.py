@@ -40,7 +40,7 @@ IMPORTANT = re.compile(r"!\s*important\s*$",re.I | re.ASCII)
 
 
 _FRACTION = rf"{NUM}(?:[ \t\r\n\f]*/[ \t\r\n\f]*{NUM})?"
-_RATIO = re.compile(rf"auto|(?:auto[ \t\r\n\f]+)?{_FRACTION}|{_FRACTION}[ \t\r\n\f]+auto", re.I | re.ASCII)
+_RATIO = re.compile(rf"initial|unset|auto|(?:auto[ \t\r\n\f]+)?{_FRACTION}|{_FRACTION}[ \t\r\n\f]+auto", re.I | re.ASCII)
 _RATIO_DECL = re.compile(r"(^|;)[ \t\r\n\f]*aspect-ratio[ \t\r\n\f]*:([^;]*)", re.I | re.ASCII)
 
 
@@ -391,7 +391,7 @@ def properties(text, variables, width, resolved=None, paint=None):
                 continue
         if key in ("width","height"):
             val = val.lower()
-            if not re.fullmatch(rf"(?:auto|0|{NUM}(?:px|%))",val,re.ASCII):
+            if not re.fullmatch(rf"(?:initial|unset|auto|0|{NUM}(?:px|%))",val,re.ASCII):
                 continue
         if key=="padding":
             values = val.lower().split()

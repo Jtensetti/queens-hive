@@ -98,6 +98,26 @@ class VideoPosters(unittest.TestCase):
         self.assertNotIn("mediaAspect",image)
         self.assertNotIn("mediaHeight",image)
 
+    def test_reset_restores_natural_video_size_with_or_without_a_poster(self):
+        for keyword in ("initial","UnSeT"):
+            reset = f"height:{keyword};aspect-ratio:{keyword}"
+            base = "width:100%;height:90px;aspect-ratio:3/2;"
+            for sheet,inline in ((base+reset,""),(base,reset)):
+                html = "<style>video{"+sheet+"}</style>"+VIDEO.replace("<video",f'<video style="{inline}"')
+                for fail in (True,False):
+                    with self.subTest(keyword=keyword,inline=inline,fail=fail):
+                        (page,),_=self.render(html,fail=fail)
+                        control=self.play_control(page)
+                        self.assertEqual(control["mediaWidth"],"100%")
+                        self.assertNotIn("mediaHeight",control)
+                        self.assertNotIn("mediaAspect",control)
+
+    def test_reset_width_allows_the_natural_width(self):
+        for keyword in ("initial","unset"):
+            html = f"<style>video {{width:0px;width:{keyword}}}</style>" + VIDEO
+            (page,),_ = self.render(html)
+            self.assertNotIn("mediaWidth",self.play_control(page))
+
     def test_auto_and_ratio_reserve_video_before_poster_loads(self):
         for rule in ("auto 16 / 9", "16/9 AUTO", "auto\t16/9", "16 /9 auto"):
             for markup in (f"<style>video {{aspect-ratio:{rule}}}</style>" + VIDEO,
