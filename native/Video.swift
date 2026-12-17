@@ -174,8 +174,14 @@ final class VideoPlayerController: NSObject, NSWindowDelegate {
         timeline.isContinuous = false
         timeline.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
         timeline.setAccessibilityLabel("Spola i videon")
-        timeline.toolTip = "Spola 10 sekunder med ← och →. Tryck 0–9 för 0–90 %, Home för början eller End för slutet."
+        timeline.toolTip = "Spola 10 sekunder med ← och → eller 1 sekund med Skift + pil. Tryck 0–9 för 0–90 %, Home för början eller End för slutet."
         timeline.setAccessibilityHelp(timeline.toolTip)
+        timeline.setAccessibilityCustomActions([-1.0, 1.0].map { step in
+            NSAccessibilityCustomAction(name: step < 0 ? "Spola tillbaka 1 sekund" : "Spola fram 1 sekund") { [weak self] in
+                guard let self else { return false }
+                return self.seek(self.playhead + step)
+            }
+        })
         volume.identifier = NSUserInterfaceItemIdentifier("QueenHiveVolume")
         volume.isContinuous = true
         volume.widthAnchor.constraint(equalToConstant: 92).isActive = true
@@ -512,6 +518,9 @@ final class VideoPlayerController: NSObject, NSWindowDelegate {
             if !event.isARepeat { seek(event.keyCode == 115 ? 0 : item.duration.seconds) }
         case 123, 124:
             if surface.window?.firstResponder === volume { return false }
+            if event.modifierFlags.contains(.shift) {
+                return seek(playhead + (event.keyCode == 123 ? -1 : 1))
+            }
             if event.keyCode == 123 { back() } else { forwardTen() }
         case 125, 126:
             return setVolume(volumePercent + (event.keyCode == 125 ? -10 : 10))
@@ -579,8 +588,9 @@ final class VideoPlayerController: NSObject, NSWindowDelegate {
     @objc private func forwardTen() { seek(playhead + 10) }
     @objc private func scrub() { seek(timeline.doubleValue) }
 
-    private func seek(_ seconds: Double, notify: Bool = true) {
-        guard let item = player.currentItem, let time = LocalMovie.target(seconds, duration: item.duration.seconds) else { return }
+    @discardableResult private func seek(_ seconds: Double, notify: Bool = true) -> Bool {
+        guard let item = player.currentItem, item.status == .readyToPlay,
+              let time = LocalMovie.target(seconds, duration: item.duration.seconds) else { return false }
         volumeUntil = 0
         finished = time >= item.duration.seconds
         // Replay can be pressed before AVPlayer completes the seek to the end.
@@ -600,6 +610,7 @@ final class VideoPlayerController: NSObject, NSWindowDelegate {
         reveal()
         updateClock()
         if notify { NSAccessibility.post(element: timeline, notification: .valueChanged) }
+        return true
     }
 
     @objc private func failed() {
