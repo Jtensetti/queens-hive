@@ -101,10 +101,30 @@
         if (!/^[a-z][.0-9_a-z-]*-[.0-9_a-z-]*$/.test(name) || reserved.has(name))
             throw new SyntaxError("Invalid custom element name");
     }
+    const errorClass=globalThis.__qhErrorClass;
+    delete globalThis.__qhErrorClass;
+    let firstCallbackError;
+    function callbackFailed(phase,error) {
+        listenerErrors++;
+        if (firstCallbackError) return;
+        firstCallbackError=wireRecord();
+        firstCallbackError.phase=phase;
+        firstCallbackError.cause=errorClass ? errorClass(error) : "other";
+    }
+    function eventPhase(type) {
+        switch(type) {
+            case "DOMContentLoaded": return "dom-ready";
+            case "readystatechange": return "ready-state";
+            case "load": return "load";
+            case "error": return "resource-error";
+            case "click": return "click";
+            default: return "event";
+        }
+    }
     function react(node, key, ...args) {
         const callback=state(node).definition?.[key];
         if (callback) {
-            try { callback.call(node,...args); } catch (_) { listenerErrors++; }
+            try { callback.call(node,...args); } catch (error) { callbackFailed("custom",error); }
         }
     }
     let controlsRevision=0, collectionRevision=0;
@@ -133,8 +153,8 @@
         try {
             if (Reflect.construct(def.ctor,[])!==node || !frame.used) throw new TypeError("Invalid constructor");
             s.definition=def;
-        } catch (_) {
-            listenerErrors++;
+        } catch (error) {
+            callbackFailed("upgrade",error);
             return;
         } finally { def.stack.pop(); }
         for (const [k,v] of attrs) changed(node,k,null,v);
@@ -802,7 +822,8 @@
             const signal=options?.signal;
             const control=signal===undefined ? null : signalState(signal);
             if (control?.aborted) return;
-            if (typeof fn !== "function" && typeof fn?.handleEvent !== "function") return;
+            if (fn == null) return;
+            if (typeof fn !== "function" && typeof fn !== "object") throw new TypeError("Expected a listener");
             if (!listeners.has(this)) listeners.set(this,new Map());
             const table = listeners.get(this);
             if (!table.has(type)) table.set(type,[]);
@@ -831,20 +852,22 @@
             event.target = this;
             function invoke(n, capture) {
                 event.currentTarget = n;
-                const group=listeners.get(n)?.get(event.type) ?? [];
+                const type=event.type, group=listeners.get(n)?.get(type) ?? [];
                 for (const row of [...group]) {
                     if (row.removed || row.capture !== capture) continue;
                     if (row.once) removeListener(group,row);
                     try {
-                        if (typeof row.fn === "function") row.fn.call(n,event);
-                        else row.fn.handleEvent(event);
-                    } catch (_) { listenerErrors++; }
+                        const fn=row.fn;
+                        if (typeof fn === "function") primordialApply(fn,n,[event]);
+                        else primordialApply(fn.handleEvent,fn,[event]);
+                    } catch (error) { callbackFailed(eventPhase(type),error); }
                     if (event.immediate) return;
                 }
                 if (!capture) {
-                    const handler = n["on" + event.type];
-                    try { if (typeof handler === "function" && handler.call(n,event) === false) event.preventDefault(); }
-                    catch (_) { listenerErrors++; }
+                    try {
+                        const handler = n["on" + type];
+                        if (typeof handler === "function" && primordialApply(handler,n,[event]) === false) event.preventDefault();
+                    } catch (error) { callbackFailed(eventPhase(type),error); }
                 }
             }
             dispatching.add(event);
@@ -1231,7 +1254,7 @@
         }
         for (const [observer,callback,rows] of batches) {
             try { invoke(callback,observer,[rows,observer]); }
-            catch (_) { listenerErrors++; }
+            catch (error) { callbackFailed("resize",error); }
         }
         return batches.length>0;
     }
@@ -1248,12 +1271,12 @@
         // Stop feedback loops well before exhausting the realm's job budget.
         if (++rounds>128) {
             for (const observer of current) drain(observers.get(observer));
-            listenerErrors++;
+            callbackFailed("mutation-limit");
         } else for (const observer of current) {
             const data=observers.get(observer), rows=drain(data);
             if (rows.length) {
                 try { invoke(data.callback,observer,[rows,observer]); }
-                catch (_) { listenerErrors++; }
+                catch (error) { callbackFailed("mutation",error); }
             }
         }
         if (!scheduled) rounds=0;
@@ -1275,7 +1298,7 @@
         if (!interested) return;
         const addedNodes=nodeList(change?.added ?? []), removedNodes=nodeList(change?.removed ?? []);
         for (const [observer,value] of interested) {
-            if (queuedRecords>=4096) { listenerErrors++; break; }
+            if (queuedRecords>=4096) { callbackFailed("queue-limit"); break; }
             observers.get(observer).records.push(new MutationRecord(recordKey,{
                 target,type,attributeName,attributeNamespace:null,oldValue:value,addedNodes,removedNodes,
                 previousSibling:change?.previous ?? null,nextSibling:change?.next ?? null
@@ -3501,7 +3524,7 @@
         xhr(receiver);
         const event=new Event(type);
         try { receiver.dispatchEvent(event); }
-        catch (_) { listenerErrors++; }
+        catch (error) { callbackFailed("xhr",error); }
     }
     function xhrReady(receiver,value) {
         xhr(receiver).readyState=value;
@@ -3920,7 +3943,7 @@
                     if (!callback) continue;
                     cancelAnimationFrame(id);
                     try { invoke(callback,globalThis,[frameTime]); }
-                    catch (_) { listenerErrors++; }
+                    catch (error) { callbackFailed("frame",error); }
                     return step;
                 }
                 if (!measured && ids.length) {
@@ -3932,7 +3955,7 @@
                 if (timersLeft && documentTasks.length) {
                     timersLeft--;
                     try { documentTasks.shift()(); }
-                    catch (_) { listenerErrors++; }
+                    catch (error) { callbackFailed("task",error); }
                     return step;
                 }
                 const timer=timersLeft && timerCount && dueTimer();
@@ -3941,7 +3964,7 @@
                     clearTimeout(timer);
                     timersLeft--;
                     try { invoke(callback,globalThis,args); }
-                    catch (_) { listenerErrors++; }
+                    catch (error) { callbackFailed("timer",error); }
                     return step;
                 }
                 if (!framesLeft || !frameCount) {
@@ -4463,6 +4486,7 @@
             result.scrollToNode=scrollToNode;
             result.scrollY=geometry.takeScroll();
             result.listenerErrors=listenerErrors;
+            if (firstCallbackError) result.firstCallbackError=firstCallbackError;
             const documentListeners=weakGet(listeners,document), windowListeners=weakGet(listeners,globalThis);
             result.rootClick=!!(documentListeners && mapGet(documentListeners,"click")?.length) ||
                 !!(windowListeners && mapGet(windowListeners,"click")?.length) ||

@@ -420,6 +420,7 @@ class Session:
         self.popover_buttons = {}
         self.text_edits = {}
         self.listener_errors = 0
+        self.first_callback_error = None
         self.scroll_ref = None
         self.scroll_y = None
         self.replacement = None
@@ -1304,6 +1305,13 @@ class Session:
             self.scroll_ref, self.scroll_y = None, snapshot["scrollY"]
         n = snapshot.get("listenerErrors", 0)
         self.listener_errors = n if type(n) is int and n >= 0 else 0
+        detail = snapshot.get("firstCallbackError")
+        if (self.listener_errors and self.first_callback_error is None and isinstance(detail,dict)
+                and detail.get("phase") in ("dom-ready","ready-state","load","resource-error","click","event",
+                    "custom","upgrade","resize","mutation-limit","mutation","queue-limit","xhr","frame","task","timer")
+                and detail.get("cause") in ("TypeError","ReferenceError","SyntaxError","RangeError","EvalError",
+                    "URIError","not-callable","not-constructor","null-receiver","undefined-receiver","read-only","other")):
+            self.first_callback_error = dict(phase=detail["phase"],cause=detail["cause"])
 
     def close(self):
         child, self.child_frame = self.child_frame, None

@@ -496,6 +496,13 @@ static const char *classic_error(JSContext *ctx, JSValueConst value) {
     return name;
 }
 
+static JSValue callback_error_class(JSContext *ctx, JSValueConst self, int argc, JSValueConst *argv) {
+    (void)self;
+    const char *name = argc ? classic_error(ctx,argv[0]) : NULL;
+    const char *cause = name && !strcmp(name,"TypeError") ? QH_TypeErrorCause(ctx,argv[0]) : NULL;
+    return JS_NewString(ctx,cause ? cause : name ? name : "other");
+}
+
 /* Set the approved parser script for synchronous classic evaluation, then
    clear it before the shared Promise-job checkpoint in respond(). Preserve a
    page exception across the private clear operation without exposing it. */
@@ -656,6 +663,11 @@ int main(int argc, char **argv) {
     JS_SetInterruptHandler(rt,interrupted,NULL);
     deadline = now()+1;
     if (install_clock(ctx) <= 0) return 3;
+    JSValue classify = JS_NewCFunction(ctx, callback_error_class, "__qhErrorClass", 1);
+    JSValue root = JS_GetGlobalObject(ctx);
+    if (JS_IsException(classify) ||
+        JS_DefinePropertyValueStr(ctx,root,"__qhErrorClass",classify,JS_PROP_CONFIGURABLE) <= 0) return 3;
+    JS_FreeValue(ctx,root);
     JSValue driver = JS_Eval(ctx,dom,sizeof(dom)-1,"<Crownboard DOM>",JS_EVAL_TYPE_GLOBAL);
     if (!JS_IsFunction(ctx,driver)) return 3;
     char *line=NULL;
