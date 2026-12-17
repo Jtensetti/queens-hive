@@ -72,10 +72,34 @@
         }
     };
     const ids = new Map(), duplicates = new Map();
+    // Keep only a bounded private history category for failed ID lookups. The
+    // page-provided ID itself never crosses the host boundary.
+    const parserIds=new Set(), scriptIds=new Set();
+    let parserIdCount=0, scriptIdCount=0;
+    function rememberId(name) {
+        if (!name) return;
+        const table=initializing ? parserIds : scriptIds;
+        if (primordialApply(primordialSetHas,table,[name])) return;
+        if (initializing) {
+            if (parserIdCount<4096) {
+                primordialApply(primordialSetAdd,table,[name]);
+                parserIdCount++;
+            }
+        } else if (scriptIdCount<4096) {
+            primordialApply(primordialSetAdd,table,[name]);
+            scriptIdCount++;
+        }
+    }
+    function idHistory(name) {
+        if (primordialApply(primordialSetHas,parserIds,[name])) return "parser";
+        if (primordialApply(primordialSetHas,scriptIds,[name])) return "script";
+        return "unseen";
+    }
     function indexId(node, name, add) {
         if (!name || state(node).owner!==document) return;
         const current=ids.get(name);
         if (add) {
+            rememberId(name);
             if (current===undefined) { ids.set(name,node); return; }
             if (current!==null) {
                 duplicates.set(name,new Set([current,node]));
@@ -105,18 +129,25 @@
     delete globalThis.__qhErrorClass;
     // Only the last single-node lookup in this listener, never a selector,
     // ID or node. It need not be the receiver that caused the exception.
-    let firstCallbackError, lastLookup;
-    function observeLookup(kind,node) {
-        if (lastLookup!==undefined) lastLookup=kind+(node===null ? "-miss" : "-hit");
+    let firstCallbackError, lastLookup, lastIdHistory;
+    function observeLookup(kind,node,history) {
+        if (lastLookup!==undefined) {
+            lastLookup=kind+(node===null ? "-miss" : "-hit");
+            lastIdHistory=node===null && kind==="id" ? history : undefined;
+        }
         return node;
     }
-    function callbackFailed(phase,error,lookup) {
+    function callbackFailed(phase,error,lookup,history) {
         listenerErrors++;
         if (firstCallbackError) return;
         firstCallbackError=wireRecord();
         firstCallbackError.phase=phase;
         firstCallbackError.cause=errorClass ? errorClass(error,firstCallbackError) : "other";
-        if (lookup && firstCallbackError.cause==="null-receiver") firstCallbackError.lastLookup=lookup;
+        if (lookup && firstCallbackError.cause==="null-receiver") {
+            firstCallbackError.lastLookup=lookup;
+            if (lookup==="id-miss" && (history==="parser" || history==="script" || history==="unseen"))
+                firstCallbackError.idHistory=history;
+        }
     }
     function eventPhase(type) {
         switch(type) {
@@ -877,24 +908,26 @@
                 for (const row of [...group]) {
                     if (row.removed || row.capture !== capture) continue;
                     if (row.once) removeListener(group,row);
-                    const previous=lastLookup;
+                    const previous=lastLookup, previousHistory=lastIdHistory;
                     lastLookup="";
+                    lastIdHistory=undefined;
                     try {
                         const fn=row.fn;
                         if (typeof fn === "function") primordialApply(fn,n,[event]);
                         else primordialApply(fn.handleEvent,fn,[event]);
-                    } catch (error) { callbackFailed(eventPhase(type),error,lastLookup); }
-                    finally { lastLookup=previous; }
+                    } catch (error) { callbackFailed(eventPhase(type),error,lastLookup,lastIdHistory); }
+                    finally { lastLookup=previous; lastIdHistory=previousHistory; }
                     if (event.immediate) return;
                 }
                 if (!capture) {
-                    const previous=lastLookup;
+                    const previous=lastLookup, previousHistory=lastIdHistory;
                     lastLookup="";
+                    lastIdHistory=undefined;
                     try {
                         const handler = n["on" + type];
                         if (typeof handler === "function" && primordialApply(handler,n,[event]) === false) event.preventDefault();
-                    } catch (error) { callbackFailed(eventPhase(type),error,lastLookup); }
-                    finally { lastLookup=previous; }
+                    } catch (error) { callbackFailed(eventPhase(type),error,lastLookup,lastIdHistory); }
+                    finally { lastLookup=previous; lastIdHistory=previousHistory; }
                 }
             }
             beginDispatch(event,active);
@@ -2855,11 +2888,12 @@
                 return observeLookup("id",null);
             }
             const hit=ids.get(id);
-            if (hit!==null) return observeLookup("id",hit ?? null);
+            if (hit!==null) return observeLookup("id",hit ?? null,
+                hit===undefined ? idHistory(id) : undefined);
             const group=duplicates.get(id);
             // Duplicate IDs resolve in document order, including after a move.
             for (const n of walk(this)) if (group.has(n)) return observeLookup("id",n);
-            return observeLookup("id",null);
+            return observeLookup("id",null,idHistory(id));
         }
         createDocumentFragment() { const n=new DocumentFragment(); state(n).owner=this; return n; }
         createTreeWalker(root,whatToShow=NodeFilter.SHOW_ALL,filter=null) {

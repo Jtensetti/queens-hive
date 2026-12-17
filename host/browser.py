@@ -1316,6 +1316,9 @@ class Session:
             if (detail["cause"]=="null-receiver" and
                     detail.get("lastLookup") in ("id-hit","id-miss","selector-hit","selector-miss")):
                 self.first_callback_error["last_lookup"] = detail["lastLookup"]
+                if (detail["lastLookup"]=="id-miss" and
+                        detail.get("idHistory") in ("parser","script","unseen")):
+                    self.first_callback_error["id_history"] = detail["idHistory"]
 
     def close(self):
         child, self.child_frame = self.child_frame, None

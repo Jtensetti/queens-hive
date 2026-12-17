@@ -89,6 +89,29 @@ class CallbackDispatch(TestCase):
                 self.assertEqual(error.get("last_lookup"),expected)
                 self.assertNotIn("privateName",repr(result))
 
+    def test_missing_id_reports_only_bounded_lifecycle_category(self):
+        cases = [
+            ('<div id="privateParser"></div>',
+             'document.getElementById("privateParser").remove()', "privateParser", "parser"),
+            ('',
+             'const n=document.createElement("div"); n.id="privateScript"; '
+             'document.body.appendChild(n); n.remove()', "privateScript", "script"),
+            ('', '', "privateUnseen", "unseen"),
+        ]
+        for markup,setup,identifier,history in cases:
+            html = f'''<html><body>{markup}<script>
+                {setup};
+                document.addEventListener("DOMContentLoaded",()=>
+                    document.getElementById("{identifier}").addEventListener("click",()=>{{}}));
+                </script></body></html>'''
+            with self.subTest(history=history), \
+                    patch("browser.fetch",return_value=Reply(html,SITE,"text/html","","","")):
+                result=media_entry(SITE)
+                self.assertEqual(result["first_callback_error"],
+                    dict(phase="dom-ready",cause="null-receiver",access="read",operation="events",
+                         last_lookup="id-miss",id_history=history))
+                self.assertNotIn(identifier,repr(result))
+
     def test_custom_event_and_exception_properties_remain_private(self):
         html = """<script>
             if ("__qhErrorClass" in globalThis) throw Error();
