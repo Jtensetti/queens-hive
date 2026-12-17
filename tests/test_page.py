@@ -33,6 +33,9 @@ class EngineTests(unittest.TestCase):
         page = navigate("hive:home", "strict", ENGINE)
         links = [r["href"] for r in page["runs"] if r["href"]]
         self.assertEqual(list(dict.fromkeys(links)), ["hive:open", "hive:tabs", "hive:new", "hive:profiles", "hive:style"])
+        heading = next(r for r in page["runs"] if r["data"] == "Queen’s Hive")
+        self.assertTrue(heading["medium"])
+        self.assertFalse(heading["bold"])
 
     def test_real_navigation(self):
         for addr in ("hive:home", "hive:keys", "hive:engine"):
