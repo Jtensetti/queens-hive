@@ -38,6 +38,7 @@ class ScriptPlan(list):
         self.nodes = {}
         self.source_limit = None
         self.initializer_bytes_saved = 0
+        self.largest_initializer_attempt = None
         self.execution = {}
         self.resource_events = {}
 
@@ -256,9 +257,15 @@ _ASCII_ESCAPE = re.compile(r"(?<!\\)\\u00([2-6][0-9a-fA-F]|7[0-9a-eA-E])")
 def _initializer_input(source):
     """Shorten literal escapes in a complete JSON declaration, never in function source."""
     match = _DATA_VAR.match(source)
-    if (not match or match[1] in _RESERVED or not source.startswith(("{","["), match.end())
-            or not 1 <= source.count(r"\u00") <= 32768 or source.count(",") > 32768):
-        return source
+    if not match or match[1] in _RESERVED:
+        return source,"not-var"
+    if not source.startswith(("{","["), match.end()):
+        return source,"expression"
+    escapes = source.count(r"\u00")
+    if not escapes:
+        return source,"no-u00"
+    if escapes > 32768 or source.count(",") > 32768:
+        return source,"scan-limit"
 
     def values(pairs):
         keys = {key for key,_ in pairs}
@@ -273,14 +280,14 @@ def _initializer_input(source):
         decoder = json.JSONDecoder(object_pairs_hook=values,parse_constant=reject)
         value,end = decoder.raw_decode(source,match.end())
     except (ValueError,RecursionError):
-        return source
+        return source,"non-json"
     if source[end:].strip(" \r\t\n") not in ("",";"):
-        return source
+        return source,"trailing-code"
     stack = [(value,0)]
     while stack:
         item,depth = stack.pop()
         if depth>32:
-            return source
+            return source,"depth"
         if isinstance(item,list):
             stack.extend((v,depth+1) for v in item if isinstance(v,list))
 
@@ -289,7 +296,8 @@ def _initializer_input(source):
     def literal(m):
         char = chr(int(m[1],16))
         return m[0] if char in '"\\<>' else char
-    return _ASCII_ESCAPE.sub(literal,source)
+    result = _ASCII_ESCAPE.sub(literal,source)
+    return result,"shortened" if result != source else "no-safe-escape"
 
 
 def _direct_classic(tree, address, attrs):
@@ -637,6 +645,15 @@ def scripts(tree, address, mode, cafile, jar=None, *, policy=None, observations=
     admitted_modules = {}
     freeze_aliases = False
     initializers = []
+
+    def reconsider(node, text, length):
+        compiled, outcome = _initializer_input(text)
+        largest = plan.largest_initializer_attempt
+        if largest is None or length > largest["bytes"]:
+            plan.largest_initializer_attempt = dict(candidate=execution_metadata[node]["candidate"],
+                bytes=length, outcome=outcome, u00=text.count(r"\u00"), commas=text.count(","))
+        return compiled
+
     for position,(ref,kind,attrs,source,size,retained) in enumerate(decoded,1):
         phase_remaining = phase_limit[retained]-source_bytes[retained]-(reserved if retained else 0)
         module_remaining = MAX_SCRIPT_BYTES-module_bytes-reserved if kind=="m" else phase_remaining
@@ -665,7 +682,7 @@ def scripts(tree, address, mode, cafile, jar=None, *, policy=None, observations=
             while initializers and size > remaining:
                 slot, original_size = initializers.pop()
                 _, original, node = immediate[slot]
-                compact = _initializer_input(original)
+                compact = reconsider(node,original,original_size)
                 if compact is not original:
                     saved = original_size - len(compact.encode("utf-8"))
                     immediate[slot] = ("s",compact,node)
@@ -673,7 +690,7 @@ def scripts(tree, address, mode, cafile, jar=None, *, policy=None, observations=
                     source_bytes[False] -= saved
                     remaining += saved
             if inline and 0 < remaining < size:
-                compact = _initializer_input(source)
+                compact = reconsider(ref,source,size)
                 if compact is not source and (length := len(compact.encode("utf-8"))) <= remaining:
                     plan.initializer_bytes_saved += size - length
                     source, size = compact, length

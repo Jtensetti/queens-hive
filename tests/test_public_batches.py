@@ -8,6 +8,27 @@ from real_sites import probe, probe_sites
 
 
 class PublicBatch(unittest.TestCase):
+    def test_script_file_limit_distinguishes_wire_and_decoded_lower_bounds(self):
+        import gzip
+        from assets import JS_MEDIA, assets
+        from test_script_integrity import response
+        base = "https://library.test/"
+        for stage,encoding,body,minimum in [
+                ("header","identity",b"private"*10,70),
+                ("wire","identity",b"private"*10,65),
+                ("decoded","gzip",gzip.compress(b"private"*100),65)]:
+            record = response(body,encoding=encoding)
+            if stage=="header":
+                record[1].length = len(body)
+            rows = []
+            with patch("assets.context",return_value=object()), patch("transport._exchange",return_value=record):
+                loaded = assets([(1,"/private")],base,base,"compatible",None,media=JS_MEDIA,
+                                count=1,size=64,observations=rows)
+            self.assertEqual(loaded,{})
+            self.assertEqual(rows[0]["network_phase"],"file-limit")
+            self.assertEqual(rows[0]["limit"],dict(stage=stage,encoding=encoding,minimum_bytes=minimum,ceiling=64))
+            self.assertNotIn("private",repr(rows))
+
     def test_one_at_a_time_per_origin_unrelated_sites_can_progress(self):
         sites=[("A","https://library.test/a","test"),("B","https://library.test:443/b","test"),
                ("C","https://museum.test/","test")]

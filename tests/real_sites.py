@@ -633,9 +633,10 @@ def media_entry(url, *, sample=None, first_card=False):
                     failed_commands=session.realm.failed_sources if session.realm else [],
                     failures=session.realm.failed_source_details if session.realm else [],
                     script_ok=sum(r.get("status")==200 for r in session.script_loads),
-                    script_misses=[{k:r[k] for k in ("id","status","error","network_phase") if k in r}
+                    script_misses=[{k:r[k] for k in ("id","status","error","network_phase","limit") if k in r}
                                    for r in session.script_loads if r.get("status")!=200],
                     first_script_limit=session.script_source_limit,
+                    largest_initializer_attempt=session.largest_initializer_attempt,
                     initializer_bytes_saved=session.initializer_bytes_saved,
                     javascript=page["javascript"], errors=page["scriptErrors"],
                     scripts=len(scripts), nonce_scripts=sum(bool(a.get("nonce")) for a in scripts),

@@ -13,6 +13,22 @@ SITE = "https://library.test/"
 
 
 class ScriptDataInput(unittest.TestCase):
+    def test_only_the_largest_reconsidered_input_is_described_without_content(self):
+        for source,reason in [
+                ('privateCall("private");',"not-var"),
+                ('var privateValue=build();',"expression"),
+                ('var privateValue={"private":1};',"no-u00"),
+                (r'var privateValue={"private":"\u0026"};privateCall();',"trailing-code"),
+                (r'var privateValue={private:"\u0026"};',"non-json"),
+                (r'var privateValue={"private":"\u003e"};',"no-safe-escape"),
+                (r'var privateValue={"private":"\u0026"};',"shortened")]:
+            with self.subTest(reason=reason):
+                plan = self.plan(source,len(source)-1)
+                self.assertEqual(plan.largest_initializer_attempt,
+                    dict(candidate=2,bytes=len(source),outcome=reason,u00=source.count(r"\u00"),commas=0))
+                self.assertNotIn("private",repr(plan.largest_initializer_attempt))
+                self.assertIsNone(self.plan(source,len(source)).largest_initializer_attempt)
+
     def test_external_script_can_use_earlier_initializer_savings_once(self):
         prefix = 'var ready=true;'.ljust(191343)
         config = ('var opts={"q":"' + r'\u0026'*347 + '"};').ljust(1011829-len(prefix))

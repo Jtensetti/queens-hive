@@ -290,6 +290,8 @@ def assets(refs, base, page, mode, cafile, *, media, count, size, jar=None, prev
         except (OSError, ValueError, HTTPException) as exc:
             if row is not None:
                 row.update(error=type(exc).__name__,network_phase=network_phase(exc))
+                if media==JS_MEDIA and isinstance(exc,ResponseRejected) and exc.limit_detail:
+                    row["limit"] = exc.limit_detail
                 if media==IMAGES and isinstance(exc,ResponseRejected) and exc.status is not None:
                     row["status"]=exc.status
             return {}

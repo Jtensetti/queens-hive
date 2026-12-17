@@ -328,6 +328,7 @@ class Session:
         self.script_loads = []
         self.script_source_limit = None
         self.initializer_bytes_saved = 0
+        self.largest_initializer_attempt = None
         self.fetch_bytes = 0
         self.fetch_upload_bytes = 0
         self.frame_loads = []
@@ -435,6 +436,7 @@ class Session:
                                     observations=self.script_loads,startup=startup,engine=engine)
         self.script_source_limit = sources.source_limit
         self.initializer_bytes_saved = sources.initializer_bytes_saved
+        self.largest_initializer_attempt = sources.largest_initializer_attempt
         if self.has_csp and not sources:
             self.blocked = True
             self.status = "blocked-csp"

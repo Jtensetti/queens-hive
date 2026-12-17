@@ -23,6 +23,7 @@ class ResponseRejected(ValueError):
     def __init__(self, phase, message, *, status=None):
         super().__init__(message)
         self.phase = phase
+        self.limit_detail = None
         self.status = status if phase=="status" and type(status) is int and 400<=status<=599 else None
 
 
@@ -410,10 +411,20 @@ def fetch(address, mode, cafile=None, *, media_types=("text/html", "text/plain")
             encoding = response.getheader("Content-Encoding", "identity").lower().strip()
             if encoding not in ("identity","gzip","deflate"):
                 raise ResponseRejected("encoding", "Unsupported content encoding.")
+            def extend(required, stage):
+                try:
+                    if _budget is None or (stage=="header" and required>_ceiling):
+                        raise ResponseRejected("file-limit", "Response exceeds the size limit.")
+                    return _budget.grow(max_bytes,_ceiling,required)
+                except ResponseRejected as exc:
+                    if _budget is not None:
+                        # Body probes give a lower bound, never a full length.
+                        exc.limit_detail = dict(stage=stage,encoding=encoding,
+                                                minimum_bytes=required,ceiling=_ceiling)
+                    raise
+
             if response.length is not None and response.length > max_bytes:
-                if _budget is None or response.length>_ceiling:
-                    raise ResponseRejected("file-limit", "Response exceeds the size limit.")
-                max_bytes = _budget.grow(max_bytes,_ceiling,response.length)
+                max_bytes = extend(response.length,"header")
             chunks = bytearray()
             while len(chunks) <= max_bytes:
                 if deadline is not None:
@@ -436,7 +447,7 @@ def fetch(address, mode, cafile=None, *, media_types=("text/html", "text/plain")
                     probe = response.read1(1)
                     if not probe:
                         break
-                    max_bytes = _budget.grow(max_bytes,_ceiling,max_bytes+1)
+                    max_bytes = extend(max_bytes+1,"wire")
                     chunks.extend(probe)
                     continue
                 remaining = max_bytes-len(chunks) + int(_budget is None)
@@ -462,7 +473,7 @@ def fetch(address, mode, cafile=None, *, media_types=("text/html", "text/plain")
                         probe = unpack.decompress(unpack.unconsumed_tail,1)
                         if not probe:
                             break
-                        max_bytes = _budget.grow(max_bytes,_ceiling,max_bytes+1)
+                        max_bytes = extend(max_bytes+1,"decoded")
                         data += probe
                         data += unpack.decompress(unpack.unconsumed_tail,max_bytes-len(data))
                 except zlib.error as exc:
