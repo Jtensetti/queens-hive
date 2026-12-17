@@ -47,6 +47,37 @@ class AudioControls(unittest.TestCase):
             self.assertEqual(self.render(clip.replace("speech.m4a",url)),[])
         self.assertEqual(len(self.render(clip*17)),16)
 
+    def test_script_selects_audio_after_click_without_fetching_or_pretending_to_play(self):
+        markup = """<button>Choose</button><script>
+            const button=document.querySelector("button");
+            button.addEventListener("click",()=>{
+                const sound=document.createElement("audio");
+                if (!(sound instanceof HTMLMediaElement) || !(sound instanceof HTMLAudioElement) ||
+                    sound instanceof HTMLVideoElement) throw 1;
+                if (sound.canPlayType('audio/mp4; codecs="mp4a.40.2"')!=="probably" ||
+                    sound.canPlayType('video/mp4; codecs="avc1.42E01E"')!=="") throw 2;
+                sound.controls=true;
+                sound.muted=true;
+                sound.addEventListener("loadstart",()=>document.title+=sound.currentSrc);
+                sound.src="stale.m4a";
+                sound.setAttribute("src","speech.m4a");
+                document.body.append(sound);
+                if (sound.currentSrc!=="") throw 3;
+                document.title="selected|";
+            });
+        </script>"""
+        reply = Reply(markup,BASE,"text/html","","","",False,())
+        with patch("browser.fetch",return_value=reply), patch("media.fetch") as fetch, \
+                closing(Session(BASE,"compatible",ENGINE)) as session:
+            page = session.render()
+            target, = [r["target"] for r in page["runs"] if r["data"]=="Choose"]
+            selected = session.click(target)
+            fetch.assert_not_called()
+        self.assertEqual((selected["javascript"],selected["scriptErrors"],selected["title"]),
+                         ("active",0,"selected|"+BASE+"speech.m4a"))
+        sound, = [r for r in selected["runs"] if r.get("audioURL")]
+        self.assertEqual((sound["audioURL"],sound["audioMuted"]),(BASE+"speech.m4a",True))
+
     def test_same_origin_binary_audio_and_progress_over_tls(self):
         test_transport.TLS.setUpClass.__func__(type(self))
         body = PREFIX + LAST + b"\xff"

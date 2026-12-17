@@ -187,9 +187,9 @@ class Document(HTMLParser):
                                parent=parent, children=[], path=self.stack.copy()))
         if tag == "input" and value is not None:
             self.form_values[ref] = value
-        if tag == "video" and value is not None:
+        if tag in ("audio", "video") and value is not None:
             if value not in ("muted", "audible"):
-                raise ValueError("Invalid live video state.")
+                raise ValueError("Invalid live media state.")
             self.video_muted[index] = value=="muted"
         if tag == "img" and attrs.get("src") and index not in self.template_content:
             self.images[str(self.stack[-1])] = attrs["src"]
