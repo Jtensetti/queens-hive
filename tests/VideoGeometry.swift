@@ -36,13 +36,17 @@ import CoreGraphics
         run.mediaAspect = nil
         run.mediaHeight = "0%"
         precondition(size(240, poster: CGSize(width: 640, height: 480)) == CGSize(width: 240, height: 180))
-        for height in ["0", "0px"] {
+        // CSS permits a unitless zero in any number spelling. None of these
+        // may fall through to the natural video size and leave a visible box.
+        for height in ["0", "0.0", ".0", "+0", "-0", "0e0", "0px"] {
             run.mediaHeight = height
             precondition(size(204) == .zero)
         }
         run.mediaHeight = "120px"
-        run.mediaWidth = "0%"
-        precondition(size(204) == .zero)
+        for width in ["0", "0.0", ".0", "+0", "-0", "0e0", "0px", "0%"] {
+            run.mediaWidth = width
+            precondition(size(204) == .zero)
+        }
         print("PASS video percentage heights, resize, zoom, poster and explicit zero sizes")
     }
 }

@@ -10,10 +10,13 @@ func mediaWidth(_ value: String?, intrinsic: CGFloat, available: CGFloat, scale:
 
 private func mediaLength(_ value: String?, basis: CGFloat?, scale: CGFloat) -> CGFloat? {
     guard let value else { return nil }
-    if value == "0" { return 0 }
     let percent = value.hasSuffix("%")
-    guard percent || value.hasSuffix("px"),
-          let n = Double(value.dropLast(percent ? 1 : 2)), n.isFinite, n >= 0, n <= 16384 else { return nil }
+    let pixels = value.hasSuffix("px")
+    if !percent && !pixels {
+        guard let n = Double(value), n.isFinite, n == 0 else { return nil }
+        return 0
+    }
+    guard let n = Double(value.dropLast(percent ? 1 : 2)), n.isFinite, n >= 0, n <= 16384 else { return nil }
     // Even 0% needs a definite basis. An unresolved height behaves as auto.
     if percent { return basis.map { CGFloat(n) * ($0 / 100) } }
     return CGFloat(n) * scale
