@@ -4,6 +4,9 @@ import AVFoundation
 // The host has already fetched one file under the tab's connection policy.
 // Never let the system decoder resolve a second URL, playlist or local alias.
 enum LocalMovie {
+    // Keep transport seeks responsive without changing the displayed second.
+    static let seekTolerance = CMTime(seconds: 0.05, preferredTimescale: 600)
+
     static func temporaryFile(_ file: URL) -> Bool {
         guard file.isFileURL, file.host == nil || file.host == "",
               file.pathExtension.lowercased() == "mp4",
@@ -678,8 +681,9 @@ final class VideoPlayerController: NSObject, NSWindowDelegate {
         // A superseded seek can finish after the next keypress, even at the same target.
         let id = UUID()
         pendingSeek = (id, time)
-        player.seek(to: CMTime(seconds: time, preferredTimescale: 600), toleranceBefore: .zero,
-                    toleranceAfter: .zero) { [weak self] _ in
+        player.seek(to: CMTime(seconds: time, preferredTimescale: 600),
+                    toleranceBefore: LocalMovie.seekTolerance,
+                    toleranceAfter: LocalMovie.seekTolerance) { [weak self] _ in
             DispatchQueue.main.async { [weak self] in
                 if self?.pendingSeek?.id == id { self?.pendingSeek = nil }
             }

@@ -142,6 +142,7 @@ struct VideoSmoke {
         precondition(LocalMovie.target(.nan, duration: 10) == nil)
         precondition(LocalMovie.target(1, duration: .infinity) == nil)
         precondition(LocalMovie.clock(3661.9) == "1:01:01")
+        precondition(LocalMovie.seekTolerance.seconds > 0 && LocalMovie.seekTolerance.seconds <= 0.1)
         print("PASS local MP4 policy, reference restrictions and seek bounds")
         if CommandLine.arguments.contains("--headless") { return }
 
