@@ -713,8 +713,9 @@ final class Canvas: NSView, NSTextFieldDelegate {
                     if !action.isEmpty { regions.append((action,box)) }
                     plain += r.data + "\n"; y += h + 7 * scale
                 } else if imageLinks.contains(index) {
-                    let w = min(180*scale,mediaWidth(r.mediaWidth,intrinsic:180,available:measure,scale:scale))
-                    guard w >= 28*scale else { continue }
+                    let requested = mediaWidth(r.mediaWidth,intrinsic:180,available:measure,scale:scale)
+                    guard requested > 0 else { continue }
+                    let w = min(measure,180*scale,max(44*scale,requested))
                     flush()
                     let box = CGRect(x:margin,y:y,width:w,height:44*scale)
                     imageBoxes[index] = box

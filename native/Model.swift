@@ -310,6 +310,7 @@ final class Tab {
             .sorted { a,b in a.value.minY == b.value.minY ? a.key < b.key : a.value.minY < b.value.minY }
         guard let first = visible.first else { return }
         // Only positions cross the process boundary. The link hash stays in this tab.
+        if imageViews.count >= 32, let oldest = imageViews.keys.min() { imageViews[oldest] = nil }
         imageViews[index] = ImageViewport(indices:visible.prefix(20).map { $0.key },
             link:page.runs[first.key].href.hashValue, top:(first.value.minY - viewport.minY) / zoom)
     }

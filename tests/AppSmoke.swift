@@ -54,6 +54,7 @@ final class Probe {
     private var watchTime: Double?
     private weak var watchItem: AVPlayerItem?
     private var watchViaCard = false
+    private var missingPlayer = false
     private var watchProof = false
     private var watchAudio = false
 
@@ -659,6 +660,20 @@ final class Probe {
         guard !openLink(), let bitmapBox = preview.linkBounds(for:image,below:0),
               bitmapBox.height == 180, preview.imageBoxes[0] == bitmapBox else { fail("Stale missing image") }
         print("PASS missing thumbnail, keyboard, accessibility and bitmap replacement")
+        var icon = image
+        icon.mediaWidth = "16px"
+        preview.show([icon],images:[:],scale:1)
+        guard let iconBox = preview.imageBoxes[0], iconBox.width == 44, iconBox.height == 44 else {
+            fail("Missing narrow thumbnail target")
+        }
+        followed.removeAll()
+        tap(iconBox.midX,iconBox.midY)
+        guard followed == [image.href] else { fail("Narrow thumbnail click") }
+        icon.mediaWidth = "0"
+        preview.show([icon],images:[:],scale:1)
+        guard preview.imageBoxes.isEmpty, preview.linkBounds(for:icon,below:0) == nil else {
+            fail("Zero-width image became actionable")
+        }
         let separate = frames[16].runs
         preview.show(separate,images:[:],scale:1)
         guard let still = separate.first(where:{ $0.kind=="image" }),
@@ -1444,7 +1459,13 @@ final class Probe {
             }
             let players = page.runs.filter { $0.videoURL != nil }
             print("MEDIA watch controls \(players.count), size limit \(page.scriptSizeLimit ?? "none")")
-            guard players.count == 1, let box = canvas.posterBounds, !box.isEmpty else { exit(firstCard ? 24 : 0) }
+            guard players.count == 1, let box = canvas.posterBounds, !box.isEmpty else {
+                guard watchViaCard else { exit(firstCard ? 24 : 0) }
+                missingPlayer = true
+                click("Bakåt")
+                step = 104
+                break
+            }
             movieStep = .playing
             canvas.scrollToVisible(box)
             hit(box)
@@ -1505,6 +1526,11 @@ final class Probe {
                     fail("Watch Back lost the result position")
                 }
                 print("MEDIA watch result restored")
+            }
+            if missingPlayer {
+                if firstCard { exit(31) }
+                print("MEDIA watch no single player, Back restored")
+                exit(0)
             }
             if firstCard {
                 // Only these two flags cross the guest process boundary.
