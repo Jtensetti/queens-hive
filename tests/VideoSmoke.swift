@@ -225,6 +225,19 @@ struct VideoSmoke {
         precondition(repeatButton.toolTip == "Pausa", "Replay control did not update synchronously")
         key(49)
         precondition(repeatButton.toolTip == "Spela", "Pause control did not update synchronously")
+        key(49)
+        wait("Replay never advanced") { initialPlayer.rate > 0 && timeline.doubleValue > 0 && timeline.doubleValue < 5 }
+        key(119)
+        precondition(initialPlayer.rate == 0 && timeline.doubleValue == 25)
+        precondition(repeatButton.accessibilityLabel() == "Spela igen")
+        precondition(timeline.accessibilityValueDescription() == "0:25 / 0:25")
+        key(49)
+        precondition(repeatButton.toolTip == "Pausa" && timeline.doubleValue == 0)
+        wait("Immediate replay after End failed") {
+            initialPlayer.rate > 0 && timeline.doubleValue > 0 && timeline.doubleValue < 5 &&
+                abs(initialPlayer.currentTime().seconds - timeline.doubleValue) < 0.3
+        }
+        print("PASS End during playback, immediate replay and accessible end position")
         key(53)
         precondition(controller.window == nil && !fm.fileExists(atPath: file.path))
         controller.present(file: invalid, from: source)
@@ -283,6 +296,7 @@ struct VideoSmoke {
         precondition(!controller.handleInlineKey(event(49,in:source)) && player.rate > 0)
         precondition(!controller.handleInlineKey(event(125,in:source)) && player.volume == 1)
         precondition(!controller.handleInlineKey(event(23,in:source,text:"5")))
+        precondition(!controller.handleInlineKey(event(119,in:source)) && player.rate > 0)
         precondition(source.makeFirstResponder(surface))
         precondition(controller.handleInlineKey(event(49,in:source)))
         wait("Embedded pause") { player.rate == 0 && controls.arrangedSubviews.contains { $0.toolTip == "Spela" } }
@@ -353,6 +367,15 @@ struct VideoSmoke {
         precondition(timeline.doubleValue == 12.5 && label.stringValue.hasPrefix("0:12"))
         precondition(timeline.accessibilityValueDescription() == "0:12 / 0:25")
         waitForSeek("Embedded half seek", player, 12.5)
+        precondition(player.rate == 0 && player.isMuted == muted)
+        precondition(!controller.handleInlineKey(event(115,in:source,flags:.command)))
+        precondition(!controller.handleInlineKey(event(119,in:source,flags:.shift)))
+        precondition(timeline.doubleValue == 12.5 && timeline.accessibilityHelp()?.contains("Home") == true)
+        precondition(controller.handleInlineKey(event(119,in:source)))
+        precondition(repeatButton.toolTip == "Spela igen" && label.stringValue.hasPrefix("0:25"))
+        precondition(controller.handleInlineKey(event(115,in:source)))
+        precondition(repeatButton.toolTip == "Spela" && label.stringValue.hasPrefix("0:00"))
+        waitForSeek("Embedded Home after End", player, 0)
         precondition(player.rate == 0 && player.isMuted == muted)
         precondition(controller.handleInlineKey(event(3,in:source)))
         guard let again = controller.window else { fatalError("Fullscreen shortcut") }

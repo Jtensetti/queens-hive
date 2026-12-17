@@ -174,7 +174,7 @@ final class VideoPlayerController: NSObject, NSWindowDelegate {
         timeline.isContinuous = false
         timeline.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
         timeline.setAccessibilityLabel("Spola i videon")
-        timeline.toolTip = "Spola med ← och →. Tryck 0–9 för att gå till 0–90 %."
+        timeline.toolTip = "Spola 10 sekunder med ← och →. Tryck 0–9 för 0–90 %, Home för början eller End för slutet."
         timeline.setAccessibilityHelp(timeline.toolTip)
         volume.identifier = NSUserInterfaceItemIdentifier("QueenHiveVolume")
         volume.isContinuous = true
@@ -505,6 +505,11 @@ final class VideoPlayerController: NSObject, NSWindowDelegate {
             if !event.isARepeat { toggleScreen() }
         case 49 where !(surface.window?.firstResponder is NSButton):
             if !event.isARepeat { toggle() }
+        case 115, 119:
+            guard !event.modifierFlags.contains(.shift), surface.window?.firstResponder !== volume,
+                  let item = player.currentItem, item.status == .readyToPlay,
+                  item.duration.seconds.isFinite, item.duration.seconds > 0 else { return false }
+            if !event.isARepeat { seek(event.keyCode == 115 ? 0 : item.duration.seconds) }
         case 123, 124:
             if surface.window?.firstResponder === volume { return false }
             if event.keyCode == 123 { back() } else { forwardTen() }
@@ -578,6 +583,8 @@ final class VideoPlayerController: NSObject, NSWindowDelegate {
         guard let item = player.currentItem, let time = LocalMovie.target(seconds, duration: item.duration.seconds) else { return }
         volumeUntil = 0
         finished = time >= item.duration.seconds
+        // Replay can be pressed before AVPlayer completes the seek to the end.
+        if finished { player.pause() }
         // A superseded seek can finish after the next keypress, even at the same target.
         let id = UUID()
         pendingSeek = (id, time)
