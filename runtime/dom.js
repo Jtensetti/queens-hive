@@ -103,13 +103,20 @@
     }
     const errorClass=globalThis.__qhErrorClass;
     delete globalThis.__qhErrorClass;
-    let firstCallbackError;
-    function callbackFailed(phase,error) {
+    // Only the last single-node lookup in this listener, never a selector,
+    // ID or node. It need not be the receiver that caused the exception.
+    let firstCallbackError, lastLookup;
+    function observeLookup(kind,node) {
+        if (lastLookup!==undefined) lastLookup=kind+(node===null ? "-miss" : "-hit");
+        return node;
+    }
+    function callbackFailed(phase,error,lookup) {
         listenerErrors++;
         if (firstCallbackError) return;
         firstCallbackError=wireRecord();
         firstCallbackError.phase=phase;
         firstCallbackError.cause=errorClass ? errorClass(error,firstCallbackError) : "other";
+        if (lookup && firstCallbackError.cause==="null-receiver") firstCallbackError.lastLookup=lookup;
     }
     function eventPhase(type) {
         switch(type) {
@@ -870,18 +877,24 @@
                 for (const row of [...group]) {
                     if (row.removed || row.capture !== capture) continue;
                     if (row.once) removeListener(group,row);
+                    const previous=lastLookup;
+                    lastLookup="";
                     try {
                         const fn=row.fn;
                         if (typeof fn === "function") primordialApply(fn,n,[event]);
                         else primordialApply(fn.handleEvent,fn,[event]);
-                    } catch (error) { callbackFailed(eventPhase(type),error); }
+                    } catch (error) { callbackFailed(eventPhase(type),error,lastLookup); }
+                    finally { lastLookup=previous; }
                     if (event.immediate) return;
                 }
                 if (!capture) {
+                    const previous=lastLookup;
+                    lastLookup="";
                     try {
                         const handler = n["on" + type];
                         if (typeof handler === "function" && primordialApply(handler,n,[event]) === false) event.preventDefault();
-                    } catch (error) { callbackFailed(eventPhase(type),error); }
+                    } catch (error) { callbackFailed(eventPhase(type),error,lastLookup); }
+                    finally { lastLookup=previous; }
                 }
             }
             beginDispatch(event,active);
@@ -1483,7 +1496,7 @@
             childBatch(this,null,null,()=>{ for (const c of this.childNodes) c.remove(); this.append(...items); });
         }
         querySelectorAll(selector) { return select(this,selector,false); }
-        querySelector(selector) { return select(this,selector,true); }
+        querySelector(selector) { return observeLookup("selector",select(this,selector,true)); }
         getElementsByTagName(tag) {
             const name=String(tag).replace(/[A-Z]/g,c=>c.toLowerCase());
             return liveDescendants(this,n=>name==="*" || n.localName===name);
@@ -2753,8 +2766,8 @@
         constructor() { super(11); }
         getElementById(id) {
             id=String(id);
-            if (id) for (const n of walk(this)) if (n.id === id) return n;
-            return null;
+            if (id) for (const n of walk(this)) if (n.id === id) return observeLookup("id",n);
+            return observeLookup("id",null);
         }
     }
     const docToken=Symbol();
@@ -2821,15 +2834,15 @@
         getElementById(id) {
             id=typeof id==="string" ? id : String(id);
             if (this!==document) {
-                if (id) for (const n of walk(this)) if (n.id===id) return n;
-                return null;
+                if (id) for (const n of walk(this)) if (n.id===id) return observeLookup("id",n);
+                return observeLookup("id",null);
             }
             const hit=ids.get(id);
-            if (hit!==null) return hit ?? null;
+            if (hit!==null) return observeLookup("id",hit ?? null);
             const group=duplicates.get(id);
             // Duplicate IDs resolve in document order, including after a move.
-            for (const n of walk(this)) if (group.has(n)) return n;
-            return null;
+            for (const n of walk(this)) if (group.has(n)) return observeLookup("id",n);
+            return observeLookup("id",null);
         }
         createDocumentFragment() { const n=new DocumentFragment(); state(n).owner=this; return n; }
         createTreeWalker(root,whatToShow=NodeFilter.SHOW_ALL,filter=null) {

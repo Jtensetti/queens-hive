@@ -67,6 +67,28 @@ class CallbackDispatch(TestCase):
                                  dict(phase="dom-ready",cause="null-receiver",access=access,operation=group))
                 self.assertNotIn("privateName",repr(result))
 
+    def test_lookup_context_is_local_to_one_listener(self):
+        for expression,expected in [
+                ('document.getElementById("privateName")',"id-miss"),
+                ('document.querySelector(".privateName")',"selector-miss"),
+                ('(document.querySelector("body"),null)',"selector-hit"),
+                ('null',None)]:
+            html = """<html><body><script>
+                document.addEventListener("DOMContentLoaded",()=>document.getElementById("privateName"));
+                document.addEventListener("nested",()=>document.querySelector("body"));
+                document.addEventListener("DOMContentLoaded",()=>{
+                    const node=EXPR;
+                    document.dispatchEvent(new Event("nested"));
+                    node.addEventListener("privateName",()=>{});
+                });
+                </script></body></html>""".replace("EXPR",expression)
+            with self.subTest(expression=expression), patch("browser.fetch",return_value=Reply(html,SITE,"text/html","","","")):
+                result=media_entry(SITE)
+                error=result["first_callback_error"]
+                self.assertEqual(error["operation"],"events")
+                self.assertEqual(error.get("last_lookup"),expected)
+                self.assertNotIn("privateName",repr(result))
+
     def test_custom_event_and_exception_properties_remain_private(self):
         html = """<script>
             if ("__qhErrorClass" in globalThis) throw Error();

@@ -1313,6 +1313,9 @@ class Session:
                     "URIError","not-callable","not-constructor","null-receiver","undefined-receiver","read-only","other")):
             self.first_callback_error = dict(phase=detail["phase"],cause=detail["cause"],
                                              **receiver_operation(detail))
+            if (detail["cause"]=="null-receiver" and
+                    detail.get("lastLookup") in ("id-hit","id-miss","selector-hit","selector-miss")):
+                self.first_callback_error["last_lookup"] = detail["lastLookup"]
 
     def close(self):
         child, self.child_frame = self.child_frame, None
