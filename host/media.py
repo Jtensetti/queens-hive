@@ -1,6 +1,8 @@
 """User-initiated same-origin MP4 downloads. Never give AVFoundation a web URL."""
 import json
+from pathlib import Path
 import re
+import struct
 import subprocess
 import sys
 import time
@@ -251,21 +253,59 @@ def _priority_indices(tree, engine, hints, visible):
     return None
 
 
-def download(address, url, mode, cafile=None):
+def _check_mp4(data, length):
+    if len(data)<16 or data[4:8]!=b"ftyp" or not 16<=int.from_bytes(data[:4],"big")<=length:
+        raise ValueError("Not an MP4 file")
+
+
+class MovieWriter:
+    """Write once to the private file. Announce only flushed fast-start prefixes."""
+    def __init__(self, engine, output, progress):
+        self.engine, self.output, self.progress = engine, output, progress
+        self.prefix = bytearray()
+        self.written = self.announced = 0
+        self.ready = None
+
+    def __call__(self, length, part):
+        self.written += len(part)
+        if self.ready is None:
+            self.prefix.extend(part[:256-len(self.prefix)])
+            if len(self.prefix) == min(length,256):
+                _check_mp4(self.prefix,length)
+                self.ready = 0
+                if length > 65536:
+                    end = _command(self.engine,"mp4-start",dict(length=length,prefix=list(self.prefix)))
+                    if type(end) is int and 0 < end < length:
+                        self.ready = end
+        self.output.write(part)
+        if self.ready and self.ready <= self.written < length and self.written-self.announced >= 65536:
+            self.output.flush()
+            self.progress.write(struct.pack(">II",length,self.written))
+            self.progress.flush()
+            self.announced = self.written
+
+
+def download(address, url, mode, cafile=None, *, stream=None):
     site = origin(address)
     if origin(url)!=site:
         raise ValueError("Video origin mismatch")
     reply = fetch(url,mode,cafile,within=site,media_types=("video/mp4",),
-                  max_bytes=MAX_VIDEO,deadline=time.monotonic()+35)
+                  max_bytes=MAX_VIDEO,deadline=time.monotonic()+35,_body_sink=stream)
+    if stream is not None and stream.written:
+        return b""
     data = reply.body
-    if reply.status != 200 or len(data)<16 or data[4:8]!=b"ftyp" or not 16<=int.from_bytes(data[:4],"big")<=len(data):
+    if reply.status != 200:
         raise ValueError("Not an MP4 file")
+    _check_mp4(data,len(data))
     return data
 
 
 if __name__=="__main__":
     try:
         job = json.loads(sys.stdin.buffer.readline(65536))
-        sys.stdout.buffer.write(download(job["page"],job["url"],job["mode"]))
+        writer = MovieWriter(Path(__file__).resolve().parents[1]/"hive-commands",
+                             sys.stdout.buffer,sys.stderr.buffer) if job.get("progressive") else None
+        sys.stdout.buffer.write(download(job["page"],job["url"],job["mode"],stream=writer))
+        sys.stdout.buffer.flush()
     except Exception:
         sys.exit(1)

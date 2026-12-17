@@ -10,9 +10,11 @@ private enum MediaProof {
         return list.split(separator:",").contains { $0 == digest }
     }
 
-    static func reviewed(_ item: AVPlayerItem) -> Bool {
+    @MainActor static func reviewed(_ item: AVPlayerItem) -> Bool {
         guard let list = ProcessInfo.processInfo.environment["QH_REVIEWED_MEDIA_SHA256"], !list.isEmpty,
-              let url = (item.asset as? AVURLAsset)?.url, LocalMovie.temporaryFile(url),
+              let asset = item.asset as? AVURLAsset,
+              let url = asset.url.isFileURL ? asset.url : (NSApp.delegate as? Browser)?.completedMovie(for:item),
+              LocalMovie.temporaryFile(url),
               let data = try? Data(contentsOf:url,options:.mappedIfSafe) else { return false }
         return approved(data,by:list)
     }

@@ -318,8 +318,10 @@ class MediaEntry(unittest.TestCase):
                         return dict(controls=1,playback_verified=False)
                     with patch("real_sites.media_entry",side_effect=visit):
                         rows=media_probes()
-                    self.assertEqual(len(calls),2 if changes else 3)
-                    self.assertEqual(calls[-1],("https://www.pornhub.com/",{"first_card":False}))
+                    self.assertEqual(len(calls),3 if changes else 4)
+                    self.assertEqual(calls[-2],("https://www.pornhub.com/",{"first_card":False}))
+                    self.assertEqual(calls[-1],("https://open.spotify.com/",{}))
+                    self.assertIn("spotify",rows)
                     self.assertNotIn("watch_control",rows["youtube"]["site_results"])
                     if changes:
                         self.assertNotIn("watch_control",rows["youtube"])
@@ -411,10 +413,16 @@ class MediaEntry(unittest.TestCase):
     def test_only_aggregate_data_survives(self):
         from real_sites import media_entry
         url="https://example.test/"
-        body='<title>private</title><p>private</p><video src="private.mp4"></video>'
+        body=('''<title>private</title><p>private</p><video src="private.mp4"></video>
+                 <audio src="private.mp3"></audio><audio><source src="second-private.mp3"></audio>''')
         with patch("browser.fetch",return_value=Reply(body,url,"text/html","","","")), patch("media.fetch") as film:
             row=media_entry(url)
             self.assertEqual((row["videos"],row["controls"],row["playback_verified"]),(1,1,False))
+            self.assertEqual(row["audios"],2)
+            self.assertEqual(row["audio_sources"],dict(
+                direct=dict(missing=1,same_origin=1,cross_origin=0,data=0,invalid=0),
+                children=dict(missing=0,same_origin=1,cross_origin=0,data=0,invalid=0),
+                click_listeners=0))
             self.assertNotIn("private",str(row))
             film.assert_not_called()
         with patch("browser.fetch",side_effect=TimeoutError("private")):

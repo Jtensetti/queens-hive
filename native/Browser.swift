@@ -1,4 +1,7 @@
 import AppKit
+#if QH_SMOKE
+import AVFoundation
+#endif
 
 private func symbolButton(_ symbol: String, _ label: String, _ target: AnyObject, _ action: Selector) -> NSButton {
     let b = NSButton(image: NSImage(systemSymbolName: symbol, accessibilityDescription: label) ?? NSImage(),
@@ -539,6 +542,7 @@ final class Browser: NSObject, NSApplicationDelegate, NSWindowDelegate, NSTextFi
     // A scroll request is consumed once. A later resize can replace the
     // frame, so observe it at delivery rather than retaining it in Page.
     var isGuest: Bool { spaces.id == "guest" }
+    func completedMovie(for item: AVPlayerItem) -> URL? { movie.completedFile(for:item) }
     var observeScroll: ((Double)->Void)?
     var interceptSiteSearch: ((String)->Void)?
     var offlineSitePages: [Page]?
@@ -982,8 +986,9 @@ final class Browser: NSObject, NSApplicationDelegate, NSWindowDelegate, NSTextFi
         pageNotice.stringValue = "Hämtar video…  Esc för att avbryta"
         pageNotice.toolTip = pageNotice.stringValue
         pageNotice.isHidden = false
-        mediaDownload.start(page:page,url:url,mode:current.mode,resources:dir) { [weak self,weak current] file in
+        mediaDownload.start(page:page,url:url,mode:current.mode,resources:dir) { [weak self,weak current] file,stream in
             guard let self, let current, self.tab === current, current.sequence == generation else {
+                stream?.onCancel?()
                 if let file { try? FileManager.default.removeItem(at:file) }
                 return
             }
@@ -998,17 +1003,18 @@ final class Browser: NSObject, NSApplicationDelegate, NSWindowDelegate, NSTextFi
                 guard current.address == page,
                       let control = current.page?.runs.first(where: { $0.node == node && $0.videoURL == url }),
                       let box = self.canvas.videoFrame(node:node,url:url) else {
+                    stream?.onCancel?()
                     try? FileManager.default.removeItem(at:file)
                     self.videoTarget = nil
                     return
                 }
                 muted = control.videoMuted == true
                 if box.width >= 260 && box.height >= 146 {
-                    self.movie.present(file:file,from:self.window,inlineIn:self.canvas,frame:box,muted:muted)
+                    self.movie.present(file:file,from:self.window,inlineIn:self.canvas,frame:box,muted:muted,progressive:stream)
                     return
                 }
             }
-            self.movie.present(file:file,from:self.window,muted:muted)
+            self.movie.present(file:file,from:self.window,muted:muted,progressive:stream)
         }
     }
 

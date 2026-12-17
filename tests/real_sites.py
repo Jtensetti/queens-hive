@@ -581,6 +581,17 @@ def video_sources(session):
                                     if tag=="video" and i not in tree.inactive and i not in tree.template_content))
 
 
+def audio_sources(session):
+    """Count audio source placement without retaining addresses or media."""
+    tree=session.tree
+    direct=[attrs for _,tag,attrs,_ in tree.dom if tag=="audio"]
+    children=[tree.dom[j][2] for i,(_,tag,_,_) in enumerate(tree.dom) if tag=="audio"
+              for j in tree.nodes[i]["children"] if tree.dom[j][1]=="source"]
+    return dict(direct=source_counts(session,direct),children=source_counts(session,children),
+                click_listeners=sum(tree.nodes[i]["listener"] for i,(_,tag,_,_) in enumerate(tree.dom)
+                                    if tag=="audio" and i not in tree.inactive and i not in tree.template_content))
+
+
 def first_card_probe(page, row):
     # Independent engine diagnostic. Only the Mac test exercises the actual hit.
     home="https://www.pornhub.com/"
@@ -658,6 +669,7 @@ def media_entry(url, *, sample=None, first_card=False):
                     missing_linked_images=sum(r["kind"]=="image" and bool(r["href"])
                                               and r["image"] not in page["images"] for r in page["runs"]),
                     videos=sum(t=="video" for _,t,_,_ in dom),video_sources=video_sources(session),
+                    audios=sum(t=="audio" for _,t,_,_ in dom),audio_sources=audio_sources(session),
                     posters=sum(t=="video" and bool(a.get("poster")) for _,t,a,_ in dom),
                     controls=sum(bool(r.get("videoURL")) for r in page["runs"]),
                     playback_verified=False)
@@ -688,7 +700,8 @@ def media_probes(*, first_card=False):
            for r in (entry,results)):
         entry["watch_control"] = media_entry("https://www.youtube.com/watch?v=aqz-KE-bpKQ")
     private=media_entry("https://www.pornhub.com/",first_card=first_card)
-    return {"youtube":entry,"pornhub":private}
+    spotify=media_entry("https://open.spotify.com/")
+    return {"youtube":entry,"pornhub":private,"spotify":spotify}
 
 
 def probe_sites(sites):
@@ -711,7 +724,7 @@ if __name__=="__main__":
     parser.add_argument("--report",type=Path)
     parser.add_argument("--tab-flows",action="store_true",
                         help="Also verify scripted heading links and test from home with a fresh cookie jar per town")
-    parser.add_argument("--media-entry",action="store_true",help="Check video service entry pages without clicking")
+    parser.add_argument("--media-entry",action="store_true",help="Check media service entry pages without clicking")
     args = parser.parse_args()
     results = probe_sites(SITES)
     observe = partial(search_probe, structured=args.tab_flows)
@@ -735,7 +748,7 @@ if __name__=="__main__":
     message=(json.loads(Path(event).read_text()).get("head_commit") or {}).get("message","") if event else ""
     if args.media_entry or "[media-probe]" in message:
         report["media_entry"] = media_probes(first_card="[media-probe]" in message and "[media-first]" in message)
-        print("Video entry counts",report["media_entry"],flush=True)
+        print("Media entry counts",report["media_entry"],flush=True)
     if args.report:
         args.report.write_text(json.dumps(report,indent=2,ensure_ascii=False)+"\n")
     for row in results:

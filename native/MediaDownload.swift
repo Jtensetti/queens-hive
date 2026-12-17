@@ -5,44 +5,51 @@ import Darwin
 final class MediaDownload {
     private var child: Process?
     private var file: URL?
-    var pending: Bool { child != nil }
+    private var progressive: ProgressiveMovie?
+    var pending: Bool { child != nil && progressive == nil }
 
     func cancel() {
         let task = child
         child = nil
+        progressive = nil
         if let task, task.isRunning { task.terminate() }
         if let file { try? FileManager.default.removeItem(at:file) }
         file = nil
     }
 
     func start(page: String, url: String, mode: Policy, resources: URL,
-               completion: @escaping (URL?) -> Void) {
+               completion: @escaping (URL?, ProgressiveMovie?) -> Void) {
         cancel()
-        guard let data = try? JSONSerialization.data(withJSONObject:["page":page,"url":url,"mode":mode.rawValue]),
-              data.count < 65536 else { completion(nil); return }
+        guard let data = try? JSONSerialization.data(withJSONObject:["page":page,"url":url,"mode":mode.rawValue,
+                                                                    "progressive":true]),
+              data.count < 65536 else { completion(nil,nil); return }
         var path = FileManager.default.temporaryDirectory.appendingPathComponent("QueensHive-XXXXXXXX.mp4").path.utf8CString
         let fd = path.withUnsafeMutableBufferPointer { mkstemps($0.baseAddress!,4) }
-        guard fd >= 0 else { completion(nil); return }
+        guard fd >= 0 else { completion(nil,nil); return }
         let output = FileHandle(fileDescriptor:fd,closeOnDealloc:true)
         defer { try? output.close() }
         let target = URL(fileURLWithPath:path.withUnsafeBufferPointer { String(cString:$0.baseAddress!) })
         file = target
-        let process = Process(), pipe = Pipe()
+        let process = Process(), pipe = Pipe(), progress = Pipe()
         process.executableURL = resources.appendingPathComponent("python/bin/python3.15")
         process.arguments = ["-E","-s","-B",resources.appendingPathComponent("host/media.py").path]
         process.standardOutput = output
+        process.standardError = progress
         process.standardInput = pipe
         _ = fcntl(pipe.fileHandleForWriting.fileDescriptor,F_SETNOSIGPIPE,1)
         process.terminationHandler = { [weak self] task in
             DispatchQueue.main.async {
                 guard let self, self.child === task else { return }
                 self.child = nil
-                if task.terminationStatus == 0 {
+                if let movie = self.progressive {
+                    self.progressive = nil
+                    movie.finish(success:task.terminationStatus == 0)
+                } else if task.terminationStatus == 0 {
                     self.file = nil
-                    completion(target)
+                    completion(target,nil)
                 } else {
                     self.cancel()
-                    completion(nil)
+                    completion(nil,nil)
                 }
             }
         }
@@ -51,17 +58,42 @@ final class MediaDownload {
             try process.run()
         } catch {
             cancel()
-            completion(nil)
+            completion(nil,nil)
             return
         }
         DispatchQueue.global(qos:.userInitiated).async {
             try? pipe.fileHandleForWriting.write(contentsOf:data)
             try? pipe.fileHandleForWriting.close()
+            // A record carries the declared length and the flushed prefix, in network order.
+            let reader = progress.fileHandleForReading
+            while true {
+                let record = reader.readData(ofLength:8)
+                guard record.count == 8 else { break }
+                let length = record.prefix(4).reduce(0) { ($0 << 8) | Int($1) }
+                let count = record.suffix(4).reduce(0) { ($0 << 8) | Int($1) }
+                guard count >= 65536, count < length, length <= 32*1024*1024 else { continue }
+                DispatchQueue.main.async { [weak self,weak process] in
+                    guard let self, let process, self.child === process else { return }
+                    if let movie = self.progressive {
+                        movie.advance(to:count)
+                    } else if let movie = ProgressiveMovie(file:target,length:length) {
+                        self.file = nil
+                        self.progressive = movie
+                        movie.onCancel = { [weak self,weak process] in
+                            if let process, self?.child === process { self?.cancel() }
+                        }
+                        movie.advance(to:count)
+                        completion(target,movie)
+                    }
+                }
+            }
         }
         DispatchQueue.main.asyncAfter(deadline:.now()+40) { [weak self,weak process] in
             guard let self, let process, self.child === process else { return }
+            let movie = self.progressive
             self.cancel()
-            completion(nil)
+            if let movie { movie.finish(success:false) }
+            else { completion(nil,nil) }
         }
     }
 }

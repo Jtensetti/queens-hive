@@ -16,20 +16,24 @@ enum LocalMovie {
         return file.resolvingSymlinksInPath().pathComponents.starts(with: root)
     }
 
-    static func asset(_ file: URL) -> AVURLAsset? {
-        guard #available(macOS 14, *), temporaryFile(file),
-              let input = try? FileHandle(forReadingFrom: file) else { return nil }
-        defer { try? input.close() }
-        guard let header = try? input.read(upToCount: 12), header.count == 12,
-              header[4..<8].elementsEqual("ftyp".utf8) else { return nil }
-        return AVURLAsset(url: file, options: [
+    static func options() -> [String: Any] {
+        [
             AVURLAssetOverrideMIMETypeKey: "video/mp4",
             AVURLAssetReferenceRestrictionsKey: AVAssetReferenceRestrictions.forbidAll.rawValue,
             AVURLAssetShouldSupportAliasDataReferencesKey: false,
             AVURLAssetAllowsCellularAccessKey: false,
             AVURLAssetAllowsConstrainedNetworkAccessKey: false,
             AVURLAssetAllowsExpensiveNetworkAccessKey: false
-        ])
+        ]
+    }
+
+    static func asset(_ file: URL) -> AVURLAsset? {
+        guard #available(macOS 14, *), temporaryFile(file),
+              let input = try? FileHandle(forReadingFrom: file) else { return nil }
+        defer { try? input.close() }
+        guard let header = try? input.read(upToCount: 12), header.count == 12,
+              header[4..<8].elementsEqual("ftyp".utf8) else { return nil }
+        return AVURLAsset(url: file, options: options())
     }
 
     static func target(_ seconds: Double, duration: Double) -> Double? {
@@ -43,6 +47,171 @@ enum LocalMovie {
         if t >= 3600 { return String(format: "%d:%02d:%02d", t / 3600, t / 60 % 60, t % 60) }
         return String(format: "%d:%02d", t / 60, t % 60)
     }
+}
+
+final class ProgressiveMovie: NSObject, AVAssetResourceLoaderDelegate {
+    private let file: URL
+    private let handle: FileHandle
+    private let resourceURL = URL(string: "qh-progressive://\(UUID().uuidString)/movie.mp4")!
+    private let length: Int64
+    private var available: Int64
+    private var outcome: Bool?
+    private var requests = [AVAssetResourceLoadingRequest]()
+    var onCancel: (() -> Void)?
+    fileprivate var onFailure: (() -> Void)?
+    private(set) lazy var asset: AVURLAsset = {
+        let value = AVURLAsset(url: resourceURL, options: LocalMovie.options())
+        value.resourceLoader.setDelegate(self, queue: .main)
+        return value
+    }()
+
+    init?(file: URL, length: Int) {
+        guard length >= 12, LocalMovie.temporaryFile(file),
+              let attributes = try? FileManager.default.attributesOfItem(atPath: file.path),
+              let permissions = (attributes[.posixPermissions] as? NSNumber)?.intValue,
+              (permissions & 0o777) == 0o600,
+              let input = try? FileHandle(forReadingFrom: file),
+              let size = try? input.seekToEnd(), size >= 12, size <= UInt64(length),
+              (try? input.seek(toOffset: 0)) != nil,
+              let header = try? input.read(upToCount: 12), header.count == 12,
+              header[4..<8].elementsEqual("ftyp".utf8) else { return nil }
+        self.file = file
+        handle = input
+        self.length = Int64(length)
+        available = 0
+        super.init()
+    }
+
+    deinit { try? handle.close() }
+
+    func advance(to count: Int) {
+        dispatchPrecondition(condition: .onQueue(.main))
+        guard outcome == nil else { return }
+        guard Int64(count) >= available, Int64(count) <= length,
+              let size = try? handle.seekToEnd(), size >= UInt64(count) else {
+            complete(success: false, report: true)
+            return
+        }
+        available = Int64(count)
+        drain()
+    }
+
+    func finish(success: Bool) {
+        dispatchPrecondition(condition: .onQueue(.main))
+        complete(success: success, report: true)
+    }
+
+    var completedFile: URL? { outcome == true ? file : nil }
+
+    func completedFile(for candidate: AVAsset) -> URL? {
+        candidate === asset ? completedFile : nil
+    }
+
+    fileprivate func matches(_ candidate: URL) -> Bool { candidate == file }
+    fileprivate func cancel() { complete(success: false, report: false) }
+
+    func resourceLoader(_ resourceLoader: AVAssetResourceLoader,
+                        shouldWaitForLoadingOfRequestedResource request: AVAssetResourceLoadingRequest) -> Bool {
+        dispatchPrecondition(condition: .onQueue(.main))
+        guard request.request.url == resourceURL, outcome != false else {
+            request.finishLoading(with: error())
+            return false
+        }
+        requests.append(request)
+        drain()
+        return true
+    }
+
+    func resourceLoader(_ resourceLoader: AVAssetResourceLoader,
+                        didCancel request: AVAssetResourceLoadingRequest) {
+        dispatchPrecondition(condition: .onQueue(.main))
+        requests.removeAll { $0 === request }
+    }
+
+    private func complete(success: Bool, report: Bool) {
+        guard outcome == nil else { return }
+        guard success else {
+            abort(report: report)
+            return
+        }
+        guard let size = try? handle.seekToEnd(), size == UInt64(length) else {
+            abort(report: report)
+            return
+        }
+        available = length
+        outcome = true
+        drain()
+    }
+
+    private func drain() {
+        do {
+            var waiting = [AVAssetResourceLoadingRequest]()
+            for request in requests {
+                if try !respond(to: request) { waiting.append(request) }
+            }
+            requests = waiting
+        } catch {
+            abort(report: true)
+        }
+    }
+
+    private func respond(to request: AVAssetResourceLoadingRequest) throws -> Bool {
+        if let information = request.contentInformationRequest {
+            information.contentType = AVFileType.mp4.rawValue
+            information.contentLength = length
+            information.isByteRangeAccessSupported = true
+            information.isEntireLengthAvailableOnDemand = false
+        }
+        guard let data = request.dataRequest else {
+            request.finishLoading()
+            return true
+        }
+        let requested = data.requestedOffset
+        let cursor = max(requested, data.currentOffset)
+        guard requested >= 0, cursor >= requested else { throw error() }
+        let end: Int64
+        if data.requestsAllDataToEndOfResource {
+            end = length
+        } else {
+            let (sum, overflow) = requested.addingReportingOverflow(Int64(data.requestedLength))
+            guard !overflow else { throw error() }
+            end = min(length, sum)
+        }
+        guard cursor <= end else { throw error() }
+        let exposed = outcome == true ? available : min(available, length - 1)
+        let ready = min(exposed, end)
+        if ready > cursor {
+            try handle.seek(toOffset: UInt64(cursor))
+            let count = Int(ready - cursor)
+            guard let bytes = try handle.read(upToCount: count), bytes.count == count else { throw error() }
+            data.respond(with: bytes)
+        }
+        if data.currentOffset >= end && (!data.requestsAllDataToEndOfResource || outcome == true) {
+            request.finishLoading()
+            return true
+        }
+        if outcome != nil { throw error() }
+        return false
+    }
+
+    private func failPending() {
+        let failure = error()
+        let pending = requests
+        requests.removeAll()
+        for request in pending { request.finishLoading(with: failure) }
+    }
+
+    private func abort(report: Bool) {
+        guard outcome != false else { return }
+        outcome = false
+        failPending()
+        let cancel = onCancel
+        onCancel = nil
+        cancel?()
+        if report { onFailure?() }
+    }
+
+    private func error() -> NSError { NSError(domain: "QueenHiveProgressiveMovie", code: 1) }
 }
 
 private final class MovieWindow: NSWindow {
@@ -99,6 +268,7 @@ final class VideoPlayerController: NSObject, NSWindowDelegate {
     private lazy var surface = makeSurface()
     var isInline: Bool { inlineHost != nil && window == nil }
     private var file: URL?
+    private var progressiveMovie: ProgressiveMovie?
     private var player = AVPlayer()
     private var userMuted = false
     private let picture = AVPlayerLayer()
@@ -133,6 +303,10 @@ final class VideoPlayerController: NSObject, NSWindowDelegate {
     private var pendingSeek: (id: UUID, seconds: Double)?
     private var playhead: Double { pendingSeek?.seconds ?? player.currentTime().seconds }
     private var priorPresentation: NSApplication.PresentationOptions?
+
+    func completedFile(for item: AVPlayerItem) -> URL? {
+        progressiveMovie?.completedFile(for: item.asset)
+    }
 
     private func icon(_ button: NSButton, _ symbol: String, _ label: String) {
         if button.toolTip == label { return }
@@ -375,10 +549,18 @@ final class VideoPlayerController: NSObject, NSWindowDelegate {
     /// Takes ownership of the app's temporary MP4, including on failure. The caller
     /// keeps this controller alive and calls close() before locking or terminating.
     func present(file: URL, from source: NSWindow, inlineIn host: NSView? = nil, frame: CGRect = .zero,
-                 muted: Bool = false) {
+                 muted: Bool = false, progressive: ProgressiveMovie? = nil) {
         close()
-        guard LocalMovie.temporaryFile(file) else { return }
+        guard LocalMovie.temporaryFile(file), progressive?.matches(file) != false else {
+            progressive?.cancel()
+            return
+        }
         self.file = file
+        progressiveMovie = progressive
+        progressive?.onFailure = { [weak self, weak progressive] in
+            guard self?.progressiveMovie === progressive else { return }
+            self?.failed()
+        }
         browser = source
         message.stringValue = "Öppnar videon…"
         message.isHidden = false
@@ -393,7 +575,7 @@ final class VideoPlayerController: NSObject, NSWindowDelegate {
         }
         NotificationCenter.default.addObserver(self, selector: #selector(parentClosing(_:)),
             name: NSWindow.willCloseNotification, object: source)
-        guard let asset = LocalMovie.asset(file) else { failed(); return }
+        guard let asset = progressive?.asset ?? LocalMovie.asset(file) else { failed(); return }
         let item = AVPlayerItem(asset: asset)
         // AVFoundation can deliver these notifications off the main thread.
         let center = NotificationCenter.default
@@ -430,7 +612,8 @@ final class VideoPlayerController: NSObject, NSWindowDelegate {
         picture.player = player
         finished = false
         player.replaceCurrentItem(with: item)
-        player.play()
+        if progressive == nil { player.play() }
+        else { player.playImmediately(atRate: 1) }
         updatePlayControl(playing: true)
         lastInput = ProcessInfo.processInfo.systemUptime
         deadline = lastInput + 20
@@ -718,6 +901,8 @@ final class VideoPlayerController: NSObject, NSWindowDelegate {
         observers.removeAll()
         picture.player = nil
         player.replaceCurrentItem(with: nil)
+        progressiveMovie?.cancel()
+        progressiveMovie = nil
         if let file {
             try? FileManager.default.removeItem(at: file)
             self.file = nil

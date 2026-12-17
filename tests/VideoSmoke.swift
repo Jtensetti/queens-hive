@@ -131,6 +131,9 @@ struct VideoSmoke {
         let audioFile = dir.appendingPathComponent("audio.mp4")
         let alias = dir.appendingPathComponent("alias.mp4")
         let invalid = dir.appendingPathComponent("bad.mp4")
+        let progressiveFile = dir.appendingPathComponent("progressive.mp4")
+        let cancelledFile = dir.appendingPathComponent("cancelled.mp4")
+        let failedFile = dir.appendingPathComponent("failed.mp4")
         try movie.write(to: file)
         try fm.createSymbolicLink(at: alias, withDestinationURL: file)
         try Data("#EXTM3U\nhttps://example.invalid/video.ts".utf8).write(to: invalid)
@@ -289,6 +292,84 @@ struct VideoSmoke {
         controller.close()
         precondition(audioPlayer.currentItem == nil && !fm.fileExists(atPath:audioFile.path))
         print("PASS AAC track and mute round trip")
+
+        let held = 128
+        let initial = movieWithAudio.count - held
+        try Data(movieWithAudio.prefix(initial)).write(to:progressiveFile)
+        try fm.setAttributes([.posixPermissions:0o600],ofItemAtPath:progressiveFile.path)
+        guard let progressive = ProgressiveMovie(file:progressiveFile,length:movieWithAudio.count) else {
+            fatalError("Rejected private progressive MP4")
+        }
+        var progressiveCancelled = 0
+        progressive.onCancel = { progressiveCancelled += 1 }
+        progressive.advance(to:initial)
+        controller.present(file:progressiveFile,from:source,progressive:progressive)
+        guard let progressiveRoot = controller.window?.contentView,
+              let progressiveLayer = progressiveRoot.subviews.compactMap({$0.layer as? AVPlayerLayer}).first,
+              let progressivePlayer = progressiveLayer.player,
+              let progressiveItem = progressivePlayer.currentItem else { fatalError("Missing progressive player") }
+        wait("Progressive clip did not display before completion") {
+            progressiveItem.status == .readyToPlay && progressiveLayer.isReadyForDisplay &&
+                progressivePlayer.currentTime().seconds > 0.02
+        }
+        let partialAttributes = try fm.attributesOfItem(atPath:progressiveFile.path)
+        let partialSize = partialAttributes[.size] as? NSNumber
+        precondition(partialSize?.intValue == initial)
+        precondition(progressive.completedFile == nil && controller.completedFile(for:progressiveItem) == nil)
+        let output = try FileHandle(forWritingTo:progressiveFile)
+        _ = try output.seekToEnd()
+        try output.write(contentsOf:movieWithAudio.suffix(held))
+        try output.close()
+        precondition(progressive.completedFile == nil)
+        progressive.finish(success:true)
+        precondition(progressive.completedFile == progressiveFile &&
+                     controller.completedFile(for:progressiveItem) == progressiveFile)
+        precondition(progressive.completedFile(for:AVURLAsset(url:progressiveFile)) == nil)
+        controller.close()
+        precondition(progressiveCancelled == 0)
+
+        try Data(movieWithAudio.prefix(initial)).write(to:cancelledFile)
+        try fm.setAttributes([.posixPermissions:0o600],ofItemAtPath:cancelledFile.path)
+        guard let cancelled = ProgressiveMovie(file:cancelledFile,length:movieWithAudio.count) else {
+            fatalError("Rejected cancellable progressive MP4")
+        }
+        var cancellations = 0
+        cancelled.onCancel = { cancellations += 1 }
+        controller.present(file:cancelledFile,from:source,progressive:cancelled)
+        controller.close()
+        precondition(cancellations == 1 && cancelled.completedFile == nil &&
+                     !fm.fileExists(atPath:cancelledFile.path))
+
+        try Data(movieWithAudio.prefix(initial)).write(to:failedFile)
+        try fm.setAttributes([.posixPermissions:0o600],ofItemAtPath:failedFile.path)
+        guard let failed = ProgressiveMovie(file:failedFile,length:movieWithAudio.count) else {
+            fatalError("Rejected failing progressive MP4")
+        }
+        var failures = 0
+        failed.onCancel = { failures += 1 }
+        controller.present(file:failedFile,from:source,progressive:failed)
+        failed.finish(success:false)
+        precondition(failures == 1 && failed.completedFile == nil &&
+                     !fm.fileExists(atPath:failedFile.path) && controller.window?.contentView?.subviews.contains {
+                         ($0 as? NSTextField)?.stringValue.contains("kunde inte spelas") == true && !$0.isHidden
+                     } == true)
+        controller.close()
+
+        try Data(movieWithAudio.prefix(initial)).write(to:failedFile)
+        try fm.setAttributes([.posixPermissions:0o600],ofItemAtPath:failedFile.path)
+        guard let short = ProgressiveMovie(file:failedFile,length:movieWithAudio.count) else {
+            fatalError("Rejected short progressive MP4")
+        }
+        var shortFailures = 0
+        short.onCancel = { shortFailures += 1 }
+        controller.present(file:failedFile,from:source,progressive:short)
+        short.finish(success:true)
+        precondition(shortFailures == 1 && short.completedFile == nil &&
+                     !fm.fileExists(atPath:failedFile.path) && controller.window?.contentView?.subviews.contains {
+                         ($0 as? NSTextField)?.stringValue.contains("kunde inte spelas") == true && !$0.isHidden
+                     } == true)
+        controller.close()
+        print("PASS progressive H.264/AAC frame, time, completion, cancellation and failure")
 
         try movie.write(to:file)
         let host = VideoPage(frame:source.contentView!.bounds)

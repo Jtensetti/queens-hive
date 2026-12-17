@@ -269,7 +269,7 @@ def fetch(address, mode, cafile=None, *, media_types=("text/html", "text/plain")
           max_bytes=MAX_BYTES, within=None, deadline=None, jar=None, body=None, fetch_api=False, navigation=False, raw_body=False,
           _batch=None, _pool=None, _initial=None, _budget=None, _ceiling=0, form_origin=None, url_policy=None,
           resource_origin=None, request_method=None, request_headers=None, document_origin=None,
-          allow_redirects=True, response_policy=None, _preflight=False):
+          allow_redirects=True, response_policy=None, _preflight=False, _body_sink=None):
     method = (request_method or ("POST" if body is not None else "GET")).upper()
     if _initial is not None and method=="GET" and body is None and (navigation or (fetch_api and within is not None)):
         ctx = _initial.context(mode,cafile)
@@ -425,6 +425,17 @@ def fetch(address, mode, cafile=None, *, media_types=("text/html", "text/plain")
 
             if response.length is not None and response.length > max_bytes:
                 max_bytes = extend(response.length,"header")
+            # Only publish a prefix when the final representation has a single,
+            # bounded length. Encoded and unframed bodies need full validation.
+            length = response.length
+            stream = (_body_sink is not None and _budget is None and _pool is None and
+                      within is not None and media_types == ("video/mp4",) and
+                      response.status == 200 and length is not None and length > 0 and
+                      response.headers.get_all("Content-Length") == [str(length)] and
+                      len(response.headers.get_all("Content-Type", [])) == 1 and
+                      not response.headers.get_all("Transfer-Encoding") and
+                      not response.headers.get_all("Content-Range") and encoding == "identity")
+            streamed = 0
             chunks = bytearray()
             while len(chunks) <= max_bytes:
                 if deadline is not None:
@@ -454,8 +465,14 @@ def fetch(address, mode, cafile=None, *, media_types=("text/html", "text/plain")
                 part = response.read1(min(65536,remaining))
                 if not part:
                     break
-                chunks.extend(part)
-            if response.length:
+                if stream:
+                    streamed += len(part)
+                    if streamed > length:
+                        raise ResponseRejected("file-limit", "Unexpected media length.")
+                    _body_sink(length, part)
+                else:
+                    chunks.extend(part)
+            if response.length or (stream and streamed != length):
                 raise ResponseRejected("incomplete", "Incomplete HTTP response.")
             if len(chunks) > max_bytes:
                 raise ResponseRejected("file-limit", "Response exceeds the size limit.")
@@ -493,7 +510,7 @@ def fetch(address, mode, cafile=None, *, media_types=("text/html", "text/plain")
                 reply = Reply(decoded, address, media, tls, group, cipher, bool(policies), policies, response.status,
                               charset if raw_body else None,cors_headers=selected,frame_options=frame_options,
                               response_start_ns=response_start_ns)
-            reply.resource_bytes = preflight_bytes+max(len(chunks),len(data))
+            reply.resource_bytes = preflight_bytes+max(streamed,len(chunks),len(data))
             if deadline is not None:
                 _fetch_timeout(deadline)
             if _budget is not None:
