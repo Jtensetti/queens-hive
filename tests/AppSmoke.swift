@@ -674,6 +674,40 @@ final class Probe {
         guard preview.imageBoxes.isEmpty, preview.linkBounds(for:icon,below:0) == nil else {
             fail("Zero-width image became actionable")
         }
+        func namedThumbnail(_ kind: String, _ label: String = "Skog") -> Run {
+            Run(videoURL:nil,banner:nil,visual:nil,accent:nil,menu:nil,target:image.target,
+                textLines:nil,medium:nil,tracks:[],kind:kind,data:label,href:image.href,
+                color:"",size:"",anchor:"",align:"",family:"",image:"",
+                indent:0,bold:false,italic:false,mono:false,pre:false)
+        }
+        let titleLink = namedThumbnail("text")
+        preview.show([icon,titleLink],images:[:],scale:1)
+        guard preview.imageBoxes.isEmpty else { fail("Caption revived a hidden thumbnail") }
+        let missing = namedThumbnail("image","")
+        for card in [[missing,titleLink], [missing,namedThumbnail("text"," "),titleLink],
+                     [missing,namedThumbnail("block",""),titleLink], [namedThumbnail("image")]] {
+            preview.show(card + [one],images:[:],scale:1)
+            guard let label = preview.linkBounds(for:image,below:0), preview.imageBoxes[0] == label,
+                  preview.accessibilityCustomActions()?.isEmpty != false else { fail("Missing caption anchor") }
+            followed.removeAll()
+            tap(label.midX,label.midY)
+            key(48); key(36); key(48); key(36)
+            guard followed == [image.href,image.href,firstURL] else { fail("Duplicate caption action") }
+            let history = Tab()
+            history.visit(frames[15].address)
+            history.accept(frames[15],isSearch:false)
+            history.rememberImages(preview.imageBoxes,in:CGRect(x:0,y:label.minY-4,width:390,height:190))
+            history.visit(image.href)
+            history.index -= 1
+            guard history.beginLoad(restoring:true), history.imageFocus == [0] else { fail("Caption lost on Back") }
+            history.zoom = 2
+            history.accept(frames[15],isSearch:false)
+            preview.show([image] + Array(card.dropFirst()),images:frames[15].images,scale:history.zoom)
+            history.restoreImages(preview.imageBoxes)
+            guard let restored = preview.imageBoxes[0], restored.height > label.height,
+                  restored.minY - history.y == 8 else { fail("Thumbnail moved at zoom on Back") }
+        }
+        print("PASS caption and alt text preserve Back anchor, click order and Tab at zoom")
         let separate = frames[16].runs
         preview.show(separate,images:[:],scale:1)
         guard let still = separate.first(where:{ $0.kind=="image" }),

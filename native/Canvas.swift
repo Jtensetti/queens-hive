@@ -455,6 +455,32 @@ final class Canvas: NSView, NSTextFieldDelegate {
         var path: [Track] = []
         var y: CGFloat = home ? homeTop + 56 : (source.contains(where:{$0.banner != nil}) ? 0 : 12)
         var paragraph = NSMutableAttributedString(string: "")
+        // An unavailable thumbnail may already have a clickable caption. Use
+        // its painted line as the Back anchor without adding a second action.
+        var captions: [(offset:Int, image:Int)] = []
+        func markCaption(_ index: Int) {
+            let label = source[index]
+            guard !home, !waitingForImages, !label.href.isEmpty else { return }
+            var i = index
+            if label.kind == "text" {
+                while i > 0 {
+                    let prior = source[i-1]
+                    if prior.kind != "space" {
+                        guard prior.target == label.target, prior.href == label.href else { return }
+                        if prior.kind != "block" && prior.kind != "line" &&
+                            !(prior.kind == "text" && prior.data.allSatisfy({ $0.isWhitespace })) { break }
+                    }
+                    i -= 1
+                }
+                guard i > 0, source[i-1].data.isEmpty else { return }
+                i -= 1
+            }
+            let image = source[i]
+            guard image.canShowImageLink, bitmaps[image.image] == nil,
+                  image.href == label.href, image.target == label.target, !imageLinks.contains(i),
+                  mediaWidth(image.mediaWidth,intrinsic:180,available:measure,scale:scale) > 0 else { return }
+            captions.append((paragraph.length,i))
+        }
         var pendingSpace = false
         var indent: CGFloat = 0
         var align = "start"
@@ -485,7 +511,7 @@ final class Canvas: NSView, NSTextFieldDelegate {
             let padding: CGFloat = primary ? 22 : 0
             if primary { y += 24 }
             let available = max(1, measure - indent - 2 * padding)
-            var cursor = 0
+            var cursor = 0, caption = 0
             while cursor < text.length {
                 var count = CTTypesetterSuggestLineBreak(typesetter, cursor, Double(available))
                 if count == 0 { count = (text.string as NSString).rangeOfComposedCharacterSequence(at: cursor).length }
@@ -520,12 +546,19 @@ final class Canvas: NSView, NSTextFieldDelegate {
                         let b = CTLineGetOffsetForStringIndex(line, NSMaxRange(range), nil)
                         let area = CGRect(x: x + min(a,b), y: y, width: abs(b-a), height: height)
                         regions.append((url, home ? area.insetBy(dx:-8,dy:-6) : area))
+                        while caption < captions.count && captions[caption].offset < NSMaxRange(range) {
+                            if captions[caption].offset >= range.location && !area.isEmpty {
+                                imageBoxes[captions[caption].image] = area
+                            }
+                            caption += 1
+                        }
                     }
                 }
                 y += height; cursor += count
             }
             plain += text.string + "\n"
             paragraph = NSMutableAttributedString(string: "")
+            captions.removeAll(keepingCapacity:true)
             hasToggle = false
             // Author-spaced cards supply their own vertical rhythm.
             if link == nil || link?.padding.top == 0 { y += 7 * scale }
@@ -735,6 +768,7 @@ final class Canvas: NSView, NSTextFieldDelegate {
                     })
                     y = box.maxY + 7*scale
                 } else if !r.data.isEmpty {
+                    markCaption(index)
                     paragraph.append(NSAttributedString(string:r.data, attributes:attributes(r)))
                 }
             case "rule":
@@ -814,6 +848,7 @@ final class Canvas: NSView, NSTextFieldDelegate {
                     let parts = r.data.components(separatedBy: "\n")
                     for (i, part) in parts.enumerated() {
                         if i > 0 { if paragraph.length == 0 { y += 18 * scale } else { flush() } }
+                        if i == 0 && !part.isEmpty { markCaption(index) }
                         paragraph.append(NSAttributedString(string: part, attributes: a))
                     }
                 } else {
@@ -822,6 +857,7 @@ final class Canvas: NSView, NSTextFieldDelegate {
                     if words.isEmpty { if !r.data.isEmpty { pendingSpace = true }; continue }
                     let leading = r.data.unicodeScalars.first.map(spaces.contains) ?? false
                     let prefix = paragraph.length > 0 && (leading || pendingSpace) ? " " : ""
+                    markCaption(index)
                     paragraph.append(NSAttributedString(string: prefix + words.joined(separator: " "), attributes: a))
                     pendingSpace = r.data.unicodeScalars.last.map(spaces.contains) ?? false
                 }
