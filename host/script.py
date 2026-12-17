@@ -946,6 +946,11 @@ class Realm:
                     if reply.get("category")=="TypeError" and reply.get("cause") in (
                             "not-callable","not-constructor","null-receiver","undefined-receiver","read-only"):
                         detail["cause"] = reply["cause"]
+                        if (reply["cause"] in ("null-receiver","undefined-receiver") and
+                                reply.get("access") in ("read","write") and reply.get("operation") in (
+                                    "other","index","events","media","query","tree","presentation","text",
+                                    "sequence","storage","async","navigation","geometry","attribute","time","length")):
+                            detail.update(access=reply["access"],operation=reply["operation"])
                     metadata = getattr(sources,"execution",{}).get(index,{})
                     detail.update({key:metadata[key] for key in
                                    ("candidate","external","phase") if key in metadata})

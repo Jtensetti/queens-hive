@@ -1,18 +1,20 @@
 --- a/quickjs.c
 +++ b/quickjs.c
-@@ -1024,4 +1024,5 @@
+@@ -1024,4 +1024,7 @@
      uint8_t tmp_mark : 1; /* used in JS_WriteObjectRec() */
      uint8_t is_HTMLDDA : 1; /* specific annex B IsHtmlDDA behavior */
 +    uint8_t qh_type_cause : 3;
++    uint8_t qh_member : 4;
++    uint8_t qh_write : 1;
      uint16_t class_id; /* see JS_CLASS_x */
      /* count the number of weak references to this object. The object
-@@ -5854,4 +5855,5 @@
+@@ -5854,4 +5857,5 @@
      p->tmp_mark = 0;
      p->is_HTMLDDA = 0;
-+    p->qh_type_cause = 0;
++    p->qh_type_cause = p->qh_member = p->qh_write = 0;
      p->weakref_count = 0;
      p->u.opaque = NULL;
-@@ -7974,9 +7976,35 @@
+@@ -7974,9 +7978,96 @@
  #define JS_ThrowSyntaxErrorAtom(ctx, fmt, atom) __JS_ThrowSyntaxErrorAtom(ctx, atom, fmt, "")
 
 +/* Keep a fixed reason on the native error itself. No page properties,
@@ -25,6 +27,67 @@
 +    if (JS_IsException(result) && JS_IsError(ctx, ex))
 +        JS_VALUE_GET_OBJ(ex)->qh_type_cause = cause;
 +    return result;
++}
++
++/* Group only standard, exact ASCII atoms. Do not retain an atom, coerce
++   a user key, or inspect a thrown object's properties. */
++enum { QH_OTHER, QH_INDEX, QH_EVENTS, QH_MEDIA, QH_QUERY, QH_TREE,
++       QH_PRESENTATION, QH_TEXT, QH_SEQUENCE, QH_STORAGE, QH_ASYNC,
++       QH_NAVIGATION, QH_GEOMETRY, QH_ATTRIBUTE, QH_TIME, QH_LENGTH };
++
++static unsigned qh_member_group(JSContext *ctx, JSAtom atom)
++{
++    if (__JS_AtomIsTaggedInt(atom))
++        return QH_INDEX;
++    if (atom == JS_ATOM_NULL || !JS_AtomIsString(ctx, atom))
++        return QH_OTHER;
++    const JSString *s = ctx->rt->atom_array[atom];
++    if (s->is_wide_char)
++        return QH_OTHER;
++#define KEY(k) (s->len == sizeof(k)-1 && !memcmp(s->u.str8, k, sizeof(k)-1))
++    if (KEY("addEventListener") || KEY("removeEventListener") || KEY("dispatchEvent")) return QH_EVENTS;
++    if (KEY("play") || KEY("pause") || KEY("src") || KEY("currentTime") || KEY("canPlayType")) return QH_MEDIA;
++    if (KEY("querySelector") || KEY("querySelectorAll") || KEY("getElementById")) return QH_QUERY;
++    if (KEY("createElement") || KEY("appendChild") || KEY("parentNode") || KEY("children")) return QH_TREE;
++    if (KEY("classList") || KEY("style") || KEY("className")) return QH_PRESENTATION;
++    if (KEY("replace") || KEY("split") || KEY("match") || KEY("toLowerCase") || KEY("trim")) return QH_TEXT;
++    if (KEY("push") || KEY("forEach") || KEY("map") || KEY("indexOf") || KEY("includes")) return QH_SEQUENCE;
++    if (KEY("getItem") || KEY("setItem") || KEY("removeItem")) return QH_STORAGE;
++    if (KEY("then") || KEY("catch") || KEY("finally")) return QH_ASYNC;
++    if (KEY("href") || KEY("location") || KEY("pathname") || KEY("userAgent")) return QH_NAVIGATION;
++    if (KEY("width") || KEY("height") || KEY("getBoundingClientRect")) return QH_GEOMETRY;
++    if (KEY("getAttribute") || KEY("setAttribute") || KEY("dataset")) return QH_ATTRIBUTE;
++    if (KEY("now") || KEY("timing") || KEY("mark")) return QH_TIME;
++    if (KEY("length")) return QH_LENGTH;
++#undef KEY
++    return QH_OTHER;
++}
++
++static JSValue qh_receiver(JSContext *ctx, unsigned cause, JSAtom atom, BOOL write, JSValue result)
++{
++    JSValueConst ex = ctx->rt->current_exception;
++    if (JS_IsException(result) && JS_IsError(ctx, ex)) {
++        JSObject *p = JS_VALUE_GET_OBJ(ex);
++        p->qh_member = qh_member_group(ctx, atom);
++        p->qh_write = write;
++    }
++    return qh_note(ctx, cause, result);
++}
++
++const char *QH_ReceiverOperation(JSContext *ctx, JSValueConst error, int *write)
++{
++    static const char *const groups[] = {
++        "other", "index", "events", "media", "query", "tree", "presentation",
++        "text", "sequence", "storage", "async", "navigation", "geometry",
++        "attribute", "time", "length"
++    };
++    if (!JS_IsError(ctx, error))
++        return NULL;
++    JSObject *p = JS_VALUE_GET_OBJ(error);
++    if (p->qh_type_cause != QH_NULL && p->qh_type_cause != QH_UNDEFINED)
++        return NULL;
++    *write = p->qh_write;
++    return groups[p->qh_member];
 +}
 +
 +const char *QH_TypeErrorCause(JSContext *ctx, JSValueConst error)
@@ -49,7 +112,7 @@
 +        qh_note(ctx, QH_READ_ONLY, JS_ThrowTypeErrorAtom(ctx, "'%s' is read-only", atom));
          return -1;
      } else {
-@@ -8048,7 +8076,7 @@
+@@ -8048,7 +8139,7 @@
      if (!name) {
      fail:
 -        return JS_ThrowTypeError(ctx, "not a constructor");
@@ -60,60 +123,60 @@
 +    qh_note(ctx, QH_CONSTRUCT, JS_ThrowTypeError(ctx, "%s is not a constructor", name));
      JS_FreeCString(ctx, name);
      return JS_EXCEPTION;
-@@ -8476,7 +8504,7 @@
+@@ -8476,7 +8567,7 @@
          switch(tag) {
          case JS_TAG_NULL:
 -            return JS_ThrowTypeErrorAtom(ctx, "cannot read property '%s' of null", prop);
-+            return qh_note(ctx, QH_NULL, JS_ThrowTypeErrorAtom(ctx, "cannot read property '%s' of null", prop));
++            return qh_receiver(ctx, QH_NULL, prop, FALSE, JS_ThrowTypeErrorAtom(ctx, "cannot read property '%s' of null", prop));
          case JS_TAG_UNDEFINED:
 -            return JS_ThrowTypeErrorAtom(ctx, "cannot read property '%s' of undefined", prop);
-+            return qh_note(ctx, QH_UNDEFINED, JS_ThrowTypeErrorAtom(ctx, "cannot read property '%s' of undefined", prop));
++            return qh_receiver(ctx, QH_UNDEFINED, prop, FALSE, JS_ThrowTypeErrorAtom(ctx, "cannot read property '%s' of undefined", prop));
          case JS_TAG_EXCEPTION:
              return JS_EXCEPTION;
-@@ -9360,7 +9388,7 @@
+@@ -9360,7 +9451,7 @@
                      return JS_EXCEPTION;
                  if (JS_IsNull(this_obj)) {
 -                    JS_ThrowTypeErrorAtom(ctx, "cannot read property '%s' of null", atom);
-+                    qh_note(ctx, QH_NULL, JS_ThrowTypeErrorAtom(ctx, "cannot read property '%s' of null", atom));
++                    qh_receiver(ctx, QH_NULL, atom, FALSE, JS_ThrowTypeErrorAtom(ctx, "cannot read property '%s' of null", atom));
                  } else {
 -                    JS_ThrowTypeErrorAtom(ctx, "cannot read property '%s' of undefined", atom);
-+                    qh_note(ctx, QH_UNDEFINED, JS_ThrowTypeErrorAtom(ctx, "cannot read property '%s' of undefined", atom));
++                    qh_receiver(ctx, QH_UNDEFINED, atom, FALSE, JS_ThrowTypeErrorAtom(ctx, "cannot read property '%s' of undefined", atom));
                  }
                  JS_FreeAtom(ctx, atom);
-@@ -9368,5 +9396,5 @@
+@@ -9368,5 +9459,5 @@
              } else {
                  JS_FreeValue(ctx, prop);
 -                return JS_ThrowTypeError(ctx, "cannot read property of %s", JS_IsNull(this_obj) ? "null" : "undefined");
-+                return qh_note(ctx, JS_IsNull(this_obj) ? QH_NULL : QH_UNDEFINED, JS_ThrowTypeError(ctx, "cannot read property of %s", JS_IsNull(this_obj) ? "null" : "undefined"));
++                return qh_receiver(ctx, JS_IsNull(this_obj) ? QH_NULL : QH_UNDEFINED, JS_ATOM_NULL, FALSE, JS_ThrowTypeError(ctx, "cannot read property of %s", JS_IsNull(this_obj) ? "null" : "undefined"));
              }
          }
-@@ -10035,9 +10063,9 @@
+@@ -10035,9 +10126,9 @@
              case JS_TAG_NULL:
                  JS_FreeValue(ctx, val);
 -                JS_ThrowTypeErrorAtom(ctx, "cannot set property '%s' of null", prop);
-+                qh_note(ctx, QH_NULL, JS_ThrowTypeErrorAtom(ctx, "cannot set property '%s' of null", prop));
++                qh_receiver(ctx, QH_NULL, prop, TRUE, JS_ThrowTypeErrorAtom(ctx, "cannot set property '%s' of null", prop));
                  return -1;
              case JS_TAG_UNDEFINED:
                  JS_FreeValue(ctx, val);
 -                JS_ThrowTypeErrorAtom(ctx, "cannot set property '%s' of undefined", prop);
-+                qh_note(ctx, QH_UNDEFINED, JS_ThrowTypeErrorAtom(ctx, "cannot set property '%s' of undefined", prop));
++                qh_receiver(ctx, QH_UNDEFINED, prop, TRUE, JS_ThrowTypeErrorAtom(ctx, "cannot set property '%s' of undefined", prop));
                  return -1;
              default:
-@@ -18483,5 +18511,5 @@
+@@ -18483,5 +18574,5 @@
          if (!call_func) {
          not_a_function:
 -            return JS_ThrowTypeError(caller_ctx, "not a function");
 +            return qh_note(caller_ctx, QH_CALL, JS_ThrowTypeError(caller_ctx, "not a function"));
          }
          return call_func(caller_ctx, func_obj, this_obj, argc,
-@@ -21616,5 +21644,5 @@
+@@ -21616,5 +21707,5 @@
          if (!call_func) {
          not_a_function:
 -            return JS_ThrowTypeError(ctx, "not a function");
 +            return qh_note(ctx, QH_CONSTRUCT, JS_ThrowTypeError(ctx, "not a function"));
          }
          return call_func(ctx, func_obj, new_target, argc,
-@@ -40994,5 +41022,5 @@
+@@ -40963,5 +41054,5 @@
      if (likely(JS_IsFunction(ctx, obj)))
          return 0;
 -    JS_ThrowTypeError(ctx, "not a function");

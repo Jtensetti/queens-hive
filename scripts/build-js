@@ -33,7 +33,7 @@ fi
 python3 - "$qjs/quickjs.c" <<'PY_CHECK'
 import hashlib, sys
 from pathlib import Path
-if hashlib.sha256(Path(sys.argv[1]).read_bytes()).hexdigest() != "21b97dcd0639e26a36397bfee2fe8d2f826ee8a84539bb40cfff472222a3bbd3":
+if hashlib.sha256(Path(sys.argv[1]).read_bytes()).hexdigest() != "b1f09a9e7f5d117a63c5510e615c0b8b417ae24e42630481f0c8a0e3b364718c":
     raise SystemExit("Unexpected QuickJS source after applying Crownboard patches")
 PY_CHECK
 make -s -C "$qjs" -j3 libquickjs.a

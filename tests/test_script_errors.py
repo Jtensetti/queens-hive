@@ -45,6 +45,33 @@ class ScriptErrors(unittest.TestCase):
                          [("type","null-receiver"),("type",None)])
         self.assertNotIn("private",repr(row).lower())
 
+    def test_receiver_operations_are_native_bounded_and_content_free(self):
+        from real_sites import media_entry
+        scripts = [
+            "let target; target.addEventListener('private',()=>{})",
+            "null['play']()",
+            "target[2]",
+            "target.src='private'",
+            r"target['play\u0000private']",
+            "target[Symbol('private')]",
+            "target['private'.repeat(500)]",
+            "throw Object.assign(new TypeError(), {operation:'media', qh_member:1})",
+            """let first;
+               try { target.classList } catch(e) { first=e; }
+               try { target.length } catch(e) {}
+               Object.defineProperty(first,'operation',{get(){throw Error('private')}});
+               throw first;""",
+            "target[{toString(){throw Error('private')}}]",
+        ]
+        markup=''.join(f'<script nonce="{TOKEN}">{s}</script>' for s in scripts)
+        with patch("browser.fetch",return_value=reply(markup)):
+            row=media_entry(SITE)
+        self.assertEqual([(r.get("access"),r.get("operation")) for r in row["failures"]],[
+            ("read","events"),("read","media"),("read","index"),("write","media"),
+            ("read","other"),("read","other"),("read","other"),(None,None),
+            ("read","presentation"),("read","other")])
+        self.assertNotIn("private",repr(row).lower())
+
     def test_native_causes_belong_to_the_thrown_error(self):
         scripts = [
             "document.missingPrivateMethod()",

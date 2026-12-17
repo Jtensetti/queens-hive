@@ -13,6 +13,7 @@
 void QH_LockCodegen(JSContext *ctx);
 int QH_CodegenLocked(JSContext *ctx);
 const char *QH_TypeErrorCause(JSContext *ctx, JSValueConst error);
+const char *QH_ReceiverOperation(JSContext *ctx, JSValueConst error, int *write);
 
 #if defined(__APPLE__)
 #include <sandbox.h>
@@ -608,8 +609,12 @@ static int respond(JSContext *ctx, JSRuntime *rt, Registry *table, JSValue drive
     if (JS_IsException(answer)) {
         JSValue error = JS_GetException(job_ctx);
         const char *cause = category && !strcmp(category,"TypeError") ? QH_TypeErrorCause(job_ctx,error) : NULL;
+        int write = 0;
+        const char *group = cause ? QH_ReceiverOperation(job_ctx,error,&write) : NULL;
         JS_FreeValue(job_ctx,error);
-        if (cause) printf("{\"error\":\"JavaScript exception\",\"category\":\"TypeError\",\"cause\":\"%s\"}\n",cause);
+        if (group) printf("{\"error\":\"JavaScript exception\",\"category\":\"TypeError\",\"cause\":\"%s\",\"access\":\"%s\",\"operation\":\"%s\"}\n",
+                          cause,write ? "write" : "read",group);
+        else if (cause) printf("{\"error\":\"JavaScript exception\",\"category\":\"TypeError\",\"cause\":\"%s\"}\n",cause);
         else if (category) printf("{\"error\":\"JavaScript exception\",\"category\":\"%s\"}\n",category);
         else puts("{\"error\":\"JavaScript exception\"}");
     } else {
