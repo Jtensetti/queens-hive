@@ -1,13 +1,18 @@
 """Conservative markup insertion for search summaries and result snippets."""
+from contextlib import closing
 import os
 from pathlib import Path
 import sys
 import unittest
+from unittest.mock import patch
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0,str(ROOT/"host"))
+from browser import Session
 from document import Document
 from script import Realm
+from transport import Reply
+from visuals import menu_label
 
 ENGINE = Path(os.environ.get("HIVE_ENGINE",ROOT/".build/hive-page"))
 URL = "https://library.test/"
@@ -86,11 +91,31 @@ class TextFragments(unittest.TestCase):
             check(!copy.hasAttribute("onclick") && !copy.querySelector("b"));
         """)
 
+    def test_decorative_icon_roundtrips_and_label_stays_clickable(self):
+        html = """<a id="jump" href="#items"></a><script>
+            const link=document.getElementById("jump");
+            link.innerHTML='<span ARIA-HIDDEN="true">↓</span> <span id="label">Results</span>';
+            link.innerHTML=link.innerHTML;
+            link.addEventListener("click", e=>{
+                e.preventDefault();
+                document.title=e.target.id;
+            });
+        </script>"""
+        with patch("browser.fetch",return_value=Reply(html,URL,"text/html","","","")), \
+                closing(Session(URL,"compatible",ENGINE)) as session:
+            runs=[r for r in session.render()["runs"] if r["kind"]=="text" and r["data"].strip()]
+            self.assertEqual([r["data"].strip() for r in runs],["↓","Results"])
+            self.assertTrue(all(r["href"]==URL+"#items" for r in runs))
+            self.assertEqual(menu_label(session.tree.dom[session.tree.ids["jump"]]),"Results")
+            self.assertEqual(session.click(runs[1]["target"])["title"],"label")
+
     def test_unknown_attributes_or_markup_reject_the_entire_fragment(self):
         self.check_script(r"""
             for(const tail of ['<div onclick="go()"></div>', '<span href="/next"></span>',
                     '<section style="color:red"></section>', '<li class=hit></li>',
                     '<div class="x"id="y"></div>', '<div id="x" ID="y"></div>',
+                    '<span aria-hidden="true" ARIA-HIDDEN="false"></span>',
+                    '<span aria-hidden="true" onclick="go()"></span>',
                     '<ul></ul id="x">', '<section/>','<span id="broken></span>',
                     '<div is="custom-item"></div>','<img src="/icon">','<form></form>']) {
                 const raw='<div id="early">OK</div>'+tail;

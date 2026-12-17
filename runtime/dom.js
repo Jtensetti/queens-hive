@@ -1617,7 +1617,7 @@
         });
     }
     // A small formatting vocabulary for result titles and snippets. Only
-    // structural elements can have attributes, limited to quoted id and class.
+    // structural elements can have quoted id, class and aria-hidden attributes.
     function fragmentContainer(name) {
         return name==="div" || name==="section" || name==="span" || name==="ol" || name==="ul" || name==="li";
     }
@@ -1658,7 +1658,7 @@
         // Most snippets only contain formatting. Finish plain tags in the
         // same scan and allocate attribute storage only if a name follows.
         const tag=/<(\/?)([a-zA-Z][a-zA-Z0-9]*)(?:[\t\n\f\r ]*(\/?)>)?/y;
-        const attribute=/[\t\n\f\r ]+(id|class|href|lang)[\t\n\f\r ]*=[\t\n\f\r ]*(?:"([^"<\0]*)"|'([^'<\0]*)')/iy;
+        const attribute=/[\t\n\f\r ]+(id|class|aria-hidden|href|lang)[\t\n\f\r ]*=[\t\n\f\r ]*(?:"([^"<\0]*)"|'([^'<\0]*)')/iy;
         const end=/[\t\n\f\r ]*(\/?)>/y;
         while (pos<source.length) {
             let at=source.indexOf(markup ? "<" : "\n",pos);
@@ -1743,7 +1743,7 @@
             let attrs="";
             if (fragmentContainer(name) || (state(node).owner!==document && parsedContainers.has(name))) {
                 for (const [key,value] of Object.entries(state(child).attrs))
-                    if (key==="id" || key==="class" || (state(node).owner!==document &&
+                    if (key==="id" || key==="class" || key==="aria-hidden" || (state(node).owner!==document &&
                             (key==="lang" || (key==="href" && name==="a"))))
                         attrs+=' '+key+'="'+fragmentEscape(value).replace(/"/g,"&quot;")+'"';
             } else if (!fragmentFormatting(name) &&
