@@ -617,7 +617,7 @@ final class Browser: NSObject, NSApplicationDelegate, NSWindowDelegate, NSTextFi
         }
     }
 
-    private func display(completing: Bool = false, restoringFilter: Int? = nil) {
+    private func display(completing: Bool = false, restoringFilter: Int? = nil, restoreImages: Bool = false) {
         // Any tab change, fresh load or unrelated redraw invalidates the request.
         filterFocus = nil
         if !mediaDownload.pending { pageNotice.isHidden = true }
@@ -685,6 +685,7 @@ final class Browser: NSObject, NSApplicationDelegate, NSWindowDelegate, NSTextFi
         // The new document can be taller than the previous one. Constrain
         // against its new size, then update the clip view and scroll bars together.
         let clip = scroll.contentView
+        if restoreImages { tab.restoreImages(canvas.imageBoxes) }
         let target = NSRect(origin:NSPoint(x:0,y:tab.y),size:clip.bounds.size)
         clip.scroll(to:clip.constrainBoundsRect(target).origin)
         scroll.reflectScrolledClipView(clip)
@@ -769,6 +770,7 @@ final class Browser: NSObject, NSApplicationDelegate, NSWindowDelegate, NSTextFi
         var job: [String:Any] = ["address":t.address,"width":t.layoutWidth,"height":t.layoutHeight, "mode":t.mode.rawValue, "live":true, "progressive":true, "initiator":t.initiator,
               "blockJS":blocked, "cookies":seed, "custom":["site":site, "css":config.css, "js":startScript ?? config.js]]
         if let storage = t.storageSeed(for:site,blocked:blocked) { job["webStorage"] = storage }
+        if let focus = t.imageFocus { job["imageFocus"] = focus }
         send(job, to:t)
     }
 
@@ -898,7 +900,8 @@ final class Browser: NSObject, NSApplicationDelegate, NSWindowDelegate, NSTextFi
         if t === tab {
             canvas.requestedRun = page.scrollIndex
             let preserve = !first && !completing && page.navigated != true && filterFocus?.request == t.request
-            display(completing:completing, restoringFilter:preserve ? filterFocus?.node : nil)
+            display(completing:completing, restoringFilter:preserve ? filterFocus?.node : nil,
+                    restoreImages:first || completing)
             if let y = canvas.requestedY, page.scrollIndex != nil {
                 canvas.scroll(NSPoint(x:0,y:y))
                 t.y = scroll.contentView.bounds.origin.y
@@ -1014,6 +1017,7 @@ final class Browser: NSObject, NSApplicationDelegate, NSWindowDelegate, NSTextFi
         let y = scroll.contentView.bounds.minY
         guard tab.page != nil, tab.error == nil, y != previewY else { return }
         tab.y = y
+        tab.rememberImages(canvas.imageBoxes,in:scroll.contentView.bounds)
     }
 
     private func visit(_ address: String, fromPage: Bool = false, siteSearch: Bool = false) {
@@ -1087,7 +1091,7 @@ final class Browser: NSObject, NSApplicationDelegate, NSWindowDelegate, NSTextFi
     }
     @objc private func back() { moveHistory(-1) }
     @objc private func forward() { moveHistory(1) }
-    @objc private func reloadPage() { load(tab) }
+    @objc private func reloadPage() { rememberScroll(); load(tab) }
     @objc private func chooseConnection() {
         let target = tab, sequence = tab.sequence
         guard target.canChooseConnection else { return }

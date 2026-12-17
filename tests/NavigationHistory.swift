@@ -87,6 +87,43 @@ import Foundation
              "size":"normal","anchor":"","align":"start","family":"","image":"","indent":0,
              "bold":false,"italic":false,"mono":false,"pre":false]
         }
+        func cards(_ href: String, scroll: Int? = nil, provisional: Bool = false) throws -> Page {
+            var frame: [String:Any] = ["address":address,"httpStatus":200,"title":"","provisional":provisional,
+                "interactive":false,"javascript":"off","scriptErrors":0,"security":"TLS",
+                "controls":[String:Any](),"cookies":[],"images":[String:String](),
+                "runs":Array(repeating:row("",kind:"image",href:href),count:25)]
+            if let scroll { frame["scrollY"] = scroll }
+            return try JSONDecoder().decode(Page.self,from:JSONSerialization.data(withJSONObject:frame))
+        }
+        do {
+            let tab = Tab()
+            let target = "https://library.test/watch"
+            let boxes = Dictionary(uniqueKeysWithValues:(0..<25).map {
+                ($0,CGRect(x:0,y:$0 * 50,width:80,height:44))
+            })
+            tab.visit(address)
+            tab.accept(try cards(target),isSearch:false)
+            tab.y = 95
+            tab.rememberImages(boxes,in:CGRect(x:0,y:95,width:160,height:1200))
+            precondition(tab.imageFocus == Array(2...21))
+            tab.visit(target)
+            precondition(tab.imageFocus == nil)
+            tab.index -= 1
+            precondition(tab.beginLoad(restoring:true))
+            tab.zoom = 2
+            let moved = [2:CGRect(x:0,y:500,width:160,height:200)]
+            for page in [try cards(target,provisional:true),try cards(target,scroll:40),try cards(address)] {
+                tab.accept(page,isSearch:false)
+                tab.restoreImages(moved)
+                precondition(tab.y == 190)
+            }
+            tab.accept(try cards(target),isSearch:false)
+            tab.restoreImages(moved)
+            precondition(tab.y == 490)
+            tab.visit(target,replacing:true)
+            precondition(tab.imageFocus == nil && tab.history.last == target)
+            print("PASS Back prioritizes visible images and preserves the same link at zoom")
+        }
         var movie = row("",kind:"image")
         movie["node"] = 1
         movie["videoURL"] = "https://library.test/demo.mp4"

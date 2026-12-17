@@ -294,6 +294,33 @@ final class Tab {
 
     private(set) var history = ["hive:home"]
     private var offsets: [CGFloat] = [0]
+    private struct ImageViewport {
+        let indices: [Int]
+        let link: Int
+        let top: CGFloat
+    }
+    private var imageViews: [Int:ImageViewport] = [:]
+    var imageFocus: [Int]? { imageViews[index]?.indices }
+
+    func rememberImages(_ boxes: [Int:CGRect], in viewport: CGRect) {
+        imageViews[index] = nil
+        guard viewport.minY > 0, !boxes.isEmpty, let page, page.provisional != true,
+              page.httpStatus == 200, page.address == requestAddress, page.refusal == nil else { return }
+        let visible = boxes.filter { $0.value.intersects(viewport) && page.runs.indices.contains($0.key) }
+            .sorted { a,b in a.value.minY == b.value.minY ? a.key < b.key : a.value.minY < b.value.minY }
+        guard let first = visible.first else { return }
+        // Only positions cross the process boundary. The link hash stays in this tab.
+        imageViews[index] = ImageViewport(indices:visible.prefix(20).map { $0.key },
+            link:page.runs[first.key].href.hashValue, top:(first.value.minY - viewport.minY) / zoom)
+    }
+
+    func restoreImages(_ boxes: [Int:CGRect]) {
+        guard let view = imageViews[index], let i = view.indices.first, let box = boxes[i],
+              let page, page.provisional != true, page.refusal == nil, page.httpStatus == 200,
+              page.scrollIndex == nil, page.scrollY == nil, page.runs.indices.contains(i),
+              page.runs[i].href.hashValue == view.link else { return }
+        y = box.minY - view.top * zoom
+    }
     // Remember the action, never a second copy of the query.
     private var siteSearchEntries = IndexSet()
     var siteSearchStopped: Bool {
@@ -338,6 +365,7 @@ final class Tab {
     }
 
     func accept(_ response: Page, isSearch: Bool) {
+        if response.address != requestAddress { imageViews[index] = nil }
         // A push in an already displayed document starts a new branch.
         // Loading a document from Back can also push during startup. Keep
         // the external Forward destination in that case and on traversals.
@@ -402,6 +430,7 @@ final class Tab {
 
     private func pruneForward() {
         let forward = (index + 1)..<history.endIndex
+        imageViews = imageViews.filter { $0.key <= index }
         siteSearchEntries.remove(integersIn:forward)
         offsets.removeSubrange(forward)
         history.removeSubrange(forward)
@@ -424,6 +453,7 @@ final class Tab {
         }
         if siteSearch { siteSearchEntries.insert(index) }
         else { siteSearchEntries.remove(index) }
+        imageViews[index] = nil
         y = 0
     }
 
@@ -478,5 +508,6 @@ final class Tab {
         edits.removeAll()
         page = nil
         origins.removeAll()
+        imageViews.removeAll()
     }
 }

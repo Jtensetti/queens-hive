@@ -38,6 +38,7 @@ final class Canvas: NSView, NSTextFieldDelegate {
     var playVideo: (Int, String) -> Void = { _, _ in }
     var videoLayoutChanged: () -> Void = {}
     private var videoSurfaces: [Int:(url:String, frame:CGRect)] = [:]
+    private(set) var imageBoxes: [Int:CGRect] = [:]
     func videoFrame(node: Int, url: String) -> CGRect? {
         guard let surface = videoSurfaces[node], surface.url == url else { return nil }
         return surface.frame
@@ -467,6 +468,7 @@ final class Canvas: NSView, NSTextFieldDelegate {
         var link: OpenLink?
         linkSurfaces.removeAll(keepingCapacity:true)
         videoSurfaces.removeAll(keepingCapacity:true)
+        imageBoxes.removeAll(keepingCapacity:true)
         toggleActions.removeAll()
         var hasToggle = false
         lines = []; dividers = []; regions = []; anchors = [:]
@@ -706,6 +708,7 @@ final class Canvas: NSView, NSTextFieldDelegate {
                     let h = w * CGFloat(picture.height) / CGFloat(picture.width)
                     let box = CGRect(x:margin, y:y, width:w, height:h)
                     imageBox(picture,box,fit:true)
+                    if r.canShowImageLink { imageBoxes[index] = box }
                     let action = destination(r)
                     if !action.isEmpty { regions.append((action,box)) }
                     plain += r.data + "\n"; y += h + 7 * scale
@@ -714,6 +717,7 @@ final class Canvas: NSView, NSTextFieldDelegate {
                     guard w >= 28*scale else { continue }
                     flush()
                     let box = CGRect(x:margin,y:y,width:w,height:44*scale)
+                    imageBoxes[index] = box
                     let action = destination(r)
                     let label = w >= 140*scale ? "Bild saknas  ↗" : (w >= 66*scale ? "Länk  ↗" : "↗")
                     pill(label,rect:box,background:NSColor(white:0.94,alpha:1),

@@ -647,16 +647,17 @@ final class Probe {
         let thumbnail = Array(frames[15].runs.prefix(1))
         guard let image = thumbnail.first, image.kind == "image", image.data.isEmpty else { fail("Image fixture") }
         preview.show(thumbnail,images:[:],scale:1,provisional:true)
-        guard preview.linkBounds(for:image,below:0) == nil else { fail("Premature image error") }
+        guard preview.linkBounds(for:image,below:0) == nil, preview.imageBoxes.isEmpty else { fail("Premature image error") }
         preview.show(thumbnail,images:[:],scale:1,completing:true)
-        guard let linkBox = preview.linkBounds(for:image,below:0), linkBox.height == 44,
+        guard let linkBox = preview.linkBounds(for:image,below:0), linkBox.height == 44, preview.imageBoxes[0] == linkBox,
               let openLink = preview.accessibilityCustomActions()?.first?.handler else { fail("Lost image link") }
         followed.removeAll()
         tap(linkBox.midX,linkBox.midY)
         key(48); key(36)
         guard openLink(), followed == Array(repeating:image.href,count:3) else { fail("Missing image activation") }
         preview.show(thumbnail,images:frames[15].images,scale:1)
-        guard !openLink(), preview.linkBounds(for:image,below:0)?.height == 180 else { fail("Stale missing image") }
+        guard !openLink(), let bitmapBox = preview.linkBounds(for:image,below:0),
+              bitmapBox.height == 180, preview.imageBoxes[0] == bitmapBox else { fail("Stale missing image") }
         print("PASS missing thumbnail, keyboard, accessibility and bitmap replacement")
         let separate = frames[16].runs
         preview.show(separate,images:[:],scale:1)
