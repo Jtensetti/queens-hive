@@ -39,6 +39,36 @@ CSS_SPACE = " \t\r\n\f"
 IMPORTANT = re.compile(r"!\s*important\s*$",re.I | re.ASCII)
 
 
+_FRACTION = rf"{NUM}(?:[ \t\r\n\f]*/[ \t\r\n\f]*{NUM})?"
+_RATIO = re.compile(rf"auto|(?:auto[ \t\r\n\f]+)?{_FRACTION}|{_FRACTION}[ \t\r\n\f]+auto", re.I | re.ASCII)
+_RATIO_DECL = re.compile(r"(^|;)[ \t\r\n\f]*aspect-ratio[ \t\r\n\f]*:([^;]*)", re.I | re.ASCII)
+
+
+def _compact_ratios(style):
+    """Fold CSS whitespace in plain proportions before bounding the layout copy."""
+    if len(style)<=512 or any(c in style for c in ("(", "'", '"', "\\", "/*", "{", "}")):
+        return style
+
+    def fold(match):
+        if len(match[2])<=512:
+            return match[0]
+        value = match[2].strip(CSS_SPACE)
+        if not _RATIO.fullmatch(value):
+            return match[0]
+        return match[1]+"aspect-ratio:"+re.sub(r"[ \t\r\n\f]+"," ",value)
+
+    return _RATIO_DECL.sub(fold,style)
+
+
+def layout_style(style):
+    style = _compact_ratios(style)
+    limit = 4096
+    if len(style)<=limit:
+        return style
+    # A truncated prefix can turn an invalid value into a valid override.
+    return ";".join(_declarations(style[:limit+1])[:-1])
+
+
 def _color(value):
     """Distinguish a valid transparent reset from unsupported partial opacity."""
     if len(value)>128 or not value.isascii():
@@ -176,8 +206,10 @@ def blocks(css, width):
             start = token.end()
         elif mark == "}" and stack:
             selector, _, pos = stack.pop()
-            if selector and len(selector)<=4096 and token.start()-pos<=16384:
-                yield selector, css[pos:token.start()].split("{",1)[0].rsplit("}",1)[-1]
+            if selector and len(selector)<=4096:
+                body = _compact_ratios(css[pos:token.start()])
+                if len(body)<=16384:
+                    yield selector, body.split("{",1)[0].rsplit("}",1)[-1]
             start = token.end()
 
 
@@ -355,8 +387,7 @@ def properties(text, variables, width, resolved=None, paint=None):
                 continue
         if key=="aspect-ratio":
             val = val.lower()
-            ratio = rf"{NUM}(?:\s*/\s*{NUM})?"
-            if not re.fullmatch(rf"auto|(?:auto\s+)?{ratio}|{ratio}\s+auto",val,re.ASCII):
+            if not _RATIO.fullmatch(val):
                 continue
         if key in ("width","height"):
             val = val.lower()

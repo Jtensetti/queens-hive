@@ -1,7 +1,7 @@
 """Turn HTML tokens into a bounded element tree and ordered events for Bee."""
 from html.parser import HTMLParser
 import re
-from styles import prepare, properties, inline_backgrounds, inline_font_sizes, AUTO
+from styles import prepare, properties, inline_backgrounds, inline_font_sizes, layout_style, AUTO
 from urllib.parse import urljoin
 
 VOID = frozenset("area base br col embed hr img input link meta param source track wbr".split())
@@ -180,7 +180,7 @@ class Document(HTMLParser):
                 elif kind in ("text","search","email","password","url","tel"):
                     editable = "disabled" not in attrs and "readonly" not in attrs
         self.nodes.append(dict(editable=editable, tag=tag, ident=attrs.get("id", ""), classes=attrs.get("class", "").split()[:64],
-                               style=attrs.get("style", "")[:4096], href=attrs.get("href", ""),
+                               style=layout_style(attrs.get("style", "")), href=attrs.get("href", ""),
                                hidden=closed or "hidden" in attrs or ("popover" in attrs and not popover_open),
                                ordinal=number, ref=ref, listener=listener or (
                                    tag=="button" and "popovertarget" in attrs),

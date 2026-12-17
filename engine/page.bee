@@ -22,9 +22,23 @@ fn prop_value(key: Text, value: Text) -> Text =
     else if key in ["font-size","font-family","font-weight","font-style","white-space","text-align","visibility"] and quiet(value) in ["inherit","unset"] then ""
     else value
 
+fn video_ratio(ratio: Text) -> Text =
+    let tokens = layout.words(ratio)
+    let fallback = (tokens[0] ?? "") == "auto" or (tokens[tally(tokens)-1] ?? "") == "auto"
+    let numbers = [t for t in tokens where t != "auto"]
+    let sides = [strip(p) for p in cut_text(stitch(numbers, " "), "/")]
+    let value = stitch(sides, "/")
+    if tally(sides) > 2 or "" in sides or has_text(value, " ") then ""
+    else if tally(numbers) == tally(tokens) then value
+    else if fallback and tally(numbers)+1 == tally(tokens) then "auto " + value
+    else ""
+
 fn valid_declaration(d: Text) -> Bool =
     let key = prop_name(d)
-    key != "visibility" or quiet(strip(cut_text(d, ":")[1] ?? "")) in ["visible","hidden","collapse","initial","inherit","unset"]
+    if key == "aspect-ratio" then
+        let ratio = quiet(strip(cut_text(d, ":")[1] ?? ""))
+        in ratio == "auto" or video_ratio(ratio) != ""
+    else key != "visibility" or quiet(strip(cut_text(d, ":")[1] ?? "")) in ["visible","hidden","collapse","initial","inherit","unset"]
 
 fn declarations(src: Text) -> Dict[Text, Text] =
     {prop_name(d): prop_value(prop_name(d),strip(cut_text(d, ":")[1] ?? "")) for d in cut_text(src, ";") where has_text(d, ":") and valid_declaration(d)}
@@ -149,14 +163,6 @@ fn media_width(tag: Text, inline: Dict[Text, Text], ms: List[Match]) -> Text =
     else quiet(inline["width"] ?? property(ms, "width", inline["-qh-source-width"] ?? (inline["-qh-media-width"] ?? "")))
 
 let empty_video = VideoBox(height:"", aspect:"")
-
-fn video_ratio(ratio: Text) -> Text =
-    let tokens = layout.words(ratio)
-    let fallback = (tokens[0] ?? "") == "auto" or (tokens[tally(tokens)-1] ?? "") == "auto"
-    let numbers = [t for t in tokens where t != "auto"]
-    if tally(numbers) == tally(tokens) then stitch(tokens, "")
-    else if fallback and tally(numbers) > 0 and tally(numbers)+1 == tally(tokens) then "auto " + stitch(numbers, "")
-    else ""
 
 fn video_box(inline: Dict[Text, Text], ms: List[Match]) -> VideoBox =
     let w = inline["-qh-media-width"] ?? ""
