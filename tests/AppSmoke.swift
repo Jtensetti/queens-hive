@@ -479,7 +479,7 @@ final class Probe {
         window.contentView?.addSubview(scroll)
         defer { window.makeFirstResponder(nil); scroll.removeFromSuperview() }
         var clicks: [Int] = []
-        preview.clickNode = { clicks.append($0) }
+        preview.clickNode = { node, _ in clicks.append(node) }
         let states: [[NSControl.StateValue]] = [[.off,.on,.on,.off],[.on,.on,.on,.off],[.on,.on,.off,.on]]
         for (i,page) in frames.prefix(3).enumerated() {
             preview.show(page.runs,images:[:],scale:1,controls:page.controls)
@@ -513,7 +513,9 @@ final class Probe {
             preview.keyDown(with:event)
         }
         var dispatched: Int?
-        preview.clickNode = { [weak preview] id in
+        var pointerHit = false
+        preview.clickNode = { [weak preview] id, pointer in
+            pointerHit = pointer
             dispatched = preview?.keyboardFilter
             clicks.append(id)
         }
@@ -522,7 +524,7 @@ final class Probe {
               let first = frames[0].runs.first(where: { $0.kind=="toggle" }) else { fail("Missing focus target") }
         clicks.removeAll()
         key(48); key(49)
-        guard dispatched == first.target, clicks == [first.target] else { fail("Keyboard filter activation") }
+        guard !pointerHit, dispatched == first.target, clicks == [first.target] else { fail("Keyboard filter activation") }
         preview.show(frames[1].runs,images:[:],scale:1,restoringFilter:dispatched)
         key(49)
         guard clicks == [first.target,first.target] else { fail("Lost focus after toggling") }
@@ -621,7 +623,7 @@ final class Probe {
               abs(secondCell.minX-preview.bounds.midX)<1 else { fail("Padded grid lost its track bounds") }
         guard let padded = preview.linkBounds(for:link,below:0) else { fail("Anchor padding is unreachable") }
         tap(padded.midX,padded.midY)
-        guard clicks == [link.target] else { fail("Link hit landed on a child") }
+        guard pointerHit, clicks == [link.target] else { fail("Link hit landed on a child") }
         clicks.removeAll()
         tap(firstCell.minX-10,firstCell.minY-10)
         tap(secondCell.midX,secondCell.midY)

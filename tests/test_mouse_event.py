@@ -1,9 +1,12 @@
 """Mouse activation and legacy UI event construction in the restricted realm."""
 from contextlib import closing
 import unittest
+from unittest.mock import patch
 
 from test_page import Document, ENGINE
+from browser import Session
 from script import Realm
+from transport import Reply
 
 
 class MouseEvents(unittest.TestCase):
@@ -88,3 +91,50 @@ class MouseEvents(unittest.TestCase):
         with closing(self.realm(source)) as realm:
             self.assertEqual(realm.errors,0)
             self.assertEqual(realm.command({"op":"snapshot"})["listenerErrors"],0)
+
+    def test_hover_only_applies_to_the_current_pointer_hit_and_ancestors(self):
+        source="""
+        const result=[],button=document.querySelector("button");
+        button.innerHTML="<span>Open</span>";
+        const icon=button.firstElementChild;
+        button.addEventListener("click",e=>{
+            e.preventDefault();
+            button.focus();
+            icon.blur();
+            result.push(button.matches(":hover"), icon.matches(":hover"),
+                        document.activeElement===button);
+            if (button.matches(":hover")) button.blur();
+            result.push(document.activeElement===button);
+        });
+        button.click();
+        """
+        with closing(self.realm(source)) as realm:
+            ref=next(n[0] for n in self.doc.dom if n[1]=="button")
+            for value in (True,False,"true"):
+                self.assertFalse(realm.command({"op":"click","node":ref,"pointer":value}))
+                self.assertIs(realm.command('if (document.querySelector(":hover")) throw Error()',"s"),True)
+            self.assertIs(realm.command("""
+                const plain=[false,false,true,true];
+                if (String(result)!==String([...plain,true,false,true,false,...plain,...plain])) throw Error();
+            ""","s"),True)
+            self.assertEqual(realm.command({"op":"snapshot"})["listenerErrors"],0)
+
+    def test_caption_hit_matches_card_but_keyboard_activation_keeps_focus(self):
+        site="https://library.test/"
+        html="""<main><a href="#clip"><span>Play</span></a><p>Other</p></main>
+        <script>
+        const card=document.querySelector("a");
+        card.addEventListener("click",event=>{
+            event.preventDefault();
+            card.focus();
+            if (card.matches(":hover")) card.blur();
+            document.title=[document.activeElement===card,
+                document.querySelectorAll("main:hover, a:hover, p:hover").length].join("-");
+        });
+        </script>"""
+        with patch("browser.fetch",return_value=Reply(html,site,"text/html","","","")), \
+                closing(Session(site,"compatible",ENGINE)) as session:
+            target=next(r["target"] for r in session.render()["runs"] if r["data"]=="Play")
+            self.assertEqual(session.click(target,pointer=True)["title"],"false-2")
+            self.assertEqual(session.click(target)["title"],"true-0")
+            self.assertEqual(session.listener_errors,0)

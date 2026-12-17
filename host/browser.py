@@ -1960,7 +1960,7 @@ class Session:
                     self.update()
         return self.render()
 
-    def click(self, node, edits=None):
+    def click(self, node, edits=None, *, pointer=False):
         anchor = None
         if self.links.get(node):
             target = next((e for e in self.tree.nodes if e["ref"] == node), None)
@@ -1994,7 +1994,8 @@ class Session:
         if self.realm and node in self.links:
             try:
                 self._sync_layout_styles()
-                allowed = self.realm.command({"op":"click","node":node,"edits":values}) is True
+                allowed = self.realm.command({"op":"click","node":node,"edits":values,
+                                              "pointer":pointer is True}) is True
                 proposal = self.realm.command({"op":"takeClickNavigation"})
                 if proposal is not None:
                     if not isinstance(proposal,str):
@@ -2101,7 +2102,7 @@ def main():
                         if event["op"]=="commitSearch":
                             page = session.commit_search(event["node"],event.get("value"))
                         else:
-                            page = session.click(event["node"],event.get("edits"))
+                            page = session.click(event["node"],event.get("edits"),pointer=event.get("pointer") is True)
                     else:
                         break
                 except ValueError as exc:

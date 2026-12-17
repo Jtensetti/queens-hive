@@ -44,7 +44,7 @@ final class Canvas: NSView, NSTextFieldDelegate {
         return surface.frame
     }
     var follow: (String) -> Void = { _ in }
-    var clickNode: (Int) -> Void = { _ in }
+    var clickNode: (Int, Bool) -> Void = { _, _ in }
     var edited: (Int, String) -> Void = { _, _ in }
     private var fields: [Int:NSTextField] = [:]
     private var toggles: [Int:NSButton] = [:]
@@ -66,7 +66,7 @@ final class Canvas: NSView, NSTextFieldDelegate {
         // AppKit groups sibling radios by action. The DOM groups them by form
         // and name, and a handler may cancel the click. Await its actual state.
         for (index,view) in toggles { view.state = stateOfToggle(source[index]) }
-        clickNode(button.tag)
+        clickNode(button.tag, false)
     }
 
     private func placeToggle(_ index: Int, in box: CGRect) {
@@ -155,7 +155,7 @@ final class Canvas: NSView, NSTextFieldDelegate {
     }
     #endif
 
-    private func activate(_ action: String) {
+    private func activate(_ action: String, pointer: Bool = false) {
         if action.hasPrefix("video:") {
             guard let node = Int(action.dropFirst(6)), let surface = videoSurfaces[node] else { return }
             playVideo(node, surface.url)
@@ -167,7 +167,7 @@ final class Canvas: NSView, NSTextFieldDelegate {
             }
             let rect=regions.first(where:{$0.0==action})?.1 ?? .zero
             menu.popUp(positioning:nil,at:CGPoint(x:rect.minX,y:rect.maxY),in:self)
-        } else if action.hasPrefix("node:"), let node = Int(action.dropFirst(5)) { clickNode(node) }
+        } else if action.hasPrefix("node:"), let node = Int(action.dropFirst(5)) { clickNode(node, pointer) }
         else { follow(action) }
     }
     private var lines: [DrawLine] = []
@@ -1027,7 +1027,7 @@ final class Canvas: NSView, NSTextFieldDelegate {
     override func mouseDown(with event: NSEvent) {
         window?.makeFirstResponder(self)
         let p = convert(event.locationInWindow, from: nil)
-        if let hit = action(at:p) { activate(hit) }
+        if let hit = action(at:p) { activate(hit, pointer: true) }
     }
     override func keyDown(with event: NSEvent) {
         if event.keyCode == 48 && !regions.isEmpty {

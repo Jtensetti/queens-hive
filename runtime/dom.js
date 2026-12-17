@@ -12,7 +12,7 @@
     const primordialMapSet=Map.prototype.set, primordialMapClear=Map.prototype.clear;
     const primordialMapForEach=Map.prototype.forEach;
     const primordialSetHas=Set.prototype.has, primordialSetAdd=Set.prototype.add;
-    const primordialSetForEach=Set.prototype.forEach;
+    const primordialSetForEach=Set.prototype.forEach, primordialSetClear=Set.prototype.clear;
     const primordialLower=String.prototype.toLowerCase, primordialSlice=String.prototype.slice;
     const primordialIndexOf=String.prototype.indexOf;
     const primordialCharCode=String.prototype.charCodeAt;
@@ -400,7 +400,7 @@
                     tests.push(["nth",!!m[1],m[2].toLowerCase()==="of-type",...progression(m[3])]);
                     structural=true;
                 }
-                else if ((m=/^:(scope|root|first-child|last-child|checked|enabled|disabled|popover-open)(?![\w-])/i.exec(rest))) tests.push([":",m[1].toLowerCase()]);
+                else if ((m=/^:(scope|root|first-child|last-child|checked|enabled|disabled|popover-open|hover)(?![\w-])/i.exec(rest))) tests.push([":",m[1].toLowerCase()]);
                 else if ((m=/^\[\s*([\w:-]+)\s*(?:(~=|\|=|\^=|\$=|\*=|=)\s*(?:"([^"]*)"|'([^']*)'|([\w-]+))\s*(?:\s+([is]))?)?\s*\]/i.exec(rest))) {
                     tests.push(["attr",m[1].toLowerCase(),m[2]||"",m[3]??m[4]??m[5]??"",m[6]?.toLowerCase()==="i"]);
                 } else throw new DOMException("Unsupported selector","SyntaxError");
@@ -486,7 +486,9 @@
                     continue;
                 }
                 if (key==="scope" && n!==scope) return false;
-                if (key==="popover-open") {
+                if (key==="hover") {
+                    if (!primordialApply(primordialSetHas,pointerPath,[n])) return false;
+                } else if (key==="popover-open") {
                     if (!state(n).popoverOpen) return false;
                 } else if (key==="checked") {
                     if (n.localName==="option" ? !(n.selected ?? n.hasAttribute("selected")) :
@@ -1928,6 +1930,10 @@
             if (state(this).owner===document && this.isConnected && !inactiveForUser(this))
                 document.activeElement = this;
         }
+        blur() {
+            if (state(this).owner===document && document.activeElement===this)
+                document.activeElement=document.body;
+        }
         get id() { return state(this).attrs.id ?? ""; }
         set id(v) { this.setAttribute("id",v); }
         get className() { return this.getAttribute("class") || ""; }
@@ -3102,6 +3108,7 @@
     }
     const documentTasks=[];
     let replaceLocation, traverseHistory, historyPosition;
+    const pointerPath=new Set();
     let captureClickNavigation=false, clickNavigation=null;
     function initHistory(initial, base) {
         loadURL=initial;
@@ -4382,8 +4389,17 @@
             // an older proposal into a later user action.
             clickNavigation=null;
             captureClickNavigation=true;
-            try { return activate(n,true); }
-            finally { captureClickNavigation=false; }
+            try {
+                // A pointer hit is known only during this dispatch. Keyboard,
+                // accessibility and scripted activations do not move the pointer.
+                if (primordialDescriptor(message,"pointer")?.value===true && state(n).connected)
+                    for (let p=n;p;p=state(p).parent)
+                        primordialApply(primordialSetAdd,pointerPath,[p]);
+                return activate(n,true);
+            } finally {
+                captureClickNavigation=false;
+                primordialApply(primordialSetClear,pointerPath,[]);
+            }
         }
         case "takeClickNavigation": {
             const value=clickNavigation;

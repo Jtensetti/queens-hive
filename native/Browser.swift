@@ -332,7 +332,7 @@ final class Browser: NSObject, NSApplicationDelegate, NSWindowDelegate, NSTextFi
             }
             self.tab.edits[node] = value
         }
-        canvas.clickNode = { [weak self] node in self?.click(node) }
+        canvas.clickNode = { [weak self] node, pointer in self?.click(node, pointer: pointer) }
         canvas.submitField = { [weak self] field in
             guard let self, let page = self.tab.page, let control = page.controls[String(field)] else { return }
             if control.form >= 0 && control.implicitSearch != true {
@@ -935,7 +935,7 @@ final class Browser: NSObject, NSApplicationDelegate, NSWindowDelegate, NSTextFi
         }
     }
 
-    private func click(_ node: Int) {
+    private func click(_ node: Int, pointer: Bool = false) {
         guard tab.page?.interactive == true else { return }
         hideTransientControls()
         if tab.page?.provisional == true {
@@ -961,7 +961,7 @@ final class Browser: NSObject, NSApplicationDelegate, NSWindowDelegate, NSTextFi
         } else {
             tab.edits = [:]
         }
-        send(["op": "click", "node": node, "edits": edits, "cookies":cookieSeed(Workspaces.site(tab.address) ?? "")], to: tab)
+        send(["op": "click", "node": node, "pointer": pointer, "edits": edits, "cookies":cookieSeed(Workspaces.site(tab.address) ?? "")], to: tab)
         if tab.waiting, canvas.keyboardFilter == node {
             filterFocus = (tab.request,node)
         }
