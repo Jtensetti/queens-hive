@@ -892,6 +892,27 @@ def _wrapping_rows(rules, nodes):
     return rows if budget>=0 else {}
 
 
+def _later_tracks(nodes, merged, chosen, protected):
+    # Equal-specificity class rules can share a slot only when they cover
+    # exactly the same elements at this width. Keep the winner in source order.
+    matches = {sel:[] for sel,(_,props) in merged.items()
+               if "grid-template-columns" in props and len(props)==1 and sel not in protected
+               and re.fullmatch(r"\.[\w@-]+",sel)
+               and re.fullmatch(r"repeat\((?:[1-9]|[12][0-9]|3[0-2]),\s*1fr\)",props["grid-template-columns"])}
+    if matches.keys() <= chosen:
+        return
+    for i,node in enumerate(nodes):
+        for name in node["classes"]:
+            group = matches.get("."+name)
+            if group is not None and (not group or group[-1]!=i):
+                group.append(i)
+    latest = {tuple(ids):sel for sel,ids in matches.items()}
+    for sel,ids in matches.items():
+        winner = latest[tuple(ids)]
+        if ids and sel in chosen and winner not in chosen and merged[sel][0]<merged[winner][0]:
+            yield sel,winner
+
+
 def prepare(css, nodes, width, palette=None, margins=None, columns=None, *, root=None, custom_css=""):
     css = _without_comments(css[:2_000_000])
     classes = {name for node in nodes for name in node["classes"]}
@@ -901,6 +922,7 @@ def prepare(css, nodes, width, palette=None, margins=None, columns=None, *, root
     media_widths, video_heights, video_ratios = {}, {}, {}
     has_media = bool(tags & {"img","video"})
     positions = {}
+    important_tracks = set()
     spacing = SiblingSpacing() if margins is not None else None
     responsive = ("@media" in css or "auto-fit" in css or "auto-fill" in css or
                   re.search(r"[0-9][vV][wW]\b",css) is not None)
@@ -983,7 +1005,10 @@ def prepare(css, nodes, width, palette=None, margins=None, columns=None, *, root
         media_width = props.pop("width","")
         height = props.pop("height","")
         ratio = props.pop("aspect-ratio","")
+        protect_track = "grid-template-columns" in props and "!" in body
         for sel in admitted if admitted is not None else selectors(header):
+            if protect_track:
+                important_tracks.add(sel)
             # A background-only rule must not reorder a previous layout rule
             # with the same selector, or vice versa.
             if props:
@@ -1063,6 +1088,15 @@ def prepare(css, nodes, width, palette=None, margins=None, columns=None, *, root
                     break
                 chosen.remove(slots.pop())
                 chosen.add(sel)
+        if any("grid-template-columns" in merged[s][1] and s not in chosen for s in ranked[cap:]):
+            protected = important_tracks.union(positions,backgrounds,padding,media_widths,video_heights,video_ratios)
+            room = budget - sum(len(encode(s,merged[s][1])) for s in chosen)
+            for old,new in _later_tracks(nodes,merged,chosen,protected):
+                extra = len(encode(new,merged[new][1])) - len(encode(old,merged[old][1]))
+                if extra<=room:
+                    chosen.remove(old)
+                    chosen.add(new)
+                    room -= extra
     out = {}
     for sel,(index,props) in merged.items():
         if sel not in chosen:
