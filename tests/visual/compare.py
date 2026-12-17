@@ -1,5 +1,6 @@
 """One fixed viewport, no login, no interactions. Reference browsers are test-only."""
 import asyncio
+from hashlib import sha256
 from io import BytesIO
 import json
 import os
@@ -79,6 +80,13 @@ async def capture(browser,url,path):
         await context.close()
 
 
+def pixel_digest(path):
+    # Compare live captures even when PNG metadata or compression changes.
+    with Image.open(path) as image:
+        assert image.size==(WIDTH,HEIGHT)
+        return sha256(image.convert("RGB").tobytes()).hexdigest()
+
+
 def similarity(a,b):
     def read(path):
         with Image.open(path) as image:
@@ -112,6 +120,9 @@ async def main():
                 status=await asyncio.gather(loop.run_in_executor(None,paint,i,url,paths["crownboard"]),
                     *(capture(browser,url,paths[key]) for key,browser in engines.items()))
                 row=dict(url=url,status=dict(zip(["crownboard",*engines],status)))
+                if not private:
+                    row["pixel_sha256"] = {name:pixel_digest(path) for name,path in paths.items()
+                                           if row["status"][name]=="ok"}
                 for name in engines:
                     if row["status"]["crownboard"] == row["status"][name] == "ok":
                         row["crownboard_vs_"+name] = similarity(paths["crownboard"],paths[name])
@@ -127,7 +138,8 @@ async def main():
                            for name in ("crownboard",*engines)}, "pairs":{}}
     for key in sorted({k for row in results for k in row if "_vs_" in k}):
         matched = [r[key] for r in results if r.get(key) is not None]
-        summary["pairs"][key] = dict(count=len(matched), median=median(matched) if matched else None,
+        summary["pairs"][key] = dict(count=len(matched), missing=len(results)-len(matched),
+                                     median=median(matched) if matched else None,
                                       at_least_98=sum(score >= 98 for score in matched))
     (OUT/"summary.json").write_text(json.dumps(summary,indent=2)+"\n")
     print(summary)
