@@ -13,6 +13,49 @@ SITE = "https://library.test/"
 
 
 class ScriptDataInput(unittest.TestCase):
+    def test_external_script_can_use_earlier_initializer_savings_once(self):
+        prefix = 'var ready=true;'.ljust(191343)
+        config = ('var opts={"q":"' + r'\u0026'*347 + '"};').ljust(1011829-len(prefix))
+        external = 'if(ready && opts.q==="&".repeat(347))document.querySelector("source").src="/clip.mp4";'.ljust(38482)
+        self.assertEqual(len(prefix+config+external),MAX_SCRIPT_BYTES+1735)
+        html = ('<video><source></video><script>'+prefix+'</script><script>'+config+'</script>'
+                '<script src="/mount.js"></script><script>1;</script>')
+        with patch("browser.fetch",return_value=Reply(html,SITE,"text/html","","","")), \
+                patch("assets.fetch",return_value=Reply(external,SITE+"mount.js","application/javascript","","","")), \
+                closing(Session(SITE,"compatible",ENGINE)) as session:
+            page = session.render()
+            self.assertEqual([r["videoURL"] for r in page["runs"] if r.get("videoURL")],[SITE+"clip.mp4"])
+            self.assertEqual(page["scriptErrors"],0)
+            self.assertEqual(session.initializer_bytes_saved,1735)
+            self.assertEqual(session.script_source_limit["candidate"],4)
+            self.assertEqual(session.script_source_limit["used_bytes"],MAX_SCRIPT_BYTES)
+            self.assertTrue(any(config in kids for _,tag,_,kids in session.tree.dom if tag=="script"))
+
+    def test_do_not_touch_an_earlier_declaration_without_eligible_demand(self):
+        config = r'var config={"value":"\u0026"};'
+        for extra in ("", "x"*80):
+            tree = Document(SITE)
+            tree.feed(f'<script>{config}</script><script>{extra}</script>')
+            tree.close()
+            with patch("script.MAX_SCRIPT_BYTES",len(config)):
+                plan = scripts(tree,SITE,"compatible",None)[0]
+            self.assertEqual(plan,[("s",config)])
+            self.assertEqual(plan.initializer_bytes_saved,0)
+
+    def test_exact_capacity_after_a_file_miss_never_moves_or_recharges_a_slot(self):
+        declarations = [r'var a=["\u0020"];', r'var b=["\u003d"];']
+        budget = sum(map(len,declarations))
+        tree = Document(SITE)
+        parts = ["x"*(budget+1),*declarations,"1234567890","1"]
+        tree.feed("".join(f"<script>{s}</script>" for s in parts))
+        tree.close()
+        with patch("script.MAX_SCRIPT_BYTES",budget):
+            plan = scripts(tree,SITE,"compatible",None)[0]
+        self.assertEqual(plan,[("s",'var a=[" "];'),("s",'var b=["="];'),("s","1234567890")])
+        self.assertEqual(plan.initializer_bytes_saved,10)
+        self.assertEqual(plan.source_limit["candidate"],1)
+        self.assertEqual([e["candidate"] for e in plan.execution.values()],[2,3,4])
+
     def plan(self, source, remaining):
         tree = Document(SITE)
         tree.feed('<script>0;</script><script>'+source+'</script>')

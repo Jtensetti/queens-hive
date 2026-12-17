@@ -636,6 +636,7 @@ def scripts(tree, address, mode, cafile, jar=None, *, policy=None, observations=
     reserved = 0
     admitted_modules = {}
     freeze_aliases = False
+    initializers = []
     for position,(ref,kind,attrs,source,size,retained) in enumerate(decoded,1):
         phase_remaining = phase_limit[retained]-source_bytes[retained]-(reserved if retained else 0)
         module_remaining = MAX_SCRIPT_BYTES-module_bytes-reserved if kind=="m" else phase_remaining
@@ -647,7 +648,7 @@ def scripts(tree, address, mode, cafile, jar=None, *, policy=None, observations=
         if any(limited.values()) and len(immediate)+len(deferred)>=MAX_SCRIPT_COMMANDS:
             continue
         if limited[retained]:
-            if remaining<=0:
+            if remaining<=0 and (retained or not initializers):
                 continue
             # Only recover classic scripts. A retained module can invalidate an
             # admitted path through an alias, even when its bytes fit.
@@ -655,13 +656,28 @@ def scripts(tree, address, mode, cafile, jar=None, *, policy=None, observations=
                 continue
         if source is None:
             continue
-        if kind=="s" and "src" not in attrs and 0 < remaining < size <= MAX_SCRIPT_BYTES:
+        inline = kind=="s" and "src" not in attrs
+        if not retained and remaining < size <= MAX_SCRIPT_BYTES:
             # A miss on the original input still seals module identities.
             freeze_aliases = True
-            compact = _initializer_input(source)
-            if compact is not source and (length := len(compact.encode("utf-8"))) <= remaining:
-                plan.initializer_bytes_saved += size - length
-                source, size = compact, length
+            # The next classic may need space even when its configuration
+            # fitted. Revisit each earlier inline declaration at most once.
+            while initializers and size > remaining:
+                slot, original_size = initializers.pop()
+                _, original, node = immediate[slot]
+                compact = _initializer_input(original)
+                if compact is not original:
+                    saved = original_size - len(compact.encode("utf-8"))
+                    immediate[slot] = ("s",compact,node)
+                    plan.initializer_bytes_saved += saved
+                    source_bytes[False] -= saved
+                    remaining += saved
+            if inline and 0 < remaining < size:
+                compact = _initializer_input(source)
+                if compact is not source and (length := len(compact.encode("utf-8"))) <= remaining:
+                    plan.initializer_bytes_saved += size - length
+                    source, size = compact, length
+                    inline = False
         # A skipped script uses no execution bytes. Later, smaller scripts
         # still have to fit in the original remainder, in document order.
         if limited[retained] and (size > MAX_SCRIPT_BYTES or size>remaining):
@@ -709,6 +725,8 @@ def scripts(tree, address, mode, cafile, jar=None, *, policy=None, observations=
             # Classic inline scripts ignore defer. Modules and deferred external classics
             # run after the ordinary scripts and before DOMContentLoaded.
             defer_run = retained and "async" not in attrs
+            if inline and not retained:
+                initializers.append((len(immediate),size))
             (deferred if defer_run else immediate).append((kind, source, ref))
     bindings = {}
     retained_bytes = 0
