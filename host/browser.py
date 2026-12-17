@@ -327,6 +327,7 @@ class Session:
         self.fetch_observations = []
         self.script_loads = []
         self.script_source_limit = None
+        self.initializer_bytes_saved = 0
         self.fetch_bytes = 0
         self.fetch_upload_bytes = 0
         self.frame_loads = []
@@ -432,6 +433,7 @@ class Session:
         sources, handlers = scripts(self.tree, address, mode, cafile, jar=jar, policy=locked_policy or self.nonce_policy,
                                     observations=self.script_loads,startup=startup,engine=engine)
         self.script_source_limit = sources.source_limit
+        self.initializer_bytes_saved = sources.initializer_bytes_saved
         if self.has_csp and not sources:
             self.blocked = True
             self.status = "blocked-csp"

@@ -37,6 +37,7 @@ class ScriptPlan(list):
         self.data = {}
         self.nodes = {}
         self.source_limit = None
+        self.initializer_bytes_saved = 0
         self.execution = {}
         self.resource_events = {}
 
@@ -247,6 +248,48 @@ def _classic_input(source):
     if not tail.strip():
         return source
     return "\n"*header.count("\n") + tail
+
+
+_ASCII_ESCAPE = re.compile(r"(?<!\\)\\u00([2-6][0-9a-fA-F]|7[0-9a-eA-E])")
+
+
+def _initializer_input(source):
+    """Shorten literal escapes in a complete JSON declaration, never in function source."""
+    match = _DATA_VAR.match(source)
+    if (not match or match[1] in _RESERVED or not source.startswith(("{","["), match.end())
+            or not 1 <= source.count(r"\u00") <= 32768 or source.count(",") > 32768):
+        return source
+
+    def values(pairs):
+        keys = {key for key,_ in pairs}
+        if "__proto__" in keys or len(keys) != len(pairs):
+            raise ValueError("Ambiguous object")
+        return [v for _,v in pairs]
+
+    def reject(_):
+        raise ValueError("Non-JSON constant")
+
+    try:
+        decoder = json.JSONDecoder(object_pairs_hook=values,parse_constant=reject)
+        value,end = decoder.raw_decode(source,match.end())
+    except (ValueError,RecursionError):
+        return source
+    if source[end:].strip(" \r\t\n") not in ("",";"):
+        return source
+    stack = [(value,0)]
+    while stack:
+        item,depth = stack.pop()
+        if depth>32:
+            return source
+        if isinstance(item,list):
+            stack.extend((v,depth+1) for v in item if isinstance(v,list))
+
+    # Keep syntax, line endings, numeric spellings and escaped backslashes.
+    # Only the compiler receives this copy. The script node keeps its text.
+    def literal(m):
+        char = chr(int(m[1],16))
+        return m[0] if char in '"\\<>' else char
+    return _ASCII_ESCAPE.sub(literal,source)
 
 
 def _direct_classic(tree, address, attrs):
@@ -612,6 +655,13 @@ def scripts(tree, address, mode, cafile, jar=None, *, policy=None, observations=
                 continue
         if source is None:
             continue
+        if kind=="s" and "src" not in attrs and 0 < remaining < size <= MAX_SCRIPT_BYTES:
+            # A miss on the original input still seals module identities.
+            freeze_aliases = True
+            compact = _initializer_input(source)
+            if compact is not source and (length := len(compact.encode("utf-8"))) <= remaining:
+                plan.initializer_bytes_saved += size - length
+                source, size = compact, length
         # A skipped script uses no execution bytes. Later, smaller scripts
         # still have to fit in the original remainder, in document order.
         if limited[retained] and (size > MAX_SCRIPT_BYTES or size>remaining):
