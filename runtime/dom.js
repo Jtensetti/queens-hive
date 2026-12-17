@@ -1,6 +1,3 @@
-Warning: truncated output (original token count: 58384)
-Total output lines: 4585
-
 (() => {
     "use strict";
     // Keep the host-facing wire value independent of page-modified prototypes.
@@ -1977,7 +1974,679 @@ Total output lines: 4585
             const attrs=state(this)?.attrs;
             if (!attrs || !arguments.length || typeof k==="symbol") throw new TypeError("Expected an element and attribute name");
             k=attributeName(k);
-   …8384 tokens truncated…    const value=state(this)?.attrs?.src;
+            if (!k || invalidAttributeChars.test(k)) throw new DOMException("Invalid attribute name","InvalidCharacterError");
+            const present=attrs[k]!==undefined, wanted=force===undefined ? !present : !!force;
+            if (wanted!==present) {
+                if (wanted) invoke(setAttribute,this,[k,""]);
+                else invoke(removeAttribute,this,[k]);
+            }
+            return wanted;
+        }
+        setAttribute(k,v) { writeAttribute(this,attributeName(k),String(v)); }
+        removeAttribute(k) { deleteAttribute(this,attributeName(k)); }
+        getAttributeNS(namespace,name) {
+            const [ns,key]=exactAttribute(this,arguments,2);
+            return ns ? null : state(this).attrs[key] ?? null;
+        }
+        hasAttributeNS(namespace,name) {
+            const [ns,key]=exactAttribute(this,arguments,2);
+            return !ns && state(this).attrs[key]!==undefined;
+        }
+        removeAttributeNS(namespace,name) {
+            const [ns,key]=exactAttribute(this,arguments,2);
+            if (!ns) deleteAttribute(this,key);
+        }
+        setAttributeNS(namespace,name,value) {
+            const [ns,key]=exactAttribute(this,arguments,3);
+            const text=tokenString(value);
+            if (!key || invalidAttributeChars.test(key) || key.startsWith(":") || key.endsWith(":"))
+                throw new DOMException("Invalid attribute name","InvalidCharacterError");
+            // Never project a foreign name into the ordinary attributes
+            // used for navigation, events and layout.
+            if (ns) throw new DOMException("Foreign attributes unavailable","NotSupportedError");
+            if (key.includes(":") || key==="xmlns")
+                throw new DOMException("Missing attribute namespace","NamespaceError");
+            writeAttribute(this,key,text);
+        }
+        get onload() { return this.localName === "body" && state(this).owner===document ? globalThis.onload : state(this).onload; }
+        set onload(fn) { if (this.localName === "body" && state(this).owner===document) globalThis.onload = fn; else state(this).onload = fn; }
+        get value() { return state(this).value ?? (this.localName==="textarea" ? this.textContent : this.getAttribute("value") ?? ""); }
+        set value(v) { state(this).value = String(v); }
+        get href() { return this.getAttribute("href") || ""; }
+        set href(v) { this.setAttribute("href", v); }
+        focus() {
+            if (state(this).owner===document && this.isConnected && !inactiveForUser(this))
+                document.activeElement = this;
+        }
+        blur() {
+            if (state(this).owner===document && document.activeElement===this)
+                document.activeElement=document.body;
+        }
+        get id() { return state(this).attrs.id ?? ""; }
+        set id(v) { this.setAttribute("id",v); }
+        get className() { return this.getAttribute("class") || ""; }
+        set className(v) { this.setAttribute("class",v); }
+        get popover() { return popoverMode(state(this).attrs.popover); }
+        set popover(v) { if (v===null) this.removeAttribute("popover"); else this.setAttribute("popover",v); }
+        showPopover(options) { changePopover(this,true,options?.source ?? null); }
+        hidePopover() { changePopover(this,false,null); }
+        togglePopover(options) {
+            const force=options && typeof options==="object" ? options.force : options;
+            return changePopover(this,force===undefined ? !state(this).popoverOpen : !!force,options?.source ?? null);
+        }
+        get hidden() { return this.hasAttribute("hidden"); }
+        set hidden(v) { if (v) this.setAttribute("hidden",""); else this.removeAttribute("hidden"); }
+        get inert() { return this.hasAttribute("inert"); }
+        set inert(v) { if (v) this.setAttribute("inert",""); else this.removeAttribute("inert"); }
+        get classList() { return state(this).classList ??= tokenList(this,"class"); }
+        set classList(value) { this.classList.value=value; }
+        matches(s) { return tester(compileSelector(s),this,undefined,true)(this); }
+        closest(s) { const match=tester(compileSelector(s),this); for (let n=this;n;n=n.parentElement) if(match(n)) return n; return null; }
+        insertAdjacentHTML(position,markup) {
+            if (state(this)?.type!==1 || arguments.length<2) throw new TypeError("Expected position and markup");
+            if (lockedSinks) rejectString();
+            const where=lower(tokenString(position)), source=tokenString(markup);
+            let parent=this, reference=null;
+            if (where==="beforebegin" || where==="afterend") {
+                parent=state(this).parent;
+                if (!parent || state(parent).type===9)
+                    throw new DOMException("No writable parent","NoModificationAllowedError");
+                reference=where==="beforebegin" ? this : sibling(this,1);
+            } else if (where==="afterbegin") reference=children(this)[0] ?? null;
+            else if (where!=="beforeend") throw new DOMException("Invalid insertion position","SyntaxError");
+            // Use the same bounded, non-fetching vocabulary as innerHTML.
+            const context=state(parent);
+            const fragment=textFragment(source,true,context.owner!==document,context.tag);
+            invoke(nodeInsertBefore,parent,[fragment,reference]);
+        }
+        insertAdjacentElement(position,newElement) {
+            if (state(this)?.type!==1) throw new TypeError("Invalid Element receiver");
+            // Web IDL converts the position before validating the Element
+            // argument. Keep that observable order for Symbols and proxies.
+            const where=lower(tokenString(position));
+            if (state(newElement)?.type!==1) throw new TypeError("Expected an Element");
+            let parent, reference;
+            if (where==="beforebegin") {
+                parent=state(this).parent;
+                if (!parent) return null;
+                reference=this;
+            } else if (where==="afterbegin") {
+                parent=this;
+                reference=children(this)[0] ?? null;
+            } else if (where==="beforeend") {
+                parent=this;
+                reference=null;
+            } else if (where==="afterend") {
+                parent=state(this).parent;
+                if (!parent) return null;
+                reference=sibling(this,1);
+            } else throw new DOMException("Invalid insertion position","SyntaxError");
+            // A document already owns the context element. Inserting another
+            // element beside it (including itself) violates its hierarchy.
+            if (state(parent).type===9)
+                throw new DOMException("Only one document element is permitted","HierarchyRequestError");
+            for (let ancestor=parent; ancestor; ancestor=state(ancestor).parent)
+                if (ancestor===newElement)
+                    throw new DOMException("The node contains the insertion point","HierarchyRequestError");
+            // Browsers perform a remove+insert even when the reference is the
+            // node itself. Capture the following sibling before removal.
+            if (newElement===reference) reference=sibling(newElement,1);
+            invoke(nodeInsertBefore,parent,[newElement,reference]);
+            return newElement;
+        }
+        click() { activate(this); }
+    }
+
+    // Attribute toggling uses the original DOM operations even on custom elements
+    // that override the public methods.
+    const {insertBefore:nodeInsertBefore}=Node.prototype;
+    const {setAttribute,removeAttribute}=Element.prototype;
+
+    // Parse an attribute only when its raw value changes. Iteration and indexed
+    // reads stay live, including edits made via setAttribute or className.
+    const lists=new WeakMap();
+    function listValues(list) {
+        const data=lists.get(list), raw=state(data.node).attrs[data.name] ?? "";
+        if (data.raw!==raw) {
+            data.raw=raw;
+            data.tokens=[...new Set(raw.split(tokenSpaces).filter(Boolean))];
+        }
+        return data.tokens;
+    }
+    function writeTokens(list,tokens) {
+        const {node,name}=lists.get(list);
+        if (tokens.length || state(node).attrs[name]!==undefined)
+            invoke(setAttribute,node,[name,tokens.join(" ")]);
+    }
+    function tokenString(value) {
+        if (typeof value==="symbol") throw new TypeError("Expected a string");
+        return String(value);
+    }
+    function validateTokens(values) {
+        for (const token of values) {
+            if (!token) throw new DOMException("Empty token","SyntaxError");
+            if (tokenSpaces.test(token)) throw new DOMException("Whitespace in token","InvalidCharacterError");
+        }
+    }
+    class DOMTokenList {
+        constructor() { throw new TypeError("Illegal constructor"); }
+        get length() { return listValues(this).length; }
+        get value() {
+            const {node,name}=lists.get(this);
+            return state(node).attrs[name] ?? "";
+        }
+        set value(value) {
+            const {node,name}=lists.get(this);
+            invoke(setAttribute,node,[name,tokenString(value)]);
+        }
+        toString() { return this.value; }
+        item(index) {
+            if (!arguments.length) throw new TypeError("Missing index");
+            const i=index>>>0, tokens=listValues(this);
+            return i<tokens.length ? tokens[i] : null;
+        }
+        contains(token) {
+            if (!arguments.length) throw new TypeError("Missing token");
+            const value=tokenString(token);
+            return listValues(this).includes(value);
+        }
+        supports(token) {
+            if (!arguments.length) throw new TypeError("Missing token");
+            const {node,name}=lists.get(this), key=attributeName(tokenString(token));
+            if (name!=="rel") throw new TypeError("No supported tokens for this attribute");
+            // Only advertise relations the host processes. No speculation requests.
+            return node.localName==="link" && key==="stylesheet";
+        }
+        add(...values) {
+            const tokens=values.map(tokenString);
+            validateTokens(tokens);
+            writeTokens(this,[...new Set([...listValues(this),...tokens])]);
+        }
+        remove(...values) {
+            const tokens=values.map(tokenString);
+            validateTokens(tokens);
+            const remove=new Set(tokens);
+            writeTokens(this,listValues(this).filter(t=>!remove.has(t)));
+        }
+        toggle(token,force=undefined) {
+            if (!arguments.length) throw new TypeError("Missing token");
+            token=tokenString(token);
+            validateTokens([token]);
+            const tokens=listValues(this), present=tokens.includes(token);
+            const wanted=force===undefined ? !present : !!force;
+            if (wanted!==present)
+                writeTokens(this,wanted ? [...tokens,token] : tokens.filter(t=>t!==token));
+            return wanted;
+        }
+        replace(token,replacement) {
+            if (arguments.length<2) throw new TypeError("Missing token");
+            token=tokenString(token); replacement=tokenString(replacement);
+            if (!replacement) throw new DOMException("Empty token","SyntaxError");
+            validateTokens([token,replacement]);
+            const tokens=listValues(this);
+            if (!tokens.includes(token)) return false;
+            writeTokens(this,[...new Set(tokens.map(t=>t===token ? replacement : t))]);
+            return true;
+        }
+    }
+    for (const key of ["entries","keys","values","forEach",Symbol.iterator])
+        Object.defineProperty(DOMTokenList.prototype,key,{value:Array.prototype[key],writable:true,configurable:true});
+    Object.defineProperty(DOMTokenList.prototype,Symbol.toStringTag,{value:"DOMTokenList",configurable:true});
+
+    const tokenIndex=k=>typeof k==="string" && /^(0|[1-9]\d*)$/.test(k) && Number(k)<0xffffffff;
+    const tokenProperties={
+        get(t,k,r) {
+            if (!tokenIndex(k)) return Reflect.get(t,k,r);
+            const tokens=listValues(t);
+            return Number(k)<tokens.length ? tokens[k] : undefined;
+        },
+        has(t,k) { return tokenIndex(k) ? Number(k)<listValues(t).length : Reflect.has(t,k); },
+        ownKeys(t) { return [...listValues(t).map((_,i)=>String(i)), ...Reflect.ownKeys(t)]; },
+        getOwnPropertyDescriptor(t,k) {
+            if (!tokenIndex(k)) return Reflect.getOwnPropertyDescriptor(t,k);
+            const tokens=listValues(t);
+            if (Number(k)<tokens.length) return {value:tokens[k],enumerable:true,configurable:true,writable:false};
+        },
+        set(t,k,v,r) { return !tokenIndex(k) && Reflect.set(t,k,v,r); },
+        defineProperty(t,k,d) { return !tokenIndex(k) && Reflect.defineProperty(t,k,d); },
+        deleteProperty(t,k) { return !(tokenIndex(k) && Number(k)<listValues(t).length) && Reflect.deleteProperty(t,k); },
+        preventExtensions() { return false; }
+    };
+    function tokenList(node,name) {
+        const target=Object.create(DOMTokenList.prototype), proxy=new Proxy(target,tokenProperties);
+        const data={node,name};
+        lists.set(target,data);
+        lists.set(proxy,data);
+        return proxy;
+    }
+    class RelationElement extends Element {
+        get rel() { return state(this).attrs.rel ?? ""; }
+        set rel(value) { invoke(setAttribute,this,["rel",tokenString(value)]); }
+        get relList() { return state(this).relList ??= tokenList(this,"rel"); }
+        set relList(value) { this.relList.value=value; }
+    }
+
+    // Content attributes carry the defaults. Script and user edits live in the
+    // input's private state, including when a filter is cloned or moved.
+    let initializing=true, hasRadios=false, hasMixed=false, readyPhase=0;
+    const isCheckable=n=>n instanceof HTMLInputElement && (n.type==="checkbox" || n.type==="radio");
+    function treeRoot(node) {
+        while (state(node).parent) node=state(node).parent;
+        return node;
+    }
+    function sameGroup(a,b) {
+        return b instanceof HTMLInputElement && b.type==="radio" && a.type==="radio" &&
+            !!a.name && a.name===b.name && a.form===b.form && treeRoot(a)===treeRoot(b);
+    }
+    function selectRadio(input) {
+        if (input.type!=="radio" || !input.name) return;
+        hasRadios=true;
+        if (initializing) return;
+        let previous;
+        for (const n of walk(treeRoot(input))) {
+            if (n!==input && state(n).checked && sameGroup(input,n)) {
+                state(n).checked=false;
+                previous=n;
+            }
+        }
+        return previous;
+    }
+    // Resolve the initial document once in tree order after all form IDs are
+    // indexed. A later checked radio supersedes an earlier one in the same group.
+    function initialRadios() {
+        const owners=new Map();
+        for (const n of walk(document)) {
+            if (!state(n).checked || n.type!=="radio" || !n.name) continue;
+            const form=n.form;
+            if (!owners.has(form)) owners.set(form,new Map());
+            const group=owners.get(form), prior=group.get(n.name);
+            if (prior) state(prior).checked=false;
+            group.set(n.name,n);
+        }
+    }
+    // A non-control matches neither :enabled nor :disabled.
+    function disabledState(n) {
+        if (n.localName==="option") return n.hasAttribute("disabled") ||
+            (n.parentElement?.localName==="optgroup" && n.parentElement.hasAttribute("disabled"));
+        if (n.localName==="optgroup") return n.hasAttribute("disabled");
+        if (!["input","button","textarea","select","fieldset"].includes(n.localName)) return null;
+        if (n.hasAttribute("disabled")) return true;
+        for (let p=n.parentElement;p;p=p.parentElement)
+            if (p.localName==="fieldset" && p.hasAttribute("disabled") &&
+                !p.children.find(child=>child.localName==="legend")?.contains(n)) return true;
+        return false;
+    }
+    function formOwner(n) {
+        if (!n.hasAttribute("form")) return n.closest("form");
+        const id=n.getAttribute("form");
+        if (!id) return null;
+        let owner;
+        if (n.isConnected) owner=n.ownerDocument.getElementById(id);
+        else {
+            const root=treeRoot(n);
+            if (root.id===id) owner=root;
+            else for (const candidate of walk(root)) if (candidate.id===id) { owner=candidate; break; }
+        }
+        return owner?.localName==="form" ? owner : null;
+    }
+    // A held collection stays live across subtree moves and reassociation by
+    // form ID. Only rescan the tree after a mutation, not per numeric lookup.
+    function controlsOf(form) {
+        let version=-1, controls;
+        function current() {
+            if (version!==controlsRevision) {
+                controls=[];
+                for (const n of walk(treeRoot(form))) {
+                    if (!["button","fieldset","input","object","output","select","textarea"].includes(n.localName)) continue;
+                    if (n.localName==="input" && n.type==="image") continue;
+                    if (formOwner(n)===form) controls.push(n);
+                }
+                version=controlsRevision;
+            }
+            return controls;
+        }
+        function namedItem(key) {
+            key=String(key);
+            if (!key) return null;
+            const matches=()=>current().filter(n=>n.id===key || n.getAttribute("name")===key);
+            const items=matches();
+            if (items.length<2) return items[0] ?? null;
+            return collection(matches,{
+                get value() { return matches().find(n=>n.type==="radio" && n.checked)?.value ?? ""; },
+                set value(v) {
+                    const value=String(v);
+                    const radio=matches().find(n=>n.type==="radio" && n.value===value);
+                    if (radio) radio.checked=true;
+                }
+            });
+        }
+        return collection(current,{namedItem},namedItem);
+    }
+    // Unlike querySelectorAll, held getElementsBy* results follow mutations.
+    // The collection owns its cache. Never retain a list in the document.
+    function liveDescendants(root,match) {
+        let version=-1, items;
+        function current() {
+            if (version!==collectionRevision) {
+                items=descendants(root,match,false);
+                version=collectionRevision;
+            }
+            return items;
+        }
+        function namedItem(name) {
+            name=String(name);
+            if (!name) return null;
+            return current().find(node=>{
+                const attrs=state(node).attrs;
+                return attrs.id===name || attrs.name===name;
+            }) ?? null;
+        }
+        return collection(current,{namedItem},namedItem);
+    }
+    function collection(read, methods, named) {
+        Object.defineProperties(methods,{
+            item:{value:index=>read()[Number(index)>>>0] ?? null},
+            length:{get:()=>read().length},
+            [Symbol.iterator]:{value:()=>read()[Symbol.iterator]()}
+        });
+        const index=k=>typeof k==="string" && /^(0|[1-9]\d*)$/.test(k);
+        return new Proxy(methods,{
+            get(target,key) {
+                if (index(key)) return read()[key];
+                if (key in target || !named || typeof key!=="string") return target[key];
+                return named(key) ?? undefined;
+            },
+            has(target,key) {
+                if (index(key)) return Number(key)<read().length;
+                return key in target || !!(named && typeof key==="string" && named(key));
+            }
+        });
+    }
+    const inputToken=Symbol();
+    class HTMLFormElement extends RelationElement {
+        constructor(token,id) {
+            if (token!==inputToken) throw new TypeError("Illegal constructor");
+            super("form",id);
+        }
+        get elements() { return state(this).controls ??= controlsOf(this); }
+        get length() { return this.elements.length; }
+    }
+    class HTMLInputElement extends Element {
+        constructor(token,id) {
+            if (token!==inputToken) throw new TypeError("Illegal constructor");
+            super("input",id);
+        }
+        get checked() { return !!state(this).checked; }
+        set checked(v) {
+            const s=state(this);
+            s.dirtyChecked=true;
+            s.checked=!!v;
+            if (s.checked) selectRadio(this);
+        }
+        get defaultChecked() { return this.hasAttribute("checked"); }
+        set defaultChecked(v) { if (v) this.setAttribute("checked",""); else this.removeAttribute("checked"); }
+        get indeterminate() { return !!state(this).indeterminate; }
+        set indeterminate(v) {
+            state(this).indeterminate=!!v;
+            if (v) hasMixed=true;
+        }
+        get disabled() { return this.hasAttribute("disabled"); }
+        set disabled(v) { if (v) this.setAttribute("disabled",""); else this.removeAttribute("disabled"); }
+        get type() { return (this.getAttribute("type") || "text").toLowerCase(); }
+        set type(v) { this.setAttribute("type",v); }
+        get name() { return this.getAttribute("name") ?? ""; }
+        set name(v) { this.setAttribute("name",v); }
+        get value() { return isCheckable(this) ? this.getAttribute("value") ?? "on" : super.value; }
+        set value(v) { if (isCheckable(this)) this.setAttribute("value",v); else super.value=v; }
+        get form() { return formOwner(this); }
+    }
+    function mediaURL(node,name) {
+        const value=state(node).attrs[name];
+        if (value===undefined) return "";
+        try { return new PageURL(value,state(node).owner.baseURI).href; }
+        catch (_) { return value; }
+    }
+    class HTMLCanvasElement extends Element {
+        constructor(token,id) {
+            if (token!==inputToken) throw new TypeError("Illegal constructor");
+            super("canvas",id);
+        }
+        get width() { return imageDimension(state(this).attrs.width,300); }
+        set width(value) { invoke(setAttribute,this,["width",value>>>0]); }
+        get height() { return imageDimension(state(this).attrs.height,150); }
+        set height(value) { invoke(setAttribute,this,["height",value>>>0]); }
+        getContext(contextId) {
+            if (!arguments.length || !(this instanceof HTMLCanvasElement))
+                throw new TypeError("Expected canvas and context identifier");
+            tokenString(contextId);
+            // No canvas bitmap backend is available in this realm.
+            return null;
+        }
+    }
+    // Report only the MP4 path backed by the native H.264/AAC player.
+    // Format support never authorizes a request or implies autoplay.
+    function videoSupport(type) {
+        if (type.length>256) return "";
+        const [essence,...params]=type.split(";");
+        if (lower(essence.trim())!=="video/mp4") return "";
+        let codecs;
+        for (const param of params) {
+            if (!param.trim()) continue;
+            const key=param.indexOf("=");
+            if (key<1) return "";
+            if (lower(param.slice(0,key).trim())!=="codecs") continue;
+            if (codecs!==undefined) return "";
+            codecs=param.slice(key+1).trim();
+            if (codecs.startsWith('"')) {
+                if (codecs.length<2 || !codecs.endsWith('"')) return "";
+                codecs=codecs.slice(1,-1);
+            } else if (!/^[a-zA-Z0-9.]+$/.test(codecs)) return "";
+        }
+        if (!codecs) return "maybe";
+        let video=false, audio=false;
+        for (const part of codecs.split(",")) {
+            const codec=part.trim();
+            if (!audio && codec==="mp4a.40.2") audio=true;
+            else {
+                // Baseline, Main and High profiles through H.264 level 5.2.
+                const avc=/^avc1\.(?:42|4[dD]|64)[a-fA-F0-9]{2}([a-fA-F0-9]{2})$/.exec(codec);
+                if (video || !avc || ![10,11,12,13,20,21,22,30,31,32,40,41,42,50,51,52].includes(parseInt(avc[1],16)))
+                    return "";
+                video=true;
+            }
+        }
+        return "probably";
+    }
+    // Resolve only the source proposal for the script. The host still checks
+    // the live element and policy before exposing playback to a user gesture.
+    const dispatchMediaEvent=EventTarget.prototype.dispatchEvent;
+    let topLevelMedia=false;
+    function mediaSelectionAllowed(s) {
+        return topLevelMedia && !metaCSPOverflow && !metaCSPPolicies.length && s.owner===document;
+    }
+    function videoChoice(s) {
+        if (!mediaSelectionAllowed(s)) return "";
+        function resolve(attrs) {
+            const src=attrs.src?.trim(), type=attrs.type?.trim();
+            if (!src || src.length>8192 || /[\x00-\x1f\x7f\\]/.test(src) ||
+                (type && !videoSupport(type))) return "";
+            try {
+                const url=new PageURL(src,document.baseURI);
+                if (url.href.length<=8192 && url.protocol==="https:" &&
+                    url.hostname===loadURL.hostname && url.port===loadURL.port &&
+                    (type || lower(url.pathname).endsWith(".mp4"))) return url.href;
+            } catch (_) {}
+            return "";
+        }
+        if (s.attrs.src!==undefined) return resolve(s.attrs);
+        let hasSource=false;
+        for (const child of s.kids) {
+            const item=state(child);
+            if (item.tag!=="source" || item.namespace) continue;
+            hasSource=true;
+            const query=item.attrs.media?.trim();
+            if (query && (query.length>2048 || !matchesWidth(query))) continue;
+            const url=resolve(item.attrs);
+            if (url) return url;
+        }
+        // No source elements at all retains the last selected URL for
+        // script inspection. A rejected replacement must still clear it.
+        return hasSource ? "" : null;
+    }
+    function selectVideo(node,explicit=false) {
+        const s=state(node);
+        if (s?.tag!=="video" || s.namespace) throw new TypeError("Expected video element");
+        const choice=s.videoChoice;
+        if (choice.pending || !mediaSelectionAllowed(s)) return;
+        if (documentTasks.length>=32) {
+            if (explicit) throw new DOMException("Task limit reached","QuotaExceededError");
+            return;
+        }
+        choice.pending=true;
+        documentTasks.push(()=>{
+            if (choice.active) {
+                choice.active=false;
+                invoke(dispatchMediaEvent,node,[new Event("emptied")]);
+            }
+            choice.pending=false;
+            const url=videoChoice(s);
+            if (url===null) return;
+            choice.url=url;
+            choice.active=!!url;
+            if (choice.active) invoke(dispatchMediaEvent,node,[new Event("loadstart")]);
+        });
+    }
+    class HTMLMediaElement extends Element {
+        constructor(token,tag,id) {
+            if (token!==inputToken) throw new TypeError("Illegal constructor");
+            super(tag,id);
+            primordialDefine(state(this),"muted",{value:undefined,writable:true});
+            primordialDefine(state(this),"videoChoice",{value:wireRecord()});
+        }
+        load() { selectVideo(this,true); }
+        get currentSrc() {
+            const s=state(this);
+            if (s?.tag!=="video" || s.namespace) throw new TypeError("Expected video element");
+            return mediaSelectionAllowed(s) ? s.videoChoice.url ?? "" : "";
+        }
+        canPlayType(type) {
+            const s=state(this);
+            if (!arguments.length || s?.tag!=="video" || s.namespace)
+                throw new TypeError("Expected media element and content type");
+            return videoSupport(tokenString(type));
+        }
+        get src() { return mediaURL(this,"src"); }
+        set src(value) { invoke(setAttribute,this,["src",tokenString(value)]); }
+        get defaultMuted() { return state(this).attrs.muted!==undefined; }
+        set defaultMuted(value) {
+            if (value) invoke(setAttribute,this,["muted",""]);
+            else invoke(removeAttribute,this,["muted"]);
+        }
+        get muted() {
+            const s=state(this);
+            return s.muted ?? (s.attrs.muted!==undefined);
+        }
+        set muted(value) { state(this).muted=!!value; }
+        get controls() { return state(this).attrs.controls!==undefined; }
+        set controls(value) {
+            if (value) invoke(setAttribute,this,["controls",""]);
+            else invoke(removeAttribute,this,["controls"]);
+        }
+    }
+    class HTMLVideoElement extends HTMLMediaElement {
+        constructor(token,id) {
+            super(token,"video",id);
+        }
+        get poster() { return mediaURL(this,"poster"); }
+        set poster(value) { invoke(setAttribute,this,["poster",tokenString(value)]); }
+        get width() { return imageDimension(state(this).attrs.width); }
+        set width(value) { invoke(setAttribute,this,["width",value>>>0]); }
+        get height() { return imageDimension(state(this).attrs.height); }
+        set height(value) { invoke(setAttribute,this,["height",value>>>0]); }
+    }
+    class HTMLSourceElement extends Element {
+        constructor(token,id) {
+            if (token!==inputToken) throw new TypeError("Illegal constructor");
+            super("source",id);
+        }
+        get src() { return mediaURL(this,"src"); }
+        set src(value) { invoke(setAttribute,this,["src",tokenString(value)]); }
+        get media() { return state(this).attrs.media ?? ""; }
+        set media(value) { invoke(setAttribute,this,["media",tokenString(value)]); }
+        get srcset() { return state(this).attrs.srcset ?? ""; }
+        set srcset(value) { invoke(setAttribute,this,["srcset",tokenString(value)]); }
+        get sizes() { return state(this).attrs.sizes ?? ""; }
+        set sizes(value) { invoke(setAttribute,this,["sizes",tokenString(value)]); }
+        get type() { return state(this).attrs.type ?? ""; }
+        set type(value) { invoke(setAttribute,this,["type",tokenString(value)]); }
+    }
+    // The host selects a visible candidate and applies its normal image policy.
+    class HTMLImageElement extends Element {
+        constructor(token,id) {
+            if (token!==inputToken) throw new TypeError("Illegal constructor");
+            super("img",id);
+        }
+        get src() { return mediaURL(this,"src"); }
+        set src(value) { invoke(setAttribute,this,["src",tokenString(value)]); }
+        get srcset() { return state(this).attrs.srcset ?? ""; }
+        set srcset(value) { invoke(setAttribute,this,["srcset",tokenString(value)]); }
+        get sizes() { return state(this).attrs.sizes ?? ""; }
+        set sizes(value) { invoke(setAttribute,this,["sizes",tokenString(value)]); }
+        get fetchPriority() {
+            const hint=(state(this).attrs.fetchpriority ?? "").toLowerCase();
+            return hint==="high" || hint==="low" ? hint : "auto";
+        }
+        set fetchPriority(value) { invoke(setAttribute,this,["fetchpriority",tokenString(value)]); }
+        get alt() { return state(this).attrs.alt ?? ""; }
+        set alt(value) { invoke(setAttribute,this,["alt",tokenString(value)]); }
+        get width() { return imageDimension(state(this).attrs.width); }
+        set width(value) { invoke(setAttribute,this,["width",value>>>0]); }
+        get height() { return imageDimension(state(this).attrs.height); }
+        set height(value) { invoke(setAttribute,this,["height",value>>>0]); }
+    }
+    function imageDimension(value,fallback=0) {
+        const n=parseInt(value,10);
+        return n>=0 && n<=4294967295 ? n : fallback;
+    }
+    function Image(width=undefined,height=undefined) {
+        if (!new.target) throw new TypeError("Expected new Image()");
+        const image=new HTMLImageElement(inputToken);
+        if (width!==undefined) image.width=width;
+        if (height!==undefined) image.height=height;
+        return image;
+    }
+    Image.prototype=HTMLImageElement.prototype;
+    // URL reflection only. A src attribute never authorizes a request or
+    // creates a child realm, and no synthetic load event is dispatched.
+    class HTMLIFrameElement extends Element {
+        constructor(token,id) {
+            if (token!==inputToken) throw new TypeError("Illegal constructor");
+            super("iframe",id);
+        }
+        get src() {
+            const value=this.getAttribute("src");
+            if (value===null) return "";
+            try { return new PageURL(value,this.ownerDocument.baseURI).href; }
+            catch (_) { return value; }
+        }
+        set src(value) { this.setAttribute("src",tokenString(value)); }
+        get srcdoc() { return this.getAttribute("srcdoc") ?? ""; }
+        set srcdoc(value) { this.setAttribute("srcdoc",tokenString(value)); }
+        // A child process is deliberately not exposed as a fake synchronous
+        // object. Cross-process WindowProxy/Document identity is a separate
+        // security boundary; null fails closed until that bridge exists.
+        get contentDocument() { return null; }
+        get contentWindow() { return null; }
+    }
+    // URL reflection only. The parser and host remain the sole authorities
+    // for fetching and admitting executable source.
+    class HTMLScriptElement extends Element {
+        constructor(token,id) {
+            if (token!==inputToken) throw new TypeError("Illegal constructor");
+            super("script",id);
+        }
+        get src() {
+            const value=state(this)?.attrs?.src;
             if (value===undefined) return "";
             try { return new PageURL(value,state(this).owner.baseURI).href; }
             catch (_) { return value; }
