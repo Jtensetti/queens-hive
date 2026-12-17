@@ -34,6 +34,14 @@ class RatioSpacing(unittest.TestCase):
                 with self.subTest(value=value,inline=inline):
                     self.assertEqual(self.aspect("aspect-ratio:"+value,inline=inline),"3/2")
 
+    def test_invalid_inline_number_cannot_hide_a_previous_video_ratio(self):
+        for value in ("auto1/2","16px/9","16/9x","-1/2","1.2.3","16e/9","1::2","16/+","1./9"):
+            with self.subTest(value=value):
+                self.assertEqual(self.aspect("aspect-ratio:"+value,inline=True),"3/2")
+        for value in ("1.25",".5/1","1.25e+1","+12/+6","1/2.5e-2","auto 16/9"):
+            with self.subTest(value=value):
+                self.assertEqual(self.aspect("aspect-ratio:"+value,inline=True),value)
+
     def test_overflow_never_exposes_a_valid_prefix(self):
         style = "aspect-ratio:16/9"+" "*5000+"junk"
         self.assertEqual(self.aspect(style,inline=True),"3/2")

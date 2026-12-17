@@ -22,6 +22,25 @@ fn prop_value(key: Text, value: Text) -> Text =
     else if key in ["font-size","font-family","font-weight","font-style","white-space","text-align","visibility"] and quiet(value) in ["inherit","unset"] then ""
     else value
 
+fn decimal_digits(value: Text, digit: Int) -> Bool =
+    if value == "" then true
+    else if digit == 10 then false
+    else decimal_digits(swap_text(value,spell_value(digit),""), digit+1)
+
+fn magnitude(value: Text, exponent: Bool) -> Text =
+    let sign = if begins_with(value, "+") then "+" else if exponent and begins_with(value, "-") then "-" else ""
+    if sign == "" then value
+    else
+        let parts = cut_text(value, sign)
+        in if tally(parts) == 2 then (parts[1] ?? "") else ""
+
+fn ratio_number(value: Text) -> Bool =
+    let powers = cut_text(value, "e")
+    let base = magnitude(powers[0] ?? "", false)
+    let fraction = cut_text(base, ".")
+    let exponent = magnitude(powers[1] ?? "", true)
+    base != "" and tally(fraction) <= 2 and not finishes_with(base, ".") and decimal_digits(stitch(fraction, ""), 0) and (tally(powers) == 1 or (tally(powers) == 2 and exponent != "" and decimal_digits(exponent, 0)))
+
 fn video_ratio(ratio: Text) -> Text =
     let tokens = layout.words(ratio)
     let fallback = (tokens[0] ?? "") == "auto" or (tokens[tally(tokens)-1] ?? "") == "auto"
@@ -33,11 +52,16 @@ fn video_ratio(ratio: Text) -> Text =
     else if fallback and tally(numbers)+1 == tally(tokens) then "auto " + value
     else ""
 
+fn valid_ratio(d: Text) -> Bool =
+    let fields = cut_text(d, ":")
+    let ratio = quiet(strip(fields[1] ?? ""))
+    let parsed = video_ratio(ratio)
+    let value = if begins_with(parsed, "auto ") then (cut_text(parsed," ")[1] ?? "") else parsed
+    tally(fields) == 2 and (ratio == "auto" or (value != "" and tally(value) <= 32 and not (false in [ratio_number(s) for s in cut_text(value, "/")])))
+
 fn valid_declaration(d: Text) -> Bool =
     let key = prop_name(d)
-    if key == "aspect-ratio" then
-        let ratio = quiet(strip(cut_text(d, ":")[1] ?? ""))
-        in ratio == "auto" or video_ratio(ratio) != ""
+    if key == "aspect-ratio" then valid_ratio(d)
     else key != "visibility" or quiet(strip(cut_text(d, ":")[1] ?? "")) in ["visible","hidden","collapse","initial","inherit","unset"]
 
 fn declarations(src: Text) -> Dict[Text, Text] =
