@@ -6,7 +6,7 @@ from unittest.mock import patch
 from test_page import ENGINE
 from browser import Session
 from document import Document
-from script import MAX_SCRIPT_BYTES, scripts
+from script import MAX_SCRIPT_BYTES, _initializer_prefix_form, scripts
 from transport import Reply
 
 SITE = "https://library.test/"
@@ -39,7 +39,10 @@ class ScriptDataInput(unittest.TestCase):
             "global-dot": 'window.privateState={"q":1};',
             "bare-assignment": 'privateState={"q":1};',
             "computed-call": 'bootstrap["private"]({"q":1});',
-            "wrapped": '(function(){return "private"});',
+            "parenthesized-function": '(function(){return "private"});',
+            "parenthesized-other": '(privateCall("private"));',
+            "direct-array": '["private"];',
+            "direct-object": '{"private":1};',
             "other": 'privateCall("private");',
         }
         for expected,source in cases.items():
@@ -47,6 +50,18 @@ class ScriptDataInput(unittest.TestCase):
                 attempt = self.plan(source,len(source)-1).largest_initializer_attempt
                 self.assertEqual((attempt["outcome"],attempt["prefix_form"]),("not-var",expected))
                 self.assertNotIn("private",repr(attempt))
+
+    def test_parenthesized_prefix_classification_does_not_retain_content(self):
+        cases = {
+            "parenthesized-json": '  ( {"private":1} );',
+            "parenthesized-function": '  ( async function privateName(){} );',
+            "parenthesized-other": '  (()=>"private")();',
+        }
+        for expected,source in cases.items():
+            with self.subTest(expected=expected):
+                result = _initializer_prefix_form(source)
+                self.assertEqual(result,expected)
+                self.assertNotIn("private",result)
 
     def test_external_script_can_use_earlier_initializer_savings_once(self):
         prefix = 'var ready=true;'.ljust(191343)

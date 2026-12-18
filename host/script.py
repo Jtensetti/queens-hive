@@ -61,7 +61,12 @@ _INITIALIZER_PREFIX_FORMS = (
     ("computed-call", re.compile(r"[ \t\r\n]*" + _IDENTIFIER +
         r"(?:[ \t\r\n]*\.[ \t\r\n]*" + _IDENTIFIER +
         r"){0,3}[ \t\r\n]*\[[^\]\r\n]{1,256}\][ \t\r\n]*\(")),
-    ("wrapped", re.compile(r"[ \t\r\n]*[([{]")),
+    ("parenthesized-function", re.compile(
+        r"[ \t\r\n]*\([ \t\r\n]*(?:async[ \t\r\n]+)?function\b")),
+    ("parenthesized-json", re.compile(r"[ \t\r\n]*\([ \t\r\n]*[\[{]")),
+    ("parenthesized-other", re.compile(r"[ \t\r\n]*\(")),
+    ("direct-array", re.compile(r"[ \t\r\n]*\[")),
+    ("direct-object", re.compile(r"[ \t\r\n]*\{")),
 )
 _RESERVED = frozenset("""
     arguments await break case catch class const continue debugger default delete do else enum
