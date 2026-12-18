@@ -6,7 +6,7 @@ from unittest.mock import patch
 from test_page import ENGINE
 from browser import Session
 from document import Document
-from script import MAX_SCRIPT_BYTES, _initializer_prefix_form, scripts
+from script import MAX_SCRIPT_BYTES, _initializer_prefix_form, _tail_json_argument_probe, scripts
 from transport import Reply
 
 SITE = "https://library.test/"
@@ -62,6 +62,103 @@ class ScriptDataInput(unittest.TestCase):
                 result = _initializer_prefix_form(source)
                 self.assertEqual(result,expected)
                 self.assertNotIn("private",result)
+
+    def test_tail_json_argument_probe_reports_only_fixed_shapes(self):
+        cases = (
+            ("first",r'(function(){return true})({"q":"\u0026"});'),
+            ("after-1-simple",r'(function(scope){return scope})(window,{"q":"\u0026"});'),
+            ("after-2-simple",r'(function(a,b){return a})(window,globalThis.data,{"q":"\u0026"});'),
+            ("other",r'(function(a,b){return a})(window||{},{"q":"\u0026"});'),
+        )
+        with patch("script._scan_imports",return_value=[]):
+            for expected,source in cases:
+                with self.subTest(expected=expected):
+                    self.assertEqual(
+                        _tail_json_argument_probe(source),
+                        (expected,1,1))
+
+    def test_tail_json_probe_ignores_function_delimiters_and_retains_no_content(self):
+        bodies = (
+            'return ")({";',
+            'return '+chr(96)+')({'+chr(96)+';',
+            'return /)({/.source;',
+            '/* )({ */ return true;',
+        )
+        with patch("script._scan_imports",return_value=[]):
+            for body in bodies:
+                with self.subTest(body=body):
+                    source = ('(function(privateScope){'+body+
+                              r'})(window,{"privateValue":"\u0026\u003d"});')
+                    result = _tail_json_argument_probe(source)
+                    self.assertEqual(result,("after-1-simple",1,2))
+                    self.assertNotIn("private",repr(result))
+
+    def test_tail_json_probe_fails_closed_for_executable_or_ambiguous_data(self):
+        deep = "["*34 + r'"\u0026"' + "]"*34
+        cases = (
+            (r'(function(){})(...items,{"q":"\u0026"});',"other"),
+            (r'(function(){})(window,{"a":1},{"q":"\u0026"});',"other"),
+            (r'(function(){})(window,{"q":"\u0026"},1);',"none"),
+            (r'(function(){})(window,{"q":"\u0026","q":1});',"parse-failed"),
+            (r'(function(){})(window,{"__proto__":"\u0026"});',"parse-failed"),
+            (f'(function(){{}})(window,{deep});',"depth"),
+        )
+        with patch("script._scan_imports",return_value=[]):
+            for source,expected in cases:
+                with self.subTest(expected=expected):
+                    outcome,candidates,safe = _tail_json_argument_probe(source)
+                    self.assertEqual(outcome,expected)
+                    if expected in ("none","parse-failed","depth"):
+                        self.assertEqual(safe,0)
+                    self.assertLessEqual(candidates,65)
+
+    def test_tail_json_probe_caps_call_shape_scanning(self):
+        source = ('(function(){return true})(' + ')('*65 +
+                  r'{"q":"\u0026"});')
+        self.assertEqual(
+            _tail_json_argument_probe(source),
+            ("scan-limit",65,0))
+
+    def test_tail_json_probe_uses_packaged_parse_only_validation(self):
+        source = r'(function(scope){return scope})(window,{"q":"\u0026"});'
+        self.assertEqual(
+            _tail_json_argument_probe(source,ENGINE),
+            ("after-1-simple",1,1))
+        with patch("script._scan_imports",return_value=None):
+            self.assertEqual(
+                _tail_json_argument_probe(source),
+                ("parse-failed",1,0))
+
+    def test_largest_tail_json_attempt_has_only_fixed_fields(self):
+        source = r'(function(privateScope){return privateScope})(window,{"private":"\u0026"});'
+        with patch("script._scan_imports",return_value=[]):
+            attempt = self.plan(source,len(source)-1).largest_initializer_attempt
+        self.assertEqual(attempt,dict(
+            candidate=2,bytes=len(source),outcome="not-var",u00=1,commas=1,
+            prefix_form="parenthesized-function",tail_json_form="after-1-simple",
+            tail_json_candidates=1,tail_json_safe_escapes=1))
+        self.assertNotIn("private",repr(attempt))
+
+    def test_only_final_largest_tail_candidate_runs_parse_probe(self):
+        configs = [
+            r'(function(){})({"q":"\u0026\u0026\u0026"});',
+            r'(function(){})({"q":"\u0026\u0026"});',
+            r'(function(){})({"q":"\u0026"});',
+        ]
+        external = "privateCall();"*8
+        tree = Document(SITE)
+        tree.feed("".join("<script>"+source+"</script>" for source in configs) +
+                  '<script src="/private.js"></script>')
+        tree.close()
+        limit = sum(map(len,configs))+len(external)-1
+        with patch("script.MAX_SCRIPT_BYTES",limit), \
+                patch("script.assets",side_effect=lambda refs,*a,**kw:{
+                    key:external for key,_ in refs}), \
+                patch("script._scan_imports",return_value=[]) as scan:
+            plan = scripts(tree,SITE,"compatible",None)[0]
+        self.assertEqual(scan.call_count,1)
+        self.assertEqual(plan.largest_initializer_attempt["bytes"],len(configs[0]))
+        self.assertEqual(plan.largest_initializer_attempt["tail_json_safe_escapes"],3)
 
     def test_external_script_can_use_earlier_initializer_savings_once(self):
         prefix = 'var ready=true;'.ljust(191343)

@@ -370,6 +370,147 @@ def _initializer_prefix_form(source):
     return next((name for name,pattern in _INITIALIZER_PREFIX_FORMS if pattern.match(source)),"other")
 
 
+_TAIL_SIMPLE_ARGUMENT = (
+    r"(?:" + _IDENTIFIER + r"(?:[ \t\r\n]*\.[ \t\r\n]*" + _IDENTIFIER +
+    r"){0,3}|true|false|null|-?(?:0|[1-9][0-9]{0,15}))")
+_TAIL_ONE_SIMPLE = re.compile(
+    r"[ \t\r\n]*" + _TAIL_SIMPLE_ARGUMENT + r"[ \t\r\n]*,[ \t\r\n]*")
+_TAIL_TWO_SIMPLE = re.compile(
+    r"[ \t\r\n]*" + _TAIL_SIMPLE_ARGUMENT + r"[ \t\r\n]*,[ \t\r\n]*" +
+    _TAIL_SIMPLE_ARGUMENT + r"[ \t\r\n]*,[ \t\r\n]*")
+
+
+def _tail_json_argument_probe(source, engine=None):
+    """Classify one final strict-JSON call argument without retaining page text."""
+    if _initializer_prefix_form(source)!="parenthesized-function":
+        return "none",0,0
+    if (len(source)>MAX_SCRIPT_BYTES or source.count(r"\u00")>32768
+            or source.count(",")>32768):
+        return "scan-limit",0,0
+
+    # Peel only whitespace, one optional semicolon and the final call close.
+    end = len(source)
+    while end and source[end-1] in " \t\r\n":
+        end -= 1
+    if end and source[end-1]==";":
+        end -= 1
+        while end and source[end-1] in " \t\r\n":
+            end -= 1
+    if not end or source[end-1]!=")":
+        return "none",0,0
+    json_end = end-1
+    while json_end and source[json_end-1] in " \t\r\n":
+        json_end -= 1
+    if not json_end or source[json_end-1] not in "}]":
+        return "none",0,0
+
+    # Match the final JSON container backwards. Quotes are handled by their
+    # preceding escape parity; no candidate positions or source fragments
+    # survive this function.
+    expected = []
+    in_string = False
+    start = None
+    i = json_end-1
+    while i>=0:
+        char = source[i]
+        if char=='"':
+            slashes = 0
+            j = i-1
+            while j>=0 and source[j]=="\\":
+                slashes += 1
+                j -= 1
+            if slashes%2==0:
+                in_string = not in_string
+        elif not in_string:
+            if char=="}":
+                expected.append("{")
+            elif char=="]":
+                expected.append("[")
+            if len(expected)>33:
+                return "depth",1,0
+            if char in "[{":
+                if not expected or char!=expected[-1]:
+                    return "parse-failed",0,0
+                expected.pop()
+                if not expected:
+                    start = i
+                    break
+        i -= 1
+    if start is None or in_string:
+        return "parse-failed",0,0
+
+    def values(pairs):
+        keys = {key for key,_ in pairs}
+        if "__proto__" in keys or len(keys)!=len(pairs):
+            raise ValueError("Ambiguous object")
+        return [value for _,value in pairs]
+
+    def reject(_):
+        raise ValueError("Non-JSON constant")
+
+    try:
+        value,parsed_end = json.JSONDecoder(
+            object_pairs_hook=values,parse_constant=reject).raw_decode(source,start)
+    except (ValueError,RecursionError):
+        return "parse-failed",0,0
+    if parsed_end!=json_end or re.fullmatch(
+            r"[ \t\r\n]*\)[ \t\r\n]*;?[ \t\r\n]*",source[parsed_end:]) is None:
+        return "parse-failed",0,0
+
+    stack = [(value,0)]
+    while stack:
+        item,depth = stack.pop()
+        if depth>32:
+            return "depth",1,0
+        if isinstance(item,list):
+            stack.extend((child,depth+1) for child in item if isinstance(child,list))
+
+    # Describe the argument position with a fixed enum. Walk backwards from
+    # the data instead of materializing all call-looking tokens in the file.
+    # A simple pair of arguments is bounded by the identifier grammar above;
+    # after 4096 characters no earlier opener can qualify.
+    shape = None
+    candidates = 0
+    seen = 0
+    i = start-1
+    while i>=0 and start-i<=4096:
+        if source[i]=="(":
+            j = i-1
+            while j>=0 and source[j] in " \t\r\n":
+                j -= 1
+            if j>=0 and source[j]==")":
+                seen += 1
+                if seen>=65:
+                    return "scan-limit",65,0
+                fragment = source[i+1:start]
+                current = None
+                if not fragment.strip(" \t\r\n"):
+                    current = "first"
+                elif _TAIL_ONE_SIMPLE.fullmatch(fragment):
+                    current = "after-1-simple"
+                elif _TAIL_TWO_SIMPLE.fullmatch(fragment):
+                    current = "after-2-simple"
+                if current is not None:
+                    candidates += 1
+                    if shape is not None:
+                        return "ambiguous",candidates,0
+                    shape = current
+        i -= 1
+    if shape is None:
+        shape,candidates = "other",1
+
+    # Ask the existing isolated parse-only helper to validate the whole call
+    # with private data replaced by a single literal. The original source is
+    # neither modified nor returned.
+    parsed = _scan_imports(source[:start]+"null"+source[parsed_end:],
+                           monotonic()+1.0,engine)
+    if parsed != []:
+        return "parse-failed",candidates,0
+    safe = sum(chr(int(match[1],16)) not in '"\\<>'
+               for match in _ASCII_ESCAPE.finditer(source,start,parsed_end))
+    return shape,candidates,safe
+
+
 def _direct_classic(tree, address, attrs):
     # Avoid base-dependent resolution in the locked realm. No credentials,
     # redirects, modules or cross-origin loads, even with a matching nonce.
@@ -720,13 +861,18 @@ def scripts(tree, address, mode, cafile, jar=None, *, policy=None, observations=
     admitted_modules = {}
     freeze_aliases = False
     initializers = []
+    largest_initializer_source = None
 
     def reconsider(node, text, length):
+        nonlocal largest_initializer_source
         compiled, attempt = inspect_initializer(
             text, execution_metadata[node]["candidate"], length)
         largest = plan.largest_initializer_attempt
         if largest is None or length > largest["bytes"]:
             plan.largest_initializer_attempt = attempt
+            largest_initializer_source = (text if attempt.get("outcome")=="not-var"
+                and attempt.get("prefix_form")=="parenthesized-function"
+                and attempt.get("u00",0) else None)
         return compiled
 
     def inspect_initializer(text, candidate, length):
@@ -839,6 +985,15 @@ def scripts(tree, address, mode, cafile, jar=None, *, policy=None, observations=
             if inline and not retained:
                 initializers.append((len(immediate),size))
             (deferred if defer_run else immediate).append((kind, source, ref))
+    attempt = plan.largest_initializer_attempt
+    probe_source = largest_initializer_source
+    largest_initializer_source = None
+    if probe_source is not None and attempt is not None:
+        form,candidates,safe = _tail_json_argument_probe(probe_source,engine)
+        attempt["tail_json_form"] = form
+        attempt["tail_json_candidates"] = candidates
+        attempt["tail_json_safe_escapes"] = safe
+    probe_source = None
     bindings = {}
     retained_bytes = 0
     registered_bytes = 0
