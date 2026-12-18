@@ -1,6 +1,6 @@
 """Generate offline frames for AppKit using the same bundled host and layout as a user."""
 from contextlib import closing
-from base64 import b64decode
+from base64 import b64decode, b64encode
 import json
 from pathlib import Path
 import sys
@@ -200,4 +200,39 @@ with patch("browser.fetch",return_value=Reply(choose,address,"text/html","","","
     download.assert_not_called()
 
 frames.extend([initial,playing,paused,reloaded])
+
+# The offline H.264 sample in VideoSmoke.swift remuxed without re-encoding:
+# ffmpeg -i sample.mp4 -map_metadata -1 -c copy -movflags +empty_moov+default_base_moof -frag_duration 5000000 fragmented.mp4
+movie = Path(__file__).with_name("fragmented.mp4").read_bytes()
+cuts = [0]
+while True:
+    at = movie.find(b"moof",cuts[-1]+8)
+    if at<0:
+        break
+    cuts.append(at-4)
+cuts.append(len(movie))
+assert len(cuts)==7
+segmented = """<video controls muted></video><button>Play</button><script>
+    const video=document.querySelector("video"), source=new MediaSource();
+    const parts=PARTS;
+    source.onsourceopen=()=>{
+        const buffer=source.addSourceBuffer('video/mp4; codecs="avc1.64100A"');
+        const append=()=>buffer.appendBuffer(Uint8Array.fromBase64(parts.shift()));
+        buffer.onupdateend=()=>parts.length ? append() : source.endOfStream();
+        append();
+    };
+    source.onsourceended=()=>document.title=source.readyState;
+    video.src=URL.createObjectURL(source);
+    document.querySelector("button").onclick=()=>video.play();
+    </script>""".replace("PARTS",json.dumps([b64encode(movie[a:b]).decode("ascii") for a,b in zip(cuts,cuts[1:])]))
+with patch("browser.fetch",return_value=Reply(segmented,address,"text/html","","","")), \
+        patch("media.fetch") as download, closing(Session(address,"compatible",bundle/"hive-page")) as session:
+    page = session.render()
+    assert page["title"]=="ended" and not page["scriptErrors"] and "mediaAction" not in page
+    button, = [r["target"] for r in page["runs"] if r["data"]=="Play"]
+    page = session.click(button,pointer=True)
+    assert b64decode(page["mediaSource"]["data"],validate=True)==movie
+    assert page["mediaAction"]["videoURL"]==page["mediaSource"]["videoURL"]
+    frames.append(page)
+    download.assert_not_called()
 print(json.dumps(frames))

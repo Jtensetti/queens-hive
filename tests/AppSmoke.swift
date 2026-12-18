@@ -109,27 +109,29 @@ final class Probe {
         return NSBitmapImageRep(cgImage:b).representation(using:.png,properties:[:])
     }
 
-    // Exercise the file bridge with the same offline H.264 bytes used by the transport test.
+    // Use the packaged realm's actual six appends, validated by the host.
     private func bufferedFixture() throws -> URL {
-        let site = "https://library.test", url = "blob:https://library.test/qh-mse-1"
-        let target = MediaTarget(node:7,url:url,audioOnly:false)
-        let wire: [String:Any] = ["node":7,"videoURL":url,"data":transportFixture.base64EncodedString()]
-        let source = try JSONDecoder().decode(BufferedVideo.self,from:JSONSerialization.data(withJSONObject:wire))
-        let oversized = BufferedVideo(node:7,videoURL:url,data:transportFixture + Data(count:512*1024))
+        let page = filterFrames[26]
+        guard let source = page.mediaSource, let target = page.mediaAction?.target,
+              page.mediaAction?.operation == "play", page.runs.contains(where:target.matches),
+              let site = Workspaces.site(page.address), source.matches(target,site:site)
+            else { fail("Missing completed MediaSource") }
+        let node = target.node, url = target.url
+        let oversized = BufferedVideo(node:node,videoURL:url,data:Data(count:512*1024+1))
         guard !source.matches(target,site:site+":8443"),
-              !source.matches(MediaTarget(node:8,url:url,audioOnly:false),site:site),
-              !source.matches(MediaTarget(node:7,url:url+"0",audioOnly:false),site:site),
-              !source.matches(MediaTarget(node:7,url:url,audioOnly:true),site:site),
+              !source.matches(MediaTarget(node:node+1,url:url,audioOnly:false),site:site),
+              !source.matches(MediaTarget(node:node,url:url+"0",audioOnly:false),site:site),
+              !source.matches(MediaTarget(node:node,url:url,audioOnly:true),site:site),
               !oversized.matches(target,site:site) else { fail("Accepted an unbound buffered movie") }
         let download = MediaDownload()
         var delivered: URL?
-        download.start(page:site+"/watch",control:target,source:source,mode:.strict,
+        download.start(page:page.address,control:target,source:source,mode:.strict,
                        resources:FileManager.default.temporaryDirectory) { file,stream in
             precondition(stream == nil)
             delivered = file
         }
         guard !download.pending, let file = delivered, LocalMovie.temporaryFile(file),
-              try Data(contentsOf:file) == transportFixture else { fail("Buffered movie bytes changed") }
+              try Data(contentsOf:file) == source.data else { fail("Buffered movie bytes changed") }
         print("PASS local MediaSource binding and private file handoff")
         return file
     }
@@ -738,7 +740,7 @@ final class Probe {
         let path = URL(fileURLWithPath:".build/filter-frames.json")
         guard let data = try? Data(contentsOf:path),
               let frames = try? JSONDecoder().decode([Page].self,from:data),
-              frames.count == 26 else { self.fail("Missing packaged controls") }
+              frames.count == 27 else { self.fail("Missing packaged controls") }
         return frames
     }()
 
@@ -1133,13 +1135,10 @@ final class Probe {
         guard localTransport.canStartInline(videoBox,in:preview) else { fail("Visible script video rejected") }
         print("PASS scripted video targets the visible muted occurrence of a repeated URL")
 
-        let bufferRun = Run(node:7,videoURL:"blob:https://library.test/qh-mse-1",banner:nil,visual:nil,
-                            accent:nil,menu:nil,target:-1,textLines:nil,medium:nil,tracks:[],kind:"text",
-                            data:"Spela video",href:"",color:"",size:"16px",anchor:"",align:"",family:"",
-                            image:"",indent:0,bold:false,italic:false,mono:false,pre:false)
-        preview.show([bufferRun],images:[:],scale:1)
+        let buffered = frames[26].runs.filter { $0.videoURL != nil }
+        preview.show(buffered,images:[:],scale:1)
         guard let old = preview.accessibilityCustomActions()?.first?.handler, old() else { fail("Missing buffer action") }
-        preview.show([bufferRun],images:[:],scale:1)
+        preview.show(buffered,images:[:],scale:1)
         guard !old() else { fail("A stale action opened another document's buffer") }
     }
 
