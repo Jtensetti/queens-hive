@@ -77,7 +77,11 @@ class ScriptDataInput(unittest.TestCase):
         parsed = scan.call_args.args[0]
         self.assertIn("null",parsed)
         self.assertNotIn(r"\u00",parsed)
-        self.assertNotIn("prefix",repr(attempt))
+        self.assertEqual(set(attempt),{
+            "candidate","bytes","outcome","u00","commas","prefix_form",
+            "iife_outcome","iife_safe_escapes",
+        })
+        self.assertNotIn("literal",repr(attempt))
 
     def test_iife_probe_rejects_executable_or_ambiguous_forms(self):
         value = r'{"q":"\u0026"}'
