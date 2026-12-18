@@ -326,6 +326,8 @@ class Session:
         self.fetch_count = 0
         self.fetch_observations = []
         self.script_loads = []
+        self.style_loads = []
+        self._initial_styles = self._ready_styles = 0
         self.script_source_limit = None
         self.initializer_bytes_saved = 0
         self.map_comment_bytes_saved = 0
@@ -397,6 +399,7 @@ class Session:
         self._frame_policy_blocked = initial_meta_overflow
         self._observe_frame_policies(self.tree,self.base_policies)
         self.apply_base(self.tree)
+        self._initial_styles = self._style_count(ref for kind,ref in self.tree.styles if kind=="url")
         self.search_description = None if self.local or body is not None else site_search.advertised(self.tree,address)
         self.search_stage = "advertised" if self.search_description else "absent"
         self.search_template = None
@@ -1349,6 +1352,23 @@ class Session:
             cache.update(found)
         return keyed(cache)
 
+    def _style_count(self, refs):
+        resolved = set()
+        for ref in refs:
+            try:
+                resolved.add(urljoin(self.tree.base,ref))
+            except (ValueError,UnicodeError):
+                continue
+        return len(resolved)
+
+    @property
+    def style_resources(self):
+        # The public diagnostic is counts only; request identities stay inside
+        # the document process.
+        admitted, loaded = len(self.style_loads), len(self.sheets)
+        return dict(initial=self._initial_styles,ready=self._ready_styles,
+                    admitted=admitted,loaded=loaded,failed=max(0,admitted-loaded))
+
     def _prepare_ready_styles(self, startup):
         # A listener may read geometry before first paint. The document process
         # can only narrow the original set of links, never supply new requests.
@@ -1362,6 +1382,8 @@ class Session:
                 not all(isinstance(v,str) and 0<len(v)<=8192 for v in live)):
             return
         retained = set(live)
+        self._ready_styles = self._style_count(
+            ref for kind,ref in self.tree.styles if kind=="url" and ref in retained)
         urls = {}
         for kind,ref in self.tree.styles:
             if kind!="url" or ref not in retained or ref in urls:
@@ -1397,6 +1419,7 @@ class Session:
         sheets = self.resources(links,self.sheets,("text/css",),count,_STYLE_SHARE,
                                 expanded_keys=expanded,expanded_ceiling=_STYLE_FILE,
                                 aggregate_size=remaining,accepted_costs=self.sheet_costs,
+                                observations=self.style_loads,
                                 **({"startup":startup} if startup else {}))
         if sheets!=self._layout_sources or self.tree.base!=self._layout_base:
             self._layout_sources = sheets
@@ -1863,6 +1886,7 @@ class Session:
                         responsive=tree.responsive or self.realm is not None,submitTargets=submit_targets,address=self.document_url,title=title or urlsplit(self.address).hostname or self.address,
                         security=self.security,runs=painted,images=images,frames=frame_surfaces,interactive=self.realm is not None or bool(self.form_buttons or self.toggle_targets or self.popover_buttons or self.implicit_searches), controls=controls,
                         cookies=self.jar.drain() if self.jar and not provisional else [],
+                        styleResources=self.style_resources,
                         scriptSizeLimit=size_limit,
                         javascript=self.status,scriptErrors=(self.realm.errors if self.realm else 0) + self.listener_errors)
 

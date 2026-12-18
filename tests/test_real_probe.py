@@ -393,6 +393,30 @@ class MediaEntry(unittest.TestCase):
         self.assertEqual(row["failures"][0]["category"],"reference")
         self.assertNotIn("private",repr(row).lower())
 
+    def test_cross_origin_script_capabilities_are_content_free(self):
+        from real_sites import media_entry
+        url="https://example.test/"
+        html='''<script src="/same.js"></script>
+            <script src="https://private.test/ordinary.js"></script>
+            <script crossorigin src="https://private.test/empty.js"></script>
+            <script crossorigin="anonymous" src="https://private.test/anonymous.js"></script>
+            <script crossorigin="use-credentials" src="https://private.test/credentialed.js"></script>
+            <script integrity="sha256-cHJpdmF0ZQ==" src="https://private.test/integrity.js"></script>
+            <script crossorigin="anonymous" integrity="sha256-cHJpdmF0ZQ=="
+                    src="https://private.test/both.js"></script>
+            <script type="module" crossorigin="anonymous" src="https://private.test/module.js"></script>
+            <template><script crossorigin="anonymous" integrity="sha256-cHJpdmF0ZQ=="
+                    src="https://private.test/template.js"></script></template>'''
+        reply=Reply(html,url,"text/html","","","",True,("script-src 'none'",))
+        with patch("browser.fetch",return_value=reply),patch("assets.fetch") as network:
+            row=media_entry(url)
+        network.assert_not_called()
+        self.assertEqual(row["script_requests"],0)
+        self.assertEqual(row["cross_origin_script_capabilities"],dict(
+            classic_cross_origin=6,anonymous=3,sri=2,anonymous_and_sri=1))
+        for secret in ("private.test","ordinary.js","cHJpdmF0ZQ","same.js"):
+            self.assertNotIn(secret,repr(row))
+
     def test_distinguishes_policy_layout_and_source_without_recording_values(self):
         from real_sites import media_entry
         url="https://example.test/"
@@ -460,6 +484,17 @@ class FirstCardDiagnostics(unittest.TestCase):
         row,count=self.probe('<a href="/view_video.php?viewkey=test_private">private</a>'
                              '<a href="/view_video.php?viewkey=second">second</a>')
         self.assertEqual((count,row["http"],row["videos"],row["controls"],row["playback_verified"]),(2,200,1,1,False))
+
+    def test_first_card_forwards_only_fixed_script_capability_counts(self):
+        from real_sites import first_card_probe
+        capabilities=dict(classic_cross_origin=1,anonymous=1,sri=0,anonymous_and_sri=0)
+        page=dict(address="https://www.pornhub.com/",title="",runs=[
+            dict(kind="text",data="",href="https://www.pornhub.com/view_video.php?viewkey=test")])
+        row=dict(http=200,redirected=False)
+        with patch("real_sites.media_entry",return_value=dict(
+                http=200,cross_origin_script_capabilities=capabilities,playback_verified=False)):
+            result=first_card_probe(page,row)
+        self.assertEqual(result["cross_origin_script_capabilities"],capabilities)
 
     def test_no_retry_or_access_actions(self):
         for before in ('<p>Verify your age</p>','<p>Sign in to continue</p>',

@@ -18,6 +18,7 @@ ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0,str(ROOT / "host"))
 from browser import Session
 import media
+from script import _script_kind
 from result_colors import hit_colors
 from forms import action as form_action, request as form_request
 from network_phase import network_phase
@@ -101,6 +102,8 @@ def record_fetches(result, session, start=0, *, new_document=True):
             key: session.script_source_limit[key]
             for key in ("candidate","kind","external","phase","used_bytes","needed_bytes","max_bytes")
         }
+    if new_document:
+        result["style_resources"] = session.style_resources
     if new_document and session.script_loads:
         result["style_socket_handoffs"] = session.style_handoffs
         result["script_loads"] = [
@@ -540,6 +543,32 @@ def source_counts(session, nodes):
     return counts
 
 
+def cross_origin_script_capabilities(session):
+    """Count CORS/SRI declarations without retaining sources or attribute values."""
+    tree=session.tree
+    counts=dict(classic_cross_origin=0,anonymous=0,sri=0,anonymous_and_sri=0)
+    ignored={"iframe","template","noscript","svg","math","object"}
+    document_origin=origin(session.document_url)
+    for i,(_,tag,attrs,_) in enumerate(tree.dom):
+        if (tag!="script" or not attrs.get("src") or _script_kind(attrs)!="classic"
+                or any(tree.nodes[p]["tag"] in ignored for p in tree.nodes[i]["path"][:-1])):
+            continue
+        try:
+            cross_origin=origin(urljoin(tree.base,attrs["src"]))!=document_origin
+        except (ValueError,UnicodeError):
+            continue
+        if not cross_origin:
+            continue
+        anonymous=("crossorigin" in attrs and
+                   attrs["crossorigin"].strip(" \t\r\n\f").lower() in ("","anonymous"))
+        integrity="integrity" in attrs
+        counts["classic_cross_origin"]+=1
+        counts["anonymous"]+=anonymous
+        counts["sri"]+=integrity
+        counts["anonymous_and_sri"]+=anonymous and integrity
+    return counts
+
+
 def video_sources(session):
     """Classify the final DOM without retaining addresses, attributes or media."""
     tree=session.tree
@@ -611,7 +640,7 @@ def first_card_probe(page, row):
     result=media_entry(link)
     return {k:result[k] for k in ("http","redirected","videos","video_sources","posters","controls","javascript",
             "errors","failures","first_callback_error","script_requests","script_sources","script_commands","resource_events",
-            "csp","policy_supported",
+            "csp","policy_supported","cross_origin_script_capabilities",
             "first_script_limit","playback_verified")
             if k in result} if "error" not in result else {"stop":"navigation"}
 
@@ -653,6 +682,7 @@ def media_entry(url, *, sample=None, first_card=False):
                     map_comment_bytes_saved=session.map_comment_bytes_saved,
                     javascript=page["javascript"], errors=page["scriptErrors"],
                     scripts=len(scripts), nonce_scripts=sum(bool(a.get("nonce")) for a in scripts),
+                    cross_origin_script_capabilities=cross_origin_script_capabilities(session),
                     script_requests=len(session.script_loads), script_limit=bool(session.script_source_limit),
                     titles_or_text=any(r["kind"]=="text" and r["data"].strip() for r in page["runs"]),
                     search_inputs=sum(c["kind"]=="search" for c in page["controls"].values()),

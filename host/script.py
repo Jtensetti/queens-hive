@@ -52,6 +52,16 @@ _IDENTIFIER = r"[a-zA-Z_$][a-zA-Z0-9_$]{0,127}"
 _DATA_CALL = re.compile(
     r"[ \t\r\n]*" + _IDENTIFIER +
     r"(?:[ \t\r\n]*\.[ \t\r\n]*" + _IDENTIFIER + r"){0,3}[ \t\r\n]*\([ \t\r\n]*(?=[{\[])")
+_INITIALIZER_PREFIX_FORMS = (
+    ("leading-comment", re.compile(r"[ \t\r\n]*(?://|/\*)")),
+    ("let-const", re.compile(r"[ \t\r\n]*(?:let|const)\b")),
+    ("global-dot", re.compile(r"[ \t\r\n]*(?:window|globalThis)[ \t\r\n]*\.")),
+    ("bare-assignment", re.compile(r"[ \t\r\n]*" + _IDENTIFIER + r"[ \t\r\n]*=")),
+    ("computed-call", re.compile(r"[ \t\r\n]*" + _IDENTIFIER +
+        r"(?:[ \t\r\n]*\.[ \t\r\n]*" + _IDENTIFIER +
+        r"){0,3}[ \t\r\n]*\[[^\]\r\n]{1,256}\][ \t\r\n]*\(")),
+    ("wrapped", re.compile(r"[ \t\r\n]*[([{]")),
+)
 _RESERVED = frozenset("""
     arguments await break case catch class const continue debugger default delete do else enum
     eval export extends false finally for function if implements import in instanceof interface
@@ -331,6 +341,11 @@ def _initializer_input(source):
         return m[0] if char in '"\\<>' else char
     result = source[:match.end()] + _ASCII_ESCAPE.sub(literal,source[match.end():end]) + source[end:]
     return result,"shortened" if result != source else "no-safe-escape"
+
+
+def _initializer_prefix_form(source):
+    """Classify an unsupported prefix without retaining any page text."""
+    return next((name for name,pattern in _INITIALIZER_PREFIX_FORMS if pattern.match(source)),"other")
 
 
 def _direct_classic(tree, address, attrs):
@@ -688,8 +703,11 @@ def scripts(tree, address, mode, cafile, jar=None, *, policy=None, observations=
         compiled, outcome = _initializer_input(text)
         largest = plan.largest_initializer_attempt
         if largest is None or length > largest["bytes"]:
-            plan.largest_initializer_attempt = dict(candidate=execution_metadata[node]["candidate"],
-                bytes=length, outcome=outcome, u00=text.count(r"\u00"), commas=text.count(","))
+            attempt = dict(candidate=execution_metadata[node]["candidate"], bytes=length,
+                outcome=outcome, u00=text.count(r"\u00"), commas=text.count(","))
+            if outcome=="not-var":
+                attempt["prefix_form"] = _initializer_prefix_form(text)
+            plan.largest_initializer_attempt = attempt
         return compiled
 
     for position,(ref,kind,attrs,source,size,retained) in enumerate(decoded,1):

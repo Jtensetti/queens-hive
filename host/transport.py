@@ -480,6 +480,7 @@ def fetch(address, mode, cafile=None, *, media_types=("text/html", "text/plain")
             if deadline is not None:
                 _fetch_timeout(deadline)
             if encoding != "identity":
+                encoded_bytes = len(data)
                 unpack = zlib.decompressobj(zlib.MAX_WBITS + (16 if encoding == "gzip" else 0))
                 try:
                     data = unpack.decompress(data,max_bytes+int(_budget is None))
@@ -490,7 +491,14 @@ def fetch(address, mode, cafile=None, *, media_types=("text/html", "text/plain")
                         probe = unpack.decompress(unpack.unconsumed_tail,1)
                         if not probe:
                             break
-                        max_bytes = extend(max_bytes+1,"decoded")
+                        try:
+                            max_bytes = extend(max_bytes+1,"decoded")
+                        except ResponseRejected as exc:
+                            # Count only bytes zlib already inspected; never decode past the cap.
+                            exc.limit_detail.update(encoded_bytes=encoded_bytes,
+                                encoded_consumed_bytes=max(0,encoded_bytes-len(unpack.unconsumed_tail)
+                                    -len(unpack.unused_data)))
+                            raise
                         data += probe
                         data += unpack.decompress(unpack.unconsumed_tail,max_bytes-len(data))
                 except zlib.error as exc:

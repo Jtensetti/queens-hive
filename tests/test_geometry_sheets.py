@@ -27,7 +27,13 @@ class MeasurementSheets(unittest.TestCase):
         html = (MARKUP%links).replace("</script>",extra+"</script>")
         reply = Reply(html,SITE,"text/html","","","",bool(policy),(policy,) if policy else ())
         network = patch("browser.fetch",return_value=reply)
-        assets = patch("browser.assets",return_value={SITE+k:v for k,v in sheets.items()})
+        def loaded(refs,*args,**kwargs):
+            observations = kwargs.get("observations")
+            if observations is not None:
+                for i,_ in enumerate(dict.fromkeys(url for url,_ in refs),1):
+                    observations.append({"id":i})
+            return {SITE+k:v for k,v in sheets.items()}
+        assets = patch("browser.assets",side_effect=loaded)
         self.network = network.start()
         self.assets = assets.start()
         self.addCleanup(network.stop)
@@ -184,6 +190,33 @@ class MeasurementSheets(unittest.TestCase):
         self.assets.assert_called_once()
         self.assertEqual(s.render()["title"],"37")
         self.assets.assert_called_once()
+
+    def test_style_resource_counts_stop_at_the_first_missing_sheet_without_changing_paint(self):
+        extra = """
+        document.querySelector('link[href="removed.css"]').remove();
+        document.addEventListener("DOMContentLoaded",measure);
+        """
+        links = (LINK+'<link rel="stylesheet" href="missing.css">'
+                 '<link rel="stylesheet" href="removed.css">')
+        s = self.open_page({"layout.css":".tile{width:93px}"},links,extra=extra)
+        page = s.render()
+        self.assertEqual(page["title"],"93")
+        self.assertEqual(page["styleResources"],{
+            "initial":3,"ready":2,"admitted":2,"loaded":1,"failed":1,
+        })
+        self.assertEqual(s.style_resources,page["styleResources"])
+        self.assertEqual(self.assets.call_args.args[0],[
+            (SITE+"layout.css",SITE+"layout.css"),
+            (SITE+"missing.css",SITE+"missing.css"),
+        ])
+        self.assets.assert_called_once()
+        from real_sites import record_fetches
+        report = {}
+        record_fetches(report,s)
+        self.assertEqual(report["style_resources"],page["styleResources"])
+        self.assertEqual(set(report["style_resources"]),
+                         {"initial","ready","admitted","loaded","failed"})
+        self.assertNotIn(".css",repr(report))
 
     def test_ready_filters_links_before_requesting_a_sheet(self):
         extra = """

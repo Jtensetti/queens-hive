@@ -1526,6 +1526,10 @@ final class Probe {
             }
             // The input has 24pt leading padding, a 10pt gap and a 110pt submit button.
             print("Search fields:",canvas.subviews.compactMap { ($0 as? NSTextField)?.frame }, "menu visible:", text.contains("Stäng"))
+            if let styles = page.styleResources {
+                print("Top-level styles initial/ready/admitted/loaded/failed:",styles.initial,styles.ready,
+                      styles.admitted,styles.loaded,styles.failed)
+            }
             let languagePanelVisible = page.runs.contains {
                 $0.kind == "text" && $0.data.trimmingCharacters(in:.whitespacesAndNewlines) == "Choose language"
             }

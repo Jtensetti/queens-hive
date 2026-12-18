@@ -173,6 +173,10 @@ struct SiteSearch: Equatable {
     }
 }
 
+struct StyleResources: Decodable {
+    let initial, ready, admitted, loaded, failed: Int
+}
+
 struct Page: Decodable {
     var webStorage, submittedStorage: WebStorage?
     let httpStatus: Int?
@@ -275,6 +279,7 @@ struct Page: Decodable {
     let continuation: String?
     let interactive: Bool
     let javascript: String
+    let styleResources: StyleResources?
     let scriptSizeLimit: String?
     let siteSearchTemplate: String?
     let scriptErrors: Int

@@ -24,10 +24,29 @@ class ScriptDataInput(unittest.TestCase):
                 (r'var privateValue={"private":"\u0026"};',"shortened")]:
             with self.subTest(reason=reason):
                 plan = self.plan(source,len(source)-1)
-                self.assertEqual(plan.largest_initializer_attempt,
-                    dict(candidate=2,bytes=len(source),outcome=reason,u00=source.count(r"\u00"),commas=0))
+                expected = dict(candidate=2,bytes=len(source),outcome=reason,
+                                u00=source.count(r"\u00"),commas=0)
+                if reason=="not-var":
+                    expected["prefix_form"] = "other"
+                self.assertEqual(plan.largest_initializer_attempt,expected)
                 self.assertNotIn("private",repr(plan.largest_initializer_attempt))
                 self.assertIsNone(self.plan(source,len(source)).largest_initializer_attempt)
+
+    def test_unsupported_initializer_prefix_is_reported_without_content(self):
+        cases = {
+            "leading-comment": '/* private */bootstrap.load({"q":1});',
+            "let-const": 'const privateState={"q":1};',
+            "global-dot": 'window.privateState={"q":1};',
+            "bare-assignment": 'privateState={"q":1};',
+            "computed-call": 'bootstrap["private"]({"q":1});',
+            "wrapped": '({"private":1});',
+            "other": 'privateCall("private");',
+        }
+        for expected,source in cases.items():
+            with self.subTest(expected=expected):
+                attempt = self.plan(source,len(source)-1).largest_initializer_attempt
+                self.assertEqual((attempt["outcome"],attempt["prefix_form"]),("not-var",expected))
+                self.assertNotIn("private",repr(attempt))
 
     def test_external_script_can_use_earlier_initializer_savings_once(self):
         prefix = 'var ready=true;'.ljust(191343)

@@ -26,8 +26,35 @@ class PublicBatch(unittest.TestCase):
                                 count=1,size=64,observations=rows)
             self.assertEqual(loaded,{})
             self.assertEqual(rows[0]["network_phase"],"file-limit")
-            self.assertEqual(rows[0]["limit"],dict(stage=stage,encoding=encoding,minimum_bytes=minimum,ceiling=64))
+            limit=rows[0]["limit"]
+            self.assertEqual({key:limit[key] for key in ("stage","encoding","minimum_bytes","ceiling")},
+                             dict(stage=stage,encoding=encoding,minimum_bytes=minimum,ceiling=64))
+            if stage=="decoded":
+                self.assertEqual(limit["encoded_bytes"],len(body))
+                self.assertLessEqual(1,limit["encoded_consumed_bytes"])
+                self.assertLessEqual(limit["encoded_consumed_bytes"],limit["encoded_bytes"])
+            else:
+                self.assertNotIn("encoded_bytes",limit)
+                self.assertNotIn("encoded_consumed_bytes",limit)
             self.assertNotIn("private",repr(rows))
+
+    def test_decoded_limit_does_not_count_uninspected_trailing_bytes(self):
+        import gzip
+        from assets import JS_MEDIA, assets
+        from test_script_integrity import response
+        base = "https://library.test/"
+        member = gzip.compress(b"x"*65)
+        body = member+b"private trailing data"
+        rows=[]
+        with patch("assets.context",return_value=object()), \
+                patch("transport._exchange",return_value=response(body,encoding="gzip")):
+            loaded=assets([(1,"/private")],base,base,"compatible",None,media=JS_MEDIA,
+                          count=1,size=64,observations=rows)
+        self.assertEqual(loaded,{})
+        self.assertEqual(rows[0]["network_phase"],"file-limit")
+        self.assertEqual(rows[0]["limit"]["encoded_bytes"],len(body))
+        self.assertEqual(rows[0]["limit"]["encoded_consumed_bytes"],len(member))
+        self.assertNotIn("private",repr(rows))
 
     def test_one_at_a_time_per_origin_unrelated_sites_can_progress(self):
         sites=[("A","https://library.test/a","test"),("B","https://library.test:443/b","test"),
