@@ -60,6 +60,59 @@ class VideoLoad(unittest.TestCase):
             session.media_state(dict(state,**video,reason="close",active=False))
             self.assertIsNone(session.active_media)
 
+    def test_replay_button_observes_native_end_and_resets_on_restart(self):
+        for tag,src in (("video","clip.mp4"), ("audio","tone.m4a")):
+            html=f"""<{tag} controls src="{src}"></{tag}><button>Play</button>
+            <script>
+                const m=document.querySelector("{tag}"), button=document.querySelector("button");
+                m.onended=()=>{{ if (m.ended && m.paused) button.textContent="Replay"; }};
+                m.onplay=()=>{{ if (!m.ended) button.textContent="Pause"; }};
+                m.onseeked=()=>{{ if (m.ended===false) button.textContent="Play"; }};
+                m.dispatchEvent(new Event("ended"));
+                button.onclick=()=>m.play();
+            </script>"""
+            with self.subTest(tag=tag), self.open(html) as session:
+                def start(page,label):
+                    target,=[r["target"] for r in page["runs"] if r["data"]==label]
+                    action=session.click(target,pointer=True)["mediaAction"]
+                    playing=session.media_ack(dict(op="mediaAck",id=action["id"],ok=True,
+                                                   active=True,paused=False,currentTime=.2))
+                    self.assertIn("Pause",[r["data"] for r in playing["runs"]])
+                    return dict(op="mediaState",node=action["node"],active=True,paused=True,
+                                **{tag+"URL":action[tag+"URL"]})
+                state=start(session.render(),"Play")
+                paused=session.media_state(dict(state,reason="pause",currentTime=.7))
+                self.assertNotIn("Replay",[r["data"] for r in paused["runs"]])
+                ended=session.media_state(dict(state,reason="end",currentTime=2))
+                again=start(ended,"Replay")
+                session.media_state(dict(again,reason="end",currentTime=2))
+                sought=session.media_state(dict(again,reason="seek",currentTime=0))
+                self.assertIn("Play",[r["data"] for r in sought["runs"]])
+
+    def test_next_source_does_not_inherit_the_previous_clips_end_or_time(self):
+        for tag,src in (("video","clip.mp4"), ("audio","tone.m4a")):
+            html=f"""<{tag} controls src="{src}"></{tag}><button>Play</button>
+            <script>
+                const m=document.querySelector("{tag}");
+                document.querySelector("button").onclick=()=>m.play();
+                m.onended=()=>{{ if (m.ended) m.src="next-{src}"; }};
+                m.onloadstart=m.ontimeupdate=()=>document.title=[m.ended,m.paused,m.currentTime].join("|");
+            </script>"""
+            with self.subTest(tag=tag), self.open(html) as session:
+                target,=[r["target"] for r in session.render()["runs"] if r["data"]=="Play"]
+                action=session.click(target,pointer=True)["mediaAction"]
+                session.media_ack(dict(op="mediaAck",id=action["id"],ok=True,
+                                       active=True,paused=False,currentTime=.2))
+                old=dict(op="mediaState",node=action["node"],currentTime=4,paused=True,
+                         **{tag+"URL":action[tag+"URL"]})
+                page=session.media_state(dict(old,reason="end",active=True))
+                self.assertIn(BASE+"next-"+src,[r.get(tag+"URL") for r in page["runs"]])
+                self.assertEqual(page["title"],"false|true|0")
+                self.assertNotIn("mediaAction",page)
+                closed=session.media_state(dict(old,reason="close",active=False))
+                self.assertEqual(closed["title"],page["title"])
+                self.assertIsNone(session.active_media)
+
     def test_select_and_play_in_one_click_waits_for_the_selected_source(self):
         for tag,src in (("video","clip.mp4"), ("audio","tone.m4a")):
             for select in ("m.src", "m.firstElementChild.src"):

@@ -2508,6 +2508,9 @@
         choice.pending=true;
         documentTasks.push(()=>{
             if (choice.active) {
+                s.mediaState.ended=false;
+                s.mediaState.currentTime=0;
+                s.mediaState.paused=true;
                 choice.active=false;
                 invoke(dispatchMediaEvent,node,[new Event("emptied")]);
             }
@@ -2584,6 +2587,7 @@
             primordialDefine(state(this),"mediaChoice",{value:wireRecord()});
             const playback=wireRecord();
             playback.paused=true;
+            playback.ended=false;
             playback.currentTime=0;
             playback.url="";
             primordialDefine(state(this),"mediaState",{value:playback});
@@ -2623,6 +2627,12 @@
             }
             if (s.mediaState.paused) return;
             requestMedia(this,"pause");
+        }
+        get ended() {
+            const s=state(this);
+            if ((s?.tag!=="video" && s?.tag!=="audio") || s.namespace)
+                throw new TypeError("Expected media element");
+            return s.mediaState.ended;
         }
         get paused() {
             const s=state(this);
@@ -4699,6 +4709,7 @@
                 s.mediaState.paused=message.paused;
                 s.mediaState.currentTime=message.currentTime;
                 s.mediaState.url=request.url;
+                if (request.operation!=="pause") s.mediaState.ended=false;
                 if (request.operation==="play") {
                     invoke(dispatchMediaEvent,node,[new Event("play")]);
                     invoke(dispatchMediaEvent,node,[new Event("playing")]);
@@ -4727,7 +4738,14 @@
                 typeof message.currentTime!=="number" ||
                 !Number.isFinite(message.currentTime) || message.currentTime<0 ||
                 message.currentTime>86400) return false;
+            // The old native player can close after an ended handler selects the next source.
+            if (s.mediaChoice.url!==url) {
+                if (!message.active) s.mediaState.url="";
+                return true;
+            }
             const changed=s.mediaState.paused!==message.paused;
+            if (message.reason!=="pause" && message.reason!=="close")
+                s.mediaState.ended=message.reason==="end";
             s.mediaState.paused=message.paused;
             s.mediaState.currentTime=message.currentTime;
             if (changed) {
