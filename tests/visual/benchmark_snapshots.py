@@ -330,9 +330,11 @@ def capture_cards(Session, rows):
             variants = [("block","gap:24px"), ("direct","gap:24px"), ("rem",""),
                         ("calc","gap:calc(.25rem * 6)")]
             if width == 1280:
-                variants.append(("mixed","gap:24px"))
+                variants.extend([("mixed","gap:24px"),("fractional","gap:24px")])
             for variant, gap in variants:
                 tracks = layout.replace("repeat(3,1fr)", "1fr repeat(2,1fr)") if variant=="mixed" else layout
+                if variant == "fractional":
+                    tracks = layout.replace("repeat(3,1fr)", ".5fr repeat(2,minmax(0,.5fr))")
                 inline = ' style="gap:1.5rem"' if variant == "rem" else ""
                 markup = (f"<style>main{{{tracks};{gap}}}a{{padding:16px 24px;background:#def;"
                           + ("display:block" if variant != "direct" else "") + "}</style>"
