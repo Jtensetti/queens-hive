@@ -39,7 +39,7 @@ class ScriptDataInput(unittest.TestCase):
             "global-dot": 'window.privateState={"q":1};',
             "bare-assignment": 'privateState={"q":1};',
             "computed-call": 'bootstrap["private"]({"q":1});',
-            "wrapped": '({"private":1});',
+            "wrapped": '(function(){return "private"});',
             "other": 'privateCall("private");',
         }
         for expected,source in cases.items():
@@ -131,6 +131,78 @@ class ScriptDataInput(unittest.TestCase):
         spaced = source.replace("bootstrap.load(","bootstrap . load ( ")
         self.assertEqual(self.plan(spaced,len(spaced)-2),
                          [("s","0;"),("s",spaced.replace(r"\u0026","&",1))])
+
+    def test_parenthesized_json_uses_safe_escapes_only_after_a_budget_miss(self):
+        source = r'  ( {"query":"a\u0026b","literal":"\\u0026"} ) ;  '
+        compact = source.replace(r"\u0026","&",1)
+        self.assertEqual(self.plan(source,len(source.encode())),[("s","0;"),("s",source)])
+        recovered = self.plan(source,len(source)-2)
+        self.assertEqual(recovered,[("s","0;"),("s",compact)])
+        self.assertEqual(recovered.largest_initializer_attempt,
+                         dict(candidate=2,bytes=len(source),outcome="shortened",u00=2,commas=1))
+        array = r'(["a\u003db",{"value":"c\u0026d"}]);'
+        self.assertEqual(self.plan(array,len(array)-2),
+                         [("s","0;"),("s",array.replace(r"\u003d","=").replace(r"\u0026","&"))])
+
+    def test_parenthesized_json_recovers_the_largest_measured_shortfall(self):
+        prefix = "var ready=true;".ljust(217519)
+        safe = r"\u0026"*2868
+        unchanged = r"\u0022"*(28665-2868)
+        wrapped = ('({"query":"' + safe + unchanged + '"});').ljust(806913)
+        external = "if(ready)window.loaded=true;".ljust(38482)
+        self.assertEqual((len(prefix+wrapped),wrapped.count(r"\u00")),(1024432,28665))
+        self.assertEqual(len(prefix+wrapped+external)-MAX_SCRIPT_BYTES,14338)
+        tree = Document(SITE)
+        tree.feed('<script>'+prefix+'</script><script>'+wrapped+'</script><script src="/next.js"></script>')
+        tree.close()
+        with patch("script.assets",side_effect=lambda refs,*a,**kw:{key:external for key,_ in refs}):
+            plan = scripts(tree,SITE,"compatible",None)[0]
+        self.assertEqual(plan.initializer_bytes_saved,14340)
+        self.assertEqual([len(source) for _,source in plan],[len(prefix),len(wrapped)-14340,len(external)])
+        self.assertEqual([row["candidate"] for row in plan.execution.values()],[1,2,3])
+        self.assertIsNone(plan.source_limit)
+
+        one_short = wrapped.replace(r"\u0026",r"\u0022",1)
+        tree = Document(SITE)
+        tree.feed('<script>'+prefix+'</script><script>'+one_short+'</script><script src="/next.js"></script>')
+        tree.close()
+        with patch("script.assets",side_effect=lambda refs,*a,**kw:{key:external for key,_ in refs}):
+            plan = scripts(tree,SITE,"compatible",None)[0]
+        self.assertEqual(plan.initializer_bytes_saved,14335)
+        self.assertEqual([len(source) for _,source in plan],[len(prefix),len(wrapped)-14335])
+        self.assertEqual(plan.source_limit["needed_bytes"],len(external))
+
+    def test_parenthesized_json_rejects_executable_or_ambiguous_forms(self):
+        value = r'{"query":"a\u0026b"}'
+        deep = "["*34 + r'"\u0026"' + "]"*34
+        for source in (f'({value}).query;', f'({value})();', f'({value}),1;',
+                       f'({value},1);', f'({value});run();', f'(/* private */{value});',
+                       f'(()=>{value});', f'(function(){{return {value}}});',
+                       r'({"query":"\u0026","query":1});',
+                       r'({"__proto__":"\u0026"});',
+                       r'({"__prot\u006f__":"\u0026"});',
+                       r'({get query(){return "\u0026"}});',
+                       r'({query(){return "\u0026"}});', f'({deep});'):
+            with self.subTest(source=source):
+                self.assertEqual(self.plan(source,len(source)-2),[("s","0;")])
+
+    def test_parenthesized_json_preserves_function_and_dom_source(self):
+        function = 'function probe(){return "original"}'
+        config = r'({"q":"\u0026\u0026\u0026\u0026"});'
+        external = ('if(probe.toString()===' + repr(function) + ')'
+                    'document.querySelector("source").src="/clip.mp4";')
+        budget = len(function+config+external)-10
+        html = ('<video><source></video><script>'+function+'</script><script>'+config+'</script>'
+                '<script src="/mount.js"></script>')
+        with patch("script.MAX_SCRIPT_BYTES",budget), \
+                patch("browser.fetch",return_value=Reply(html,SITE,"text/html","","","")), \
+                patch("assets.fetch",return_value=Reply(external,SITE+"mount.js","application/javascript","","","")), \
+                closing(Session(SITE,"compatible",ENGINE)) as session:
+            page = session.render()
+            self.assertEqual(page["scriptErrors"],0)
+            self.assertEqual(session.initializer_bytes_saved,20)
+            self.assertEqual([r["videoURL"] for r in page["runs"] if r.get("videoURL")],[SITE+"clip.mp4"])
+            self.assertTrue(any(config in kids for _,tag,_,kids in session.tree.dom if tag=="script"))
 
     def test_json_call_recovers_the_measured_external_script_shortfall(self):
         prefix = "var ready=true;".ljust(206757)

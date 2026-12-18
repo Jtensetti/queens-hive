@@ -52,6 +52,7 @@ _IDENTIFIER = r"[a-zA-Z_$][a-zA-Z0-9_$]{0,127}"
 _DATA_CALL = re.compile(
     r"[ \t\r\n]*" + _IDENTIFIER +
     r"(?:[ \t\r\n]*\.[ \t\r\n]*" + _IDENTIFIER + r"){0,3}[ \t\r\n]*\([ \t\r\n]*(?=[{\[])")
+_DATA_WRAPPED = re.compile(r"[ \t\r\n]*\([ \t\r\n]*(?=[{\[])")
 _INITIALIZER_PREFIX_FORMS = (
     ("leading-comment", re.compile(r"[ \t\r\n]*(?://|/\*)")),
     ("let-const", re.compile(r"[ \t\r\n]*(?:let|const)\b")),
@@ -291,13 +292,18 @@ _ASCII_ESCAPE = re.compile(r"(?<!\\)\\u00([2-6][0-9a-fA-F]|7[0-9a-eA-E])")
 def _initializer_input(source):
     """Shorten literal escapes in a complete JSON declaration, never in function source."""
     call = False
+    wrapped = False
     match = _DATA_VAR.match(source)
     if match is None:
         match = _DATA_GLOBAL.match(source)
     if match is None:
         match = _DATA_CALL.match(source)
         call = match is not None
-    if not match or (not call and (match[1] in _RESERVED or
+    if match is None:
+        match = _DATA_WRAPPED.match(source)
+        wrapped = match is not None
+    binding = not call and not wrapped
+    if not match or (binding and (match[1] in _RESERVED or
             match[1] in {"__proto__","constructor","prototype"})):
         return source,"not-var"
     if not source.startswith(("{","["), match.end()):
@@ -322,9 +328,13 @@ def _initializer_input(source):
         value,end = decoder.raw_decode(source,match.end())
     except (ValueError,RecursionError):
         return source,"non-json"
-    tail = source[end:].strip(" \r\t\n")
-    allowed_tail = (")",");") if call else ("",";")
-    if tail not in allowed_tail:
+    raw_tail = source[end:]
+    tail = raw_tail.strip(" \r\t\n")
+    if wrapped:
+        complete = re.fullmatch(r"[ \t\r\n]*\)[ \t\r\n]*;?[ \t\r\n]*",raw_tail) is not None
+    else:
+        complete = tail in ((")",");") if call else ("",";"))
+    if not complete:
         return source,"trailing-code"
     stack = [(value,0)]
     while stack:
