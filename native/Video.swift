@@ -261,6 +261,28 @@ private final class MovieButton: NSButton {
 }
 
 final class VideoPlayerController: NSObject, NSWindowDelegate {
+    enum MediaStateReason: String { case play, pause, seek, end, close }
+    typealias ScriptedCompletion = (_ ok: Bool, _ active: Bool,
+                                    _ paused: Bool, _ currentTime: Double) -> Void
+    typealias ScriptedState = (_ reason: MediaStateReason, _ active: Bool,
+                               _ paused: Bool, _ currentTime: Double) -> Void
+
+    private enum ScriptedWait {
+        case play(Double, ScriptedCompletion)
+        case pause(ScriptedCompletion)
+        case seek(ScriptedCompletion)
+        case replay(ScriptedCompletion)
+
+        var completion: ScriptedCompletion {
+            switch self {
+            case .play(_, let completion): return completion
+            case .pause(let completion): return completion
+            case .seek(let completion): return completion
+            case .replay(let completion): return completion
+            }
+        }
+    }
+
     private(set) var window: NSWindow?
     private weak var browser: NSWindow?
     private weak var inlineHost: NSView?
@@ -302,11 +324,39 @@ final class VideoPlayerController: NSObject, NSWindowDelegate {
     private var volumePercent: Int { Int((player.volume * 100).rounded()) }
     private var finished = false
     private var pendingSeek: (id: UUID, seconds: Double)?
+    private var scriptedWait: ScriptedWait?
+    private var scriptedStateObserver: ScriptedState?
+    private var nativePlayBaseline: Double?
     private var playhead: Double { pendingSeek?.seconds ?? player.currentTime().seconds }
     private var priorPresentation: NSApplication.PresentationOptions?
 
+    var hasActiveAudio: Bool { audioOnly && player.currentItem != nil }
+
     func completedFile(for item: AVPlayerItem) -> URL? {
         progressiveMovie?.completedFile(for: item.asset)
+    }
+
+    private func scriptedState() -> (Bool, Double) {
+        let current = player.currentTime().seconds
+        return (player.rate == 0, current.isFinite && current >= 0 ? current : 0)
+    }
+
+    @discardableResult private func completeScripted(_ ok: Bool, active: Bool = true) -> Bool {
+        guard let wait = scriptedWait else { return false }
+        scriptedWait = nil
+        let (paused,current) = scriptedState()
+        wait.completion(ok,active,paused,current)
+        return true
+    }
+
+    func observeScriptedState(_ completion: @escaping ScriptedState) {
+        scriptedStateObserver = audioOnly && player.currentItem != nil ? completion : nil
+    }
+
+    private func reportScriptedState(_ reason: MediaStateReason, active: Bool = true) {
+        guard let observer = scriptedStateObserver else { return }
+        let (paused,current) = scriptedState()
+        observer(reason,active,paused,current)
     }
 
     private func icon(_ button: NSButton, _ symbol: String, _ label: String) {
@@ -547,10 +597,12 @@ final class VideoPlayerController: NSObject, NSWindowDelegate {
     /// Takes ownership of the app's temporary MP4, including on failure. The caller
     /// keeps this controller alive and calls close() before locking or terminating.
     func present(file: URL, from source: NSWindow, inlineIn host: NSView? = nil, frame: CGRect = .zero,
-                 muted: Bool = false, progressive: ProgressiveMovie? = nil, audioOnly: Bool = false) {
+                 muted: Bool = false, progressive: ProgressiveMovie? = nil, audioOnly: Bool = false,
+                 onStarted: ScriptedCompletion? = nil) {
         close()
         guard LocalMovie.temporaryFile(file), progressive?.matches(file) != false else {
             progressive?.cancel()
+            onStarted?(false,false,true,0)
             return
         }
         self.file = file
@@ -569,18 +621,20 @@ final class VideoPlayerController: NSObject, NSWindowDelegate {
         volume.toolTip = audioOnly ? "Ljudspelarens volym" : "Videons volym"
         volume.setAccessibilityLabel(volume.toolTip)
         if let host {
-            guard host.window === source, !frame.isEmpty else { close(); return }
+            guard host.window === source, !frame.isEmpty else { onStarted?(false,false,true,0); close(); return }
             inlineHost = host
             inlineFrame = frame
             showInline(in:host)
         } else {
-            guard !audioOnly else { close(); return }
+            guard !audioOnly else { onStarted?(false,false,true,0); close(); return }
             showFullscreen(from:source)
-            guard window != nil else { return }
+            guard window != nil else { onStarted?(false,false,true,0); return }
         }
         NotificationCenter.default.addObserver(self, selector: #selector(parentClosing(_:)),
             name: NSWindow.willCloseNotification, object: source)
-        guard let asset = progressive?.asset ?? LocalMovie.asset(file) else { failed(); return }
+        guard let asset = progressive?.asset ?? LocalMovie.asset(file) else {
+            onStarted?(false,false,true,0); failed(); return
+        }
         let item = AVPlayerItem(asset: asset)
         // AVFoundation can deliver these notifications off the main thread.
         let center = NotificationCenter.default
@@ -594,6 +648,8 @@ final class VideoPlayerController: NSObject, NSWindowDelegate {
                 self.finished = true
                 self.updatePlayControl(notify: true)
                 self.reveal()
+                _ = self.completeScripted(false)
+                self.reportScriptedState(.end)
             },
             center.addObserver(forName: AVPlayerItem.failedToPlayToEndTimeNotification, object: item,
                                queue: .main) { [weak self, weak item] _ in
@@ -614,6 +670,7 @@ final class VideoPlayerController: NSObject, NSWindowDelegate {
         picture.player = audioOnly ? nil : player
         finished = false
         player.replaceCurrentItem(with: item)
+        if let onStarted { scriptedWait = .play(0,onStarted) }
         if progressive == nil { player.play() }
         else { player.playImmediately(atRate: 1) }
         updatePlayControl(playing: true)
@@ -702,6 +759,22 @@ final class VideoPlayerController: NSObject, NSWindowDelegate {
             timeline.doubleValue = current
         }
         updateClock()
+        if let wait = scriptedWait {
+            switch wait {
+            case .play(let baseline, _):
+                if playing && current > baseline + 0.01 { completeScripted(true) }
+            case .pause:
+                if !playing && player.timeControlStatus != .playing { completeScripted(true) }
+            case .seek:
+                break
+            case .replay:
+                break
+            }
+        }
+        if let baseline = nativePlayBaseline, playing && current > baseline + 0.01 {
+            nativePlayBaseline = nil
+            reportScriptedState(.play)
+        }
         let point = surface.convert(active.mouseLocationOutsideOfEventStream, from:nil)
         let hide = !audioOnly && playing && now - lastInput > 2.8 && active.firstResponder === surface &&
                    !NSWorkspace.shared.isVoiceOverEnabled && !bar.frame.contains(point) && !exit.frame.contains(point)
@@ -767,13 +840,27 @@ final class VideoPlayerController: NSObject, NSWindowDelegate {
 
     @objc fileprivate func toggle() {
         guard let item = player.currentItem, item.status == .readyToPlay else { return }
+        completeScripted(false)
         reveal()
         if player.rate != 0 {
+            nativePlayBaseline = nil
             player.pause()
             updatePlayControl(playing: false, notify: true)
+            reportScriptedState(.pause)
         }
         else {
-            if finished { seek(0, notify: false) }
+            if finished {
+                let accepted = seek(0,notify:false,scripted:true) { [weak self] ok,current in
+                    guard let self, ok else { return }
+                    self.nativePlayBaseline = self.scriptedStateObserver == nil ? nil : current
+                    self.player.rate = self.speeds[self.speedIndex].rate
+                    self.updatePlayControl(playing:true,notify:true)
+                }
+                if !accepted { nativePlayBaseline = nil }
+                return
+            }
+            let current = player.currentTime().seconds
+            nativePlayBaseline = scriptedStateObserver == nil ? nil : (current.isFinite ? current : 0)
             player.rate = speeds[speedIndex].rate
             updatePlayControl(playing: true, notify: true)
         }
@@ -856,9 +943,12 @@ final class VideoPlayerController: NSObject, NSWindowDelegate {
     @objc private func forwardTen() { seek(playhead + 10) }
     @objc private func scrub() { seek(timeline.doubleValue) }
 
-    @discardableResult private func seek(_ seconds: Double, notify: Bool = true) -> Bool {
+    @discardableResult private func seek(_ seconds: Double, notify: Bool = true,
+                                         scripted: Bool = false,
+                                         completion: ((Bool,Double)->Void)? = nil) -> Bool {
         guard let item = player.currentItem, item.status == .readyToPlay,
               let time = LocalMovie.target(seconds, duration: item.duration.seconds) else { return false }
+        if !scripted { completeScripted(false) }
         feedbackUntil = 0
         finished = time >= item.duration.seconds
         // Replay can be pressed before AVPlayer completes the seek to the end.
@@ -868,9 +958,15 @@ final class VideoPlayerController: NSObject, NSWindowDelegate {
         pendingSeek = (id, time)
         player.seek(to: CMTime(seconds: time, preferredTimescale: 600),
                     toleranceBefore: LocalMovie.seekTolerance,
-                    toleranceAfter: LocalMovie.seekTolerance) { [weak self] _ in
+                    toleranceAfter: LocalMovie.seekTolerance) { [weak self,weak item] finished in
             DispatchQueue.main.async { [weak self] in
-                if self?.pendingSeek?.id == id { self?.pendingSeek = nil }
+                guard let self, let item, self.player.currentItem === item,
+                      self.pendingSeek?.id == id else { return }
+                self.pendingSeek = nil
+                let actual = self.player.currentTime().seconds
+                let accepted = finished && actual.isFinite && abs(actual-time) <= 0.1
+                completion?(accepted,actual.isFinite && actual >= 0 ? actual : 0)
+                if !scripted && accepted { self.reportScriptedState(.seek) }
             }
         }
         timeline.maxValue = item.duration.seconds
@@ -880,6 +976,47 @@ final class VideoPlayerController: NSObject, NSWindowDelegate {
         updateClock()
         if notify { NSAccessibility.post(element: timeline, notification: .valueChanged) }
         return true
+    }
+
+    func scriptedPlay(_ completion: @escaping ScriptedCompletion) -> Bool {
+        guard audioOnly, scriptedWait == nil, let item = player.currentItem,
+              item.status == .readyToPlay else { return false }
+        if finished {
+            scriptedWait = .replay(completion)
+            let accepted = seek(0,notify:false,scripted:true) { [weak self] ok,current in
+                guard let self, let wait = self.scriptedWait,
+                      case .replay(let completion) = wait else { return }
+                guard ok else { self.completeScripted(false); return }
+                self.scriptedWait = .play(current,completion)
+                self.player.rate = self.speeds[self.speedIndex].rate
+                self.updatePlayControl(playing:true)
+            }
+            if !accepted { completeScripted(false) }
+            return accepted
+        }
+        let baseline = player.currentTime().seconds
+        scriptedWait = .play(baseline.isFinite ? baseline : 0,completion)
+        player.rate = speeds[speedIndex].rate
+        updatePlayControl(playing:true)
+        return true
+    }
+
+    func scriptedPause(_ completion: @escaping ScriptedCompletion) -> Bool {
+        guard audioOnly, scriptedWait == nil, player.currentItem?.status == .readyToPlay else { return false }
+        scriptedWait = .pause(completion)
+        player.pause()
+        updatePlayControl(playing:false)
+        return true
+    }
+
+    func scriptedSeek(_ seconds: Double, completion: @escaping ScriptedCompletion) -> Bool {
+        guard audioOnly, scriptedWait == nil else { return false }
+        scriptedWait = .seek(completion)
+        let accepted = seek(seconds,notify:false,scripted:true) { [weak self] ok,_ in
+            self?.completeScripted(ok)
+        }
+        if !accepted { completeScripted(false) }
+        return accepted
     }
 
     @objc private func failed() {
@@ -900,11 +1037,15 @@ final class VideoPlayerController: NSObject, NSWindowDelegate {
     }
 
     private func cleanup() {
+        player.pause()
+        let terminal = completeScripted(false,active:false)
+        nativePlayBaseline = nil
+        if !terminal { reportScriptedState(.close,active:false) }
+        scriptedStateObserver = nil
         pendingSeek = nil
         feedbackUntil = 0
         timer?.invalidate()
         timer = nil
-        player.pause()
         for observation in observers { NotificationCenter.default.removeObserver(observation) }
         observers.removeAll()
         picture.player = nil

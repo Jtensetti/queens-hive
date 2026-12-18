@@ -177,6 +177,12 @@ struct StyleResources: Decodable {
     let initial, ready, admitted, loaded, failed: Int
 }
 
+struct MediaAction: Decodable {
+    let id, node: Int
+    let operation, audioURL: String
+    let currentTime: Double?
+}
+
 struct Page: Decodable {
     var webStorage, submittedStorage: WebStorage?
     let httpStatus: Int?
@@ -279,6 +285,7 @@ struct Page: Decodable {
     let continuation: String?
     let interactive: Bool
     let javascript: String
+    let mediaAction: MediaAction?
     let styleResources: StyleResources?
     let scriptSizeLimit: String?
     let siteSearchTemplate: String?

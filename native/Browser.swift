@@ -62,11 +62,32 @@ private final class PaletteRow: NSButton {
 }
 
 final class Browser: NSObject, NSApplicationDelegate, NSWindowDelegate, NSTextFieldDelegate {
+    private struct ScriptMediaBinding {
+        let tab: Tab
+        let sequence, id, node: Int
+        let address, audioURL, operation: String
+    }
+
+    private struct DeferredHistory {
+        let tab: Tab
+        let sequence: Int
+        var request: Int
+        let delta: Int
+    }
+
     private var window: NSWindow!
     private let movie = VideoPlayerController()
     private let mediaDownload = MediaDownload()
     private var videoTarget: (node: Int, url: String)?
     private var audioTarget: (node: Int, url: String)?
+    private var scriptMedia: ScriptMediaBinding?
+    private var scriptPlayback: ScriptMediaBinding?
+    private var deferredMediaAck: (binding: ScriptMediaBinding, ok: Bool, active: Bool,
+                                   paused: Bool, currentTime: Double)?
+    private var deferredMediaState: (binding: ScriptMediaBinding,
+                                     reason: VideoPlayerController.MediaStateReason,
+                                     active: Bool, paused: Bool, currentTime: Double)?
+    private var deferredHistory: DeferredHistory?
     private lazy var startPage: Page? = {
         guard let url = Bundle.main.url(forResource:"Start", withExtension:"json"),
               let data = try? Data(contentsOf:url),
@@ -793,7 +814,24 @@ final class Browser: NSObject, NSApplicationDelegate, NSWindowDelegate, NSTextFi
 
     private func failed(_ message: String, in t: Tab) {
         if t.page?.provisional == true { t.page = nil }
+        let failedAudio = audioTarget
+        let failedMedia = scriptMedia?.tab === t || scriptPlayback?.tab === t ||
+            deferredMediaAck?.binding.tab === t || deferredMediaState?.binding.tab === t
+        if scriptMedia?.tab === t { scriptMedia = nil }
+        if scriptPlayback?.tab === t { scriptPlayback = nil }
+        if deferredMediaAck?.binding.tab === t { deferredMediaAck = nil }
+        if deferredMediaState?.binding.tab === t { deferredMediaState = nil }
+        if deferredHistory?.tab === t { deferredHistory = nil }
         t.stop()
+        if failedMedia, let target = failedAudio {
+            // A failed pipe must not keep native audio alive or retain a global
+            // script binding. Close after the current AVPlayer callback returns.
+            DispatchQueue.main.async { [weak self] in
+                guard let self, self.audioTarget?.node == target.node,
+                      self.audioTarget?.url == target.url else { return }
+                self.stopVideo()
+            }
+        }
         let detail: String
         if message.contains("ALERT_HANDSHAKE_FAILURE") || message.contains("outside the active policy") {
             detail = "Webbplatsen och Queen’s Hive kunde inte enas om en säker anslutning. Du kan se dina krav i menyn Anslutning."
@@ -829,13 +867,20 @@ final class Browser: NSObject, NSApplicationDelegate, NSWindowDelegate, NSTextFi
         if t === tab { display() }
     }
 
-    private func send(_ message: [String:Any], to t: Tab) {
-        guard let input = t.input, !t.waiting else { return }
+    @discardableResult private func send(_ message: [String:Any], to t: Tab) -> Bool {
+        let op = message["op"] as? String
+        if let pending = scriptMedia, pending.tab === t {
+            if pending.sequence != t.sequence || pending.address != t.address {
+                scriptMedia = nil
+                if let deferred = deferredMediaAck, same(deferred.binding,pending) { deferredMediaAck = nil }
+            } else if op != "mediaAck", op != "mediaState" { return false }
+        }
+        guard let input = t.input, !t.waiting else { return false }
         do {
             // Sample the clip view once per interaction. Scrolling alone must
             // not trigger a render, and a new document starts at its own origin.
             var message = message
-            if t === tab, message["op"] != nil {
+            if t === tab, op != nil, op != "mediaAck", op != "mediaState" {
                 let y = Double(scroll.contentView.bounds.origin.y / t.zoom)
                 if y.isFinite { message["scrollY"] = min(16_777_216, max(0,y)) }
             }
@@ -844,10 +889,10 @@ final class Browser: NSObject, NSApplicationDelegate, NSWindowDelegate, NSTextFi
             // The host reads at most 1 MiB for the initial job, including LF.
             if message["live"] as? Bool == true && data.count > 1024 * 1024 {
                 failed("Document exceeds the size limit.", in:t)
-                return
+                return false
             }
             try input.write(contentsOf: data)
-        } catch { failed(error.localizedDescription, in: t); return }
+        } catch { failed(error.localizedDescription, in: t); return false }
         t.waiting = true
         t.request += 1
         let request = t.request, generation = t.sequence
@@ -855,6 +900,7 @@ final class Browser: NSObject, NSApplicationDelegate, NSWindowDelegate, NSTextFi
             guard t.sequence == generation && t.request == request && t.waiting else { return }
             self.failed("Tidsgränsen för sidan passerades.", in: t)
         }
+        return true
     }
 
     private func received(_ page: Page?, error: String?, in t: Tab) {
@@ -931,7 +977,236 @@ final class Browser: NSObject, NSApplicationDelegate, NSWindowDelegate, NSTextFi
                 showPageNotice("Sökmotorn kräver verifiering.",in:t)
             }
             if first || completing, let fragment = URL(string: t.address)?.fragment?.removingPercentEncoding { canvas.reveal(fragment) }
-        } else { refreshRail() }
+            if flushMediaAck(in:t) { return }
+            if settleMediaState(in:t,action:page.mediaAction) { return }
+            if let action = page.mediaAction { perform(action,in:t) }
+            resumeDeferredHistory(in:t)
+        } else {
+            if flushMediaAck(in:t) { return }
+            if settleMediaState(in:t,action:page.mediaAction) { return }
+            if let action = page.mediaAction, (1...64).contains(action.id) {
+                send(["op":"mediaAck","id":action.id,"ok":false,"active":false,
+                      "paused":true,"currentTime":0],to:t)
+            }
+            if deferredHistory?.tab === t { deferredHistory = nil }
+            refreshRail()
+        }
+    }
+
+    private func resumeDeferredHistory(in t: Tab) {
+        guard let deferred = deferredHistory, deferred.tab === t,
+              deferred.sequence == t.sequence, deferred.request == t.request,
+              t === tab, !t.waiting, scriptMedia == nil else { return }
+        DispatchQueue.main.async { [weak self,weak t] in
+            guard let self, let t, let current = self.deferredHistory,
+                  current.tab === deferred.tab, current.sequence == deferred.sequence,
+                  current.request == deferred.request, current.delta == deferred.delta,
+                  t === self.tab, t.sequence == current.sequence, t.request == current.request,
+                  !t.waiting, self.scriptMedia == nil else { return }
+            self.deferredHistory = nil
+            self.moveHistory(current.delta)
+        }
+    }
+
+    private func perform(_ action: MediaAction, in t: Tab) {
+        guard t === tab, t.page?.address == t.address,
+              t.page?.provisional != true, t.page?.javascript == "active" else { return }
+        guard scriptMedia == nil else {
+            if (1...64).contains(action.id) {
+                send(["op":"mediaAck","id":action.id,"ok":false,"active":false,
+                      "paused":true,"currentTime":0],to:t)
+            }
+            return
+        }
+        let binding = ScriptMediaBinding(tab:t,sequence:t.sequence,id:action.id,node:action.node,
+                                         address:t.address,audioURL:action.audioURL,operation:action.operation)
+        guard (1...64).contains(action.id), action.node > 0,
+              action.audioURL.utf8.count <= 8192,
+              let pageSite = Workspaces.site(t.address), pageSite.hasPrefix("https://"),
+              Workspaces.site(action.audioURL) == pageSite,
+              t.page?.runs.contains(where: { $0.node == action.node && $0.audioURL == action.audioURL }) == true,
+              canvas.audioFrame(node:action.node,url:action.audioURL) != nil else {
+            scriptMedia = binding
+            finish(binding,in:t,ok:false,active:false,paused:true,currentTime:0)
+            return
+        }
+        switch action.operation {
+        case "play": guard action.currentTime == nil else {
+            scriptMedia = binding; finish(binding,in:t,ok:false,active:false,paused:true,currentTime:0); return
+        }
+        case "pause": guard action.currentTime == nil else {
+            scriptMedia = binding; finish(binding,in:t,ok:false,active:false,paused:true,currentTime:0); return
+        }
+        case "seek": guard let seconds = action.currentTime, seconds.isFinite,
+                           seconds >= 0, seconds <= 86_400 else {
+            scriptMedia = binding; finish(binding,in:t,ok:false,active:false,paused:true,currentTime:0); return
+        }
+        default:
+            scriptMedia = binding; finish(binding,in:t,ok:false,active:false,paused:true,currentTime:0); return
+        }
+        scriptMedia = binding
+        DispatchQueue.main.asyncAfter(deadline:.now()+22) { [weak self,weak t] in
+            guard let self, let t, self.matches(binding,in:t) else { return }
+            self.stopVideo(abandonScript:false)
+            self.finish(binding,in:t,ok:false,active:false,paused:true,currentTime:0)
+        }
+        let completion: VideoPlayerController.ScriptedCompletion = { [weak self,weak t] ok,active,paused,current in
+            guard let self, let t else { return }
+            self.finish(binding,in:t,ok:ok,active:active,paused:paused,currentTime:current)
+        }
+        switch action.operation {
+        case "play":
+            if audioTarget?.node == action.node, audioTarget?.url == action.audioURL,
+               movie.scriptedPlay(completion) { return }
+            startMedia(page:t.address,url:action.audioURL,node:action.node,audioOnly:true,onStarted:completion)
+        case "pause":
+            guard audioTarget?.node == action.node, audioTarget?.url == action.audioURL else {
+                finish(binding,in:t,ok:false,active:false,paused:true,currentTime:0)
+                return
+            }
+            if !movie.scriptedPause(completion) {
+                finish(binding,in:t,ok:false,active:movie.hasActiveAudio,
+                       paused:true,currentTime:0)
+            }
+        case "seek":
+            guard audioTarget?.node == action.node, audioTarget?.url == action.audioURL else {
+                finish(binding,in:t,ok:false,active:false,paused:true,currentTime:0)
+                return
+            }
+            if !movie.scriptedSeek(action.currentTime!,completion:completion) {
+                finish(binding,in:t,ok:false,active:movie.hasActiveAudio,
+                       paused:true,currentTime:0)
+            }
+        default: break
+        }
+    }
+
+    @discardableResult private func acknowledge(_ binding: ScriptMediaBinding, in t: Tab, ok: Bool,
+                                                active: Bool, paused: Bool, currentTime: Double) -> Bool {
+        guard matches(binding,in:t) else { return false }
+        let time = currentTime.isFinite && currentTime >= 0 ? min(currentTime,86_400) : 0
+        guard send(["op":"mediaAck","id":binding.id,"ok":ok,"active":active,
+                    "paused":paused,"currentTime":time],to:t) else {
+            if let pending = scriptMedia, same(pending,binding) { scriptMedia = nil }
+            if let deferred = deferredMediaAck, same(deferred.binding,binding) { deferredMediaAck = nil }
+            return false
+        }
+        if let pending = scriptMedia, same(pending,binding) { scriptMedia = nil }
+        if !active, let playing = scriptPlayback, playing.tab === binding.tab,
+           playing.sequence == binding.sequence, playing.address == binding.address,
+           playing.node == binding.node, playing.audioURL == binding.audioURL {
+            scriptPlayback = nil
+        }
+        if ok, binding.operation == "play", !paused {
+            scriptPlayback = binding
+            movie.observeScriptedState { [weak self,weak t] reason,active,paused,current in
+                guard let self, let t else { return }
+                self.reportMediaState(binding,in:t,reason:reason,active:active,
+                                      paused:paused,currentTime:current)
+            }
+        }
+        return true
+    }
+
+    private func finish(_ binding: ScriptMediaBinding, in t: Tab, ok: Bool, active: Bool,
+                        paused: Bool, currentTime: Double) {
+        guard matches(binding,in:t) else { return }
+        if t.waiting {
+            deferredMediaAck = (binding,ok,active,paused,currentTime)
+            return
+        }
+        guard !acknowledge(binding,in:t,ok:ok,active:active,
+                           paused:paused,currentTime:currentTime),
+              matches(binding,in:t) else { return }
+        t.stop()
+        scriptMedia = nil
+        deferredMediaAck = nil
+        if deferredMediaState?.binding.tab === t { deferredMediaState = nil }
+    }
+
+    private func flushMediaAck(in t: Tab) -> Bool {
+        guard let deferred = deferredMediaAck else { return false }
+        guard matches(deferred.binding,in:t) else {
+            if deferred.binding.tab === t { deferredMediaAck = nil }
+            return false
+        }
+        guard acknowledge(deferred.binding,in:t,ok:deferred.ok,active:deferred.active,
+                          paused:deferred.paused,
+                          currentTime:deferred.currentTime) else {
+            t.stop()
+            if let pending = scriptMedia, same(pending,deferred.binding) { scriptMedia = nil }
+            if let queued = deferredMediaAck, same(queued.binding,deferred.binding) { deferredMediaAck = nil }
+            return false
+        }
+        deferredMediaAck = nil
+        if deferredHistory?.tab === t { deferredHistory?.request = t.request }
+        return true
+    }
+
+    private func same(_ first: ScriptMediaBinding, _ second: ScriptMediaBinding) -> Bool {
+        first.id == second.id && first.tab === second.tab && first.sequence == second.sequence &&
+            first.address == second.address && first.node == second.node &&
+            first.audioURL == second.audioURL && first.operation == second.operation
+    }
+
+    private func matches(_ binding: ScriptMediaBinding, in t: Tab) -> Bool {
+        guard let pending = scriptMedia, same(pending,binding), binding.tab === t else { return false }
+        return t.sequence == binding.sequence && t.address == binding.address
+    }
+
+    private func reportMediaState(_ binding: ScriptMediaBinding, in t: Tab,
+                                  reason: VideoPlayerController.MediaStateReason,
+                                  active: Bool, paused: Bool, currentTime: Double) {
+        guard let playing = scriptPlayback, playing.tab === t,
+              playing.sequence == binding.sequence, playing.address == binding.address,
+              playing.node == binding.node, playing.audioURL == binding.audioURL,
+              active == (reason != .close),
+              (reason != .play || !paused),
+              (![.pause,.end,.close].contains(reason) || paused),
+              t === tab, t.sequence == binding.sequence, t.address == binding.address,
+              t.page?.runs.contains(where: { $0.node == binding.node && $0.audioURL == binding.audioURL }) == true
+        else { return }
+        if !active, audioTarget?.node == binding.node, audioTarget?.url == binding.audioURL {
+            audioTarget = nil
+        }
+        let time = currentTime.isFinite && currentTime >= 0 ? min(currentTime,86_400) : 0
+        guard !t.waiting else {
+            deferredMediaState = (binding,reason,active,paused,time)
+            return
+        }
+        if send(["op":"mediaState","node":binding.node,"audioURL":binding.audioURL,
+                 "reason":reason.rawValue,"active":active,
+                 "paused":paused,"currentTime":time],to:t) {
+            if !active { scriptPlayback = nil }
+        } else if t.input == nil {
+            scriptPlayback = nil
+            deferredMediaState = nil
+        }
+    }
+
+    private func settleMediaState(in t: Tab, action: MediaAction?) -> Bool {
+        guard let state = deferredMediaState else { return false }
+        let binding = state.binding
+        guard binding.tab === t, binding.sequence == t.sequence, binding.address == t.address else {
+            if binding.tab === t { deferredMediaState = nil }
+            return false
+        }
+        if let action, (1...64).contains(action.id) {
+            if send(["op":"mediaAck","id":action.id,"ok":false,"active":state.active,
+                     "paused":state.paused,"currentTime":state.currentTime],to:t),
+               deferredHistory?.tab === t {
+                deferredHistory?.request = t.request
+            }
+        } else {
+            if send(["op":"mediaState","node":binding.node,"audioURL":binding.audioURL,
+                     "reason":state.reason.rawValue,"active":state.active,
+                     "paused":state.paused,"currentTime":state.currentTime],to:t) {
+                deferredMediaState = nil
+                if !state.active { scriptPlayback = nil }
+                if deferredHistory?.tab === t { deferredHistory?.request = t.request }
+            }
+        }
+        return true
     }
 
     private func showPageNotice(_ text: String, in t: Tab) {
@@ -978,17 +1253,23 @@ final class Browser: NSObject, NSApplicationDelegate, NSWindowDelegate, NSTextFi
         }
     }
 
-    private func stopVideo() {
+    private func stopVideo(abandonScript: Bool = true) {
+        let pending = abandonScript ? scriptMedia : nil
+        if abandonScript { deferredHistory = nil }
         videoTarget = nil
         audioTarget = nil
         if mediaDownload.pending { pageNotice.isHidden = true }
         mediaDownload.cancel()
         movie.close()
+        if let pending, matches(pending,in:pending.tab) {
+            finish(pending,in:pending.tab,ok:false,active:false,paused:true,currentTime:0)
+        }
     }
 
-    private func startMedia(page: String, url: String, node: Int? = nil, audioOnly: Bool = false) {
-        guard let dir = Bundle.main.resourceURL else { return }
-        stopVideo()
+    private func startMedia(page: String, url: String, node: Int? = nil, audioOnly: Bool = false,
+                            onStarted: VideoPlayerController.ScriptedCompletion? = nil) {
+        guard let dir = Bundle.main.resourceURL else { onStarted?(false,false,true,0); return }
+        stopVideo(abandonScript:onStarted == nil)
         if let node {
             if audioOnly { audioTarget = (node,url) }
             else { videoTarget = (node,url) }
@@ -1001,12 +1282,14 @@ final class Browser: NSObject, NSApplicationDelegate, NSWindowDelegate, NSTextFi
             guard let self, let current, self.tab === current, current.sequence == generation else {
                 stream?.onCancel?()
                 if let file { try? FileManager.default.removeItem(at:file) }
+                onStarted?(false,false,true,0)
                 return
             }
             self.pageNotice.isHidden = true
             guard let file else {
                 self.videoTarget = nil
                 self.audioTarget = nil
+                onStarted?(false,false,true,0)
                 self.showPageNotice(audioOnly ? "Ljudet kunde inte öppnas." : "Videon kunde inte öppnas. Välj en tillgänglig MP4-fil på högst 32 MiB.", in:current)
                 return
             }
@@ -1021,18 +1304,19 @@ final class Browser: NSObject, NSApplicationDelegate, NSWindowDelegate, NSTextFi
                     try? FileManager.default.removeItem(at:file)
                     self.videoTarget = nil
                     self.audioTarget = nil
+                    onStarted?(false,false,true,0)
                     return
                 }
                 muted = audioOnly ? control.audioMuted == true : control.videoMuted == true
                 if audioOnly || (box.width >= 260 && box.height >= 146) {
                     self.movie.present(file:file,from:self.window,inlineIn:self.canvas,frame:box,
-                                       muted:muted,progressive:stream,audioOnly:audioOnly)
+                                       muted:muted,progressive:stream,audioOnly:audioOnly,onStarted:onStarted)
                     return
                 }
             }
             guard !audioOnly else {
                 stream?.onCancel?(); try? FileManager.default.removeItem(at:file)
-                self.audioTarget = nil; return
+                self.audioTarget = nil; onStarted?(false,false,true,0); return
             }
             self.movie.present(file:file,from:self.window,muted:muted,progressive:stream)
         }
@@ -1101,7 +1385,16 @@ final class Browser: NSObject, NSApplicationDelegate, NSWindowDelegate, NSTextFi
         guard let step = tab.historyStep(delta) else { return }
         switch step {
         case .traverse:
+            let target = tab
             stopVideo()
+            if target.waiting {
+                deferredHistory = DeferredHistory(tab:target,sequence:target.sequence,
+                                                  request:target.request,delta:delta)
+                backButton.isEnabled = false
+                emptyBack.isEnabled = false
+                forwardButton.isEnabled = false
+                return
+            }
             hideTransientControls()
             send(["op":"traverse", "delta":delta], to:tab)
             if tab.waiting {
@@ -1368,7 +1661,13 @@ final class Browser: NSObject, NSApplicationDelegate, NSWindowDelegate, NSTextFi
             markChoice(); return true
         }
         if e.keyCode == 53 {
-            if mediaDownload.pending { stopVideo(); return true }
+            if mediaDownload.pending {
+                if let pending = scriptMedia {
+                    stopVideo(abandonScript:false)
+                    finish(pending,in:pending.tab,ok:false,active:false,paused:true,currentTime:0)
+                } else { stopVideo() }
+                return true
+            }
             if !palette.isHidden { dismiss(); return true }
             if tab.pendingClick != nil { tab.pendingClick = nil; pageNotice.isHidden = true; return true }
             if tab.loading { tab.page = nil; tab.stop(); tab.error = "Laddningen avbröts."; display(); return true }

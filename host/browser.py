@@ -4,6 +4,7 @@ from concurrent.futures import ThreadPoolExecutor
 from contextlib import closing
 import base64
 from hashlib import sha256
+from math import isfinite
 import re
 import html
 from http.client import HTTPException
@@ -332,6 +333,7 @@ class Session:
         self.initializer_bytes_saved = 0
         self.map_comment_bytes_saved = 0
         self.largest_initializer_attempt = None
+        self.blocked_external_initializer_attempt = None
         self.fetch_bytes = 0
         self.fetch_upload_bytes = 0
         self.frame_loads = []
@@ -353,6 +355,8 @@ class Session:
         self._layout_base = None
         self._layout_key = None
         self._layout_sent = []
+        self.pending_media = None
+        self.active_media = None
         self.status = "none"
         self.http_status = 200
         self.response_start_age = self.response_end_age = 0
@@ -443,6 +447,7 @@ class Session:
         self.initializer_bytes_saved = sources.initializer_bytes_saved
         self.map_comment_bytes_saved = sources.map_comment_bytes_saved
         self.largest_initializer_attempt = sources.largest_initializer_attempt
+        self.blocked_external_initializer_attempt = sources.blocked_external_initializer_attempt
         if self.has_csp and not sources:
             self.blocked = True
             self.status = "blocked-csp"
@@ -1298,6 +1303,8 @@ class Session:
                     self.first_callback_error["id_history"] = detail["idHistory"]
 
     def close(self):
+        self.pending_media = None
+        self.active_media = None
         child, self.child_frame = self.child_frame, None
         try:
             if child is not None:
@@ -1935,6 +1942,8 @@ class Session:
         return implicit_searches(self.tree,self.document_url)
 
     def commit_search(self, node, value):
+        if self.pending_media is not None:
+            return self.render()
         target = self.implicit_searches.get(node)
         if not isinstance(value,str) or len(value)>4096 or (target and not value.strip()):
             return self.render()
@@ -1973,6 +1982,8 @@ class Session:
         return i,form_index(self.tree,i)
 
     def traverse(self, delta):
+        if self.pending_media is not None:
+            return self.render()
         # Only the active realm can restore its own entries. A failed
         # traversal must never turn into an automatic document reload.
         if (type(delta) is int and delta in (-1,1) and self.realm and self.status=="active"
@@ -1984,6 +1995,8 @@ class Session:
         return self.render()
 
     def click(self, node, edits=None, *, pointer=False):
+        if self.pending_media is not None:
+            return self.render()
         anchor = None
         if self.links.get(node):
             target = next((e for e in self.tree.nodes if e["ref"] == node), None)
@@ -2014,11 +2027,13 @@ class Session:
         button_ref = self.tree.dom[button][0] if button is not None else None
         allowed = button is not None
         navigation = None
+        media_activation = False
         if self.realm and node in self.links:
             try:
                 self._sync_layout_styles()
                 allowed = self.realm.command({"op":"click","node":node,"edits":values,
                                               "pointer":pointer is True}) is True
+                media_activation = True
                 proposal = self.realm.command({"op":"takeClickNavigation"})
                 if proposal is not None:
                     if not isinstance(proposal,str):
@@ -2051,11 +2066,136 @@ class Session:
                 url, body = form_request(self.tree,form,i,self.document_url,values,allow_search_alias=self.allow_search_alias)
                 return self._navigate_form(url,body,restrict=not self.allow_search_alias)
         page = self.render()
+        if self.realm and media_activation and navigation is None:
+            page = self._take_media_action(page)
         if allowed and anchor is not None:
             href = next((e["href"] for e in self.tree.nodes if e["ref"] == anchor), "")
             if href and (address := self.resolve(href)):
                 page["follow"] = address
         return page
+
+    def _reject_media_action(self, action):
+        """Reject one consumed proposal without granting native media authority."""
+        accepted = self.realm.command({"op":"mediaAck","id":action["id"],"ok":False,
+                                       "active":False,"paused":True,"currentTime":0})
+        if accepted is not True:
+            self.close()
+            self.status = "stopped"
+            raise ValueError("Invalid media acknowledgement state.")
+        self.update()
+        return self.render()
+
+    def _take_media_action(self, page):
+        """Bind a private realm proposal to the exact live painted audio control."""
+        action = self.realm.command({"op":"takeMediaAction"})
+        if action is None:
+            return page
+        if type(action) is not dict or set(action) not in (
+                {"id","node","operation","audioURL"},
+                {"id","node","operation","audioURL","currentTime"}):
+            self.close()
+            self.status = "stopped"
+            raise ValueError("Invalid media action.")
+        ident,ref = action["id"],action["node"]
+        operation,url = action["operation"],action["audioURL"]
+        if (type(ident) is not int or not 1<=ident<=64 or type(ref) is not int or ref<=0 or
+                type(operation) is not str or operation not in ("play","pause","seek") or
+                type(url) is not str or not url or len(url)>8192 or
+                (operation=="seek") != ("currentTime" in action)):
+            self.close()
+            self.status = "stopped"
+            raise ValueError("Invalid media action.")
+        seconds = action.get("currentTime")
+        if operation=="seek" and (type(seconds) not in (int,float) or not isfinite(seconds)
+                or not 0<=seconds<=86_400):
+            self.close()
+            self.status = "stopped"
+            raise ValueError("Invalid media action.")
+        index = next((i for i,(node,_,_,_) in enumerate(self.tree.dom) if node==ref),None)
+        try:
+            same_origin = origin(url)==origin(self.document_url)
+        except ValueError:
+            same_origin = False
+        live = (index is not None and index>0 and same_origin and
+                any(run.get("node")==index and run.get("audioURL")==url
+                    for run in page["runs"]))
+        if not live:
+            return self._reject_media_action(action)
+        native = {"id":ident,"node":index,"operation":operation,"audioURL":url}
+        if operation=="seek":
+            native["currentTime"] = seconds
+        self.pending_media = {"id":ident,"ref":ref,"node":index,"operation":operation,
+                              "audioURL":url,"currentTime":seconds}
+        page["mediaAction"] = native
+        return page
+
+    def media_ack(self, event):
+        """Apply native playback state only to its still-current private request."""
+        if type(event) is not dict or set(event)!={"op","id","ok","active","paused","currentTime"}:
+            raise ValueError("Invalid media acknowledgement.")
+        ident = event["id"]
+        if (type(ident) is not int or type(event["ok"]) is not bool or
+                type(event["active"]) is not bool or type(event["paused"]) is not bool or
+                (not event["active"] and not event["paused"])):
+            raise ValueError("Invalid media acknowledgement.")
+        seconds = event["currentTime"]
+        if type(seconds) not in (int,float) or not isfinite(seconds) or not 0<=seconds<=86_400:
+            raise ValueError("Invalid media acknowledgement.")
+        pending = self.pending_media
+        if pending is None or ident!=pending["id"]:
+            return self.render()
+        self.pending_media = None
+        active = event["active"]
+        ok = event["ok"] and active
+        target = pending["currentTime"]
+        if pending["operation"]=="seek" and ok and abs(seconds-target)>.1:
+            ok = False
+        accepted = self.realm.command({"op":"mediaAck","id":ident,"ok":ok,"active":active,
+                                       "paused":event["paused"],"currentTime":seconds})
+        if accepted is not True:
+            self.close()
+            self.status = "stopped"
+            raise ValueError("Invalid media acknowledgement state.")
+        same_active = (self.active_media is not None and
+                       all(self.active_media[key]==pending[key]
+                           for key in ("ref","node","audioURL")))
+        if not active and same_active:
+            self.active_media = None
+        if pending["operation"]=="play" and ok:
+            self.active_media = {key:pending[key] for key in ("ref","node","audioURL")}
+        self.update()
+        return self._take_media_action(self.render())
+
+    def media_state(self, event):
+        """Synchronize native controls with their exact live audio element."""
+        if type(event) is not dict or set(event)!={"op","node","audioURL","reason","active","paused","currentTime"}:
+            raise ValueError("Invalid media state.")
+        node,url = event["node"],event["audioURL"]
+        reason,active,paused = event["reason"],event["active"],event["paused"]
+        seconds = event["currentTime"]
+        if (type(node) is not int or node<=0 or type(url) is not str or not url or len(url)>8192 or
+                reason not in ("play","pause","seek","end","close") or
+                type(active) is not bool or active != (reason!="close") or
+                type(paused) is not bool or (reason=="play" and paused) or
+                (reason in ("pause","end","close") and not paused) or
+                type(seconds) not in (int,float) or
+                not isfinite(seconds) or not 0<=seconds<=86_400):
+            raise ValueError("Invalid media state.")
+        binding = self.active_media
+        if (binding is None or node!=binding["node"] or url!=binding["audioURL"] or
+                self.realm is None):
+            return self.render()
+        accepted = self.realm.command({"op":"mediaState","node":binding["ref"],"audioURL":url,
+                                       "reason":reason,"active":active,
+                                       "paused":paused,"currentTime":seconds})
+        if accepted is not True:
+            self.close()
+            self.status = "stopped"
+            raise ValueError("Invalid media state binding.")
+        if not active:
+            self.active_media = None
+        self.update()
+        return self._take_media_action(self.render())
 
     def _navigate_form(self, url, body, *, restrict):
         # A submit listener can write just before a static response,
@@ -2118,6 +2258,10 @@ def main():
                         session.update()
                         page = session.render()
                         page["notice"] = "Skriptet kördes." if ok else "JavaScript returnerade ett fel."
+                    elif event.get("op")=="mediaAck":
+                        page = session.media_ack(event)
+                    elif event.get("op")=="mediaState":
+                        page = session.media_state(event)
                     elif event.get("op") in ("click","commitSearch") and type(event.get("node")) is int:
                         session.sync_scroll(event.get("scrollY"))
                         if "cookies" in event:

@@ -1855,10 +1855,10 @@
             try { node[k]=Function("event",String(v)); } catch (_) { node[k]=null; }
         }
         changed(node,k,old,v);
-        if (!initializing && k==="src" && s.tag==="video" && !s.namespace) selectVideo(node);
+        if (!initializing && k==="src" && (s.tag==="video" || s.tag==="audio") && !s.namespace) selectMedia(node);
         if (!initializing && k==="src" && s.tag==="source" && !s.namespace) {
             const parent=state(s.parent);
-            if (parent?.tag==="video" && !parent.namespace) selectVideo(s.parent);
+            if ((parent?.tag==="video" || parent?.tag==="audio") && !parent.namespace) selectMedia(s.parent);
         }
         if (!initializing && (k==="src" || k==="srcdoc") && node.localName==="iframe") scheduleFrame(node);
     }
@@ -2425,10 +2425,10 @@
     }
     // Report only the MP4 path backed by the native H.264/AAC player.
     // Format support never authorizes a request or implies autoplay.
-    function videoSupport(type) {
+    function mediaSupport(type,audioOnly=false) {
         if (type.length>256) return "";
         const [essence,...params]=type.split(";");
-        if (lower(essence.trim())!=="video/mp4") return "";
+        if (lower(essence.trim())!==(audioOnly ? "audio/mp4" : "video/mp4")) return "";
         let codecs;
         for (const param of params) {
             if (!param.trim()) continue;
@@ -2455,26 +2455,29 @@
                 video=true;
             }
         }
+        if (audioOnly && (video || !audio)) return "";
         return "probably";
     }
     // Resolve only the source proposal for the script. The host still checks
     // the live element and policy before exposing playback to a user gesture.
     const dispatchMediaEvent=EventTarget.prototype.dispatchEvent;
-    let topLevelMedia=false;
+    let topLevelMedia=false, mediaUserActivation=false, mediaRequest=null, nextMediaRequest=0;
+    const mediaQueue=wireArray();
     function mediaSelectionAllowed(s) {
         return topLevelMedia && !metaCSPOverflow && !metaCSPPolicies.length && s.owner===document;
     }
-    function videoChoice(s) {
+    function mediaChoice(s) {
         if (!mediaSelectionAllowed(s)) return "";
         function resolve(attrs) {
             const src=attrs.src?.trim(), type=attrs.type?.trim();
             if (!src || src.length>8192 || /[\x00-\x1f\x7f\\]/.test(src) ||
-                (type && !videoSupport(type))) return "";
+                (type && !mediaSupport(type,s.tag==="audio"))) return "";
             try {
                 const url=new PageURL(src,document.baseURI);
                 if (url.href.length<=8192 && url.protocol==="https:" &&
                     url.hostname===loadURL.hostname && url.port===loadURL.port &&
-                    (type || lower(url.pathname).endsWith(".mp4"))) return url.href;
+                    (type || lower(url.pathname).endsWith(".mp4") ||
+                        (s.tag==="audio" && lower(url.pathname).endsWith(".m4a")))) return url.href;
             } catch (_) {}
             return "";
         }
@@ -2493,10 +2496,10 @@
         // script inspection. A rejected replacement must still clear it.
         return hasSource ? "" : null;
     }
-    function selectVideo(node,explicit=false) {
+    function selectMedia(node,explicit=false) {
         const s=state(node);
-        if (s?.tag!=="video" || s.namespace) throw new TypeError("Expected video element");
-        const choice=s.videoChoice;
+        if ((s?.tag!=="video" && s?.tag!=="audio") || s.namespace) throw new TypeError("Expected media element");
+        const choice=s.mediaChoice;
         if (choice.pending || !mediaSelectionAllowed(s)) return;
         if (documentTasks.length>=32) {
             if (explicit) throw new DOMException("Task limit reached","QuotaExceededError");
@@ -2509,31 +2512,116 @@
                 invoke(dispatchMediaEvent,node,[new Event("emptied")]);
             }
             choice.pending=false;
-            const url=videoChoice(s);
+            const url=mediaChoice(s);
             if (url===null) return;
             choice.url=url;
             choice.active=!!url;
             if (choice.active) invoke(dispatchMediaEvent,node,[new Event("loadstart")]);
         });
     }
+    function mediaDenied() {
+        return new DOMException("Playback requires a user action","NotAllowedError");
+    }
+    function requestMedia(node,operation,seconds) {
+        const s=state(node), choice=s?.mediaChoice, playback=s?.mediaState;
+        if (s?.tag!=="audio" || s.namespace || !node.isConnected || inactiveForUser(node) ||
+            s.attrs.controls===undefined || choice.pending || nextMediaRequest>=64 ||
+            !mediaSelectionAllowed(s) || mediaQueue.length+(mediaRequest ? 1 : 0)>=4) return null;
+        const url=mediaChoice(s);
+        if (!url || (operation==="play" ? !mediaUserActivation || mediaRequest || mediaQueue.length :
+                playback.url!==url)) return null;
+        choice.url=url;
+        choice.active=true;
+        const id=++nextMediaRequest, action=wireRecord(), request=wireRecord();
+        action.id=id;
+        action.node=s.id;
+        action.operation=operation;
+        action.audioURL=url;
+        if (operation==="seek") action.currentTime=seconds;
+        request.id=id;
+        request.node=node;
+        request.operation=operation;
+        request.url=url;
+        request.action=action;
+        request.sent=false;
+        if (mediaRequest) mediaQueue[mediaQueue.length]=request;
+        else mediaRequest=request;
+        return request;
+    }
+    function clearMediaQueue() {
+        mediaQueue.length=0;
+    }
+    function nextMediaAction() {
+        if (!mediaRequest && mediaQueue.length) {
+            mediaRequest=mediaQueue[0];
+            for (let i=1;i<mediaQueue.length;i++) mediaQueue[i-1]=mediaQueue[i];
+            mediaQueue.length--;
+        }
+        if (!mediaRequest || mediaRequest.sent) return null;
+        mediaRequest.sent=true;
+        return mediaRequest.action;
+    }
     class HTMLMediaElement extends Element {
         constructor(token,tag,id) {
             if (token!==inputToken) throw new TypeError("Illegal constructor");
             super(tag,id);
             primordialDefine(state(this),"muted",{value:undefined,writable:true});
-            primordialDefine(state(this),"videoChoice",{value:wireRecord()});
+            primordialDefine(state(this),"mediaChoice",{value:wireRecord()});
+            const playback=wireRecord();
+            playback.paused=true;
+            playback.currentTime=0;
+            playback.url="";
+            primordialDefine(state(this),"mediaState",{value:playback});
         }
-        load() { selectVideo(this,true); }
+        load() { selectMedia(this,true); }
         get currentSrc() {
             const s=state(this);
-            if (s?.tag!=="video" || s.namespace) throw new TypeError("Expected video element");
-            return mediaSelectionAllowed(s) ? s.videoChoice.url ?? "" : "";
+            if ((s?.tag!=="video" && s?.tag!=="audio") || s.namespace) throw new TypeError("Expected media element");
+            return mediaSelectionAllowed(s) ? s.mediaChoice.url ?? "" : "";
         }
         canPlayType(type) {
             const s=state(this);
-            if (!arguments.length || s?.tag!=="video" || s.namespace)
+            if (!arguments.length || (s?.tag!=="video" && s?.tag!=="audio") || s.namespace)
                 throw new TypeError("Expected media element and content type");
-            return videoSupport(tokenString(type));
+            return mediaSupport(tokenString(type),s.tag==="audio");
+        }
+        play() {
+            const s=state(this);
+            if (s?.tag!=="audio" || s.namespace) throw new TypeError("Expected audio element");
+            let resolve, reject;
+            const promise=new Promise((ok,fail)=>{ resolve=ok; reject=fail; });
+            const request=requestMedia(this,"play");
+            if (request===null) reject(mediaDenied());
+            else { request.resolve=resolve; request.reject=reject; }
+            return promise;
+        }
+        pause() {
+            const s=state(this);
+            if (s?.tag!=="audio" || s.namespace) throw new TypeError("Expected audio element");
+            if (s.mediaState.paused) return;
+            requestMedia(this,"pause");
+        }
+        get paused() {
+            const s=state(this);
+            if ((s?.tag!=="video" && s?.tag!=="audio") || s.namespace)
+                throw new TypeError("Expected media element");
+            return s.mediaState.paused;
+        }
+        get currentTime() {
+            const s=state(this);
+            if ((s?.tag!=="video" && s?.tag!=="audio") || s.namespace)
+                throw new TypeError("Expected media element");
+            return s.mediaState.currentTime;
+        }
+        set currentTime(value) {
+            const s=state(this), seconds=Number(value);
+            if ((s?.tag!=="video" && s?.tag!=="audio") || s.namespace)
+                throw new TypeError("Expected media element");
+            if (!Number.isFinite(seconds) || seconds<0 || seconds>86400)
+                throw new TypeError("Invalid media time");
+            if (s.tag!=="audio") throw new DOMException("Seeking is unavailable","NotSupportedError");
+            if (requestMedia(this,"seek",seconds)===null)
+                throw new DOMException("Media is not playing","InvalidStateError");
         }
         get src() { return mediaURL(this,"src"); }
         set src(value) { invoke(setAttribute,this,["src",tokenString(value)]); }
@@ -2563,6 +2651,11 @@
         set width(value) { invoke(setAttribute,this,["width",value>>>0]); }
         get height() { return imageDimension(state(this).attrs.height); }
         set height(value) { invoke(setAttribute,this,["height",value>>>0]); }
+    }
+    class HTMLAudioElement extends HTMLMediaElement {
+        constructor(token,id) {
+            super(token,"audio",id);
+        }
     }
     class HTMLSourceElement extends Element {
         constructor(token,id) {
@@ -2681,6 +2774,7 @@
         if (namespace===svgNamespace) return new SVGElement(inputToken,tag,id);
         if (tag==="canvas") return new HTMLCanvasElement(inputToken,id);
         if (tag==="video") return new HTMLVideoElement(inputToken,id);
+        if (tag==="audio") return new HTMLAudioElement(inputToken,id);
         if (tag==="source") return new HTMLSourceElement(inputToken,id);
         if (tag==="img") return new HTMLImageElement(inputToken,id);
         if (tag==="input") return new HTMLInputElement(inputToken,id);
@@ -2762,6 +2856,12 @@
         input.dispatchEvent(new Event("change",{bubbles:true}));
     }
     function activate(n,fromCanvas=false) {
+        const previous=mediaUserActivation;
+        mediaUserActivation=fromCanvas;
+        try { return activateInternal(n,fromCanvas); }
+        finally { mediaUserActivation=previous; }
+    }
+    function activateInternal(n,fromCanvas=false) {
         // A label can be outside an inactive panel. Check again when
         // forwarding native clicks, while preserving scripted .click().
         if (fromCanvas && inactiveForUser(n)) return false;
@@ -3140,7 +3240,7 @@
         let value=null;
         if (s.tag==="input") value=checkable ? s.attrs.value ?? "on" : s.value ?? s.attrs.value ?? "";
         // Keep the live property separate from the attribute used by CSS.
-        if (s.tag==="video" && !s.namespace && s.muted!==undefined)
+        if ((s.tag==="video" || s.tag==="audio") && !s.namespace && s.muted!==undefined)
             value=s.muted ? "muted" : "audible";
         return wireArray([s.id,s.tag,attrs,packed,clickable || snapshotPopoverButton(n,s),value]);
     }
@@ -4159,7 +4259,7 @@
         return proxy;
     }
     Object.assign(globalThis,{requestAnimationFrame,cancelAnimationFrame,setTimeout,clearTimeout,btoa,atob,DOMTokenList,
-        HTMLImageElement,Image,HTMLMediaElement,HTMLVideoElement,HTMLSourceElement,HTMLCanvasElement,CharacterData,Text:TextNode,
+        HTMLImageElement,Image,HTMLMediaElement,HTMLVideoElement,HTMLAudioElement,HTMLSourceElement,HTMLCanvasElement,CharacterData,Text:TextNode,
         Comment,ProcessingInstruction,CDATASection,SVGElement});
     class Window extends EventTarget {
         constructor() { throw new TypeError("Illegal constructor"); }
@@ -4520,6 +4620,85 @@
             const value=clickNavigation;
             clickNavigation=null;
             return value;
+        }
+        case "takeMediaAction":
+            return nextMediaAction();
+        case "mediaAck": {
+            const request=mediaRequest;
+            if (!request || !Number.isInteger(message.id) || message.id!==request.id ||
+                typeof message.ok!=="boolean" || typeof message.active!=="boolean" ||
+                typeof message.paused!=="boolean" ||
+                typeof message.currentTime!=="number" || !Number.isFinite(message.currentTime) ||
+                message.currentTime<0 || message.currentTime>86400 ||
+                (!message.active && !message.paused)) return false;
+            const node=request.node, s=state(node);
+            let ok=message.ok && message.active && node.isConnected && s.owner===document &&
+                s.tag==="audio" && !s.namespace && mediaSelectionAllowed(s) &&
+                mediaChoice(s)===request.url;
+            if (ok && request.operation==="play")
+                ok=!message.paused && message.currentTime>0;
+            if (ok && request.operation==="pause") ok=message.paused;
+            mediaRequest=null;
+            if (!ok) {
+                clearMediaQueue();
+                // A failed pause or seek may still have stopped the exact
+                // already-bound native player. Preserve that observed state
+                // even though the requested operation itself was not accepted.
+                if ((request.operation!=="play" || !message.active) &&
+                    s?.mediaState.url===request.url) {
+                    const changed=!s.mediaState.paused && message.paused;
+                    s.mediaState.paused=message.paused;
+                    s.mediaState.currentTime=message.currentTime;
+                    if (changed) invoke(dispatchMediaEvent,node,[new Event("pause")]);
+                    invoke(dispatchMediaEvent,node,[new Event("timeupdate")]);
+                    if (!message.active) s.mediaState.url="";
+                }
+            } else {
+                s.mediaState.paused=message.paused;
+                s.mediaState.currentTime=message.currentTime;
+                s.mediaState.url=request.url;
+                if (request.operation==="play") {
+                    invoke(dispatchMediaEvent,node,[new Event("play")]);
+                    invoke(dispatchMediaEvent,node,[new Event("playing")]);
+                } else if (request.operation==="pause")
+                    invoke(dispatchMediaEvent,node,[new Event("pause")]);
+                else {
+                    invoke(dispatchMediaEvent,node,[new Event("timeupdate")]);
+                    invoke(dispatchMediaEvent,node,[new Event("seeked")]);
+                }
+            }
+            if (request.operation==="play") {
+                if (ok) request.resolve();
+                else request.reject(new DOMException("Playback failed","NotSupportedError"));
+            }
+            return true;
+        }
+        case "mediaState": {
+            const node=byId.get(message.node), s=state(node);
+            if (!node || s?.tag!=="audio" || s.namespace || s.owner!==document ||
+                typeof message.audioURL!=="string" || message.audioURL!==s.mediaState.url ||
+                !["play","pause","seek","end","close"].includes(message.reason) ||
+                typeof message.active!=="boolean" || message.active!==(message.reason!=="close") ||
+                typeof message.paused!=="boolean" || (message.reason==="play" && message.paused) ||
+                (["pause","end","close"].includes(message.reason) && !message.paused) ||
+                typeof message.currentTime!=="number" ||
+                !Number.isFinite(message.currentTime) || message.currentTime<0 ||
+                message.currentTime>86400) return false;
+            const changed=s.mediaState.paused!==message.paused;
+            s.mediaState.paused=message.paused;
+            s.mediaState.currentTime=message.currentTime;
+            if (changed) {
+                if (message.paused) invoke(dispatchMediaEvent,node,[new Event("pause")]);
+                else {
+                    invoke(dispatchMediaEvent,node,[new Event("play")]);
+                    invoke(dispatchMediaEvent,node,[new Event("playing")]);
+                }
+            }
+            invoke(dispatchMediaEvent,node,[new Event("timeupdate")]);
+            if (message.reason==="seek") invoke(dispatchMediaEvent,node,[new Event("seeked")]);
+            if (message.reason==="end") invoke(dispatchMediaEvent,node,[new Event("ended")]);
+            if (!message.active) s.mediaState.url="";
+            return true;
         }
         case "submit": {
             const form = byId.get(message.node);

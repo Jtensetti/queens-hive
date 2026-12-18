@@ -40,6 +40,7 @@ class ScriptPlan(list):
         self.initializer_bytes_saved = 0
         self.map_comment_bytes_saved = 0
         self.largest_initializer_attempt = None
+        self.blocked_external_initializer_attempt = None
         self.execution = {}
         self.resource_events = {}
 
@@ -715,15 +716,20 @@ def scripts(tree, address, mode, cafile, jar=None, *, policy=None, observations=
     initializers = []
 
     def reconsider(node, text, length):
-        compiled, outcome = _initializer_input(text)
+        compiled, attempt = inspect_initializer(
+            text, execution_metadata[node]["candidate"], length)
         largest = plan.largest_initializer_attempt
         if largest is None or length > largest["bytes"]:
-            attempt = dict(candidate=execution_metadata[node]["candidate"], bytes=length,
-                outcome=outcome, u00=text.count(r"\u00"), commas=text.count(","))
-            if outcome=="not-var":
-                attempt["prefix_form"] = _initializer_prefix_form(text)
             plan.largest_initializer_attempt = attempt
         return compiled
+
+    def inspect_initializer(text, candidate, length):
+        compiled, outcome = _initializer_input(text)
+        attempt = dict(candidate=candidate, bytes=length, outcome=outcome,
+                       u00=text.count(r"\u00"), commas=text.count(","))
+        if outcome=="not-var":
+            attempt["prefix_form"] = _initializer_prefix_form(text)
+        return compiled, attempt
 
     for position,(ref,kind,attrs,source,size,retained) in enumerate(decoded,1):
         phase_remaining = phase_limit[retained]-source_bytes[retained]-(reserved if retained else 0)
@@ -782,6 +788,13 @@ def scripts(tree, address, mode, cafile, jar=None, *, policy=None, observations=
                                          needed_bytes=size,
                                          max_bytes=(MAX_SCRIPT_BYTES if size>MAX_SCRIPT_BYTES
                                                     or module_limited else phase_limit[retained]))
+                # The earlier aggregate describes only inline recovery candidates.
+                # Classify one blocked external classic separately so a later
+                # resource can be ruled in or out without retaining its URL,
+                # identifier or source. This never changes the compiler input.
+                if kind=="s" and "src" in attrs and size<=MAX_SCRIPT_BYTES:
+                    _, plan.blocked_external_initializer_attempt = inspect_initializer(
+                        source, position, size)
             # Import bodies are charged below, after entry points have been
             # selected. Do not spend their retained-pool space on another
             # script. This must also happen when an earlier immediate miss is

@@ -701,6 +701,7 @@ def media_entry(url, *, sample=None, first_card=False):
                                    for r in session.script_loads if r.get("status")!=200],
                     first_script_limit=session.script_source_limit,
                     largest_initializer_attempt=session.largest_initializer_attempt,
+                    blocked_external_initializer_attempt=session.blocked_external_initializer_attempt,
                     initializer_bytes_saved=session.initializer_bytes_saved,
                     map_comment_bytes_saved=session.map_comment_bytes_saved,
                     javascript=page["javascript"], errors=page["scriptErrors"],

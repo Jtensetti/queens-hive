@@ -709,21 +709,61 @@ struct VideoSmoke {
 
         try soundOnly.write(to:audioFile)
         let strip = CGRect(x:0,y:0,width:204,height:116)
-        controller.present(file:audioFile,from:source,inlineIn:host,frame:strip,audioOnly:true)
-        wait("Standalone AAC did not advance", startup:player) {
-            timeline.doubleValue > 0 && player.rate > 0 && !controls.isHidden
+        var playAck: (Bool,Bool,Bool,Double)?
+        controller.present(file:audioFile,from:source,inlineIn:host,frame:strip,audioOnly:true) {
+            playAck = ($0,$1,$2,$3)
         }
+        precondition(playAck == nil)
+        wait("Scripted AAC play was not acknowledged", startup:player) { playAck != nil }
+        precondition(playAck!.0 && playAck!.1 && !playAck!.2 && playAck!.3 > 0 &&
+                     timeline.doubleValue > 0 && player.rate > 0 && !controls.isHidden)
         precondition(controller.isInline && layer.player == nil && expand.isHidden && surface.frame == strip)
         precondition(timeline.accessibilityLabel() == "Spola i ljudet")
         precondition(!controller.handleInlineKey(event(3,in:source)) && controller.window == nil)
+
+        var pauseAck: (Bool,Bool,Bool,Double)?
+        let acceptedPause = controller.scriptedPause { pauseAck = ($0,$1,$2,$3) }
+        precondition(acceptedPause && pauseAck == nil)
+        wait("Scripted AAC pause was not acknowledged") { pauseAck != nil }
+        precondition(pauseAck!.0 && pauseAck!.1 && pauseAck!.2 && player.rate == 0)
+        var seekAck: (Bool,Bool,Bool,Double)?
+        let acceptedSeek = controller.scriptedSeek(2) { seekAck = ($0,$1,$2,$3) }
+        precondition(acceptedSeek && seekAck == nil)
+        wait("Scripted AAC seek was not acknowledged") { seekAck != nil }
+        precondition(seekAck!.0 && seekAck!.1 && seekAck!.2 && abs(seekAck!.3 - 2) <= 0.1)
+        var resumed: (Bool,Bool,Bool,Double)?
+        let acceptedPlay = controller.scriptedPlay { resumed = ($0,$1,$2,$3) }
+        precondition(acceptedPlay && resumed == nil)
+        wait("Scripted AAC resume was not acknowledged") { resumed != nil }
+        precondition(resumed!.0 && resumed!.1 && !resumed!.2 && resumed!.3 > seekAck!.3)
+
+        var states = [(VideoPlayerController.MediaStateReason,Bool,Bool,Double)]()
+        controller.observeScriptedState { states.append(($0,$1,$2,$3)) }
         precondition(controller.handleInlineKey(event(49,in:source)) && player.rate == 0)
+        precondition(states.count == 1 && states[0].0 == .pause && states[0].1 && states[0].2)
         precondition(controller.handleInlineKey(event(23,in:source,text:"5")))
-        waitForSeek("Audio seek failed",player,timeline.maxValue / 2,tolerance:0.15)
+        waitForSeek("Audio seek failed",player,timeline.maxValue / 2,tolerance:0.1)
+        wait("Native audio seek was not reported") { states.count == 2 }
+        precondition(states[1].0 == .seek && states[1].1 && states[1].2)
+        let baseline = states.count
+        precondition(controller.handleInlineKey(event(49,in:source)))
+        precondition(states.count == baseline)
+        wait("Native audio resume was not reported",startup:player) { states.count == baseline + 1 }
+        precondition(states.last!.0 == .play && states.last!.1 && !states.last!.2)
         precondition(controller.handleInlineKey(event(126,in:source)) && abs(player.volume - 0.2) < 0.001)
         try captureControls("local-audio")
+
+        var cancelled = [(Bool,Bool,Bool,Double)]()
+        var cleanupOrder = [String]()
+        let stateCount = states.count
+        precondition(controller.scriptedPlay { cancelled.append(($0,$1,$2,$3)); cleanupOrder.append("ack") })
         precondition(controller.handleInlineKey(event(53,in:source)))
+        precondition(cancelled.count == 1 && !cancelled[0].0 && !cancelled[0].1 && cancelled[0].2)
+        precondition(states.count == stateCount && cleanupOrder == ["ack"])
+        RunLoop.current.run(until:Date().addingTimeInterval(0.3))
+        precondition(cancelled.count == 1)
         precondition(!controller.isInline && !fm.fileExists(atPath:audioFile.path))
-        print("PASS local AAC only, inline, pause, seek, volume, no fullscreen and close")
+        print("PASS local AAC script and native play, pause, seek, terminal ack and close")
     }
 }
 #endif

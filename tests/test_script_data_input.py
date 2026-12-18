@@ -81,6 +81,44 @@ class ScriptDataInput(unittest.TestCase):
             self.assertEqual(session.script_source_limit["used_bytes"],MAX_SCRIPT_BYTES)
             self.assertTrue(any(config in kids for _,tag,_,kids in session.tree.dom if tag=="script"))
 
+    def test_first_blocked_external_classic_is_classified_without_content(self):
+        prefix = "0;".ljust(16)
+        external = r'bootstrap.load({"private":"\u0026"});'
+        tree = Document(SITE)
+        tree.feed('<script>'+prefix+'</script><script src="/private.js"></script>'
+                  '<script src="/later.js"></script>')
+        tree.close()
+        with patch("script.MAX_SCRIPT_BYTES",len(prefix)+len(external)-1), \
+                patch("script.assets",side_effect=lambda refs,*a,**kw:{key:external for key,_ in refs}):
+            plan = scripts(tree,SITE,"compatible",None)[0]
+        self.assertEqual(plan.source_limit,dict(
+            candidate=2,kind="s",external=True,phase="transient",
+            used_bytes=len(prefix),needed_bytes=len(external),
+            max_bytes=len(prefix)+len(external)-1))
+        self.assertEqual(plan.blocked_external_initializer_attempt,dict(
+            candidate=2,bytes=len(external),outcome="shortened",u00=1,commas=0))
+        self.assertNotIn("private",repr(plan.blocked_external_initializer_attempt))
+        self.assertEqual(plan,[("s",prefix)])
+
+    def test_blocked_external_diagnostic_never_inspects_modules_or_oversized_files(self):
+        external = r'bootstrap.load({"private":"\u0026"});'
+        prefix = "0;".ljust(16)
+        cases = (
+            ('<script>'+prefix+'</script><script src="/private.js" type="module"></script>',
+             len(prefix)+len(external)-1),
+            ('<script src="/private.js"></script>',len(external)-2),
+        )
+        for markup,limit in cases:
+            with self.subTest(limit=limit):
+                tree = Document(SITE)
+                tree.feed(markup)
+                tree.close()
+                with patch("script.MAX_SCRIPT_BYTES",limit), \
+                        patch("script.assets",side_effect=lambda refs,*a,**kw:{key:external for key,_ in refs}):
+                    plan = scripts(tree,SITE,"compatible",None)[0]
+                self.assertIsNone(plan.blocked_external_initializer_attempt)
+                self.assertNotIn("private",repr(plan.source_limit))
+
     def test_do_not_touch_an_earlier_declaration_without_eligible_demand(self):
         config = r'var config={"value":"\u0026"};'
         for extra in ("", "x"*80):
