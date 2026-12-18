@@ -36,12 +36,15 @@
             Object.defineProperty(target,key,{value:i+1,enumerable:true});
     });
 
+    function getter(proto, key) {
+        return Function.prototype.call.bind(Object.getOwnPropertyDescriptor(proto,key).get);
+    }
     const typedArray = Object.getPrototypeOf(Uint8Array.prototype);
-    const kind = Object.getOwnPropertyDescriptor(typedArray,Symbol.toStringTag).get;
-    const length = Object.getOwnPropertyDescriptor(typedArray,"length").get;
+    const kind = getter(typedArray,Symbol.toStringTag), length = getter(typedArray,"length");
+    const {fromCharCode,fromCodePoint} = String;
     const width = cp => cp < 0x80 ? 1 : cp < 0x800 ? 2 : cp < 0x10000 ? 3 : 4;
     function writeUTF8(source, destination) {
-        const limit = length.call(destination);
+        const limit = length(destination);
         let read = 0, written = 0;
         while (read < source.length && written < limit) {
             let cp = source.codePointAt(read);
@@ -85,7 +88,7 @@
             checkEncoder(this);
             if (arguments.length < 2) throw new TypeError("Missing encodeInto argument");
             const source = `${input}`;
-            if (kind.call(destination) !== "Uint8Array") throw new TypeError("Expected Uint8Array");
+            if (kind(destination) !== "Uint8Array") throw new TypeError("Expected Uint8Array");
             return writeUTF8(source, destination);
         }
     }
@@ -102,7 +105,8 @@
         const escaped = typeof run === "string", step = escaped ? 3 : 1;
         let out = "";
         let {point, pending, low, high} = state;
-        for (let i = 0; i < run.length; i += step) {
+        const limit = escaped ? run.length : length(run);
+        for (let i = 0; i < limit; i += step) {
             const b = escaped ? parseInt(run.slice(i + 1, i + 3), 16) : run[i];
             if (pending) {
                 if (b < low || b > high) {
@@ -111,11 +115,11 @@
                     i -= step; // Reprocess this byte as a potential lead byte.
                 } else {
                     point = (point << 6) | (b & 63);
-                    if (--pending === 0) out += String.fromCodePoint(point);
+                    if (--pending === 0) out += fromCodePoint(point);
                 }
                 low = 0x80;
                 high = 0xbf;
-            } else if (b < 0x80) out += String.fromCharCode(b);
+            } else if (b < 0x80) out += fromCharCode(b);
             else if (b < 0xc2 || b > 0xf4) out += invalidByte(fatal);
             else {
                 pending = b < 0xe0 ? 1 : b < 0xf0 ? 2 : 3;
@@ -138,19 +142,29 @@
 
     // Use the actual buffer bounds even if a script shadows the view properties.
     const Bytes = Uint8Array, view = ArrayBuffer.isView;
-    function getter(proto, key) {
-        return Function.prototype.call.bind(Object.getOwnPropertyDescriptor(proto,key).get);
-    }
+    const detached = getter(ArrayBuffer.prototype,"detached");
+    const sharedSize = typeof SharedArrayBuffer !== "undefined" && getter(SharedArrayBuffer.prototype,"byteLength");
     function bounds(proto) {
         const buffer = getter(proto,"buffer"), offset = getter(proto,"byteOffset"), size = getter(proto,"byteLength");
-        return input => new Bytes(buffer(input),offset(input),size(input));
+        return input => {
+            const raw = buffer(input);
+            try { return new Bytes(raw,offset(input),size(input)); }
+            catch (e) {
+                if (detached(raw)) return new Bytes();
+                throw e;
+            }
+        };
     }
     const typedBytes = bounds(typedArray), dataBytes = bounds(DataView.prototype);
-    const bufferSize = getter(ArrayBuffer.prototype,"byteLength");
     function bytesOf(input) {
         if (input === undefined) return new Bytes();
-        if (view(input)) return kind.call(input) ? typedBytes(input) : dataBytes(input);
-        return new Bytes(input,0,bufferSize(input));
+        if (view(input)) return kind(input) ? typedBytes(input) : dataBytes(input);
+        try { if (detached(input)) return new Bytes(); }
+        catch (e) {
+            if (!sharedSize) throw e;
+            return new Bytes(input,0,sharedSize(input));
+        }
+        return new Bytes(input);
     }
     function checkOptions(value) {
         if (value != null && typeof value !== "object" && typeof value !== "function")

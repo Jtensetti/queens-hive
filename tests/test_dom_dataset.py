@@ -119,6 +119,32 @@ class DatasetTests(unittest.TestCase):
             document.querySelector("p").textContent=checks.every(Boolean)?"passed":JSON.stringify(checks);
         """)
 
+    def test_text_decoder_uses_internal_byte_range_and_character_values(self):
+        self.run_script(r"""
+            const d=new TextDecoder(), bytes=Uint8Array.of(65,195,165);
+            const p=Object.getPrototypeOf(Uint8Array.prototype);
+            const length=Object.getOwnPropertyDescriptor(p,"length");
+            const {fromCharCode,fromCodePoint}=String;
+            let result;
+            try {
+                String.fromCharCode=String.fromCodePoint=()=>"x";
+                Object.defineProperty(p,"length",{value:0,configurable:true});
+                result=d.decode(bytes);
+            } finally {
+                Object.defineProperty(p,"length",length);
+                Object.assign(String,{fromCharCode,fromCodePoint});
+            }
+            const view=new DataView(bytes.buffer);
+            bytes.buffer.transfer();
+            const checks=[result==="Aå",d.decode(bytes.buffer)==="",d.decode(bytes)==="",d.decode(view)===""];
+            if (typeof SharedArrayBuffer!=="undefined") {
+                const shared=new Uint8Array(new SharedArrayBuffer(2));
+                shared.set([65,66]);
+                checks.push(d.decode(shared.buffer)==="AB",d.decode(shared.subarray(1))==="B");
+            }
+            document.querySelector("p").textContent=checks.every(Boolean)?"passed":JSON.stringify(checks);
+        """)
+
     def test_text_encoder_code_units_and_view_boundaries(self):
         self.run_script(r"""
             const p=document.querySelector('p'), e=new TextEncoder(), text='aå€🐝\ud800';
