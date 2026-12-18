@@ -331,7 +331,7 @@ final class Browser: NSObject, NSApplicationDelegate, NSWindowDelegate, NSTextFi
         }
         canvas.videoLayoutChanged = { [weak self] in
             guard let self, let target = self.mediaTarget else { return }
-            guard let box = self.mediaFrame(target) else { self.stopVideo(); return }
+            guard let box = self.canvas.mediaFrame(target) else { self.stopVideo(); return }
             self.movie.updateInlineFrame(box)
         }
         canvas.follow = { [weak self] url in
@@ -1016,11 +1016,6 @@ final class Browser: NSObject, NSApplicationDelegate, NSWindowDelegate, NSTextFi
         }
     }
 
-    private func mediaFrame(_ target: MediaTarget) -> CGRect? {
-        target.audioOnly ? canvas.audioFrame(node:target.node,url:target.url)
-                         : canvas.videoFrame(node:target.node,url:target.url)
-    }
-
     private func perform(_ action: MediaAction, in t: Tab) {
         guard t === tab, t.page?.address == t.address,
               t.page?.provisional != true, t.page?.javascript == "active" else { return }
@@ -1037,8 +1032,8 @@ final class Browser: NSObject, NSApplicationDelegate, NSWindowDelegate, NSTextFi
               target.url.utf8.count <= 8192,
               let pageSite = Workspaces.site(t.address), pageSite.hasPrefix("https://"),
               Workspaces.site(target.url) == pageSite,
-              t.page?.runs.contains(where:target.matches) == true, let frame = mediaFrame(target),
-              target.audioOnly || action.operation != "play" || movie.canStartInline(frame,in:canvas) else {
+              let control = canvas.mediaControl(target,on:t.page),
+              target.audioOnly || action.operation != "play" || movie.canStartInline(control.frame,in:canvas) else {
             scriptMedia = binding
             finish(binding,in:t,ok:false,active:false,paused:true,currentTime:0)
             return
@@ -1304,16 +1299,16 @@ final class Browser: NSObject, NSApplicationDelegate, NSWindowDelegate, NSTextFi
             var muted = false
             if let target {
                 guard current.address == page, self.mediaTarget == target,
-                      let control = current.page?.runs.first(where:target.matches),
-                      let box = self.mediaFrame(target),
-                      audioOnly || onStarted == nil || self.movie.canStartInline(box,in:self.canvas) else {
+                      let control = self.canvas.mediaControl(target,on:current.page),
+                      audioOnly || onStarted == nil || self.movie.canStartInline(control.frame,in:self.canvas) else {
                     stream?.onCancel?()
                     try? FileManager.default.removeItem(at:file)
                     self.mediaTarget = nil
                     onStarted?(false,false,true,0)
                     return
                 }
-                muted = audioOnly ? control.audioMuted == true : control.videoMuted == true
+                let box = control.frame
+                muted = control.muted
                 // Only an explicit native action may open a fullscreen window.
                 if audioOnly || onStarted != nil || (box.width >= 260 && box.height >= 146) {
                     self.movie.present(file:file,from:self.window,inlineIn:self.canvas,frame:box,

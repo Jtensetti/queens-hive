@@ -48,6 +48,15 @@ final class Canvas: NSView, NSTextFieldDelegate {
         guard let surface = audioSurfaces[node], surface.url == url else { return nil }
         return surface.frame
     }
+    func mediaFrame(_ target: MediaTarget) -> CGRect? {
+        target.audioOnly ? audioFrame(node:target.node,url:target.url)
+                         : videoFrame(node:target.node,url:target.url)
+    }
+    func mediaControl(_ target: MediaTarget, on page: Page?) -> (frame: CGRect, muted: Bool)? {
+        guard let run = page?.runs.first(where:target.matches),
+              let frame = mediaFrame(target) else { return nil }
+        return (frame, target.audioOnly ? run.audioMuted == true : run.videoMuted == true)
+    }
     var follow: (String) -> Void = { _ in }
     var clickNode: (Int, Bool) -> Void = { _, _ in }
     var edited: (Int, String) -> Void = { _, _ in }

@@ -109,6 +109,48 @@ final class Probe {
         return NSBitmapImageRep(cgImage:b).representation(using:.png,properties:[:])
     }
 
+    @MainActor private func checkSelectedMovie(in window: NSWindow) async throws {
+        guard !watch, !firstCard else { fail("Unexpected local fixture") }
+        let before = filterFrames[19], after = filterFrames[20]
+        let scroll = NSScrollView(frame:NSRect(x:0,y:0,width:390,height:480))
+        let preview = Canvas()
+        scroll.documentView = preview
+        window.contentView?.addSubview(scroll)
+        defer { localTransport.close(); scroll.removeFromSuperview() }
+        preview.show(before.runs,images:[:],scale:1)
+        guard let oldAction = preview.accessibilityCustomActions()?.last?.handler,
+              let target = after.mediaAction?.target, after.mediaAction?.operation == "play",
+              let oldURL = before.runs.first(where:{ $0.videoURL != nil && $0.node == target.node })?.videoURL,
+              preview.videoFrame(node:target.node,url:oldURL) != nil,
+              preview.mediaControl(target,on:after) == nil else { fail("New source matched old layout") }
+        preview.show(after.runs,images:[:],scale:1)
+        let clips = after.runs.filter { $0.videoURL == target.url }
+        guard !oldAction(), preview.mediaControl(target,on:before) == nil,
+              clips.count == 2, target.matches(clips[1]),
+              let control = preview.mediaControl(target,on:after), control.muted else {
+            fail("Source selection reused a stale or unmuted control")
+        }
+        guard localTransport.canStartInline(control.frame,in:preview) else { fail("Hidden selection") }
+        let file = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString + ".mp4")
+        try transportFixture.write(to:file,options:.withoutOverwriting)
+        var started = false
+        localTransport.present(file:file,from:window,inlineIn:preview,frame:control.frame,muted:control.muted) {
+            ok,active,paused,time in
+            guard ok, active, !paused, time > 0 else { self.fail("Invalid inline playback acknowledgment") }
+            started = true
+        }
+        guard !started else { fail("Inline playback acknowledged before decoding") }
+        let opening = Date().addingTimeInterval(10)
+        while !started && Date() < opening { try await Task.sleep(nanoseconds:50_000_000) }
+        guard started, localTransport.isInline,
+              let surface = preview.subviews.first(where:{ $0.identifier?.rawValue == "QueenHiveMovieSurface" }),
+              surface.frame == control.frame,
+              let layer = surface.subviews.compactMap({$0.layer as? AVPlayerLayer}).first,
+              layer.isReadyForDisplay, layer.player?.isMuted == true else { fail("Wrong inline player") }
+        capture(surface,"local-selected-inline-controls")
+        print("PASS local one-click source selection, stale action rejected, muted inline picture and time")
+    }
+
     @MainActor private func checkGrowingMovie(in window: NSWindow) async throws {
         guard !watch, !firstCard else { fail("Unexpected local fixture") }
         let file = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString + ".mp4")
@@ -641,11 +683,16 @@ final class Probe {
         print("PASS A resize blocked by audio startup reaches the document once and keeps the search draft")
     }
 
-    private func testFilters(in window: NSWindow) {
+    private lazy var filterFrames: [Page] = {
         let path = URL(fileURLWithPath:".build/filter-frames.json")
         guard let data = try? Data(contentsOf:path),
               let frames = try? JSONDecoder().decode([Page].self,from:data),
-              frames.count == 19 else { fail("Missing packaged controls") }
+              frames.count == 21 else { self.fail("Missing packaged controls") }
+        return frames
+    }()
+
+    private func testFilters(in window: NSWindow) {
+        let frames = filterFrames
         let scroll = NSScrollView(frame:NSRect(x:0,y:0,width:390,height:190))
         let preview = Canvas()
         scroll.documentView = preview
@@ -1516,8 +1563,10 @@ final class Probe {
                 self.localTransport.close()
                 print("PASS local H.264, no audio track, pause, seek while paused, resume and gain")
                 guard let host = canvas.window else { self.fail("Missing host window") }
-                do { try await self.checkGrowingMovie(in:host) }
-                catch { self.fail("Growing movie: \(error)") }
+                do {
+                    try await self.checkSelectedMovie(in:host)
+                    try await self.checkGrowingMovie(in:host)
+                } catch { self.fail("Local playback: \(error)") }
                 exit(0)
             }
             return
