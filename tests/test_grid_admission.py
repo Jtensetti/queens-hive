@@ -8,6 +8,8 @@ class GridAdmission(unittest.TestCase):
         cards = "".join(f'<a href="/{i}"><img src="/{i}.png">{i}</a>' for i in range(3))
         for tracks, columns in (("repeat( 3, minmax( 0 , 1fr ) )", [0, 1, 2]),
                                 ("repeat(3,minmax(0px,1fr))", [0, 1, 2]),
+                                ("repeat(3,minmax(0rem,1fr))", [0, 1, 2]),
+                                ("repeat(3,minmax(.01rem,1fr))", [0, 0, 0]),
                                 ("repeat(3,minmax(0%,1fr))", [0, 1, 2]),
                                 ("repeat(3,minmax(1px,1fr))", [0, 0, 0]),
                                 ("repeat(3,minmax(0,1fr,2fr))", [0, 0, 0])):
@@ -24,6 +26,8 @@ class GridAdmission(unittest.TestCase):
                 ("repeat(2,1fr) repeat(2,40px)", "1fr 1fr 40px 40px"),
                 ("1fr repeat(31, 8px)", "1fr" + " 8px" * 31),
                 ("1fr repeat(2, 96px)", "1fr 96px 96px"),
+                ("1fr repeat(2,2.25rem)", "1fr 36px 36px"),
+                ("3REM minmax(0, 1fr) .5rem", "48px minmax(0,1fr) 8px"),
                 ("1fr repeat(2, minmax(0, .5fr))", "1000fr 500fr 500fr"),
                 ("1.25fr 40px .375fr", "1250fr 40px 375fr"),
                 ("20% .6fr 0.4fr", "20% 600fr 400fr"),
@@ -34,6 +38,12 @@ class GridAdmission(unittest.TestCase):
                     body = f'<nav style="display:grid;grid-template-columns:{value};gap:calc(8px * 4)">{links}</nav>'
                     self.assertEqual(render(body, width), render(body.replace(value, expanded), width))
 
+    def test_inline_search_button_stays_beside_the_field(self):
+        body = ('<form style="display:inline-grid;grid-template-columns:1fr 4rem">'
+                '<input type="search" name="q"><button>Go</button></form>')
+        for width in (390, 1280):
+            self.assertEqual(render(body, width), render(body.replace("4rem", "64px"), width))
+
     def test_fraction_total_below_one_leaves_space(self):
         page = '<nav style="display:grid;grid-template-columns:.25fr .4fr"><b>A</b><b>B</b></nav>'
         tracks = [r["tracks"][0] for r in render(page) if r["kind"] == "text"]
@@ -42,6 +52,7 @@ class GridAdmission(unittest.TestCase):
 
     def test_invalid_or_oversized_repeat_keeps_one_column(self):
         for value in ("1fr 0.0001fr", "1fr 1.fr", "1fr 2.5px", "1fr .4.5fr", "1fr -0.5fr",
+                      "1fr 1025rem", "1fr 1rem2rem", "1fr 2remrem", "1fr 1e999rem",
                       "1fr 16384.1fr", "1fr repeat(32, 1fr)", "1fr repeat(2,40px", "1fr repeat(0,40px)",
                       "1fr repeat(2,unknown)", "1fr repeat(2, minmax(0,1fr)", "repeat(2,1fr)40px",
                       "repeat(2,repeat(2,1fr))", "repeat(16,1fr) repeat(17,1fr)"):

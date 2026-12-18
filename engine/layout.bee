@@ -46,7 +46,7 @@ fn track(s: Text, scale: Int) -> Column =
         let args = cut_text(cut_text(cut_text(s, "minmax(")[1] ?? "", ")")[0] ?? "", ",")
         in let lower = args[0] ?? ""
         in let upper = args[1] ?? ""
-        in column(if lower in ["0","0px","0%"] and tally(args) == 2 and finishes_with(upper, "fr") and s == "minmax(" + lower + "," + upper + ")" then upper else "",scale)
+        in column(if lower in ["0","0px","0rem","0%"] and tally(args) == 2 and finishes_with(upper, "fr") and s == "minmax(" + lower + "," + upper + ")" then upper else "",scale)
 
 fn repeat_columns(sections: List[Text], i: Int, prefix: List[Column], scale: Int) -> List[Column] =
     let body = cut_text(sections[i] ?? "", ")")
