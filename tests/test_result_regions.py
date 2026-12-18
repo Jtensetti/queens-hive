@@ -53,6 +53,65 @@ class ResultRegions(unittest.TestCase):
             result = search_probe(BASE, structured=structured)
         return result, [urlsplit(call.args[0]).path for call in network.call_args_list]
 
+    def run_form_dynamic(self, *, method="get", action="/fallback", extra_field="",
+                         decoy=False):
+        def reply(url, *args, **kwargs):
+            parts = urlsplit(url)
+            if parts.path == "/api":
+                word = parse_qs(parts.query)["term"][0]
+                return Reply(json.dumps(word), url, "application/json", "", "", "")
+            if parts.path not in ("/", "/results"):
+                word = parts.path.strip("/")
+                return Reply(f"<title>{word}</title><h1>{word}</h1>",
+                             url, "text/html", "", "", "")
+            if parts.path == "/":
+                html = """
+                    <form action=/fallback><input type=search name=searchrequest>
+                      <button>Sök</button></form>
+                    <script>
+                    const input=document.querySelector('input');
+                    document.querySelector('button').addEventListener('click',event=>{
+                      window.location='/results#?cludoquery='+encodeURIComponent(input.value);
+                      event.preventDefault();
+                    });
+                    </script>
+                """
+                return Reply(html, url, "text/html", "", "", "")
+            word = parse_qs(parts.fragment.removeprefix("?"))["cludoquery"][0]
+            decoy_form = ("<form action=/decoy><input type=search name=searchrequest "
+                          "value=decoy><button>Decoy</button></form>") if decoy else ""
+            html = f"""
+                {decoy_form}
+                <form id="verified-search" action="{action}" method="{method}">
+                  <input type=search name=searchrequest value="{word}">{extra_field}
+                  <button>Sök</button>
+                </form>
+                <main class="catalog-search__hits"><article><h3><a></a></h3></article></main>
+                <script>
+                const form=document.querySelector('#verified-search'), input=form.querySelector('input');
+                const button=form.querySelector('button'), link=document.querySelector('a');
+                function show(q) {{
+                  fetch('/api?term='+encodeURIComponent(q)).then(r=>r.json()).then(word=>{{
+                    link.textContent=word;
+                    link.href='/'+word+'/';
+                  }});
+                }}
+                button.addEventListener('click',event=>{{
+                  event.preventDefault();
+                  const q=input.value;
+                  history.replaceState(null,'','#?cludoquery='+encodeURIComponent(q));
+                  show(q);
+                }});
+                link.addEventListener('click',()=>{{}});
+                show(input.value);
+                </script>
+            """
+            return Reply(html, url, "text/html", "", "", "")
+
+        with patch("browser.fetch", side_effect=reply) as network:
+            result = search_probe(BASE, structured=True)
+        return result, [urlsplit(call.args[0]).path for call in network.call_args_list]
+
     def test_strict_heading_probe_exercises_three_responses_and_keeps_old_counts(self):
         old, visits = self.run_dynamic(structured=False)
         self.assertFalse(complete_search(old))
@@ -65,6 +124,40 @@ class ResultRegions(unittest.TestCase):
             self.assertEqual(stage["additional_matches"], 1)
             self.assertEqual(stage["heading_matches"], 1)
             self.assertEqual([o["status"] for o in stage["fetch_observations"]], [200])
+
+    def test_form_bound_dynamic_search_opens_restores_and_changes_query(self):
+        result, visits = self.run_form_dynamic()
+
+        self.assertTrue(complete_search(result), result)
+        self.assertEqual(visits, ["/", "/results", "/api", "/bibliotek/",
+                                  "/results", "/api", "/api", "/bygglov/"])
+        for stage in (result, result["back"], result["second"]):
+            self.assertEqual(stage["matches"], 0)
+            self.assertEqual(stage["additional_matches"], 1)
+            self.assertEqual(stage["heading_matches"], 1)
+            self.assertEqual([row["status"] for row in stage["fetch_observations"]], [200])
+
+    def test_second_query_uses_the_exact_verified_field_not_a_same_name_decoy(self):
+        result, visits = self.run_form_dynamic(decoy=True)
+
+        self.assertTrue(complete_search(result), result)
+        self.assertNotIn("/decoy", visits)
+        self.assertTrue(result["second"]["address_updated"])
+        self.assertTrue(result["second"]["opened"] and result["second"]["distinct"])
+
+    def test_form_bound_observer_rejects_unsafe_or_ambiguous_search_forms(self):
+        cases = (
+            {"method": "post"},
+            {"action": "https://elsewhere.test/find"},
+            {"extra_field": "<input type=search name=other value=bibliotek>"},
+        )
+        for options in cases:
+            with self.subTest(options=options):
+                result, visits = self.run_form_dynamic(**options)
+                self.assertFalse(result["opened"], result)
+                self.assertEqual(result["additional_matches"], 1)
+                self.assertNotIn("heading_matches", result)
+                self.assertNotIn("/bibliotek/", visits)
 
     def test_heading_probe_never_opens_unconfirmed_results(self):
         for options in (dict(region="nav"), dict(region="footer"), dict(heading="div"),
