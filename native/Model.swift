@@ -192,6 +192,21 @@ struct MediaTarget: Equatable {
     func matches(_ run: Run) -> Bool { source(in:run) == url }
 }
 
+struct BufferedVideo: Decodable {
+    let node: Int
+    let videoURL: String
+    let data: Data
+
+    func matches(_ target: MediaTarget, site: String) -> Bool {
+        guard !target.audioOnly, node > 0, target.node == node, target.url == videoURL,
+              site.hasPrefix("https://"), videoURL.utf8.count <= 8192,
+              let suffix = videoURL.split(separator:"-").last, let id = Int(suffix),
+              (1...64).contains(id), videoURL == "blob:\(site)/qh-mse-\(id)",
+              (16...524_288).contains(data.count) else { return false }
+        return data.dropFirst(4).prefix(4).elementsEqual("ftyp".utf8)
+    }
+}
+
 struct MediaAction: Decodable {
     let id, node: Int
     let operation: String
@@ -307,6 +322,7 @@ struct Page: Decodable {
     let interactive: Bool
     let javascript: String
     let mediaAction: MediaAction?
+    let mediaSource: BufferedVideo?
     let styleResources: StyleResources?
     let scriptSizeLimit: String?
     let siteSearchTemplate: String?

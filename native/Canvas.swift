@@ -941,8 +941,10 @@ final class Canvas: NSView, NSTextFieldDelegate {
                 }
             }
             guard let video = run.videoURL, videoFrame(node:node,url:video) != nil else { return nil }
-            return NSAccessibilityCustomAction(name:run.data) { [weak self] in
-                guard let self, let frame = self.videoFrame(node:node,url:video) else { return false }
+            // Blob handles and node numbers can repeat in a new document.
+            return NSAccessibilityCustomAction(name:run.data) { [weak self, weak scope = actionScope] in
+                guard let self, !video.hasPrefix("blob:") || scope === self.actionScope,
+                      let frame = self.videoFrame(node:node,url:video) else { return false }
                 self.scrollToVisible(frame); self.playVideo(node,video); return true
             }
         }

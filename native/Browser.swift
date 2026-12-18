@@ -61,6 +61,15 @@ private final class PaletteRow: NSButton {
     }
 }
 
+private extension Page {
+    func allowsMedia(_ target: MediaTarget) -> Bool {
+        guard let site = Workspaces.site(address), site.hasPrefix("https://") else { return false }
+        if Workspaces.site(target.url) == site { return true }
+        return provisional != true && javascript == "active" && interactive && httpStatus == 200 &&
+            refusal == nil && mediaSource?.matches(target,site:site) == true
+    }
+}
+
 final class Browser: NSObject, NSApplicationDelegate, NSWindowDelegate, NSTextFieldDelegate {
     private struct ScriptMediaBinding {
         let tab: Tab
@@ -996,7 +1005,7 @@ final class Browser: NSObject, NSApplicationDelegate, NSWindowDelegate, NSTextFi
            page.interactive, page.httpStatus == 200, page.refusal == nil,
            page.accessNotice == nil, !page.verificationPrompt,
            let site = Workspaces.site(playing.address), site.hasPrefix("https://"),
-           site == Workspaces.site(page.address), site == Workspaces.site(playing.binding.target.url),
+           site == Workspaces.site(page.address), page.allowsMedia(playing.binding.target),
            acceptsMediaState(playing.binding,in:t,active:true),
            page.runs.contains(where:playing.binding.target.matches) {
             scriptPlayback?.address = page.address
@@ -1089,8 +1098,7 @@ final class Browser: NSObject, NSApplicationDelegate, NSWindowDelegate, NSTextFi
                                          address:t.address,operation:action.operation,target:target)
         guard (1...64).contains(action.id), action.node > 0,
               target.url.utf8.count <= 8192,
-              let pageSite = Workspaces.site(t.address), pageSite.hasPrefix("https://"),
-              Workspaces.site(target.url) == pageSite,
+              t.page?.allowsMedia(target) == true,
               let control = canvas.mediaControl(target,on:t.page),
               target.audioOnly || action.operation != "play" || movie.canStartInline(control.frame,in:canvas) else {
             scriptMedia = binding
@@ -1222,7 +1230,7 @@ final class Browser: NSObject, NSApplicationDelegate, NSWindowDelegate, NSTextFi
               let page = t.page, page.address == playing.address else { return false }
         return page.runs.contains { run in
             guard let url = binding.target.source(in:run) else { return false }
-            if url == binding.target.url { return true }
+            if url == binding.target.url { return page.allowsMedia(binding.target) }
             // An ended listener may have replaced src. Only close can retire the old URL.
             guard !active, let site = Workspaces.site(binding.address) else { return false }
             return Workspaces.site(url) == site
@@ -1342,6 +1350,11 @@ final class Browser: NSObject, NSApplicationDelegate, NSWindowDelegate, NSTextFi
     private func startMedia(page: String, target: MediaTarget? = nil,
                             onStarted: VideoPlayerController.ScriptedCompletion? = nil) {
         guard let dir = Bundle.main.resourceURL else { onStarted?(false,false,true,0); return }
+        if let target, target.url.hasPrefix("blob:") {
+            guard !tab.waiting, tab.error == nil, let current = tab.page, current.address == page,
+                  current.allowsMedia(target), canvas.mediaControl(target,on:current) != nil
+                else { onStarted?(false,false,true,0); return }
+        }
         stopVideo(abandonScript:onStarted == nil)
         let audioOnly = target?.audioOnly == true
         mediaTarget = target
@@ -1349,7 +1362,8 @@ final class Browser: NSObject, NSApplicationDelegate, NSWindowDelegate, NSTextFi
         pageNotice.stringValue = audioOnly ? "Hämtar ljud…  Esc för att avbryta" : "Hämtar video…  Esc för att avbryta"
         pageNotice.toolTip = pageNotice.stringValue
         pageNotice.isHidden = false
-        mediaDownload.start(page:page,url:target?.url ?? page,mode:current.mode,resources:dir,audioOnly:audioOnly) { [weak self,weak current] file,stream in
+        mediaDownload.start(page:page,control:target,source:current.page?.mediaSource,
+                            mode:current.mode,resources:dir) { [weak self,weak current] file,stream in
             guard let self, let current, self.tab === current, current.sequence == generation else {
                 stream?.onCancel?()
                 if let file { try? FileManager.default.removeItem(at:file) }

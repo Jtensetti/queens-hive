@@ -17,13 +17,19 @@ final class MediaDownload {
         file = nil
     }
 
-    func start(page: String, url: String, mode: Policy, resources: URL, audioOnly: Bool = false,
+    func start(page: String, control: MediaTarget?, source: BufferedVideo?, mode: Policy, resources: URL,
                completion: @escaping (URL?, ProgressiveMovie?) -> Void) {
         cancel()
-        var job: [String:Any] = ["page":page,"url":url,"mode":mode.rawValue,"progressive":true]
-        if audioOnly { job["audio"] = true }
-        guard let data = try? JSONSerialization.data(withJSONObject:job),
-              data.count < 65536 else { completion(nil,nil); return }
+        let url = control?.url ?? page
+        let buffered: Data?
+        if url.hasPrefix("blob:") {
+            guard let control, let source, let site = Workspaces.site(page), source.matches(control,site:site)
+                else { completion(nil,nil); return }
+            buffered = source.data
+        } else {
+            guard url.lowercased().hasPrefix("https://") else { completion(nil,nil); return }
+            buffered = nil
+        }
         var path = FileManager.default.temporaryDirectory.appendingPathComponent("QueensHive-XXXXXXXX.mp4").path.utf8CString
         let fd = path.withUnsafeMutableBufferPointer { mkstemps($0.baseAddress!,4) }
         guard fd >= 0 else { completion(nil,nil); return }
@@ -31,6 +37,23 @@ final class MediaDownload {
         defer { try? output.close() }
         let target = URL(fileURLWithPath:path.withUnsafeBufferPointer { String(cString:$0.baseAddress!) })
         file = target
+        // A completed MediaSource is local. Never pass its identifier to the downloader.
+        if let buffered {
+            do {
+                try output.write(contentsOf:buffered)
+                try output.close()
+                file = nil
+                completion(target,nil)
+            } catch {
+                cancel()
+                completion(nil,nil)
+            }
+            return
+        }
+        var job: [String:Any] = ["page":page,"url":url,"mode":mode.rawValue,"progressive":true]
+        if control?.audioOnly == true { job["audio"] = true }
+        guard let data = try? JSONSerialization.data(withJSONObject:job),
+              data.count < 65536 else { cancel(); completion(nil,nil); return }
         let process = Process(), pipe = Pipe(), progress = Pipe()
         process.executableURL = resources.appendingPathComponent("python/bin/python3.15")
         process.arguments = ["-E","-s","-B",resources.appendingPathComponent("host/media.py").path]

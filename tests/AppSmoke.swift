@@ -109,6 +109,31 @@ final class Probe {
         return NSBitmapImageRep(cgImage:b).representation(using:.png,properties:[:])
     }
 
+    // Exercise the file bridge with the same offline H.264 bytes used by the transport test.
+    private func bufferedFixture() throws -> URL {
+        let site = "https://library.test", url = "blob:https://library.test/qh-mse-1"
+        let target = MediaTarget(node:7,url:url,audioOnly:false)
+        let wire: [String:Any] = ["node":7,"videoURL":url,"data":transportFixture.base64EncodedString()]
+        let source = try JSONDecoder().decode(BufferedVideo.self,from:JSONSerialization.data(withJSONObject:wire))
+        let oversized = BufferedVideo(node:7,videoURL:url,data:transportFixture + Data(count:512*1024))
+        guard !source.matches(target,site:site+":8443"),
+              !source.matches(MediaTarget(node:8,url:url,audioOnly:false),site:site),
+              !source.matches(MediaTarget(node:7,url:url+"0",audioOnly:false),site:site),
+              !source.matches(MediaTarget(node:7,url:url,audioOnly:true),site:site),
+              !oversized.matches(target,site:site) else { fail("Accepted an unbound buffered movie") }
+        let download = MediaDownload()
+        var delivered: URL?
+        download.start(page:site+"/watch",control:target,source:source,mode:.strict,
+                       resources:FileManager.default.temporaryDirectory) { file,stream in
+            precondition(stream == nil)
+            delivered = file
+        }
+        guard !download.pending, let file = delivered, LocalMovie.temporaryFile(file),
+              try Data(contentsOf:file) == transportFixture else { fail("Buffered movie bytes changed") }
+        print("PASS local MediaSource binding and private file handoff")
+        return file
+    }
+
     @MainActor private func checkSelectedMovie(in window: NSWindow) async throws {
         guard !watch, !firstCard else { fail("Unexpected local fixture") }
         let before = filterFrames[19], after = filterFrames[20]
@@ -1107,6 +1132,15 @@ final class Probe {
         preview.scroll(NSPoint(x:0,y:videoBox.minY))
         guard localTransport.canStartInline(videoBox,in:preview) else { fail("Visible script video rejected") }
         print("PASS scripted video targets the visible muted occurrence of a repeated URL")
+
+        let bufferRun = Run(node:7,videoURL:"blob:https://library.test/qh-mse-1",banner:nil,visual:nil,
+                            accent:nil,menu:nil,target:-1,textLines:nil,medium:nil,tracks:[],kind:"text",
+                            data:"Spela video",href:"",color:"",size:"16px",anchor:"",align:"",family:"",
+                            image:"",indent:0,bold:false,italic:false,mono:false,pre:false)
+        preview.show([bufferRun],images:[:],scale:1)
+        guard let old = preview.accessibilityCustomActions()?.first?.handler, old() else { fail("Missing buffer action") }
+        preview.show([bufferRun],images:[:],scale:1)
+        guard !old() else { fail("A stale action opened another document's buffer") }
     }
 
     private func testProgressiveInput(in window: NSWindow) {
@@ -1614,8 +1648,8 @@ final class Probe {
             print("Scroll requests \(scrollRequests), clip \(y), document \(canvas.frame.height), viewport \(scroll.contentSize.height)")
             print("PASS native viewport height and script-requested scroll position")
             guard let window = canvas.window else { fail("Missing local player host") }
-            let file = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString + ".mp4")
-            do { try transportFixture.write(to:file,options:.withoutOverwriting) }
+            let file: URL
+            do { file = try bufferedFixture() }
             catch { fail("Missing local transport fixture") }
             localTransport.present(file:file,from:window,muted:true)
         case 24:
