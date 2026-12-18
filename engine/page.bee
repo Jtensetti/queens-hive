@@ -70,14 +70,24 @@ fn simple_gap(s: Text) -> Bool =
     let px = cut_text(s,"px")
     s in ["0","normal"] or (begins_with(s,"-qh-gap-") and s in doc.palette) or (tally(px) == 2 and finishes_with(s,"px") and ratio_number(px[0] ?? ""))
 
+fn gap_length(value: Text) -> Text =
+    if not finishes_with(value,"rem") then value
+    else
+        let parts = cut_text(value,"rem")
+        in let n = parts[0] ?? ""
+        in if tally(parts) == 2 and tally(n) <= 32 and not has_text(n,"e") and ratio_number(n)
+           then spell_value(round_to_even(as_decimal(n) * 16)) + "px" else value
+
 fn expand_gap(d: Text) -> Text =
-    if prop_name(d) != "gap" then d
+    let key = prop_name(d)
+    if not (key in ["gap","row-gap","column-gap"]) then d
     else
         let fields = cut_text(d, ":")
-        in let parts = layout.words(quiet(fields[1] ?? ""))
-        in let rows = parts[0] ?? ""
-        in if tally(fields) == 2 and tally(parts) in [1,2] and not (false in [simple_gap(p) for p in parts])
-           then "row-gap:" + rows + ";column-gap:" + (parts[1] ?? rows) else d
+        in let parts = [gap_length(p) for p in layout.words(quiet(fields[1] ?? ""))]
+        in let rows = parts[0] ?? "0"
+        in if tally(fields) != 2 or not (tally(parts) in [1,2]) or false in [simple_gap(p) for p in parts] then d
+           else if key == "gap" then "row-gap:" + rows + ";column-gap:" + (parts[1] ?? rows)
+           else if tally(parts) == 1 then key + ":" + rows else d
 
 fn declarations(src: Text) -> Dict[Text, Text] =
     let pairs = cut_text(src, ";")

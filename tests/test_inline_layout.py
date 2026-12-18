@@ -20,6 +20,21 @@ class InlineLayout(unittest.TestCase):
                 self.assertEqual((first["cols"], first["column"], first["gap"]), (2, 0, "12px"))
                 self.assertEqual((second["cols"], second["column"]), (2, 1))
 
+    def test_inline_rem_gaps_match_pixel_tracks_and_keep_declaration_order(self):
+        for style, expected in (
+            ("row-gap:2px;gap:.75rem 1.5rem", ("12px", "24px")),
+            ("gap:2rem;column-gap:4px", ("32px", "4px")),
+            ("grid-row-gap:1REM;column-gap:.5rem", ("16px", "8px")),
+            ("gap:.15625rem .21875rem", ("2px", "4px")),
+            ("gap:7px 4px;gap:2rem 1remrem", ("7px", "4px")),
+            ("gap:7px 4px;gap:1e999rem", ("7px", "4px")),
+        ):
+            with self.subTest(style=style):
+                page = f'<nav style="display:flex;{style}"><a href="/map">Map</a><a href="/bus">Bus</a></nav>'
+                links = [r for r in render(page) if r["kind"] == "text"]
+                self.assertEqual([(t["rowgap"], t["gap"]) for r in links for t in r["tracks"]],
+                                 [expected, expected])
+
     def test_inline_container_does_not_split_surrounding_text(self):
         for display in ("inline-grid", "inline-flex"):
             with self.subTest(display=display):
