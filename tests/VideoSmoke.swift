@@ -753,15 +753,15 @@ struct VideoSmoke {
         precondition(controller.handleInlineKey(event(126,in:source)) && abs(player.volume - 0.2) < 0.001)
         try captureControls("local-audio")
 
-        var cancelled = [(Bool,Bool,Bool,Double)]()
+        var cancelledAcks = [(Bool,Bool,Bool,Double)]()
         var cleanupOrder = [String]()
         let stateCount = states.count
-        precondition(controller.scriptedPlay { cancelled.append(($0,$1,$2,$3)); cleanupOrder.append("ack") })
+        precondition(controller.scriptedPlay { cancelledAcks.append(($0,$1,$2,$3)); cleanupOrder.append("ack") })
         precondition(controller.handleInlineKey(event(53,in:source)))
-        precondition(cancelled.count == 1 && !cancelled[0].0 && !cancelled[0].1 && cancelled[0].2)
+        precondition(cancelledAcks.count == 1 && !cancelledAcks[0].0 && !cancelledAcks[0].1 && cancelledAcks[0].2)
         precondition(states.count == stateCount && cleanupOrder == ["ack"])
         RunLoop.current.run(until:Date().addingTimeInterval(0.3))
-        precondition(cancelled.count == 1)
+        precondition(cancelledAcks.count == 1)
         precondition(!controller.isInline && !fm.fileExists(atPath:audioFile.path))
         print("PASS local AAC script and native play, pause, seek, terminal ack and close")
     }
