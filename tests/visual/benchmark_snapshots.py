@@ -316,12 +316,44 @@ def capture_pictures(Session, rows, url, png):
             row["failure"] = type(exc).__name__
 
 
+def capture_cards(Session, rows):
+    """Direct grid and flex children should paint like explicit blocks."""
+    from transport import Reply
+
+    url = "https://cards.test/"
+    for width, layout in [(390, "display:flex;flex-direction:column"),
+                          (1280, "display:grid;grid-template-columns:repeat(3,1fr)")]:
+        row = dict(name=f"local-cards-{width}",kind="offline-fixture",width=width,captured=False)
+        rows.append(row)
+        try:
+            for explicit in (True, False):
+                markup = (f"<style>main{{{layout};gap:24px}}a{{padding:16px 24px;background:#def;"
+                          + ("display:block" if explicit else "") + "}</style>"
+                          '<main><a href="/1">Bibliotek</a><a href="/2">Öppettider</a>'
+                          '<a href="/3">Kontakta oss</a></main>')
+                with patch("browser.fetch",return_value=Reply(markup,url,"text/html","","","")), \
+                        closing(Session(url,"compatible",BUNDLE/"hive-page",width=width,height=800)) as session:
+                    page = session.render()
+                    output = dict(name=row["name"]+"-block") if explicit else row
+                    snapshot(output,session,page,width)
+                    png = (OUT / (output["name"]+".png")).read_bytes()
+                    if explicit:
+                        reference = png
+                    else:
+                        row["same_png"] = reference == png
+                        if not row["same_png"] or sum(r.get("linkBox")=="end" for r in page["runs"])!=3:
+                            row["failure"] = "card box mismatch"
+        except Exception as exc:
+            row["failure"] = type(exc).__name__
+
+
 def main():
     sys.path.insert(0, str(BUNDLE / "host"))
     from browser import Session
 
     OUT.mkdir(exist_ok=True)
     rows = []
+    capture_cards(Session, rows)
     capture_thumbnails(Session, rows)
     for name, url in SITES.items():
         capture(Session, name, url, rows)
