@@ -221,31 +221,57 @@ def decorate(session,runs):
     # element. Painting both the placeholder container and its children makes
     # the photograph appear twice and separates the following controls from
     # their cover. Compact only this unambiguous shape: no direct text/content,
-    # image container, an admitted fallback URL and an entirely valid
-    # width-descriptor srcset for deterministic selection. Multiple image
-    # siblings may be a gallery or layered artwork and are left untouched.
+    # image container, an admitted fallback URL and either one entirely valid
+    # width-descriptor srcset or explicit same-aspect responsive variants.
+    # Other image siblings may be a gallery or layered artwork and are left
+    # untouched.
     cover_children = {}
     covered_images = set()
+    visible_images = {r["node"] for r in runs if r["kind"]=="image"}
     for parent in backgrounds:
-        children = nodes[parent]["children"]
+        direct_children = nodes[parent]["children"]
         content = tree.dom[parent][3]
-        if (len(children)!=1 or nodes[children[0]]["tag"]!="img" or
+        if (not direct_children or len(direct_children)>32 or
+                any(nodes[i]["tag"]!="img" for i in direct_children) or
                 any(isinstance(row,str) and row.strip() for row in content)):
+            continue
+        children = [i for i in direct_children if i in visible_images]
+        if not children:
             continue
         attrs = [tree.dom[i][2] for i in children]
         if len({a.get("alt","") for a in attrs})!=1 or any(not tree.images.get(str(i)) for i in children):
             continue
         candidates = []
-        valid = True
-        for order,(i,a) in enumerate(zip(children,attrs)):
-            srcset = a.get("srcset","")
-            variants = width_srcset(srcset)
+        if len(direct_children)==1:
+            variants = width_srcset(attrs[0].get("srcset",""))
             if variants is None:
-                valid = False
-                break
-            candidates.extend((width,order,variant,i) for width,variant in variants)
-        if not valid or not candidates or len(candidates)>32:
-            continue
+                continue
+            candidates.extend((width,0,variant,children[0]) for width,variant in variants)
+        else:
+            # A number of responsive components emit one img per container
+            # width instead of srcset. Treat them as variants only when their
+            # explicit geometry and accessible name prove they are the same
+            # image, rather than a gallery or layered composition.
+            if not attrs[0].get("alt","") or any(a.get("srcset","") for a in attrs):
+                continue
+            semantics = [{k:v for k,v in a.items()
+                          if k=="role" or k=="title" or k.startswith("aria-")} for a in attrs]
+            if any(row!=semantics[0] for row in semantics[1:]):
+                continue
+            dimensions = []
+            for a in attrs:
+                if not (re.fullmatch(r"[1-9][0-9]{0,4}",a.get("width","")) and
+                        re.fullmatch(r"[1-9][0-9]{0,4}",a.get("height",""))):
+                    break
+                dimensions.append((int(a["width"]),int(a["height"])))
+            if (len(dimensions)!=len(children) or len({w for w,_ in dimensions})!=len(children) or
+                    len({tree.images[str(i)] for i in children})!=len(children)):
+                continue
+            ratio = dimensions[0][0]/dimensions[0][1]
+            if any(abs(w/h-ratio)>0.01 for w,h in dimensions[1:]):
+                continue
+            candidates.extend((w,order,tree.images[str(i)],i)
+                              for order,(i,(w,_)) in enumerate(zip(children,dimensions)))
         large = [row for row in candidates if row[0]>=session.width]
         chosen = min(large,key=lambda row:(row[0],row[1])) if large else \
                  max(candidates,key=lambda row:(row[0],-row[1]))

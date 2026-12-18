@@ -122,6 +122,21 @@ class Progressive(unittest.TestCase):
         self.assertEqual([r.get("visual") for r in page["runs"] if r["kind"] in ("image","input")],
                          [None,"cover","search"])
 
+    def test_explicit_responsive_variants_replace_placeholder_once(self):
+        html = """<div style="background-image:url(/placeholder.png)">
+  <img src="/small.png" width="425" height="283" alt="Library">
+  <img src="/medium.png" width="768" height="512" alt="Library">
+  <img src="/large.png" width="1024" height="683" alt="Library">
+  <img src="/wide.png" width="1440" height="960" alt="Library">
+</div>"""
+        frame, = self.run_job(html=html,width=1024,expected=("large.png",))
+        page = json.loads(frame)
+        cover, = [r for r in page["runs"] if r.get("visual")=="cover"]
+        self.assertEqual((cover["image"],cover["data"]),("/large.png","Library"))
+        self.assertEqual([r["data"] for r in page["runs"] if r["kind"]=="skip" and r["data"]=="Library"],
+                         ["Library"]*4)
+        self.assertEqual(list(page["images"]),["/large.png"])
+
     def test_density_cover_is_not_compacted(self):
         html = """<div style=\"background-image:url(/placeholder.png)\">
   <img src=\"/fallback.png\" width=\"1280\" alt=\"Harbour\" srcset=\"/one.png 1x, /two.png 2x\">
@@ -145,6 +160,26 @@ class Progressive(unittest.TestCase):
         page = json.loads(frame)
         self.assertEqual([r["image"] for r in page["runs"] if r["kind"]=="image"],
                          ["/placeholder.png","/one.png","/two.png"])
+        html = """<div style="background-image:url(/placeholder.png)">
+  <img src="/one.png" width="640" height="360" alt="Layer" aria-hidden="true">
+  <img src="/two.png" width="1280" height="720" alt="Layer">
+</div>"""
+        frame, = self.run_job(html=html,expected=("placeholder.png","one.png","two.png"))
+        page = json.loads(frame)
+        self.assertEqual([r["image"] for r in page["runs"] if r["kind"]=="image"],
+                         ["/placeholder.png","/one.png","/two.png"])
+
+    def test_hidden_explicit_cover_variant_does_not_compete(self):
+        html = """<div style="background-image:url(/placeholder.png)">
+  <img src="/small.png" width="640" height="360" alt="Cover">
+  <img src="/large.png" width="1280" height="720" alt="Cover" hidden>
+</div>"""
+        frame, = self.run_job(html=html,width=1280,expected=("small.png",))
+        page = json.loads(frame)
+        cover, = [r for r in page["runs"] if r.get("visual")=="cover"]
+        self.assertEqual((cover["image"],cover["data"]),("/small.png","Cover"))
+        self.assertEqual([r["data"] for r in page["runs"] if r["kind"]=="skip"],
+                         ["Cover"])
 
     def test_preview_never_queues_credentials_or_post(self):
         for html in (HTML.replace("<button>", "<button formmethod=post>"),
