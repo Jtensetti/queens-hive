@@ -106,7 +106,11 @@ globalThis.__qhMediaSources = function(dom) {
             if (attach) detach(s);
         }
         const source=lookup(urls,url);
-        if (!source || active || !attach) return false;
+        if (!source || !s.connected) return false;
+        // A click can assign src and call play before the selection task runs.
+        // Leave the handle unconsumed until that task verifies its live owner.
+        if (!attach) return !!s.mediaChoice.pending && (!active || active.element===s);
+        if (active) return false;
         const a={source,element:s,url,buffer:null,storage:null,size:0,busy:false,ended:false,data:null};
         if (!enqueue(()=>{ if (active===a && s.attrs.src===url && allowed(s)) emit(source,"sourceopen"); }))
             return false;
@@ -125,5 +129,5 @@ globalThis.__qhMediaSources = function(dom) {
         out.data=data;
         return out;
     }
-    return {select,detach,snapshot};
+    return {select,detach,snapshot,registered:url=>!!lookup(urls,url)};
 };

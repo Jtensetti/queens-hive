@@ -121,6 +121,68 @@ class MediaSourceTests(unittest.TestCase):
                 unfinished = not setup and done in ("",'m.endOfStream("decode")')
                 self.assertEqual(click["title"],"NotSupportedError" if unfinished else "NotAllowedError")
 
+    def test_select_and_play_in_one_click_still_requires_the_completed_source(self):
+        for changed in (False,True):
+            script = """
+                m.onsourceopen=()=>{
+                    const b=m.addSourceBuffer(mime);
+                    b.onupdateend=()=>{ m.endOfStream(); REPLACE };
+                    b.appendBuffer(bytes);
+                };
+                document.querySelector("button").onclick=()=>{
+                    v.src=url;
+                    document.title="pending";
+                    v.play().then(()=>document.title="playing",()=>document.title="rejected");
+                };
+            """.replace("REPLACE","v.removeAttribute('src');" if changed else "")
+            with self.subTest(changed=changed), self.open(script) as (session,page,button):
+                self.assertNotIn("mediaSource",page)
+                request = session.click(button,pointer=True)
+                if changed:
+                    self.assertNotIn("mediaAction",request)
+                    self.assertEqual(request["title"],"rejected")
+                else:
+                    self.assertEqual(request["title"],"pending")
+                    self.assertEqual(request["mediaAction"]["videoURL"],request["mediaSource"]["videoURL"])
+                    self.assertEqual(b64decode(request["mediaSource"]["data"]),clip())
+
+    def test_removed_video_cannot_take_the_pending_source(self):
+        with self.open("""
+            const old=document.createElement("video"), other=new MediaSource();
+            document.body.appendChild(old);
+            old.src=URL.createObjectURL(other);
+            old.remove();
+            m.onsourceopen=()=>{
+                const b=m.addSourceBuffer(mime);
+                b.onupdateend=()=>m.endOfStream();
+                b.appendBuffer(bytes);
+            };
+            m.onsourceended=()=>document.title=other.readyState+"|"+m.readyState;
+            v.src=url;
+        """) as (_,page,_button):
+            self.assertEqual(page["title"],"closed|ended")
+            self.assertEqual(b64decode(page["mediaSource"]["data"]),clip())
+
+    def test_attach_after_a_detached_selection_task(self):
+        with self.open("""
+            const late=document.createElement("video");
+            late.controls=true;
+            late.src=url;
+            m.onsourceopen=()=>{
+                const b=m.addSourceBuffer(mime);
+                b.onupdateend=()=>m.endOfStream();
+                b.appendBuffer(bytes);
+            };
+            document.querySelector("button").onclick=()=>{
+                document.title=m.readyState;
+                document.body.appendChild(late);
+            };
+        """) as (session,page,button):
+            self.assertNotIn("mediaSource",page)
+            clicked=session.click(button,pointer=True)
+            self.assertEqual(clicked["title"],"closed")
+            self.assertEqual(b64decode(clicked["mediaSource"]["data"]),clip())
+
     def test_meta_policy_after_append_cancels_the_proposal(self):
         with self.open("""
             m.onsourceopen=()=>{
