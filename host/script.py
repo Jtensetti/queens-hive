@@ -864,7 +864,7 @@ def scripts(tree, address, mode, cafile, jar=None, *, policy=None, observations=
     # Load/error belongs to the parser element, not the URL. A failed
     # script gets no executable identity. Retain the actual execution order
     # even when an intervening script was not admitted.
-    if refs:
+    if allow_external:
         executed = {meta["candidate"]:i for i,meta in plan.execution.items()}
         slots = min(MAX_EXTERNAL_SCRIPTS, MAX_SCRIPT_COMMANDS-len(plan))
         boundary = 0
@@ -877,7 +877,9 @@ def scripts(tree, address, mode, cafile, jar=None, *, policy=None, observations=
                 boundary = executed.get(candidate,boundary)
                 if kind=="s" and "src" in attrs:
                     loaded = candidate in executed or ref in empty_responses
-                    plan.resource_events.setdefault(boundary,[]).append((ref,loaded))
+                    # Empty src queues an error without a fetch or parser pause.
+                    when = boundary if attrs["src"] else len(plan)
+                    plan.resource_events.setdefault(when,[]).append((ref,loaded))
                     slots -= 1
     plan.module_paths = {i:path for i,path in plan.module_paths.items() if bindings[path] is not None}
     root_sources = {}

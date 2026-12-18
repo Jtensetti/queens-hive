@@ -61,6 +61,18 @@ class ScriptResourceEvents(unittest.TestCase):
             with self.subTest(element=element):
                 self.assertEqual(self.page(element,code,count),("start,error,after,ready",0,[BASE+"clip.mp4"]))
 
+    def test_empty_src_queues_error_without_fetch_or_inline_execution(self):
+        empty='<script src="">record("bad")</script>'
+        for sibling,count,trace in [("",0,""),('<script src="/good"></script>',1,"load,")]:
+            with self.subTest(sibling=sibling):
+                self.assertEqual(self.page(sibling+empty,"",count),
+                                 ("start,"+trace+"after,error,ready",0,[BASE+"clip.mp4"]))
+        doc=Document(BASE)
+        doc.feed(empty)
+        doc.close()
+        plan,_=scripts(doc,BASE,"compatible",None,allow_external=False)
+        self.assertFalse(plan.resource_events)
+
     def test_identity_per_element_even_with_a_shared_response(self):
         item='<script src="/same"></script>'
         self.assertEqual(self.page(item*2,"record('ran')"),("start,ran,load,ran,load,after,ready",0,[]))
