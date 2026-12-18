@@ -569,7 +569,7 @@ final class Probe {
             "color":"inherit","size":"normal","anchor":"","align":"start","family":"","image":"",
             "indent":0,"bold":false,"italic":false,"mono":false,"pre":false]
         let frame: [String:Any] = ["address":"https://library.test/","httpStatus":200,"title":"Search",
-            "interactive":true,"javascript":"active","scriptErrors":0,"security":"TLS",
+            "interactive":true,"responsive":true,"javascript":"active","scriptErrors":0,"security":"TLS",
             "controls":["7":control],"cookies":[],"images":[String:String](),"runs":[input]]
         guard let data = try? JSONSerialization.data(withJSONObject:frame),
               let page = try? JSONDecoder().decode(Page.self,from:data) else { fail("Search frame") }
@@ -607,6 +607,32 @@ final class Probe {
             }
         }
         print("PASS Return commits a standalone search without clicking or sending other edits")
+        browser.withTestPage(page) { sample in
+            let pipe = Pipe()
+            sample.input = pipe.fileHandleForWriting
+            guard let size = canvas.enclosingScrollView?.contentSize else { fail("Missing search viewport") }
+            sample.layoutWidth = Int(size.width)
+            sample.layoutHeight = Int(size.height)
+            canvas.fill(7,"blå")
+            guard browser.settledPage != nil else { fail("Unsettled search fixture") }
+            browser.withPendingAudioRequest {
+                sample.zoom = 1.15
+                browser.displayAndFlushLayout()
+                guard !sample.waiting, sample.layoutWidth == Int(size.width), sample.layoutHeight == Int(size.height),
+                      browser.settledPage == nil else { fail("Blocked resize marked the viewport current") }
+            }
+            browser.displayAndFlushLayout()
+            try? pipe.fileHandleForWriting.close()
+            sample.input = nil
+            let bytes = pipe.fileHandleForReading.readDataToEndOfFile()
+            guard sample.waiting, sample.edits[7] == "blå", canvas.value(7) == "blå",
+                  sample.layoutWidth == Int(size.width / sample.zoom), sample.layoutHeight == Int(size.height / sample.zoom),
+                  let payload = try? JSONSerialization.jsonObject(with:bytes) as? [String:Any],
+                  payload["op"] as? String == "resize", payload["edits"] == nil,
+                  payload["width"] as? Int == sample.layoutWidth,
+                  payload["height"] as? Int == sample.layoutHeight else { fail("Lost resize after audio startup") }
+        }
+        print("PASS A resize blocked by audio startup reaches the document once and keeps the search draft")
     }
 
     private func testFilters(in window: NSWindow) {

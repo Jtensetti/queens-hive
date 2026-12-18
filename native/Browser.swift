@@ -576,6 +576,11 @@ final class Browser: NSObject, NSApplicationDelegate, NSWindowDelegate, NSTextFi
     var interceptSiteSearch: ((String)->Void)?
     var offlineSitePages: [Page]?
 
+    func displayAndFlushLayout() {
+        display()
+        resizeWork?.perform()
+    }
+
     func withPendingAudioRequest(_ check: () -> Void) {
         precondition(scriptMedia == nil)
         scriptMedia = ScriptMediaBinding(tab:tab,sequence:tab.sequence,id:1,node:5,
@@ -619,9 +624,11 @@ final class Browser: NSObject, NSApplicationDelegate, NSWindowDelegate, NSTextFi
         let work = DispatchWorkItem { [weak self, weak t] in
             guard let self, let t, t === self.tab, generation == t.sequence, !t.waiting,
                   !self.viewportMatches(t) else { return }
-            t.layoutWidth = self.viewport(t)
-            t.layoutHeight = self.viewportHeight(t)
-            self.send(["op":"resize","width":t.layoutWidth,"height":t.layoutHeight],to:t)
+            let width = self.viewport(t), height = self.viewportHeight(t)
+            // A pending media request can block resize. Its reply schedules layout again.
+            guard self.send(["op":"resize","width":width,"height":height],to:t) else { return }
+            t.layoutWidth = width
+            t.layoutHeight = height
         }
         resizeWork = work
         DispatchQueue.main.asyncAfter(deadline:.now()+0.18,execute:work)
