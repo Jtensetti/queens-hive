@@ -32,6 +32,31 @@ class MediaSourceTests(unittest.TestCase):
             film.assert_not_called()
             asset.assert_not_called()
 
+    def test_reader_chunks_reach_the_player_only_after_end_and_click(self):
+        with self.open("""
+            m.onsourceopen=()=>{
+                const b=m.addSourceBuffer(mime);
+                const parts=[bytes.subarray(0,16),bytes.subarray(16)];
+                const append=async()=>{
+                    if (!parts.length) return m.endOfStream();
+                    const reader=new Response(parts.shift()).body.getReader();
+                    const {value}=await reader.read();
+                    if (!(await reader.read()).done) throw new Error();
+                    reader.releaseLock();
+                    b.appendBuffer(value);
+                    value.fill(0);
+                };
+                b.onupdateend=append;
+                append();
+            };
+            v.src=url;
+        """) as (session,page,button):
+            source=page["mediaSource"]
+            self.assertEqual(b64decode(source["data"],validate=True),clip())
+            request=session.click(button,pointer=True)
+            self.assertEqual(request["mediaAction"]["videoURL"],source["videoURL"])
+            self.assertNotEqual(request["title"],"playing")
+
     def test_exact_view_bytes_and_play_ack(self):
         with self.open("""
             const log=[m.readyState];

@@ -1,6 +1,6 @@
 """Generate offline frames for AppKit using the same bundled host and layout as a user."""
 from contextlib import closing
-from base64 import b64decode, b64encode
+from base64 import b64decode
 import json
 from pathlib import Path
 import sys
@@ -212,20 +212,32 @@ while True:
     cuts.append(at-4)
 cuts.append(len(movie))
 assert len(cuts)==7
+parts = {address+str(i):movie[a:b] for i,(a,b) in enumerate(zip(cuts,cuts[1:]))}
 segmented = """<video controls muted></video><button>Play</button><script>
     const video=document.querySelector("video"), source=new MediaSource();
     const parts=PARTS;
     source.onsourceopen=()=>{
         const buffer=source.addSourceBuffer('video/mp4; codecs="avc1.64100A"');
-        const append=()=>buffer.appendBuffer(Uint8Array.fromBase64(parts.shift()));
+        const append=async()=>{
+            const reader=(await fetch(parts.shift())).body.getReader();
+            const chunk=await reader.read();
+            if (chunk.done || !(await reader.read()).done) throw new Error();
+            reader.releaseLock();
+            buffer.appendBuffer(chunk.value);
+        };
         buffer.onupdateend=()=>parts.length ? append() : source.endOfStream();
         append();
     };
     source.onsourceended=()=>document.title=source.readyState;
     video.src=URL.createObjectURL(source);
     document.querySelector("button").onclick=()=>video.play();
-    </script>""".replace("PARTS",json.dumps([b64encode(movie[a:b]).decode("ascii") for a,b in zip(cuts,cuts[1:])]))
-with patch("browser.fetch",return_value=Reply(segmented,address,"text/html","","","")), \
+    </script>""".replace("PARTS",json.dumps(list(parts)))
+def offline(url,*args,**kwargs):
+    if url==address:
+        return Reply(segmented,address,"text/html","","","")
+    return Reply(parts[url],url,"video/mp4","","","")
+
+with patch("browser.fetch",side_effect=offline) as network, \
         patch("media.fetch") as download, closing(Session(address,"compatible",bundle/"hive-page")) as session:
     page = session.render()
     assert page["title"]=="ended" and not page["scriptErrors"] and "mediaAction" not in page
@@ -233,6 +245,7 @@ with patch("browser.fetch",return_value=Reply(segmented,address,"text/html","","
     page = session.click(button,pointer=True)
     assert b64decode(page["mediaSource"]["data"],validate=True)==movie
     assert page["mediaAction"]["videoURL"]==page["mediaSource"]["videoURL"]
+    assert [call.args[0] for call in network.call_args_list]==[address,*parts]
     frames.append(page)
     download.assert_not_called()
 print(json.dumps(frames))
