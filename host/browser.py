@@ -38,6 +38,14 @@ RESOURCES = Path(__file__).resolve().parents[1] / "resources"
 LOCAL = {"hive:home":"home.html", "hive:keys":"keys.html", "hive:engine":"engine.html"}
 
 
+def _image_request(url):
+    # Share transport bytes only. Keep the fragment on the DOM and paint keys.
+    if "#" in url:
+        validate(url)
+        return url.partition("#")[0]
+    return url
+
+
 def filter_labels(tree):
     """Match explicit labels by ID and implicit ones to the first labelable child."""
     associations = {}
@@ -1354,12 +1362,6 @@ class Session:
     def resources(self, refs, cache, media, count, size, preview=None, *, startup=None, **asset_options):
         if self.local or self.http_status >= 400 or (self.has_csp and self.nonce_policy is None):
             return {}
-        by_key = {}
-        for key,ref in refs:
-            try:
-                by_key[key]=urljoin(self.tree.base,ref)
-            except ValueError:
-                continue
         if self.nonce_policy:
             directive = "img-src" if media == IMAGES else "style-src-elem"
             def admitted(url):
@@ -1367,7 +1369,14 @@ class Session:
                     return self.nonce_policy.permits_url(directive,self.address,url)
                 except ValueError:
                     return False
-            by_key = {k:v for k,v in by_key.items() if admitted(v)}
+        by_key = {}
+        for key,ref in refs:
+            try:
+                url = urljoin(self.tree.base,ref)
+                if not self.nonce_policy or admitted(url):
+                    by_key[key] = _image_request(url) if media == IMAGES else url
+            except ValueError:
+                continue
         def keyed(available):
             return {key:available[url] for key,url in by_key.items() if url in available}
         needed = [(url,url) for url in dict.fromkeys(by_key.values()) if url not in cache]
@@ -1509,7 +1518,7 @@ class Session:
                 if self.nonce_policy:
                     ref = self.nonce_policy.image_reference(ref)
                 try:
-                    return bool(ref) and urljoin(tree.base,ref) in self.pictures
+                    return bool(ref) and _image_request(urljoin(tree.base,ref)) in self.pictures
                 except ValueError:
                     return False
         for i,(_,tag,attrs,kids) in enumerate(tree.dom):

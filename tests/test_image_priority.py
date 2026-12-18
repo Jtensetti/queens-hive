@@ -24,6 +24,26 @@ class ImagePriority(unittest.TestCase):
             self.assertEqual(page["scriptErrors"],0)
             return page,[c.args[0] for c in load.call_args_list]
 
+    def test_fragment_views_share_slots_but_keep_their_own_paint_keys_and_links(self):
+        refs = [f"poster.png#view{i}" for i in range(20)] + [f"card.png?n={i}" for i in range(19)]
+        cards = "".join(f'<a href="/detail/{i}"><img src="{ref}"></a>' for i,ref in enumerate(refs))
+        page, urls = self.load(cards)
+        self.assertCountEqual(urls,[ROOT+"poster.png",*(ROOT+ref for ref in refs[20:])])
+        self.assertEqual([r["image"] for r in page["runs"]], refs)
+        self.assertEqual([r["href"] for r in page["runs"]], [ROOT+f"detail/{i}" for i in range(39)])
+
+    def test_fragment_aliases_cannot_inherit_approval_or_retry_a_denial(self):
+        html = ('<img src="pic.png#ok"><img src="pic.png#bad\\view">'
+                '<img src="https://blocked.test/pic.png#ok"><img src="pic.png%23ok">')
+        page, urls = self.load(html,policies=("img-src 'self'",))
+        self.assertCountEqual(urls,[ROOT+"pic.png",ROOT+"pic.png%23ok"])
+        self.assertEqual([r["image"] for r in page["runs"]],["pic.png#ok","","","pic.png%23ok"])
+        page, urls = self.load('<img src="pic.png"><img src="pic.png#bad\\view">')
+        self.assertEqual([r["image"] for r in page["runs"]],["pic.png",""])
+        page, urls = self.load('<img src="pic.png#a"><img src="pic.png#b">',denied=ROOT+"pic.png")
+        self.assertEqual(urls,[ROOT+"pic.png"])
+        self.assertFalse(page["images"])
+
     def test_return_to_scrolled_cards_reassigns_slots_without_moving_targets(self):
         sources = [*range(20),0,1,*range(20,65)]
         cards = "".join(f'<a href="/watch/{i}"><img src="{n}.png"></a>' for i,n in enumerate(sources))
@@ -214,6 +234,7 @@ class ImagePriority(unittest.TestCase):
         srcset = 'srcset="n.png 480w, w.png 1440w" sizes="100vw"'
         cases = [
             (f'<img {srcset}>',390,1440,"n.png","n.png"),
+            ('<img srcset="n.png#one 480w, w.png#two 1440w" sizes="100vw">',390,1440,"n.png#one","n.png#one"),
             (f'<img {srcset}>',1440,390,"w.png","w.png"),
             (f'<picture><source {srcset}><img src="fallback.png"></picture>',390,1440,"n.png","n.png"),
             ('<picture><source media="(max-width: 500px)" srcset="n.png 480w">'
