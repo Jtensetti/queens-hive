@@ -154,6 +154,24 @@ class Document(BaseHTTPRequestHandler):
                     request.send();
                 } catch(e) { p.textContent="failed" }
             })()'''.replace("API",json.dumps(self.server.api))
+        elif self.path=="/binary-limit":
+            script='''(async()=>{
+                const url=API+"/api/segment", p=document.querySelector("p");
+                const xhr=type=>new Promise(resolve=>{
+                    const r=new XMLHttpRequest();
+                    r.open("GET",url); r.responseType=type;
+                    r.onload=()=>resolve(r.response.byteLength);
+                    r.onerror=()=>resolve("error-"+r.status);
+                    r.send();
+                });
+                try {
+                    const data=new Uint8Array(await (await fetch(url)).arrayBuffer());
+                    const r=await fetch(url);
+                    const denied=await r.text().then(()=>false,e=>e instanceof TypeError);
+                    p.textContent=[data.length,data[0],data.at(-1),denied,r.bodyUsed,
+                        await xhr("arraybuffer"),await xhr("text")].join("/");
+                } catch(e) { p.textContent="failed" }
+            })()'''.replace("API",json.dumps(self.server.api))
         elif self.path=="/views":
             script=r'''(async()=>{
                 const bytes=Uint8Array.of(7,0,255,128,9);
@@ -312,6 +330,17 @@ class CorsFetch(unittest.TestCase):
             self.addCleanup(denied.close)
             self.assertIn("failed",[r["data"] for r in denied.render()["runs"]])
         self.assertEqual(len(api.calls),10)
+
+    def test_binary_limit_charges_bytes_without_delivering_oversize_replacement_text(self):
+        api,_,_,doc=self.servers()
+        limit=256*1024
+        api.segment=b"\xff"*limit
+        page=Session(doc+"/binary-limit","strict",ENGINE,cafile=self.cert)
+        self.addCleanup(page.close)
+        expected=f"{limit}/255/255/true/true/{limit}/error-0"
+        self.assertIn(expected,[r["data"] for r in page.render()["runs"]])
+        self.assertEqual(page.fetch_bytes,4*limit)
+        self.assertEqual(len(api.calls),4)
 
     def test_json_authorization_preflight_and_response_in_one_realm(self):
         api,api_url,_,doc_url=self.servers()

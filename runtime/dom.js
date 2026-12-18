@@ -3678,9 +3678,10 @@
         state.used=true;
         const {body,body64}=state;
         state.body=state.body64=null;
+        if (binary && body64!=null) return decodeResponse(body64).buffer;
+        if (body===null) throw new TypeError("Response text exceeds budget");
         if (typeof body!=="string") return binary ? body.buffer : decodeUTF8(body).replace(/^\uFEFF/,"");
-        if (!binary) return body;
-        return (body64==null ? encodeResponse(body) : decodeResponse(body64)).buffer;
+        return binary ? encodeResponse(body).buffer : body;
     }
     class Response {
         constructor(body="", init={}) {
@@ -3793,7 +3794,7 @@
                 if (!xhrCurrent(state,generation,controller,false)) return;
                 xhrEvent(this,"load");
                 if (xhrCurrent(state,generation,controller,false)) xhrEvent(this,"loadend");
-            },error=>{
+            }).catch(error=>{
                 if (!xhrCurrent(state,generation,controller)) return;
                 state.sent=false; state.status=0; state.responseURL=""; state.responseText=""; state.response=null;
                 state.responseContentType="";
@@ -4510,8 +4511,8 @@
             if (p.detach) p.detach();
             if (message.error) p.reject(new TypeError("Fetch failed"));
             else {
-                const r=new Response(message.body,{status:message.status});
-                Object.assign(responseState.get(r),{url:message.url,redirected:message.redirected,
+                const r=new Response("",{status:message.status});
+                Object.assign(responseState.get(r),{body:message.body,url:message.url,redirected:message.redirected,
                     body64:primordialDescriptor(message,"body64")?.value,
                     headers:new ResponseHeaders(message.contentType)});
                 p.resolve(r);

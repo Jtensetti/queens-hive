@@ -637,7 +637,11 @@ class Session:
                 raw = result.body
                 text = raw.decode("utf-8-sig","replace") if isinstance(raw,bytes) else raw
                 encoded = text.encode("utf-8")
-                size = max(len(raw),len(encoded),result.resource_bytes)
+                # Invalid UTF-8 can triple the size of binary media. If only
+                # the bytes fit, withhold the text view from the realm.
+                if isinstance(raw,bytes) and len(encoded)>options["max_bytes"]:
+                    text = None
+                size = max(len(raw),len(encoded) if text is not None else 0,result.resource_bytes)
                 if size > options["max_bytes"]:
                     raise ValueError("Decoded fetch response exceeds budget.")
                 used = size

@@ -74,6 +74,20 @@ class FetchPairs(unittest.TestCase):
         self.assertEqual([r["error"] for r in log],[True,False,False,True])
         self.assertEqual([o.get("pair") for o in s.fetch_observations],[1,1,None,None])
 
+    def test_binary_body_uses_the_last_document_bytes_once(self):
+        def receive(url,*args,**kwargs):
+            return Reply(b"\xff\xfe",url,"application/octet-stream","","","")
+        for remaining in (1,2):
+            with self.subTest(remaining=remaining):
+                s,log,send,_=self.settle([[queued(1),queued(2)]],receive,received=4*LIMIT-remaining)
+                self.assertEqual(log[0]["error"],remaining==1)
+                self.assertTrue(log[1]["error"])
+                if remaining==2:
+                    self.assertIsNone(log[0]["body"])
+                    self.assertEqual(log[0]["body64"],"//4=")
+                    self.assertEqual(send.call_count,1)
+                    self.assertEqual(s.fetch_bytes,4*LIMIT)
+
     def test_no_upload_overcommit_no_replay_after_failure(self):
         pair=[queued(i,method="POST",body="q=ok",
                      headers=[["content-type","application/x-www-form-urlencoded;charset=UTF-8"]]) for i in (1,2)]
