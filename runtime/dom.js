@@ -2688,6 +2688,11 @@
         }
         get src() { return mediaURL(this,"src"); }
         set src(value) { invoke(setAttribute,this,["src",tokenString(value)]); }
+        get preload() {
+            const hint=lower(state(this).attrs.preload ?? "metadata");
+            return hint==="" || hint==="auto" ? "auto" : hint==="none" ? "none" : "metadata";
+        }
+        set preload(value) { invoke(setAttribute,this,["preload",tokenString(value)]); }
         get defaultMuted() { return state(this).attrs.muted!==undefined; }
         set defaultMuted(value) {
             if (value) invoke(setAttribute,this,["muted",""]);
@@ -2720,6 +2725,14 @@
             super(token,"audio",id);
         }
     }
+    function Audio(src=undefined) {
+        if (!new.target) throw new TypeError("Expected new Audio()");
+        const sound=new HTMLAudioElement(inputToken);
+        invoke(setAttribute,sound,["preload","auto"]);
+        if (src!==undefined) invoke(setAttribute,sound,["src",tokenString(src)]);
+        return sound;
+    }
+    Audio.prototype=HTMLAudioElement.prototype;
     class HTMLSourceElement extends Element {
         constructor(token,id) {
             if (token!==inputToken) throw new TypeError("Illegal constructor");
@@ -4355,7 +4368,7 @@
         return proxy;
     }
     Object.assign(globalThis,{requestAnimationFrame,cancelAnimationFrame,setTimeout,clearTimeout,btoa,atob,DOMTokenList,
-        HTMLImageElement,Image,HTMLMediaElement,HTMLVideoElement,HTMLAudioElement,HTMLSourceElement,HTMLCanvasElement,CharacterData,Text:TextNode,
+        HTMLImageElement,Image,HTMLMediaElement,HTMLVideoElement,HTMLAudioElement,Audio,HTMLSourceElement,HTMLCanvasElement,CharacterData,Text:TextNode,
         Comment,ProcessingInstruction,CDATASection,SVGElement});
     class Window extends EventTarget {
         constructor() { throw new TypeError("Illegal constructor"); }

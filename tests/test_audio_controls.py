@@ -255,6 +255,52 @@ class AudioControls(unittest.TestCase):
         self.assertEqual(result["title"],"TypeError")
         self.assertNotIn("mediaAction",result)
 
+    def test_audio_factory_selects_once_and_waits_for_a_visible_user_action(self):
+        markup = """<button>Listen</button><script>
+            for (const invalid of [()=>Audio(), ()=>new HTMLAudioElement(), ()=>new Audio(Symbol())]) {
+                try { invalid(); throw 1 } catch(e) { if (!(e instanceof TypeError)) throw e }
+            }
+            const blank=new Audio();
+            if (blank.hasAttribute("src") || blank.getAttribute("preload")!=="auto") throw 2;
+            blank.preload="NoNe";
+            if (blank.preload!=="none" || blank.getAttribute("preload")!=="NoNe") throw 2;
+            let calls=0;
+            const sound=new Audio({toString(){ calls++; return "speech.m4a" }});
+            if (calls!==1 || sound.isConnected || sound.currentSrc || sound.preload!=="auto" ||
+                !(sound instanceof Audio) || !(sound instanceof HTMLAudioElement) ||
+                sound.ownerDocument!==document) throw 3;
+            sound.controls=true;
+            sound.addEventListener("loadstart",()=>document.title=sound.currentSrc);
+            document.body.append(sound);
+            let denied=false;
+            sound.play().catch(e=>{denied=e.name==="NotAllowedError"});
+            document.querySelector("button").onclick=()=>{
+                if (denied) sound.play().then(()=>document.title="playing");
+            };
+        </script>"""
+        reply = Reply(markup,BASE,"text/html","","","",False,())
+        with patch("browser.fetch",return_value=reply), patch("media.fetch") as fetch, \
+                closing(Session(BASE,"compatible",ENGINE)) as session:
+            page = session.render()
+            self.assertEqual((page["scriptErrors"],page["title"]),(0,BASE+"speech.m4a"))
+            self.assertNotIn("mediaAction",page)
+            button, = [r for r in page["runs"] if r["data"]=="Listen"]
+            audio, = [r for r in page["runs"] if r.get("audioURL")]
+            clicked = session.click(button["target"],pointer=True)
+            self.assertEqual(clicked["mediaAction"],dict(id=1,node=audio["node"],operation="play",
+                                                         audioURL=BASE+"speech.m4a"))
+            self.assertNotEqual(clicked["title"],"playing")
+            started=session.media_ack(dict(op="mediaAck",id=1,ok=True,active=True,paused=False,currentTime=.2))
+            self.assertEqual(started["title"],"playing")
+            fetch.assert_not_called()
+
+    def test_audio_factory_keeps_source_restrictions(self):
+        markup = '<script>const a=new Audio("speech.m4a");a.controls=true;document.body.append(a)</script>'
+        self.assertEqual(len(self.render(markup)),1)
+        self.assertEqual(self.render(markup,("media-src 'none'",)),[])
+        for src in ("//other.test/sound.m4a","data:audio/mp4,bytes","bad.mp3","file:///audio.m4a"):
+            self.assertEqual(self.render(markup.replace("speech.m4a",src)),[])
+
     def test_script_selects_audio_after_click_without_fetching_or_pretending_to_play(self):
         markup = """<button>Choose</button><script>
             const button=document.querySelector("button");
