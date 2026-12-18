@@ -1,4 +1,4 @@
-"""Script-selected sources never start a native transfer."""
+"""Only an eligible user gesture can request native playback."""
 from contextlib import closing, contextmanager
 import unittest
 from unittest.mock import patch
@@ -18,6 +18,72 @@ class VideoLoad(unittest.TestCase):
             document.assert_called_once()
             film.assert_not_called()
             asset.assert_not_called()
+
+    def test_video_uses_only_the_clicked_control_and_observed_playback(self):
+        html = """<video controls muted><source src="clip.mp4" type="video/mp4"></video>
+        <button>Watch</button><script>
+            const v=document.querySelector("video");
+            v.addEventListener("pause",()=>document.title="paused");
+            v.addEventListener("seeked",()=>document.title=v.paused+"|"+v.currentTime);
+            document.querySelector("button").onclick=()=>{
+                document.title="waiting";
+                v.play().then(()=>{document.title="started";v.pause();v.currentTime=1},
+                              ()=>document.title="denied");
+            };
+        </script>"""
+        with self.open(html) as session:
+            initial=session.render()
+            target,=[r["target"] for r in initial["runs"] if r["data"]=="Watch"]
+            page=session.click(target,pointer=True)
+            clip,=[r for r in page["runs"] if r.get("videoURL")]
+            self.assertTrue(clip["videoMuted"])
+            video=dict(node=clip["node"],videoURL=BASE+"clip.mp4")
+            self.assertEqual(page["title"],"waiting")
+            self.assertEqual(page["mediaAction"],dict(id=1,operation="play",**video))
+            def ack(i,paused,seconds):
+                return session.media_ack(dict(op="mediaAck",id=i,ok=True,active=True,
+                                              paused=paused,currentTime=seconds))
+            self.assertEqual(ack(9,False,.5)["title"],"waiting")
+            started=ack(1,False,.25)
+            self.assertEqual(started["title"],"started")
+            self.assertEqual(started["mediaAction"],dict(id=2,operation="pause",**video))
+            paused=ack(2,True,.3)
+            self.assertEqual(paused["title"],"paused")
+            self.assertEqual(paused["mediaAction"],dict(id=3,operation="seek",currentTime=1,**video))
+            self.assertEqual(ack(3,True,1)["title"],"true|1")
+            state=dict(op="mediaState",reason="seek",active=True,paused=True,currentTime=2)
+            wrong=session.media_state(dict(state,node=clip["node"],audioURL=video["videoURL"]))
+            self.assertEqual(wrong["title"],"true|1")
+            with self.assertRaises(ValueError):
+                session.media_state(dict(state,audioURL=video["videoURL"],**video))
+            self.assertEqual(session.media_state(dict(state,**video))["title"],"true|2")
+            session.media_state(dict(state,**video,reason="close",active=False))
+            self.assertIsNone(session.active_media)
+
+    def test_video_cannot_start_without_an_unchanged_eligible_control(self):
+        for attrs,script,policies in [
+            ("",'play()',()), ("controls hidden",'play()',()), ("controls inert",'play()',()),
+            ('controls src="https://other.example/clip.mp4"','play()',()),
+            ('controls style="display:none"','play()',()),
+            ("controls",'Promise.resolve().then(play)',()), ("controls",'play();v.controls=false',()),
+            ("controls",'play();v.src="other.mp4"',()), ("controls",'play();v.hidden=true',()),
+            ("controls",'play()',("media-src 'none'",)), ("controls",'play()',())]:
+            src = '' if "src=" in attrs else 'src="clip.mp4"'
+            html=f"""<video {attrs} {src}></video><button>Watch</button>
+                <script>
+                const v=document.querySelector("video");
+                const play=()=>v.play().then(()=>document.title="played",()=>document.title="denied");
+                document.querySelector("button").onclick=()=>{{{script}}};
+                </script>"""
+            with self.subTest(attrs=attrs,script=script,policies=policies), self.open(html,policies) as session:
+                target,=[r["target"] for r in session.render()["runs"] if r["data"]=="Watch"]
+                result=session.click(target)
+                if attrs=="controls" and script=="play()" and not policies:
+                    result=session.media_ack(dict(op="mediaAck",id=result["mediaAction"]["id"],
+                                                   ok=True,active=True,paused=False,currentTime=0))
+                self.assertNotIn("mediaAction",result)
+                self.assertNotEqual(result["title"],"played")
+                self.assertIsNone(session.active_media)
 
     def test_click_selects_last_source_without_pretending_to_play(self):
         html = """<video aria-label="Select" controls><source src="" type="video/mp4"><source></video>

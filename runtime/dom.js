@@ -2524,7 +2524,7 @@
     }
     function requestMedia(node,operation,seconds) {
         const s=state(node), choice=s?.mediaChoice, playback=s?.mediaState;
-        if (s?.tag!=="audio" || s.namespace || !node.isConnected || inactiveForUser(node) ||
+        if ((s?.tag!=="audio" && s?.tag!=="video") || s.namespace || !node.isConnected || inactiveForUser(node) ||
             s.attrs.controls===undefined || choice.pending || nextMediaRequest>=64 ||
             !mediaSelectionAllowed(s) || mediaQueue.length+(mediaRequest ? 1 : 0)>=4) return null;
         const url=mediaChoice(s);
@@ -2536,7 +2536,7 @@
         action.id=id;
         action.node=s.id;
         action.operation=operation;
-        action.audioURL=url;
+        action[s.tag==="video" ? "videoURL" : "audioURL"]=url;
         if (operation==="seek") action.currentTime=seconds;
         request.id=id;
         request.node=node;
@@ -2587,11 +2587,8 @@
         }
         play() {
             const s=state(this);
-            // Video requires the native controls. Let the page handle denial
-            // through the play promise and offer its manual fallback.
-            if (s?.tag==="video" && !s.namespace)
-                return Promise.reject(new DOMException("Use the video controls","NotAllowedError"));
-            if (s?.tag!=="audio" || s.namespace) throw new TypeError("Expected audio element");
+            if ((s?.tag!=="video" && s?.tag!=="audio") || s.namespace)
+                throw new TypeError("Expected media element");
             let resolve, reject;
             const promise=new Promise((ok,fail)=>{ resolve=ok; reject=fail; });
             const request=requestMedia(this,"play");
@@ -2624,7 +2621,6 @@
                 throw new TypeError("Expected media element");
             if (!Number.isFinite(seconds) || seconds<0 || seconds>86400)
                 throw new TypeError("Invalid media time");
-            if (s.tag!=="audio") throw new DOMException("Seeking is unavailable","NotSupportedError");
             if (requestMedia(this,"seek",seconds)===null)
                 throw new DOMException("Media is not playing","InvalidStateError");
         }
@@ -4658,7 +4654,7 @@
                 (!message.active && !message.paused)) return false;
             const node=request.node, s=state(node);
             let ok=message.ok && message.active && node.isConnected && s.owner===document &&
-                s.tag==="audio" && !s.namespace && mediaSelectionAllowed(s) &&
+                (s.tag==="audio" || s.tag==="video") && !s.namespace && mediaSelectionAllowed(s) &&
                 mediaChoice(s)===request.url;
             if (ok && request.operation==="play")
                 ok=!message.paused && message.currentTime>0;
@@ -4700,8 +4696,9 @@
         }
         case "mediaState": {
             const node=byId.get(message.node), s=state(node);
-            if (!node || s?.tag!=="audio" || s.namespace || s.owner!==document ||
-                typeof message.audioURL!=="string" || message.audioURL!==s.mediaState.url ||
+            const url=message[s?.tag==="video" ? "videoURL" : "audioURL"];
+            if (!node || (s?.tag!=="audio" && s?.tag!=="video") || s.namespace || s.owner!==document ||
+                typeof url!=="string" || url!==s.mediaState.url ||
                 !["play","pause","seek","end","close"].includes(message.reason) ||
                 typeof message.active!=="boolean" || message.active!==(message.reason!=="close") ||
                 typeof message.paused!=="boolean" || (message.reason==="play" && message.paused) ||

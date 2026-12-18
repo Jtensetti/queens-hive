@@ -2096,18 +2096,19 @@ class Session:
         return self.render()
 
     def _take_media_action(self, page):
-        """Bind a private realm proposal to the exact live painted audio control."""
+        """Bind a private realm proposal to the exact live painted media control."""
         action = self.realm.command({"op":"takeMediaAction"})
         if action is None:
             return page
+        key = "videoURL" if type(action) is dict and "videoURL" in action else "audioURL"
         if type(action) is not dict or set(action) not in (
-                {"id","node","operation","audioURL"},
-                {"id","node","operation","audioURL","currentTime"}):
+                {"id","node","operation",key},
+                {"id","node","operation",key,"currentTime"}):
             self.close()
             self.status = "stopped"
             raise ValueError("Invalid media action.")
         ident,ref = action["id"],action["node"]
-        operation,url = action["operation"],action["audioURL"]
+        operation,url = action["operation"],action[key]
         if (type(ident) is not int or not 1<=ident<=64 or type(ref) is not int or ref<=0 or
                 type(operation) is not str or operation not in ("play","pause","seek") or
                 type(url) is not str or not url or len(url)>8192 or
@@ -2127,15 +2128,16 @@ class Session:
         except ValueError:
             same_origin = False
         live = (index is not None and index>0 and same_origin and
-                any(run.get("node")==index and run.get("audioURL")==url
+                "controls" in self.tree.dom[index][2] and
+                any(run.get("node")==index and run.get(key)==url
                     for run in page["runs"]))
         if not live:
             return self._reject_media_action(action)
-        native = {"id":ident,"node":index,"operation":operation,"audioURL":url}
+        native = {"id":ident,"node":index,"operation":operation,key:url}
         if operation=="seek":
             native["currentTime"] = seconds
-        self.pending_media = {"id":ident,"ref":ref,"node":index,"operation":operation,
-                              "audioURL":url,"currentTime":seconds}
+        self.pending_media = {"id":ident,"operation":operation,"currentTime":seconds,
+                              "binding":{"ref":ref,"node":index,"key":key,"url":url}}
         page["mediaAction"] = native
         return page
 
@@ -2158,6 +2160,8 @@ class Session:
         active = event["active"]
         ok = event["ok"] and active
         target = pending["currentTime"]
+        if pending["operation"]=="play" and (event["paused"] or seconds<=0):
+            ok = False
         if pending["operation"]=="seek" and ok and abs(seconds-target)>.1:
             ok = False
         accepted = self.realm.command({"op":"mediaAck","id":ident,"ok":ok,"active":active,
@@ -2166,21 +2170,19 @@ class Session:
             self.close()
             self.status = "stopped"
             raise ValueError("Invalid media acknowledgement state.")
-        same_active = (self.active_media is not None and
-                       all(self.active_media[key]==pending[key]
-                           for key in ("ref","node","audioURL")))
-        if not active and same_active:
+        if not active and self.active_media==pending["binding"]:
             self.active_media = None
         if pending["operation"]=="play" and ok:
-            self.active_media = {key:pending[key] for key in ("ref","node","audioURL")}
+            self.active_media = pending["binding"]
         self.update()
         return self._take_media_action(self.render())
 
     def media_state(self, event):
-        """Synchronize native controls with their exact live audio element."""
-        if type(event) is not dict or set(event)!={"op","node","audioURL","reason","active","paused","currentTime"}:
+        """Synchronize native controls with their exact live media element."""
+        key = "videoURL" if type(event) is dict and "videoURL" in event else "audioURL"
+        if type(event) is not dict or set(event)!={"op","node",key,"reason","active","paused","currentTime"}:
             raise ValueError("Invalid media state.")
-        node,url = event["node"],event["audioURL"]
+        node,url = event["node"],event[key]
         reason,active,paused = event["reason"],event["active"],event["paused"]
         seconds = event["currentTime"]
         if (type(node) is not int or node<=0 or type(url) is not str or not url or len(url)>8192 or
@@ -2192,10 +2194,10 @@ class Session:
                 not isfinite(seconds) or not 0<=seconds<=86_400):
             raise ValueError("Invalid media state.")
         binding = self.active_media
-        if (binding is None or node!=binding["node"] or url!=binding["audioURL"] or
+        if (binding is None or node!=binding["node"] or key!=binding["key"] or url!=binding["url"] or
                 self.realm is None):
             return self.render()
-        accepted = self.realm.command({"op":"mediaState","node":binding["ref"],"audioURL":url,
+        accepted = self.realm.command({"op":"mediaState","node":binding["ref"],key:url,
                                        "reason":reason,"active":active,
                                        "paused":paused,"currentTime":seconds})
         if accepted is not True:
