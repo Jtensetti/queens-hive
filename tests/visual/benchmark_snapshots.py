@@ -327,10 +327,14 @@ def capture_cards(Session, rows):
         row = dict(name=f"local-cards-{width}",kind="offline-fixture",width=width,captured=False)
         rows.append(row)
         try:
-            for variant, gap in (("block","gap:24px"), ("direct","gap:24px"), ("rem",""),
-                                 ("calc","gap:calc(.25rem * 6)")):
+            variants = [("block","gap:24px"), ("direct","gap:24px"), ("rem",""),
+                        ("calc","gap:calc(.25rem * 6)")]
+            if width == 1280:
+                variants.append(("mixed","gap:24px"))
+            for variant, gap in variants:
+                tracks = layout.replace("repeat(3,1fr)", "1fr repeat(2,1fr)") if variant=="mixed" else layout
                 inline = ' style="gap:1.5rem"' if variant == "rem" else ""
-                markup = (f"<style>main{{{layout};{gap}}}a{{padding:16px 24px;background:#def;"
+                markup = (f"<style>main{{{tracks};{gap}}}a{{padding:16px 24px;background:#def;"
                           + ("display:block" if variant != "direct" else "") + "}</style>"
                           f'<main{inline}><a href="/1">Bibliotek</a><a href="/2">Öppettider</a>'
                           '<a href="/3">Kontakta oss</a></main>')
