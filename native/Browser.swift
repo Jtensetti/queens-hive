@@ -379,9 +379,10 @@ final class Browser: NSObject, NSApplicationDelegate, NSWindowDelegate, NSTextFi
                 self.showPageNotice("Sidan laddas. Försök igen om en stund.", in:tab)
                 return
             }
-            tab.edits.removeValue(forKey:field)
-            self.send(["op":"commitSearch","node":field,"value":String(value.unicodeScalars.prefix(4096)),
-                       "cookies":self.cookieSeed(Workspaces.site(tab.address) ?? "")], to:tab)
+            if self.send(["op":"commitSearch","node":field,"value":String(value.unicodeScalars.prefix(4096)),
+                          "cookies":self.cookieSeed(Workspaces.site(tab.address) ?? "")], to:tab) {
+                tab.edits.removeValue(forKey:field)
+            }
         }
         toolbar.addSubview(header); header.translatesAutoresizingMaskIntoConstraints = false
         for v in [scroll,handle,errorLabel,connectionChoice,emptyPanel,pageNotice,changeSearch,strip,toolbar,addressBox,suggestions] as [NSView] {
@@ -574,6 +575,14 @@ final class Browser: NSObject, NSApplicationDelegate, NSWindowDelegate, NSTextFi
     var observeScroll: ((Double)->Void)?
     var interceptSiteSearch: ((String)->Void)?
     var offlineSitePages: [Page]?
+
+    func withPendingAudioRequest(_ check: () -> Void) {
+        precondition(scriptMedia == nil)
+        scriptMedia = ScriptMediaBinding(tab:tab,sequence:tab.sequence,id:1,node:5,
+                                         address:tab.address,audioURL:tab.address+"tone.m4a",operation:"play")
+        defer { scriptMedia = nil }
+        check()
+    }
 
     // Exercise the real controls with an offline response in a disposable tab.
     func withTestPage(_ page: Page, requested: String? = nil, check: (Tab) -> Void) {
@@ -1235,6 +1244,8 @@ final class Browser: NSObject, NSApplicationDelegate, NSWindowDelegate, NSTextFi
         }
         guard !tab.waiting else { return }
         let edits = Dictionary(uniqueKeysWithValues: tab.edits.map { (String($0.key), String($0.value.prefix(4096))) })
+        guard send(["op": "click", "node": node, "pointer": pointer, "edits": edits,
+                    "cookies":cookieSeed(Workspaces.site(tab.address) ?? "")], to: tab) else { return }
         if spaces.id != "guest", let (site,user,pass) = loginFields(), let form = tab.page?.controls[String(pass)]?.form,
            tab.page?.submitTargets?[String(form)] == node, tab.edits[pass] != nil {
             let name = canvas.value(user), password = canvas.value(pass)
@@ -1247,8 +1258,7 @@ final class Browser: NSObject, NSApplicationDelegate, NSWindowDelegate, NSTextFi
         } else {
             tab.edits = [:]
         }
-        send(["op": "click", "node": node, "pointer": pointer, "edits": edits, "cookies":cookieSeed(Workspaces.site(tab.address) ?? "")], to: tab)
-        if tab.waiting, canvas.keyboardFilter == node {
+        if canvas.keyboardFilter == node {
             filterFocus = (tab.request,node)
         }
     }

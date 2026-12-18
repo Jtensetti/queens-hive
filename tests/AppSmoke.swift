@@ -583,6 +583,16 @@ final class Probe {
             guard searchField(on:page,in:canvas,value:"blå") == nil else {
                 fail("A local draft was mistaken for a restored search")
             }
+            browser.withPendingAudioRequest {
+                let drafts = sample.edits, request = sample.request
+                guard NSApp.sendAction(action,to:field.target,from:field), sample.edits == drafts else {
+                    fail("Return during audio startup discarded the search draft")
+                }
+                canvas.clickNode(9,true)
+                guard !sample.waiting, sample.request == request, sample.edits == drafts else {
+                    fail("Click during audio startup committed or discarded drafts")
+                }
+            }
             guard !sample.waiting, NSApp.sendAction(action,to:field.target,from:field),
                   sample.waiting, sample.edits[7] == nil, sample.edits[8] == "unrelated" else {
                 fail("Standalone confirmation changed other edits")
