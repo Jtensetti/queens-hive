@@ -48,6 +48,10 @@ _DATA_VAR = re.compile(r"[ \t\r\n]*var[ \t\r\n]+([a-zA-Z_$][a-zA-Z0-9_$]{0,127})
 _DATA_GLOBAL = re.compile(
     r'[ \t\r\n]*(?:window|globalThis)[ \t\r\n]*\[[ \t\r\n]*"'
     r'([a-zA-Z_$][a-zA-Z0-9_$]{0,127})"[ \t\r\n]*\][ \t\r\n]*=[ \t\r\n]*')
+_IDENTIFIER = r"[a-zA-Z_$][a-zA-Z0-9_$]{0,127}"
+_DATA_CALL = re.compile(
+    r"[ \t\r\n]*" + _IDENTIFIER +
+    r"(?:[ \t\r\n]*\.[ \t\r\n]*" + _IDENTIFIER + r"){0,3}[ \t\r\n]*\([ \t\r\n]*(?=[{\[])")
 _RESERVED = frozenset("""
     arguments await break case catch class const continue debugger default delete do else enum
     eval export extends false finally for function if implements import in instanceof interface
@@ -276,10 +280,15 @@ _ASCII_ESCAPE = re.compile(r"(?<!\\)\\u00([2-6][0-9a-fA-F]|7[0-9a-eA-E])")
 
 def _initializer_input(source):
     """Shorten literal escapes in a complete JSON declaration, never in function source."""
+    call = False
     match = _DATA_VAR.match(source)
     if match is None:
         match = _DATA_GLOBAL.match(source)
-    if not match or match[1] in _RESERVED or match[1] in {"__proto__","constructor","prototype"}:
+    if match is None:
+        match = _DATA_CALL.match(source)
+        call = match is not None
+    if not match or (not call and (match[1] in _RESERVED or
+            match[1] in {"__proto__","constructor","prototype"})):
         return source,"not-var"
     if not source.startswith(("{","["), match.end()):
         return source,"expression"
@@ -303,7 +312,9 @@ def _initializer_input(source):
         value,end = decoder.raw_decode(source,match.end())
     except (ValueError,RecursionError):
         return source,"non-json"
-    if source[end:].strip(" \r\t\n") not in ("",";"):
+    tail = source[end:].strip(" \r\t\n")
+    allowed_tail = (")",");") if call else ("",";")
+    if tail not in allowed_tail:
         return source,"trailing-code"
     stack = [(value,0)]
     while stack:
@@ -318,7 +329,7 @@ def _initializer_input(source):
     def literal(m):
         char = chr(int(m[1],16))
         return m[0] if char in '"\\<>' else char
-    result = _ASCII_ESCAPE.sub(literal,source)
+    result = source[:match.end()] + _ASCII_ESCAPE.sub(literal,source[match.end():end]) + source[end:]
     return result,"shortened" if result != source else "no-safe-escape"
 
 

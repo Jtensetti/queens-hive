@@ -102,6 +102,67 @@ class ScriptDataInput(unittest.TestCase):
         self.assertEqual(self.plan(other,len(other)-2),
                          [("s","0;"),("s",other.replace(r"\u0026","&",1))])
 
+    def test_complete_json_call_uses_safe_escapes_without_changing_the_call(self):
+        source = r'bootstrap.load({"query":"a\u0026b","literal":"\\u0026"});'
+        compact = source.replace(r"\u0026","&",1)
+        self.assertEqual(self.plan(source,len(source)-2),[("s","0;"),("s",compact)])
+        spaced = source.replace("bootstrap.load(","bootstrap . load ( ")
+        self.assertEqual(self.plan(spaced,len(spaced)-2),
+                         [("s","0;"),("s",spaced.replace(r"\u0026","&",1))])
+
+    def test_json_call_recovers_the_measured_external_script_shortfall(self):
+        prefix = "var ready=true;".ljust(206757)
+        safe = r"\u0026"*716
+        unchanged = r"\u0022"*(28665-716)
+        call = ('bootstrap.load({"query":"' + safe + unchanged + '"});').ljust(806913)
+        external = "if(ready)window.loaded=true;".ljust(38482)
+        self.assertEqual((len(prefix+call),call.count(r"\u00")),(1013670,28665))
+        tree = Document(SITE)
+        tree.feed('<script>'+prefix+'</script><script>'+call+'</script><script src="/next.js"></script>')
+        tree.close()
+        with patch("script.assets",side_effect=lambda refs,*a,**kw:{key:external for key,_ in refs}):
+            plan = scripts(tree,SITE,"compatible",None)[0]
+        self.assertEqual(plan.initializer_bytes_saved,3580)
+        self.assertEqual([len(source) for _,source in plan],[len(prefix),len(call)-3580,len(external)])
+        self.assertIsNone(plan.source_limit)
+
+        one_short = call.replace(r"\u0026",r"\u0022",1)
+        tree = Document(SITE)
+        tree.feed('<script>'+prefix+'</script><script>'+one_short+'</script><script src="/next.js"></script>')
+        tree.close()
+        with patch("script.assets",side_effect=lambda refs,*a,**kw:{key:external for key,_ in refs}):
+            plan = scripts(tree,SITE,"compatible",None)[0]
+        self.assertEqual(plan.initializer_bytes_saved,3575)
+        self.assertEqual([len(source) for _,source in plan],[len(prefix),len(call)-3575])
+        self.assertEqual(plan.source_limit["needed_bytes"],len(external))
+
+    def test_json_call_rewrite_rejects_dynamic_callees_and_trailing_code(self):
+        value = r'{"query":"a\u0026b"}'
+        for source in (f'bootstrap["load"]({value});', f'bootstrap.load?.({value});',
+                       f'bootstrap().load({value});', f'bootstrap.load({value}, 1);',
+                       f'bootstrap.load({value});run();', f'bootstrap.load({value}.query);',
+                       r'bootstrap.load({"__proto__":"\u0026"});'):
+            with self.subTest(source=source):
+                self.assertEqual(self.plan(source,len(source)-2),[("s","0;")])
+
+    def test_json_call_preserves_runtime_value_function_source_and_dom_source(self):
+        function = 'function apply(value){window.opts=value}'
+        config = r'apply({"q":"\u0026\u0026\u0026\u0026"});'
+        external = ('if(window.opts.q==="&&&&" && apply.toString()==='
+                    + repr(function) + ')document.querySelector("source").src="/clip.mp4";')
+        budget = len(function+config+external)-10
+        html = ('<video><source></video><script>'+function+'</script><script>'+config+'</script>'
+                '<script src="/mount.js"></script>')
+        with patch("script.MAX_SCRIPT_BYTES",budget), \
+                patch("browser.fetch",return_value=Reply(html,SITE,"text/html","","","")), \
+                patch("assets.fetch",return_value=Reply(external,SITE+"mount.js","application/javascript","","","")), \
+                closing(Session(SITE,"compatible",ENGINE)) as session:
+            page = session.render()
+            self.assertEqual(page["scriptErrors"],0)
+            self.assertEqual(session.initializer_bytes_saved,20)
+            self.assertEqual([r["videoURL"] for r in page["runs"] if r.get("videoURL")],[SITE+"clip.mp4"])
+            self.assertTrue(any(config in kids for _,tag,_,kids in session.tree.dom if tag=="script"))
+
     def test_global_json_rewrite_rejects_ambiguous_targets_and_trailing_code(self):
         value = r'{"query":"a\u0026b"}'
         for source in (f'window["__proto__"]={value};',
