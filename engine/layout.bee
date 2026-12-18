@@ -36,20 +36,31 @@ fn track(s: Text) -> Column =
         in let upper = args[1] ?? ""
         in column(if lower in ["0","0px","0%"] and tally(args) == 2 and finishes_with(upper, "fr") and s == "minmax(" + lower + "," + upper + ")" then upper else "")
 
+fn repeat_columns(sections: List[Text], i: Int, prefix: List[Column]) -> List[Column] =
+    let body = cut_text(sections[i] ?? "", ")")
+    let end = pick_low([j for j in steps(tally(body)) where not has_text(body[j] ?? "", "minmax(")]) ?? -1
+    let args = cut_text(stitch([body[j] ?? "" for j in steps(end+1)], ")"), ",")
+    let tail = stitch([body[j] ?? "" for j in steps(tally(body)) where j > end], ")")
+    let count = number(args[0] ?? "")
+    let pattern = stitch([args[j] ?? "" for j in steps(tally(args)) where j>0], ",")
+    let tracks = [track(s) for s in words(pattern)]
+    let suffix = [track(s) for s in words(tail)]
+    let n = tally(tracks)
+    if end < 0 or end+1 >= tally(body) or (tail != "" and not begins_with(tail," "))
+       or count < 1 or n == 0 or tally(prefix) + count*n + tally(suffix) > 32 then []
+    else
+        let result = prefix + [tracks[euclidean_leftover(j,n)] ?? column("") for j in steps(count*n)] + suffix
+        in if i+1 == tally(sections) then result else repeat_columns(sections,i+1,result)
+
 fn grid_columns(src: Text) -> List[Column] =
     let spaced = stitch(words(quiet(src)), " ")
     let args_trimmed = swap_text(swap_text(spaced, ", ", ","), " ,", ",")
     let compact = swap_text(swap_text(args_trimmed, "( ", "("), " )", ")")
-    let repeated = begins_with(compact,"repeat(") and finishes_with(compact,")")
-    let body = cut_text(cut_text(compact, "repeat(")[1] ?? "", ")")
-    let args = cut_text(stitch([body[i] ?? "" for i in steps(tally(body)-1)], ")"), ",")
-    let count = if repeated then number(args[0] ?? "") else 1
-    let pattern = if repeated then stitch([args[i] ?? "" for i in steps(tally(args)) where i>0], ",") else compact
-    let tracks = [track(s) for s in words(pattern)]
-    let n = tally(tracks)
-    if count > 0 and n > 0 and count * n <= 32 and tally([true for t in tracks where t.fraction < 0]) == 0
-    then [tracks[euclidean_leftover(i,n)] ?? Column(fraction:1,pixels: 0, percent: 0) for i in steps(count*n)]
-    else [Column(fraction:1,pixels: 0, percent: 0)]
+    let sections = cut_text(" " + compact, " repeat(")
+    let prefix = [track(s) for s in words(sections[0] ?? "")]
+    let tracks = if tally(sections) == 1 then prefix else repeat_columns(sections,1,prefix)
+    if tally(tracks) > 0 and tally(tracks) <= 32 and tally([true for t in tracks where t.fraction < 0]) == 0
+    then tracks else [Column(fraction:1,pixels: 0, percent: 0)]
 
 fn grow(src: Text) -> Int =
     let n = number(words(src)[0] ?? "")

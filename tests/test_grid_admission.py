@@ -17,6 +17,28 @@ class GridAdmission(unittest.TestCase):
                 self.assertEqual([(r["href"], r["tracks"][0]["column"]) for r in images],
                                  [(f"/{i}", col) for i, col in enumerate(columns)])
 
+    def test_repeat_between_navigation_tracks_matches_explicit_columns(self):
+        links = "".join(f'<a href="/{i}">Link {i}</a>' for i in range(7))
+        for width in (390, 1280):
+            for value, expanded in (
+                ("repeat(2,1fr) repeat(2,40px)", "1fr 1fr 40px 40px"),
+                ("1fr repeat(31, 8px)", "1fr" + " 8px" * 31),
+                ("1fr repeat(2, 96px)", "1fr 96px 96px"),
+                ("repeat(2, 20%) minmax(0,1fr)", "20% 20% minmax(0,1fr)"),
+                ("36px repeat(2, minmax(0, 1fr) 30px) 2fr", "36px minmax(0,1fr) 30px minmax(0,1fr) 30px 2fr"),
+            ):
+                with self.subTest(width=width, value=value):
+                    body = f'<nav style="display:grid;grid-template-columns:{value};gap:calc(8px * 4)">{links}</nav>'
+                    self.assertEqual(render(body, width), render(body.replace(value, expanded), width))
+
+    def test_invalid_or_oversized_repeat_keeps_one_column(self):
+        for value in ("1fr repeat(32, 1fr)", "1fr repeat(2,40px", "1fr repeat(0,40px)",
+                      "1fr repeat(2,unknown)", "1fr repeat(2, minmax(0,1fr)", "repeat(2,1fr)40px",
+                      "repeat(2,repeat(2,1fr))", "repeat(16,1fr) repeat(17,1fr)"):
+            with self.subTest(value=value):
+                body = f'<nav style="display:grid;grid-template-columns:{value}"><b>A</b><b>B</b></nav>'
+                self.assertEqual(render(body), render(body.replace(value, "1fr")))
+
     def test_scoped_surfaces_and_responsive_columns_under_selector_cap(self):
         hints = "".join(f".hint{i}{{display:inline-flex}}" for i in range(360))
         elements = "".join(f'<i class="hint{i}"></i>' for i in range(360))
