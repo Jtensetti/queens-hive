@@ -24,6 +24,9 @@ class GridAdmission(unittest.TestCase):
                 ("repeat(2,1fr) repeat(2,40px)", "1fr 1fr 40px 40px"),
                 ("1fr repeat(31, 8px)", "1fr" + " 8px" * 31),
                 ("1fr repeat(2, 96px)", "1fr 96px 96px"),
+                ("1fr repeat(2, minmax(0, .5fr))", "1000fr 500fr 500fr"),
+                ("1.25fr 40px .375fr", "1250fr 40px 375fr"),
+                ("20% .6fr 0.4fr", "20% 600fr 400fr"),
                 ("repeat(2, 20%) minmax(0,1fr)", "20% 20% minmax(0,1fr)"),
                 ("36px repeat(2, minmax(0, 1fr) 30px) 2fr", "36px minmax(0,1fr) 30px minmax(0,1fr) 30px 2fr"),
             ):
@@ -31,8 +34,15 @@ class GridAdmission(unittest.TestCase):
                     body = f'<nav style="display:grid;grid-template-columns:{value};gap:calc(8px * 4)">{links}</nav>'
                     self.assertEqual(render(body, width), render(body.replace(value, expanded), width))
 
+    def test_fraction_total_below_one_leaves_space(self):
+        page = '<nav style="display:grid;grid-template-columns:.25fr .4fr"><b>A</b><b>B</b></nav>'
+        tracks = [r["tracks"][0] for r in render(page) if r["kind"] == "text"]
+        self.assertEqual([(t["offset"], t["weight"], t["units"]) for t in tracks],
+                         [(0, 250, 1000), (250, 400, 1000)])
+
     def test_invalid_or_oversized_repeat_keeps_one_column(self):
-        for value in ("1fr repeat(32, 1fr)", "1fr repeat(2,40px", "1fr repeat(0,40px)",
+        for value in ("1fr 0.0001fr", "1fr 1.fr", "1fr 2.5px", "1fr .4.5fr", "1fr -0.5fr",
+                      "1fr 16384.1fr", "1fr repeat(32, 1fr)", "1fr repeat(2,40px", "1fr repeat(0,40px)",
                       "1fr repeat(2,unknown)", "1fr repeat(2, minmax(0,1fr)", "repeat(2,1fr)40px",
                       "repeat(2,repeat(2,1fr))", "repeat(16,1fr) repeat(17,1fr)"):
             with self.subTest(value=value):

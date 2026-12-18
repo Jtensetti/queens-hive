@@ -8,7 +8,7 @@ record Selector { right: List[Text], left: List[Text], kind: Text, chain: List[S
 record Rule { keys: List[Text], selectors: List[Selector], props: Dict[Text, Text] }
 record Match { rank: Int, props: Dict[Text, Text] }
 record Track { owner: Int, child: Int, row: Int, column: Int, cols: Int, offset: Int, weight: Int, units: Int, beforePixels: Int, pixels: Int, totalPixels: Int, beforePercent: Int, percent: Int, totalPercent: Int, gap: Text, rowgap: Text }
-record Tracks { order: Dict[Text, Int], fractionEnds: List[Int], pixelEnds: List[Int], percentEnds: List[Int], gap: Text, rowgap: Text }
+record Tracks { order: Dict[Text, Int], fractionEnds: List[Int], units: Int, pixelEnds: List[Int], percentEnds: List[Int], gap: Text, rowgap: Text }
 record VideoBox { height: Text, aspect: Text }
 record VideoControl { height: Text, aspect: Text, name: Text, muted: Bool }
 record Style { clipped: Bool, visibility: Text, mediaWidth: Text, videoBox: VideoBox, padding: Text, marker: Text, editable: Bool, tag: Text, display: Text, background: Text, color: Text, weight: Text, slant: Text, lines: Int, size: Text, href: Text, family: Text, whitespace: Text, align: Text, ordinal: Int, hidden: Bool, ident: Text, ref: Int, listener: Bool, columns: Text, direction: Text, gap: Text, rowgap: Text, grow: Text }
@@ -320,7 +320,7 @@ let has_listeners = true in [node.listener for node in doc.nodes]
 let has_hidden = true in [s.hidden for s in styles]
 let has_clipped = true in [true for s in styles where s.clipped]
 let has_visibility = true in [true for s in styles where s.visibility == "hidden"]
-let inactive = Tracks(order: {}, fractionEnds: [], pixelEnds: [], percentEnds: [], gap: "0", rowgap: "0")
+let inactive = Tracks(order: {}, fractionEnds: [], units: 0, pixelEnds: [], percentEnds: [], gap: "0", rowgap: "0")
 let blank = Track(owner: -1, child: -1, row: 0, column: 0, cols: 1, offset: 0, weight: 1, units: 1, beforePixels: 0, pixels: 0, totalPixels: 0, beforePercent: 0, percent: 0, totalPercent: 0, gap: "0", rowgap: "0")
 let first_node = doc.nodes[0] ?? plain
 
@@ -337,10 +337,12 @@ fn make_tracks(e: Element, pos: Int) -> Tracks =
     let backwards = (parent.display == "flex" or parent.display == "inline-flex") and parent.direction == "row-reverse"
     let arranged = if backwards then [visible[n-i-1] ?? -1 for i in steps(n)] else visible
     let order = {spell_value(arranged[j] ?? -1): j for j in steps(n)}
-    let grid = if parent.display in ["grid","inline-grid"] then layout.grid_columns(parent.columns) else []
+    let template = if parent.display in ["grid","inline-grid"] then layout.grid_columns(parent.columns) else layout.no_grid
+    let grid = template.columns
     let vertical = parent.direction == "column"
     let weights = if tally(grid) > 0 then [t.fraction for t in grid] else if vertical then [1] else [layout.grow((styles[i] ?? empty).grow) for i in arranged]
-    Tracks(order: order, fractionEnds: layout.prefix_ends(weights,1), pixelEnds: layout.prefix_ends([t.pixels for t in grid],1), percentEnds: layout.prefix_ends([t.percent for t in grid],1), gap: track_gap(e,parent.gap,1), rowgap: track_gap(e,parent.rowgap,0))
+    let ends = layout.prefix_ends(weights,1)
+    Tracks(order: order, fractionEnds: ends, units: pick_high(template.minimumUnits, ends[tally(ends)-1] ?? 0), pixelEnds: layout.prefix_ends([t.pixels for t in grid],1), percentEnds: layout.prefix_ends([t.percent for t in grid],1), gap: track_gap(e,parent.gap,1), rowgap: track_gap(e,parent.rowgap,0))
 
 let has_frames = tally([true for s in styles where s.display in ["grid","flex","inline-grid","inline-flex"]]) > 0
 let frames = if has_frames then [if (styles[i] ?? empty).display in ["grid","flex","inline-grid","inline-flex"] then make_tracks(doc.nodes[i] ?? first_node, i) else inactive for i in steps(tally(styles))] else []
@@ -352,7 +354,7 @@ fn positioned(frame: Tracks, n: Int, child: Int, parent: Int) -> Track =
     let before = if col > 0 then frame.pixelEnds[col-1] ?? 0 else 0
     let pct = if col > 0 then frame.percentEnds[col-1] ?? 0 else 0
     if parent < 0 or position < 0 then blank
-    else Track(owner: parent, child: child, row: divide_euclidean(position,n), column: col, cols: n, offset: offset, weight: (frame.fractionEnds[col] ?? 1) - offset, units: frame.fractionEnds[n-1] ?? 0, beforePixels: before, pixels: (frame.pixelEnds[col] ?? 0) - before, totalPixels: frame.pixelEnds[n-1] ?? 0, beforePercent: pct, percent: (frame.percentEnds[col] ?? 0) - pct, totalPercent: frame.percentEnds[n-1] ?? 0, gap: frame.gap, rowgap: frame.rowgap)
+    else Track(owner: parent, child: child, row: divide_euclidean(position,n), column: col, cols: n, offset: offset, weight: (frame.fractionEnds[col] ?? 1) - offset, units: frame.units, beforePixels: before, pixels: (frame.pixelEnds[col] ?? 0) - before, totalPixels: frame.pixelEnds[n-1] ?? 0, beforePercent: pct, percent: (frame.percentEnds[col] ?? 0) - pct, totalPercent: frame.percentEnds[n-1] ?? 0, gap: frame.gap, rowgap: frame.rowgap)
 
 fn slot(child: Int, parent: Int) -> Track =
     let frame = frames[parent] ?? inactive
