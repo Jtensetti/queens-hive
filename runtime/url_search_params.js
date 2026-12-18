@@ -5,42 +5,11 @@
         if (count < minimum) throw new TypeError("Missing URLSearchParams argument");
     }
 
-    // decodeURIComponent rejects the whole component on a malformed escape.
-    // In that case recover valid bytes, replacing only malformed UTF-8 subsequences.
-    function decodeUTF8(run) {
-        const escaped = typeof run === "string", step = escaped ? 3 : 1;
-        let out = "", point = 0, pending = 0, low = 0x80, high = 0xbf;
-        for (let i = 0; i < run.length; i += step) {
-            const b = escaped ? parseInt(run.slice(i + 1, i + 3), 16) : run[i];
-            if (pending) {
-                if (b < low || b > high) {
-                    out += "\ufffd";
-                    pending = 0;
-                    i -= step; // Reprocess this byte as a potential lead byte.
-                } else {
-                    point = (point << 6) | (b & 63);
-                    if (--pending === 0) out += String.fromCodePoint(point);
-                }
-                low = 0x80;
-                high = 0xbf;
-            } else if (b < 0x80) out += String.fromCharCode(b);
-            else if (b < 0xc2 || b > 0xf4) out += "\ufffd";
-            else {
-                pending = b < 0xe0 ? 1 : b < 0xf0 ? 2 : 3;
-                point = b & (63 >> pending);
-                if (b === 0xe0) low = 0xa0;
-                if (b === 0xed) high = 0x9f;
-                if (b === 0xf0) low = 0x90;
-                if (b === 0xf4) high = 0x8f;
-            }
-        }
-        return pending ? out + "\ufffd" : out;
-    }
-    globalThis.__qhDecodeUTF8 = decodeUTF8;
+    const decodeUTF8 = globalThis.__qhDecodeUTF8;
     function decode(value) {
         const spaced = value.replace(/\+/g, " ");
         try { return decodeURIComponent(spaced); }
-        catch (_) { return spaced.replace(/(?:%[0-9a-f]{2})+/gi, decodeUTF8); }
+        catch (_) { return spaced.replace(/(?:%[0-9a-f]{2})+/gi, part => decodeUTF8(part)); }
     }
     function encode(value) {
         return encodeURIComponent(value).replace(/[!'()~]/g,

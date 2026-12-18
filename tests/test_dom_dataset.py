@@ -79,6 +79,46 @@ class DatasetTests(unittest.TestCase):
             p.textContent=checks.every(Boolean) ? 'passed' : JSON.stringify(checks);
         """)
 
+    def test_text_decoder_fragmented_utf8_and_view_boundaries(self):
+        self.run_script(r"""
+            const bytes = new TextEncoder().encode("\ufeffå🐝€\ufeff");
+            const d = new TextDecoder("  Utf8\n"), checks = [
+                d.encoding==="utf-8", !d.fatal, !d.ignoreBOM,
+                Object.prototype.toString.call(d)==="[object TextDecoder]",
+                new TextDecoder("utf-8",{ignoreBOM:true}).decode(bytes.buffer)==="\ufeffå🐝€\ufeff"
+            ];
+            for(let i=0;i<=bytes.length;i++) {
+                const part=bytes.slice(0,i);
+                const first=d.decode(part,{stream:true});
+                part.fill(0);
+                const end=d.decode(new DataView(bytes.buffer,i),{stream:true});
+                checks.push(first+end+d.decode()==="å🐝€\ufeff");
+            }
+            const word=new Uint16Array([0x6161,0x6262,0x6363]);
+            checks.push(d.decode(word.subarray(1,2))==="bb",
+                d.decode(new Uint8Array([0xe2,0x82]),{stream:true})==="",d.decode()==="�",
+                d.decode(bytes)==="å🐝€\ufeff");
+            document.querySelector("p").textContent=checks.every(Boolean)?"passed":JSON.stringify(checks);
+        """)
+
+    def test_text_decoder_errors_reset_and_ignore_spoofed_slice(self):
+        self.run_script(r"""
+            const d=new TextDecoder(), strict=new TextDecoder("utf-8",{fatal:true});
+            const bytes=Uint8Array.of(48,49,50), view=bytes.subarray(1,2);
+            Object.defineProperty(view,"byteOffset",{value:0});
+            Object.defineProperty(view,"byteLength",{value:3});
+            const checks=[d.decode(view)==="1",strict.fatal,
+                d.decode(Uint8Array.of(0xe2,65,0xed,0xa0,0x80))==="�A���"];
+            for(const test of [()=>d.decode("x"),()=>d.decode(null),()=>d.decode.call({},bytes),
+                    ()=>{strict.decode(bytes,{stream:true}); strict.decode(Uint8Array.of(0xff),{stream:true});},
+                    ()=>strict.decode(Uint8Array.of(0xf0))]) {
+                try { test(); checks.push(false); } catch(e) { checks.push(e instanceof TypeError); }
+                checks.push(strict.decode(Uint8Array.of(0xef,0xbb,0xbf,65))==="A");
+            }
+            try { new TextDecoder("bad"); checks.push(false); } catch(e) { checks.push(e instanceof RangeError); }
+            document.querySelector("p").textContent=checks.every(Boolean)?"passed":JSON.stringify(checks);
+        """)
+
     def test_text_encoder_code_units_and_view_boundaries(self):
         self.run_script(r"""
             const p=document.querySelector('p'), e=new TextEncoder(), text='aå€🐝\ud800';
