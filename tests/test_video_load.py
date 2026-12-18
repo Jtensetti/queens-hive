@@ -60,6 +60,31 @@ class VideoLoad(unittest.TestCase):
             session.media_state(dict(state,**video,reason="close",active=False))
             self.assertIsNone(session.active_media)
 
+    def test_select_and_play_in_one_click_waits_for_the_selected_source(self):
+        for tag,src in (("video","clip.mp4"), ("audio","tone.m4a")):
+            for select in ("m.src", "m.firstElementChild.src"):
+                html = f"""<{tag} controls><source></{tag}><button>Play</button>
+                <script>
+                const m=document.querySelector("{tag}");
+                m.addEventListener("emptied",()=>document.title+="|emptied");
+                m.addEventListener("loadstart",()=>document.title+="|"+m.currentSrc);
+                document.querySelector("button").onclick=()=>{{
+                    {select}="{src}";
+                    m.play().then(()=>document.title+="|playing",()=>document.title+="|denied");
+                    document.title="waiting"+m.currentSrc;
+                }};
+                </script>"""
+                with self.subTest(tag=tag,select=select), self.open(html) as session:
+                    target,=[r["target"] for r in session.render()["runs"] if r["data"]=="Play"]
+                    page=session.click(target,pointer=True)
+                    expected="waiting|"+BASE+src
+                    self.assertEqual(page["title"],expected)
+                    action=page["mediaAction"]
+                    self.assertEqual((action["operation"],action[tag+"URL"]),("play",BASE+src))
+                    ack=session.media_ack(dict(op="mediaAck",id=action["id"],
+                                               ok=True,active=True,paused=False,currentTime=.3))
+                    self.assertEqual(ack["title"],expected+"|playing")
+
     def test_video_cannot_start_without_an_unchanged_eligible_control(self):
         for attrs,script,policies in [
             ("",'play()',()), ("controls hidden",'play()',()), ("controls inert",'play()',()),
@@ -67,6 +92,13 @@ class VideoLoad(unittest.TestCase):
             ('controls style="display:none"','play()',()),
             ("controls",'Promise.resolve().then(play)',()), ("controls",'play();v.controls=false',()),
             ("controls",'play();v.src="other.mp4"',()), ("controls",'play();v.hidden=true',()),
+            ("controls",'v.src="new.mp4";play();v.src="other.mp4"',()),
+            ("controls",'v.src="new.mp4";play();v.controls=false',()),
+            ("controls",'v.src="new.mp4";play();v.setAttribute("inert","")',()),
+            ("controls",'v.addEventListener("loadstart",()=>v.controls=false);v.src="new.mp4";play()',()),
+            ("controls",'v.src="new.mp4";Promise.resolve().then(play)',()),
+            ("controls",'v.src="https://else.test/new.mp4";play()',()),
+            ("controls",'v.src="new.mp4";play()',("media-src 'none'",)),
             ("controls",'play()',("media-src 'none'",)), ("controls",'play()',())]:
             src = '' if "src=" in attrs else 'src="clip.mp4"'
             html=f"""<video {attrs} {src}></video><button>Watch</button>
@@ -82,6 +114,8 @@ class VideoLoad(unittest.TestCase):
                     result=session.media_ack(dict(op="mediaAck",id=result["mediaAction"]["id"],
                                                    ok=True,active=True,paused=False,currentTime=0))
                 self.assertNotIn("mediaAction",result)
+                if 'v.src="new.mp4"' in script and not policies:
+                    self.assertEqual(result["title"],"denied")
                 self.assertNotEqual(result["title"],"played")
                 self.assertIsNone(session.active_media)
 

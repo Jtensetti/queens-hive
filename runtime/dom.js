@@ -2525,13 +2525,17 @@
     function requestMedia(node,operation,seconds) {
         const s=state(node), choice=s?.mediaChoice, playback=s?.mediaState;
         if ((s?.tag!=="audio" && s?.tag!=="video") || s.namespace || !node.isConnected || inactiveForUser(node) ||
-            s.attrs.controls===undefined || choice.pending || nextMediaRequest>=64 ||
+            s.attrs.controls===undefined || (choice.pending && operation!=="play") || nextMediaRequest>=64 ||
             !mediaSelectionAllowed(s) || mediaQueue.length+(mediaRequest ? 1 : 0)>=4) return null;
         const url=mediaChoice(s);
         if (!url || (operation==="play" ? !mediaUserActivation || mediaRequest || mediaQueue.length :
                 playback.url!==url)) return null;
-        choice.url=url;
-        choice.active=true;
+        // A click can set src and request play together. Pin the requested
+        // URL now, but let the queued selection own currentSrc and loadstart.
+        if (!choice.pending) {
+            choice.url=url;
+            choice.active=true;
+        }
         const id=++nextMediaRequest, action=wireRecord(), request=wireRecord();
         action.id=id;
         action.node=s.id;
@@ -2559,6 +2563,17 @@
         }
         if (!mediaRequest || mediaRequest.sent) return null;
         mediaRequest.sent=true;
+        if (mediaRequest.operation==="play") {
+            const s=state(mediaRequest.node);
+            // An ID without a destination asks the host to settle the
+            // rejected promise before painting the page's fallback.
+            if (s.mediaChoice.pending || s.mediaChoice.url!==mediaRequest.url ||
+                !s.connected || !mediaSelectionAllowed(s)) {
+                const denied=wireRecord();
+                denied.id=mediaRequest.id;
+                return denied;
+            }
+        }
         return mediaRequest.action;
     }
     class HTMLMediaElement extends Element {

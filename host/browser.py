@@ -2100,6 +2100,9 @@ class Session:
         action = self.realm.command({"op":"takeMediaAction"})
         if action is None:
             return page
+        if (type(action) is dict and set(action)=={"id"} and
+                type(action["id"]) is int and 1<=action["id"]<=64):
+            return self._reject_media_action(action)
         key = "videoURL" if type(action) is dict and "videoURL" in action else "audioURL"
         if type(action) is not dict or set(action) not in (
                 {"id","node","operation",key},
