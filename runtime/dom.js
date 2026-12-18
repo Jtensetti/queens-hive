@@ -289,6 +289,7 @@
         // current raw content and can only tighten this monotonic log.
         if (on && owner===document && s.type===1) recordMetaCSP(node);
         if (!on && s.popoverOpen) dropPopover(node);
+        if (!on && s.tag==="video") mediaSources.detach(s);
         if (s.type === 1 && owner===document && (on || wasConnected)) {
             if (on) byId.set(s.id,node); else byId.delete(s.id);
             indexId(node,s.attrs.id,on);
@@ -1899,6 +1900,7 @@
         if (k==="onclick" || k==="onload") node[k]=null;
         if (observing) mutation(node,"attributes",k,old);
         changed(node,k,old,null);
+        if (k==="src" && s.tag==="video") mediaSources.detach(s);
         if (!initializing && (k==="src" || k==="srcdoc") && node.localName==="iframe") scheduleFrame(node);
     }
     function exactAttribute(node,args,count) {
@@ -2509,6 +2511,7 @@
             } catch (_) {}
             return "";
         }
+        if (s.tag==="video" && mediaSources.select(s,notify)) return s.attrs.src;
         if (s.attrs.src!==undefined) return resolve(s.attrs);
         let hasSource=false;
         for (const child of s.kids) {
@@ -3433,6 +3436,16 @@
         }
     }
     const documentTasks=[];
+    let mediaOrigin;
+    const mediaSources=globalThis.__qhMediaSources({
+        EventTarget,Event,origin:()=>mediaOrigin,allowed:mediaSelectionAllowed,supported:mediaSupport,
+        enqueue(task) {
+            if (documentTasks.length>=32) return false;
+            documentTasks.push(task);
+            return true;
+        }
+    });
+    delete globalThis.__qhMediaSources;
     let replaceLocation, traverseHistory, historyPosition;
     const pointerPath=new Set();
     let captureClickNavigation=false, clickNavigation=null;
@@ -4546,6 +4559,7 @@
             }
             mapClear(parserScripts);
             initHistory(message.location,message.base);
+            mediaOrigin=topLevelMedia && message.location.origin ? lower(message.location.origin).replace(/:443$/,"") : "null";
             if (message.webStorage && message.location.protocol==="https:") {
                 localArea = createArea(message.webStorage.local);
                 sessionArea = createArea(message.webStorage.session);
@@ -4894,6 +4908,8 @@
                 }]);
             const result=wireRecord(), position=historyPosition(), tree=packChildren(document);
             result.states=states;
+            const source=mediaSources.snapshot();
+            if (source) result.mediaSource=source;
             if (position.documentIndex!==undefined) {
                 result.documentIndex=position.documentIndex;
                 result.documentLength=position.documentLength;

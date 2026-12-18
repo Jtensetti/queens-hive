@@ -47,7 +47,7 @@ def run_realm(code):
 def run_unit(code):
     # Optional component check for development machines. This mode exercises
     # JS sources only. CI uses the isolated binary and never falls back to this.
-    files = ("web_types.js","url_search_params.js","form_data.js","geometry.js", "dom.js")
+    files = ("web_types.js","url_search_params.js","form_data.js","geometry.js", "media_source.js", "dom.js")
     runtime = ";\n".join((ROOT/"runtime"/name).read_text() for name in files)
     script = OUT/"unit.js"
     script.write_text(runtime+";\n"+code+"\n;Promise.resolve().then(()=>print(JSON.stringify(__wpt)));\n")

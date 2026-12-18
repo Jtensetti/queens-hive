@@ -40,7 +40,7 @@ make -s -C "$qjs" -j3 libquickjs.a
 python3 - <<'PY'
 from pathlib import Path
 # The final expression must be the private DOM driver callable by realm.c.
-files = ["web_types.js", "url_search_params.js", "form_data.js", "geometry.js", "dom.js"]
+files = ["web_types.js", "url_search_params.js", "form_data.js", "geometry.js", "media_source.js", "dom.js"]
 src = b";\n".join((Path("runtime") / f).read_bytes() for f in files) + b"\0"
 Path(".build/dom.inc").write_text(",\n".join(",".join(str(n) for n in src[i:i+32]) for i in range(0,len(src),32)))
 PY

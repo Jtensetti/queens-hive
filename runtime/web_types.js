@@ -166,6 +166,7 @@
         }
         return new Bytes(input);
     }
+    globalThis.__qhBufferBytes = bytesOf;
     function checkOptions(value) {
         if (value != null && typeof value !== "object" && typeof value !== "function")
             throw new TypeError("Expected decoder options");
