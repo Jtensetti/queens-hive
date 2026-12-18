@@ -48,7 +48,7 @@ class ScriptPlan(list):
         self.execution = {}
         self.resource_events = {}
         self.inert_inline = 0
-        self.omitted_events = 0
+        self.omitted_resources = []
 
 
 _DATA_VAR = re.compile(r"[ \t\r\n]*var[ \t\r\n]+([a-zA-Z_$][a-zA-Z0-9_$]{0,127})[ \t\r\n]*=[ \t\r\n]*")
@@ -877,18 +877,17 @@ def scripts(tree, address, mode, cafile, jar=None, *, policy=None, observations=
     if allow_external:
         executed = {meta["candidate"]:i for i,meta in plan.execution.items()}
         slots = min(MAX_EXTERNAL_SCRIPTS, MAX_SCRIPT_COMMANDS-len(plan))
-        plan.omitted_events = max(0,sum(kind=="s" and "src" in attrs
-                                       for _,kind,attrs,_ in planned)-slots)
         boundary = 0
         for defer in (False,True):
             for candidate,(ref,kind,attrs,_,_,retained) in enumerate(decoded,1):
-                if not slots:
-                    break
                 if (retained and "async" not in attrs) != defer:
                     continue
                 boundary = executed.get(candidate,boundary)
                 if kind=="s" and "src" in attrs:
                     loaded = candidate in executed or ref in empty_responses
+                    if not slots:
+                        plan.omitted_resources.append((ref,loaded))
+                        continue
                     # Empty src queues an error without a fetch or parser pause.
                     when = boundary if attrs["src"] else len(plan)
                     plan.resource_events.setdefault(when,[]).append((ref,loaded))

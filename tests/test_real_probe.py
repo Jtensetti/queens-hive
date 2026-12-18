@@ -341,6 +341,42 @@ class MediaEntry(unittest.TestCase):
         self.assertEqual((row["inert_inline"],row["omitted_script_events"],row["resource_events"]["error"]),(1,1,1))
         self.assertNotIn("private",repr(row))
 
+    def test_omitted_resources_count_matching_listeners_without_running_page_code(self):
+        from real_sites import media_entry
+        from script import MAX_SCRIPT_COMMANDS
+        url="https://library.test/"
+        blocked='<script src="https://else.test/private"></script>'
+        prefix=blocked*2+'<script>1</script>'*(MAX_SCRIPT_COMMANDS-1)
+        for code,expected in [
+                ("s.onerror=fail;s.addEventListener('error',fail)",1),
+                ("document.addEventListener('error',fail,true)",2),
+                ("window.addEventListener('error',fail,true)",2),
+                ("document.addEventListener('error',fail);s.onload=fail",0),
+                ("Object.defineProperty(s,'onerror',{get:fail})",0),
+                ("s.addEventListener('error',fail);s.removeEventListener('error',fail)",0),
+                ("document.addEventListener('DOMContentLoaded',()=>s.onerror=fail)",0)]:
+            html=prefix+"<script>const s=document.querySelector('script'),fail=()=>{throw 1};"+code+"</script>"
+            with self.subTest(code=code), patch("browser.fetch",return_value=Reply(html,url,"text/html","","","")), patch("assets.fetch") as load:
+                row=media_entry(url)
+                load.assert_not_called()
+                self.assertEqual((row["omitted_script_events"],row["omitted_with_listener_at_ready"],
+                                  row["resource_events"]["error"],row["errors"]),(2,expected,0,0))
+                self.assertNotIn("private",repr(row))
+
+    def test_omitted_load_checks_the_connected_target_even_after_a_shared_fetch(self):
+        from real_sites import media_entry
+        from script import MAX_SCRIPT_COMMANDS
+        url="https://library.test/"
+        html=('<script src="/shared"></script>'*2 + '<script>1</script>'*(MAX_SCRIPT_COMMANDS-3)
+              + """<script>document.addEventListener("load",()=>{throw 1},true);
+                 document.querySelector("script").remove()</script>""")
+        with patch("browser.fetch",return_value=Reply(html,url,"text/html","","","")), \
+                patch("assets.fetch",return_value=Reply("1",url+"shared","text/javascript","","","")) as load:
+            row=media_entry(url)
+            self.assertEqual(load.call_count,1)
+        self.assertEqual((row["omitted_script_events"],row["omitted_with_listener_at_ready"],
+                          row["resource_events"]["load"],row["errors"]),(2,1,0,0))
+
     def test_count_only_dispatched_empty_source_errors(self):
         from real_sites import media_entry
         url="https://example.test/"

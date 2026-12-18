@@ -663,7 +663,7 @@ def first_card_probe(page, row):
     result=media_entry(link)
     return {k:result[k] for k in ("http","redirected","videos","video_sources","posters","controls","javascript",
             "errors","failures","first_callback_error","empty_source_errors","script_requests","script_sources","script_commands","resource_events",
-            "inert_inline","omitted_script_events",
+            "inert_inline","omitted_script_events","omitted_with_listener_at_ready",
             "csp","policy_supported","cross_origin_script_capabilities",
             "first_script_limit","playback_verified")
             if k in result} if "error" not in result else {"stop":"navigation"}
@@ -674,7 +674,7 @@ def media_entry(url, *, sample=None, first_card=False):
     session = None
     try:
         engine = Path(os.environ.get("HIVE_ENGINE",ROOT / ".build/hive-page"))
-        session = Session(url,"compatible",engine,width=1280,height=800)
+        session = Session(url,"compatible",engine,width=1280,height=800,observe_omitted=True)
         # Match the Mac window's progressive load. Discard provisional frames.
         requests = []
         page = session.render(preview=lambda _: None,image_observations=requests)
@@ -694,6 +694,7 @@ def media_entry(url, *, sample=None, first_card=False):
                     script_commands=session.realm.source_count if session.realm else 0,
                     resource_events=session.realm.resource_events if session.realm else {},
                     inert_inline=session.inert_inline, omitted_script_events=session.omitted_script_events,
+                    omitted_with_listener_at_ready=session.observed_at_ready,
                     parser_nonce_scripts=session.realm.nonce_count if session.realm else None,
                     failed_commands=session.realm.failed_sources if session.realm else [],
                     failures=session.realm.failed_source_details if session.realm else [],

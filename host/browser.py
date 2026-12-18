@@ -309,7 +309,8 @@ def _scroll_position(value):
 
 
 class Session:
-    def __init__(self, address, mode, engine, resources=RESOURCES, *, cafile=None, jar=None, body=None, custom=None, block_js=False, width=1280, height=800, storage=None, form_origin=None):
+    def __init__(self, address, mode, engine, resources=RESOURCES, *, cafile=None, jar=None, body=None, custom=None, block_js=False, width=1280, height=800, storage=None, form_origin=None, observe_omitted=False):
+        self.observe_omitted = observe_omitted
         self.navigation_start = (time_ns()//1_000_000, monotonic_ns())
         self.height = _viewport_height(height)
         self.storage = storage
@@ -331,6 +332,7 @@ class Session:
         self._initial_styles = self._ready_styles = 0
         self.script_source_limit = None
         self.inert_inline = self.omitted_script_events = 0
+        self.observed_at_ready = None
         self.initializer_bytes_saved = 0
         self.map_comment_bytes_saved = 0
         self.largest_initializer_attempt = None
@@ -447,7 +449,7 @@ class Session:
                                     observations=self.script_loads,startup=startup,engine=engine)
         self.script_source_limit = sources.source_limit
         self.inert_inline = sources.inert_inline
-        self.omitted_script_events = sources.omitted_events
+        self.omitted_script_events = len(sources.omitted_resources)
         self.initializer_bytes_saved = sources.initializer_bytes_saved
         self.map_comment_bytes_saved = sources.map_comment_bytes_saved
         self.largest_initializer_attempt = sources.largest_initializer_attempt
@@ -470,7 +472,12 @@ class Session:
                 # DOMContentLoaded may create frames, while the top-level load
                 # event must wait until every admitted initial frame has
                 # completed and dispatched its own load event.
-                self.realm.command({"op":"interactive"})
+                interactive = {"op":"interactive"}
+                if self.observe_omitted:
+                    interactive["omittedResources"] = sources.omitted_resources
+                count = self.realm.command(interactive)
+                if type(count) is int and 0 <= count <= self.omitted_script_events:
+                    self.observed_at_ready = count
                 self._refresh_document()
                 self._settle_frame_turn(self.realm.command({"op":"frameRequests"}))
                 self.realm.command({"op":"complete"})

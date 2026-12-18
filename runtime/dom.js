@@ -876,6 +876,21 @@
         row.removed=true;
         if (row.detach) row.detach();
     }
+    // A snapshot of possible recipients, not evidence that a handler was
+    // present earlier. Resource events do not bubble. Never run on* getters.
+    function observesResource(target,type) {
+        const prop=primordialDescriptor(target,"on"+type);
+        if (prop && typeof primordialDescriptor(prop,"value")?.value==="function") return true;
+        for (let n=target; n; n=n===document ? dataGlobal : state(n)?.parent) {
+            const table=weakGet(listeners,n), group=table && mapGet(table,type);
+            if (!group) continue;
+            for (let i=0;i<group.length;i++) {
+                const row=group[i];
+                if (!row.removed && (n===target || row.capture)) return true;
+            }
+        }
+        return false;
+    }
     function deliver(node,type,event,row) {
         const previous=lastLookup, previousHistory=lastIdHistory;
         lastLookup="";
@@ -4648,15 +4663,24 @@
             }
             return {refs:Array.from(refs), names:Array.from(names)};
         }
-        case "interactive":
+        case "interactive": {
             if (readyPhase>=1) return true;
+            const omitted=primordialDescriptor(message,"omittedResources")?.value;
+            let observed=0;
+            if (omitted) {
+                for (let i=0;i<omitted.length;i++) {
+                    const node=mapGet(byId,omitted[i][0]);
+                    if (node && observesResource(node,omitted[i][1] ? "load" : "error")) observed++;
+                }
+            }
             readyPhase=1;
             document.readyState="interactive";
             legacyValues.domInteractive=epoch+elapsedTime();
             legacyValues.domContentLoadedEventStart=epoch+elapsedTime();
             document.dispatchEvent(new Event("DOMContentLoaded",{bubbles:true}));
             legacyValues.domContentLoadedEventEnd=epoch+elapsedTime();
-            return true;
+            return omitted ? observed : true;
+        }
         case "complete":
             if (readyPhase===0) {
                 readyPhase=1;
