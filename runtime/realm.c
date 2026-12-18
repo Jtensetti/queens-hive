@@ -616,9 +616,18 @@ static int respond(JSContext *ctx, JSRuntime *rt, Registry *table, JSValue drive
         }
     }
     if (now() > deadline) return -1;
-    if (!JS_IsUndefined(module) && !JS_IsException(module) && JS_PromiseState(ctx,module) != JS_PROMISE_FULFILLED) {
+    if (!JS_IsException(answer) && !JS_IsUndefined(module) && !JS_IsException(module) &&
+        JS_PromiseState(ctx,module) != JS_PROMISE_FULFILLED) {
         JS_FreeValue(ctx,answer);
-        answer = JS_ThrowTypeError(ctx,"Module did not complete");
+        if (JS_PromiseState(ctx,module) == JS_PROMISE_REJECTED) {
+            /* Keep the reason in the realm. Only the same fixed categories
+               as for classic scripts may cross the host boundary. */
+            JSValue reason = JS_PromiseResult(ctx,module);
+            category = classic_error(ctx,reason);
+            answer = JS_Throw(ctx,reason);
+        } else {
+            answer = JS_ThrowTypeError(ctx,"Module did not complete");
+        }
     }
     JS_FreeValue(ctx,module);
     if (JS_IsException(answer)) {

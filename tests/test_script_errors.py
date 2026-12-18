@@ -8,6 +8,32 @@ from browser import Session
 
 
 class ScriptErrors(unittest.TestCase):
+    def test_module_rejections_use_only_fixed_categories_and_do_not_run_getters(self):
+        from document import Document
+        from script import Realm, ScriptPlan
+        tree=Document(SITE)
+        tree.feed("<p>Test</p>")
+        tree.close()
+        for external in (False,True):
+            sources=ScriptPlan()
+            for code in ("await 0; privateMissing()",
+                         "null.addEventListener('private',()=>{})",
+                         """const e=new RangeError("private");
+                            Object.defineProperty(e,"message",{get(){globalThis.leaked=true}});
+                            throw e""",
+                         "throw new Proxy(new TypeError(), {getPrototypeOf(){globalThis.leaked=true}})",
+                         "await new Promise(()=>{})"):
+                sources.append(("m",code))
+                if external:
+                    sources.module_paths[len(sources)]=f"/private{len(sources)}.js"
+            sources.append(("s","if(globalThis.leaked) throw Error()"))
+            with self.subTest(external=external), closing(Realm(ENGINE,SITE,tree,sources)) as realm:
+                errors=realm.failed_source_details
+                self.assertEqual(realm.failed_sources,[1,2,3,4,5])
+                self.assertEqual([x.get("category") for x in errors],["reference","type","range",None,None])
+                self.assertEqual(errors[1]["cause"],"null-receiver")
+                self.assertNotIn("private",repr(errors).lower())
+
     def test_limit_flags_are_private_and_do_not_count_as_exceptions(self):
         from transport import ResponseRejected
         inline = f'<script nonce="{TOKEN}">1;</script>'
