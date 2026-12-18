@@ -29,6 +29,35 @@ class Video(unittest.TestCase):
         markup = '<video autoplay src="movie.mp4"></video><video><source src="x.webm" type="video/webm"><source type="video/mp4" src="/file?id=2"></video>'
         self.assertEqual(self.controls(markup),[URL,"https://example.test/file?id=2"])
 
+    def test_denied_script_play_can_reveal_manual_video_controls(self):
+        for src,expected in [("movie.mp4",[URL]),("https://other.test/x.mp4",[])]:
+            markup = f'<video hidden src="{src}"></video>'+"""<button>Open</button>
+                <script>
+                const film=document.querySelector("video");
+                document.querySelector("button").onclick=()=>{
+                    film.play().catch(error=>{
+                        film.pause();
+                        film.controls=true;
+                        film.removeAttribute("hidden");
+                        document.title=error.name+"/"+film.paused;
+                    });
+                };
+                </script>"""
+            reply=Reply(markup,BASE,"text/html","","","")
+            with self.subTest(src=src), patch("browser.fetch",return_value=reply) as network, \
+                    patch("media.fetch") as fetching:
+                session=Session(BASE,"compatible",ENGINE)
+                self.addCleanup(session.close)
+                initial=session.render()
+                self.assertFalse(any(r.get("videoURL") for r in initial["runs"]))
+                button=next(r["target"] for r in initial["runs"] if r["data"]=="Open")
+                page=session.click(button,pointer=True)
+                self.assertEqual(page["title"],"NotAllowedError/true")
+                self.assertNotIn("mediaAction",page)
+                self.assertEqual([r["videoURL"] for r in page["runs"] if r.get("videoURL")],expected)
+                self.assertEqual(network.call_count,1)
+                fetching.assert_not_called()
+
     def test_restrictions(self):
         markup = '<video src="movie.mp4"></video>'
         self.assertEqual(self.controls(markup,("default-src 'none'",)),[])

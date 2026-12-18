@@ -2587,6 +2587,10 @@
         }
         play() {
             const s=state(this);
+            // Video requires the native controls. Let the page handle denial
+            // through the play promise and offer its manual fallback.
+            if (s?.tag==="video" && !s.namespace)
+                return Promise.reject(new DOMException("Use the video controls","NotAllowedError"));
             if (s?.tag!=="audio" || s.namespace) throw new TypeError("Expected audio element");
             let resolve, reject;
             const promise=new Promise((ok,fail)=>{ resolve=ok; reject=fail; });
@@ -2597,7 +2601,8 @@
         }
         pause() {
             const s=state(this);
-            if (s?.tag!=="audio" || s.namespace) throw new TypeError("Expected audio element");
+            if ((s?.tag!=="video" && s?.tag!=="audio") || s.namespace)
+                throw new TypeError("Expected media element");
             if (s.mediaState.paused) return;
             requestMedia(this,"pause");
         }
