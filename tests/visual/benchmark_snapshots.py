@@ -41,7 +41,8 @@ def snapshot(row, session, page, width=1280):
         row.update(video_elements=len(videos), poster_attributes=sum("poster" in a for a in videos.values()),
                    video_controls=sum(bool(r.get("videoURL")) for r in page["runs"]),
                    loaded_image_runs=len(images), linked_images=sum(bool(r.get("href")) for r in images),
-                   video_image_runs=sum(r["node"] in videos for r in images))
+                   # Player posters use DOM refs, fallback images still use layout indices.
+                   video_image_runs=sum(r.get("visual") == "poster" or r["node"] in videos for r in images))
     if row["name"].startswith("speedometer"):
         section = next((a.get("data-visible-section") for _, tag, a, _ in session.tree.dom if tag == "html"), None)
         row["section"] = section if section in ("home", "running", "summary", "details") else None

@@ -1,5 +1,6 @@
 """Use the final progressive frame for the native capture and its counters."""
 import json
+from contextlib import closing
 from pathlib import Path
 from tempfile import TemporaryDirectory
 from types import SimpleNamespace
@@ -14,6 +15,21 @@ from visual import benchmark_snapshots as probe
 
 
 class BenchmarkSnapshots(unittest.TestCase):
+    def test_video_count_keeps_player_and_fallback_posters_after_reflow(self):
+        url = "https://media.test/"
+        html = """<video controls src="clip.mp4" poster="first.png"></video>
+            <video poster="next.png"></video><img src="logo.png"><button>Update</button>
+            <script>document.querySelector("button").onclick=()=>document.title="Updated"</script>"""
+        with patch("browser.fetch", return_value=Reply(html,url,"text/html","","","")), \
+                patch("assets.fetch", return_value=Reply(b"image",url,"image/png","","","")), \
+                closing(Session(url,"compatible",ENGINE)) as session:
+            button, = [r["target"] for r in session.render()["runs"] if r["data"] == "Update"]
+            page = session.click(button, pointer=True)
+            self.assertEqual(page["title"], "Updated")
+            row = dict(name="youtube")
+            probe.snapshot(row, session, page)
+            self.assertEqual((row["loaded_image_runs"], row["video_image_runs"]), (3, 2))
+
     def test_one_session_reports_only_the_final_frame_without_saving_unreviewed_content(self):
         url=probe.SITES["youtube"]
         html=('<script>document.title="private title"</script><script>'+" "*(MAX_SCRIPT_BYTES+1)+
