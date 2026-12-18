@@ -2473,6 +2473,7 @@
     const dispatchMediaEvent=EventTarget.prototype.dispatchEvent;
     let topLevelMedia=false, mediaUserActivation=false, mediaRequest=null, nextMediaRequest=0;
     const mediaQueue=wireArray();
+    let emptySourceErrors=0;
     function mediaSelectionAllowed(s) {
         return topLevelMedia && !metaCSPOverflow && !metaCSPPolicies.length && s.owner===document;
     }
@@ -2505,6 +2506,7 @@
                         if (!item.connected || state(item.parent)!==s || item.attrs.src ||
                             s.attrs.src!==undefined || s.mediaChoice.pending || !mediaSelectionAllowed(s)) return;
                         item.emptyNotified=true;
+                        emptySourceErrors++;
                         invoke(dispatchMediaEvent,child,[new Event("error")]);
                     });
                 }
@@ -4842,6 +4844,7 @@
             result.scrollToNode=scrollToNode;
             result.scrollY=geometry.takeScroll();
             result.listenerErrors=listenerErrors;
+            if (emptySourceErrors) result.emptySourceErrors=emptySourceErrors;
             if (firstCallbackError) result.firstCallbackError=firstCallbackError;
             const documentListeners=weakGet(listeners,document), windowListeners=weakGet(listeners,globalThis);
             result.rootClick=!!(documentListeners && mapGet(documentListeners,"click")?.length) ||

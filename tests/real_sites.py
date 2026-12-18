@@ -662,7 +662,7 @@ def first_card_probe(page, row):
         return {"stop":"ineligible"}
     result=media_entry(link)
     return {k:result[k] for k in ("http","redirected","videos","video_sources","posters","controls","javascript",
-            "errors","failures","first_callback_error","script_requests","script_sources","script_commands","resource_events",
+            "errors","failures","first_callback_error","empty_source_errors","script_requests","script_sources","script_commands","resource_events",
             "csp","policy_supported","cross_origin_script_capabilities",
             "first_script_limit","playback_verified")
             if k in result} if "error" not in result else {"stop":"navigation"}
@@ -696,6 +696,7 @@ def media_entry(url, *, sample=None, first_card=False):
                     failed_commands=session.realm.failed_sources if session.realm else [],
                     failures=session.realm.failed_source_details if session.realm else [],
                     first_callback_error=session.first_callback_error,
+                    empty_source_errors=session.empty_source_errors,
                     script_ok=sum(r.get("status")==200 for r in session.script_loads),
                     script_misses=[{k:r[k] for k in ("id","status","error","network_phase","limit") if k in r}
                                    for r in session.script_loads if r.get("status")!=200],

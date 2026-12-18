@@ -329,6 +329,17 @@ class MediaEntry(unittest.TestCase):
                         self.assertEqual(calls[1],("https://www.youtube.com/watch?v=aqz-KE-bpKQ",{}))
                         self.assertFalse(rows["youtube"]["watch_control"]["playback_verified"])
 
+    def test_count_only_dispatched_empty_source_errors(self):
+        from real_sites import media_entry
+        url="https://example.test/"
+        html="""<video><source src=""><source src="private.mp4"><source></video>
+                <script>document.querySelector("source").onerror=()=>document.title="private";</script>"""
+        with patch("browser.fetch",return_value=Reply(html,url,"text/html","","","")), patch("media.fetch") as film:
+            row=media_entry(url)
+            self.assertEqual((row["empty_source_errors"],row["controls"],row["playback_verified"]),(1,1,False))
+            self.assertNotIn("private",repr(row))
+            film.assert_not_called()
+
     def test_denied_image_responses_are_counted_without_recording_the_request(self):
         from real_sites import media_entry
         from test_script_integrity import response

@@ -428,6 +428,7 @@ class Session:
         self.text_edits = {}
         self.listener_errors = 0
         self.first_callback_error = None
+        self.empty_source_errors = 0
         self.scroll_ref = None
         self.scroll_y = None
         self.replacement = None
@@ -1297,6 +1298,8 @@ class Session:
             self.scroll_ref, self.scroll_y = None, snapshot["scrollY"]
         n = snapshot.get("listenerErrors", 0)
         self.listener_errors = n if type(n) is int and n >= 0 else 0
+        count = snapshot.get("emptySourceErrors",0)
+        self.empty_source_errors = count if type(count) is int and 0 <= count <= 0x7fffffff else 0
         detail = snapshot.get("firstCallbackError")
         if (self.listener_errors and self.first_callback_error is None and isinstance(detail,dict)
                 and detail.get("phase") in ("dom-ready","ready-state","load","resource-error","click","event",
