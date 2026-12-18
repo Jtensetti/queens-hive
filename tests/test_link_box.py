@@ -48,6 +48,29 @@ class LinkBoxTest(unittest.TestCase):
         self.assertFalse(any("linkBox" in r for r in page["runs"]))
         self.assertEqual(len(page["controls"]),1)
 
+    def test_direct_grid_and_flex_links_keep_their_own_card_box(self):
+        session = self.open("""<style>
+            main{display:grid;grid-template-columns:repeat(2,1fr)}
+            @media(max-width:600px){main{display:inline-flex;flex-direction:column}}
+            a{padding:16px 24px;background:#def}</style>
+            <main><a href="/one"><strong>One</strong></a>
+            <a href="/two" style="display:inline-grid">Two</a>
+            <p><a href="/inline">Inline</a></p>
+            <a href="/partial"><input name="name"></a></main>
+            <script>let clicks=0;document.querySelector('a').onclick=e=>{
+                e.preventDefault();document.title=String(++clicks);
+            }</script>""")
+        for width, cells, count in [(390,[(0,0),(1,0)],"1"),(1280,[(0,0),(0,1)],"2")]:
+            runs = session.resize(width)["runs"]
+            links = [r for r in runs if "linkBox" in r]
+            self.assertEqual([r["linkBox"] for r in links], ["start:16px 24px","end"]*2)
+            self.assertEqual([r["background"] for r in links[::2]], ["#ddeeff"]*2)
+            self.assertEqual([(t["row"],t["column"]) for r in links[::2]
+                              for t in r["tracks"]],cells)
+            clicked = session.click(links[0]["target"],pointer=True)
+            self.assertEqual(clicked["title"],count)
+            self.assertNotIn("follow",clicked)
+
     def test_dynamic_grid_link_keeps_its_cancelable_target(self):
         session = self.open("""<style>
             a{display:grid;padding:2px 6px}#first{padding:10px 20px 30px 40px}
