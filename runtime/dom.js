@@ -2601,6 +2601,17 @@
         else mediaRequest=request;
         return request;
     }
+    // A seek can wait behind a pause. Read the bounded queue directly so
+    // discarding a request also clears the corresponding pending state.
+    function seekingMedia(node) {
+        const s=state(node), url=s.mediaState.url;
+        if (!url || !s.connected || s.mediaChoice.pending || s.mediaChoice.url!==url) return false;
+        for (let i=-1;i<mediaQueue.length;i++) {
+            const request=i<0 ? mediaRequest : mediaQueue[i];
+            if (request?.operation==="seek" && request.node===node && request.url===url) return true;
+        }
+        return false;
+    }
     function clearMediaQueue() {
         mediaQueue.length=0;
     }
@@ -2692,14 +2703,24 @@
                 throw new TypeError("Expected media element");
             return s.mediaState.currentTime;
         }
+        get seeking() {
+            const s=state(this);
+            if ((s?.tag!=="video" && s?.tag!=="audio") || s.namespace)
+                throw new TypeError("Expected media element");
+            return seekingMedia(this);
+        }
         set currentTime(value) {
             const s=state(this), seconds=Number(value);
             if ((s?.tag!=="video" && s?.tag!=="audio") || s.namespace)
                 throw new TypeError("Expected media element");
             if (!Number.isFinite(seconds) || seconds<0 || seconds>86400)
                 throw new TypeError("Invalid media time");
+            const pending=seekingMedia(this);
             if (requestMedia(this,"seek",seconds)===null)
                 throw new DOMException("Media is not playing","InvalidStateError");
+            if (!pending && documentTasks.length<32) documentTasks.push(()=>{
+                if (seekingMedia(this)) invoke(dispatchMediaEvent,this,[new Event("seeking")]);
+            });
         }
         get src() { return mediaURL(this,"src"); }
         set src(value) { invoke(setAttribute,this,["src",tokenString(value)]); }
@@ -4799,7 +4820,7 @@
                     invoke(dispatchMediaEvent,node,[new Event("pause")]);
                 else {
                     invoke(dispatchMediaEvent,node,[new Event("timeupdate")]);
-                    invoke(dispatchMediaEvent,node,[new Event("seeked")]);
+                    if (!seekingMedia(node)) invoke(dispatchMediaEvent,node,[new Event("seeked")]);
                 }
             }
             if (request.operation==="play") {
@@ -4838,7 +4859,7 @@
                 }
             }
             invoke(dispatchMediaEvent,node,[new Event("timeupdate")]);
-            if (message.reason==="seek") invoke(dispatchMediaEvent,node,[new Event("seeked")]);
+            if (message.reason==="seek" && !seekingMedia(node)) invoke(dispatchMediaEvent,node,[new Event("seeked")]);
             if (message.reason==="end") invoke(dispatchMediaEvent,node,[new Event("ended")]);
             if (!message.active) s.mediaState.url="";
             return true;

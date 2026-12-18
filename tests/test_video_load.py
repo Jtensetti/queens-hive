@@ -19,6 +19,73 @@ class VideoLoad(unittest.TestCase):
             film.assert_not_called()
             asset.assert_not_called()
 
+    def test_script_seek_reports_progress_only_for_its_bound_player(self):
+        for kind,name in [("audio","tone.m4a"),("video","clip.mp4")]:
+            for accepted in (True,False):
+                element=f'<{kind} controls src="{name}"></{kind}>'
+                body=element*2+"""<button>Start</button><button>Check</button><script>
+                    const [other,player]=document.querySelectorAll("audio,video");
+                    const [start,check]=document.querySelectorAll("button");
+                    const events=[];
+                    const record=kind=>{
+                        events.push(kind+":"+player.seeking+":"+other.seeking);
+                        document.title=events.join("|");
+                    };
+                    start.onclick=()=>player.play().then(()=>{
+                        player.pause();
+                        player.currentTime=2;
+                        record("request");
+                    });
+                    player.onseeking=()=>record("seeking");
+                    player.onseeked=()=>record("seeked");
+                    check.onclick=()=>record("check");
+                </script>"""
+                with self.subTest(kind=kind,accepted=accepted), self.open(body) as session:
+                    start,check=[r["target"] for r in session.render()["runs"] if r["data"] in ("Start","Check")]
+                    play=session.click(start)["mediaAction"]
+                    def ack(i,paused,time,ok=True):
+                        return session.media_ack(dict(op="mediaAck",id=i,ok=ok,active=True,
+                                                      paused=paused,currentTime=time))
+                    page=ack(play["id"],False,.25)
+                    pending="request:true:false|seeking:true:false"
+                    self.assertEqual(page["title"],pending)
+                    pause=page["mediaAction"]
+                    self.assertEqual(pause["operation"],"pause")
+                    action=ack(pause["id"],True,.3)["mediaAction"]
+                    self.assertEqual((action["operation"],action["currentTime"]),("seek",2))
+                    self.assertEqual(ack(pause["id"],True,.3)["title"],pending)
+                    done=ack(action["id"],True,2 if accepted else .3,accepted)
+                    expected=pending+("|seeked:false:false" if accepted else "")
+                    self.assertEqual(done["title"],expected)
+                    self.assertEqual(session.click(check)["title"],expected+"|check:false:false")
+                    self.assertEqual(session.listener_errors,0)
+
+    def test_queued_seeks_settle_only_the_last_pending_position(self):
+        body="""<video controls src="clip.mp4"></video><button>Play</button><script>
+            const v=document.querySelector("video");
+            document.title="idle";
+            try {v.currentTime=1;} catch(e) {if (v.seeking!==false) throw 1;}
+            v.onseeking=()=>document.title+="|pending";
+            v.onseeked=()=>document.title+="|done:"+v.currentTime;
+            document.querySelector("button").onclick=()=>v.play().then(()=>{
+                v.currentTime=1;
+                v.currentTime=3;
+            });
+        </script>"""
+        with self.open(body) as session:
+            page=session.render()
+            self.assertEqual((page["title"],page["scriptErrors"]),("idle",0))
+            button,=[r["target"] for r in page["runs"] if r["data"]=="Play"]
+            def ack(action,time):
+                return session.media_ack(dict(op="mediaAck",id=action["id"],ok=True,active=True,
+                                              paused=False,currentTime=time))
+            first=ack(session.click(button)["mediaAction"],.5)
+            self.assertEqual((first["title"],first["mediaAction"]["currentTime"]),("idle|pending",1))
+            second=ack(first["mediaAction"],1)
+            self.assertEqual((second["title"],second["mediaAction"]["currentTime"]),("idle|pending",3))
+            self.assertEqual(ack(second["mediaAction"],3)["title"],"idle|pending|done:3")
+            self.assertEqual(session.listener_errors,0)
+
     def test_video_uses_only_the_clicked_control_and_observed_playback(self):
         html = """<video controls muted><source src="clip.mp4" type="video/mp4"></video>
         <button>Watch</button><script>
