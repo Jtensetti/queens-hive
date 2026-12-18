@@ -9,6 +9,7 @@ import sys
 import threading
 import time
 import unittest
+from unittest.mock import patch
 
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -46,6 +47,14 @@ class MediaHandler(BaseHTTPRequestHandler):
         self.end_headers()
 
     def do_GET(self):
+        if self.path == "/bursts":
+            self.send_media(PREFIX + FIRST + LAST)
+            self.wfile.write(PREFIX)
+            self.server.release.wait(2)
+            self.wfile.write(FIRST)
+            self.server.released_after_sink = self.server.second.wait(2)
+            self.wfile.write(LAST)
+            return
         if self.path == "/start":
             self.send_media(PREFIX + LAST)
             self.wfile.write(PREFIX)
@@ -153,6 +162,46 @@ class ProgressiveTransport(unittest.TestCase):
         self.assertTrue(self.server.released_after_sink)
         self.assertEqual(progress.getvalue(),struct.pack(">II",len(PREFIX)+len(LAST),len(PREFIX)))
         self.assertEqual(output.getvalue(),PREFIX+LAST)
+
+    def test_short_followup_reaches_player_while_tail_is_held(self):
+        server = self.server
+        server.second = threading.Event()
+        output = BytesIO()
+        flushed = []
+        class Progress(BytesIO):
+            def flush(self):
+                flushed.append(output.getvalue())
+                (server.release if len(flushed)==1 else server.second).set()
+        progress = Progress()
+        writer = MovieWriter(ENGINE,output,progress)
+        download(self.base,self.base+"/bursts","compatible",self.cert,stream=writer)
+        self.assertTrue(server.released_after_sink)
+        self.assertEqual(flushed,[PREFIX,PREFIX+FIRST])
+        self.assertEqual(output.getvalue(),PREFIX+BODY)
+        self.assertEqual(list(struct.iter_unpack(">II",progress.getvalue())),
+                         [(len(PREFIX+BODY),len(chunk)) for chunk in flushed])
+
+    def test_followups_coalesce_and_cannot_publish_after_shutdown(self):
+        size = len(PREFIX+BODY)
+        for finish in ("cancel","complete","broken pipe"):
+            with self.subTest(finish=finish), patch("media.threading.Timer") as timer:
+                writer = MovieWriter(ENGINE,BytesIO(),BytesIO())
+                writer(size,PREFIX)
+                for part in (b"a",b"b",b"c"):
+                    writer(size,part)
+                timer.assert_called_once()
+                _,callback,args = timer.call_args.args
+                if finish=="cancel":
+                    writer.stop()
+                    timer.return_value.cancel.assert_called_once()
+                elif finish=="complete":
+                    writer(size,BODY[3:])
+                else:
+                    with patch.object(writer.output,"flush",side_effect=OSError):
+                        callback(*args)
+                    self.assertRaises(OSError,writer.stop)
+                callback(*args)
+                self.assertEqual(writer.progress.getvalue(),struct.pack(">II",size,len(PREFIX)))
 
     def test_only_top_level_early_metadata_allows_progress(self):
         for box, early in [(MOOV,True),(b"\0\0\0\x08free"+MOOV,True),

@@ -5,6 +5,7 @@ import re
 import struct
 import subprocess
 import sys
+import threading
 import time
 from urllib.parse import urljoin, urlsplit
 
@@ -281,9 +282,33 @@ class MovieWriter:
         self.prefix = bytearray()
         self.written = self.announced = 0
         self.ready = None
+        self.lock = threading.Lock()
+        self.timer = self.error = None
+
+    def _publish(self, length):
+        self.output.flush()
+        self.progress.write(struct.pack(">II",length,self.written))
+        self.progress.flush()
+        self.announced = self.written
+
+    def _flush_pending(self, length):
+        with self.lock:
+            if self.timer and self.announced < self.written < length:
+                try:
+                    self._publish(length)
+                except OSError as exc:
+                    self.error = exc
+            self.timer = None
+
+    def stop(self):
+        with self.lock:
+            if self.timer:
+                self.timer.cancel()
+                self.timer = None
+            if self.error:
+                raise self.error
 
     def __call__(self, length, part):
-        self.written += len(part)
         if self.ready is None:
             self.prefix.extend(part[:256-len(self.prefix)])
             if len(self.prefix) == min(length,256):
@@ -293,12 +318,18 @@ class MovieWriter:
                     end = _command(self.engine,"mp4-start",dict(length=length,prefix=list(self.prefix)))
                     if type(end) is int and 0 < end < length:
                         self.ready = end
-        self.output.write(part)
-        if self.ready and self.ready <= self.written < length and self.written-self.announced >= 65536:
-            self.output.flush()
-            self.progress.write(struct.pack(">II",length,self.written))
-            self.progress.flush()
-            self.announced = self.written
+        with self.lock:
+            if self.error:
+                raise self.error
+            self.output.write(part)
+            self.written += len(part)
+            if self.ready and self.ready <= self.written < length:
+                if self.written-self.announced >= 65536:
+                    self._publish(length)
+                elif self.announced and not self.timer:
+                    # A short burst can complete a fragment before the next 64 KiB.
+                    self.timer = threading.Timer(0.1,self._flush_pending,(length,))
+                    self.timer.start()
 
 
 def download(address, url, mode, cafile=None, *, stream=None, audio=False):
@@ -306,8 +337,12 @@ def download(address, url, mode, cafile=None, *, stream=None, audio=False):
     if origin(url)!=site:
         raise ValueError("Video origin mismatch")
     media_type = "audio/mp4" if audio else "video/mp4"
-    reply = fetch(url,mode,cafile,within=site,media_types=(media_type,),
-                  max_bytes=MAX_VIDEO,deadline=time.monotonic()+35,_body_sink=stream)
+    try:
+        reply = fetch(url,mode,cafile,within=site,media_types=(media_type,),
+                      max_bytes=MAX_VIDEO,deadline=time.monotonic()+35,_body_sink=stream)
+    finally:
+        if stream is not None:
+            stream.stop()
     if stream is not None and stream.written:
         return b""
     data = reply.body
