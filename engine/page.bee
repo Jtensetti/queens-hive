@@ -64,8 +64,23 @@ fn valid_declaration(d: Text) -> Bool =
     if key == "aspect-ratio" then valid_ratio(d)
     else key != "visibility" or quiet(strip(cut_text(d, ":")[1] ?? "")) in ["visible","hidden","collapse","initial","inherit","unset"]
 
+fn simple_gap(s: Text) -> Bool =
+    let px = cut_text(s,"px")
+    s in ["0","normal"] or (tally(px) == 2 and finishes_with(s,"px") and ratio_number(px[0] ?? ""))
+
+fn expand_gap(d: Text) -> Text =
+    if prop_name(d) != "gap" then d
+    else
+        let fields = cut_text(d, ":")
+        in let parts = layout.words(quiet(fields[1] ?? ""))
+        in let rows = parts[0] ?? ""
+        in if tally(fields) == 2 and tally(parts) in [1,2] and not (false in [simple_gap(p) for p in parts])
+           then "row-gap:" + rows + ";column-gap:" + (parts[1] ?? rows) else d
+
 fn declarations(src: Text) -> Dict[Text, Text] =
-    {prop_name(d): prop_value(prop_name(d),strip(cut_text(d, ":")[1] ?? "")) for d in cut_text(src, ";") where has_text(d, ":") and valid_declaration(d)}
+    let pairs = cut_text(src, ";")
+    let fields = if has_text(quiet(src),"gap") then cut_text(stitch([expand_gap(d) for d in pairs], ";"), ";") else pairs
+    {prop_name(d): prop_value(prop_name(d),strip(cut_text(d, ":")[1] ?? "")) for d in fields where has_text(d, ":") and valid_declaration(d)}
 
 fn selector_parts(s: Text) -> List[Text] = layout.words(swap_text(swap_text(s, "#", " #"), ".", " ."))
 

@@ -8,6 +8,7 @@ PROPERTIES = set("""display visibility clip-path position grid-template-columns 
 grid-row-gap flex-direction flex-wrap flex flex-grow font-family font-weight font-style font-size
 white-space text-align text-decoration text-decoration-line list-style list-style-type color
 background background-color padding margin margin-top width height aspect-ratio""".split())
+GAPS = {"gap", "row-gap", "column-gap", "grid-gap", "grid-row-gap", "grid-column-gap"}
 NUM = r"(?:\d{1,5}(?:\.\d{1,4})?|\.\d{1,4})"
 LENGTH = re.compile(rf"({NUM})(px|rem|em)")
 FONT_LENGTH = re.compile(rf"({NUM})(px|rem|vw)",re.ASCII)
@@ -426,6 +427,9 @@ def properties(text, variables, width, resolved=None, paint=None):
                 n = max(1,min(12,int(width/(size+16))))
                 val = f"repeat({n},1fr)"
         if val and not any(ch in val for ch in "{};"):
+            # Bee expands the shorthand in source order after admission.
+            if key in GAPS:
+                result.pop(key, None)
             result[key] = val
     return result
 
@@ -1053,6 +1057,9 @@ def prepare(css, nodes, width, palette=None, margins=None, columns=None, *, root
                 if old and previous != index:
                     if sel not in positions:
                         positions[sel] = dict.fromkeys(old,previous)
+                    for key in incoming.keys() & GAPS:
+                        old.pop(key, None)
+                        positions[sel].pop(key, None)
                     positions[sel].update(dict.fromkeys(incoming,index))
                 old.update(incoming)
                 merged[sel] = index,old

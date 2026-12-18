@@ -5,6 +5,31 @@ from test_solid_colors import sheet
 
 
 class RepeatedSelectors(unittest.TestCase):
+    def test_repeated_gap_keeps_its_last_position(self):
+        for css in ("nav{gap:4px;column-gap:2px;gap:12px}",
+                    "nav{gap:4px}nav{column-gap:2px;gap:12px}nav{color:blue}",
+                    "nav{grid-column-gap:4px;gap:12px 8px;grid-column-gap:12px}",
+                    "nav{row-gap:12px;column-gap:12px;gap:invalid}"):
+            with self.subTest(css=css):
+                page = f'<style>{css}</style><nav style="display:flex"><b>A</b><b>B</b></nav>'
+                track = next(r["tracks"][0] for r in render(page) if r["data"] == "B")
+                self.assertEqual((track["rowgap"], track["gap"]), ("12px", "12px"))
+
+    def test_grid_and_flex_gaps_cascade_per_axis(self):
+        markup = """<style>
+            .cards {display:grid;grid-template-columns:repeat(3,1fr);column-gap:0px;row-gap:0px}
+            @media (min-width:800px){main.cards{gap:16px 32px}}
+            nav {display:flex;column-gap:0px;row-gap:6px}
+            #tools {grid-row-gap:4px}
+            </style><main class="cards"><a href="/1">A</a><a href="/2">B</a></main>
+            <nav id="tools" style="grid-gap:12px;column-gap:8px"><a href="/3">C</a><a href="/4">D</a></nav>"""
+        for width, card in ((390, ("0px", "0px")), (1280, ("16px", "32px"))):
+            with self.subTest(width=width):
+                links = [r for r in render(markup, width) if r["kind"] == "text" and r["href"]]
+                self.assertEqual([r["href"] for r in links], ["/1", "/2", "/3", "/4"])
+                self.assertEqual([(t["rowgap"], t["gap"]) for r in links for t in r["tracks"]],
+                                 [card, card, ("12px", "8px"), ("12px", "8px")])
+
     def test_equal_specificity_preserves_each_property(self):
         rows = render("""<style>.a{color:red;font-size:17px}
             .b{color:blue;font-size:19px;font-style:italic}
