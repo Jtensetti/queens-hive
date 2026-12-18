@@ -210,6 +210,14 @@ final class Probe {
               layer.player?.currentItem === item, layer.player?.timeControlStatus == .playing else {
             fail("No continued playback after the second write at \(next)/\(movie.count) bytes")
         }
+        // The five-second checkpoint is past the player's 2.8 s idle timeout.
+        guard let move = NSEvent.mouseEvent(with:.mouseMoved,
+              location:NSPoint(x:surface.bounds.midX,y:surface.bounds.midY),modifierFlags:[],
+              timestamp:ProcessInfo.processInfo.systemUptime,windowNumber:panel.windowNumber,
+              context:nil,eventNumber:0,clickCount:0,pressure:0) else { fail("Missing local pointer event") }
+        panel.sendEvent(move)
+        guard descendants(surface).contains(where:{ $0.toolTip == "Pausa" && !$0.isHiddenOrHasHiddenAncestor })
+            else { fail("Local controls did not reappear after pointer movement") }
         try await verifyMotion("local-progressive-next")
         print("PASS local progressive second write, \(next)/\(movie.count) bytes at \(item.currentTime().seconds)s")
         try output.write(contentsOf:movie.dropFirst(next))
