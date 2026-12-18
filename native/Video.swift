@@ -526,8 +526,8 @@ final class VideoPlayerController: NSObject, NSWindowDelegate {
         speed.isHidden = false
         icon(expand, "arrow.down.right.and.arrow.up.left", "Lämna helskärm")
         panel.contentView = surface
-        panel.setFrame(screen.frame, display: false)
         source.addChildWindow(panel, ordered: .above)
+        panel.setFrame(screen.frame, display: false)
         panel.makeKeyAndOrderFront(nil)
         panel.makeFirstResponder(surface)
         reveal()
