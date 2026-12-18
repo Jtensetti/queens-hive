@@ -51,6 +51,12 @@ class FlexColumns(unittest.TestCase):
         self.assertEqual([(t["rowgap"], t["gap"]) for t in tracks(css, body)],
                          [("16px","32px"), ("24px","48px"), ("0","0")])
 
+    def test_divided_gaps_follow_each_containers_own_length(self):
+        css = """:root{--space:2rem} nav{display:flex;column-gap:calc(var(--space) / 2)}
+            .compact{--space:12px}"""
+        body = '<nav><b>A</b><b>B</b></nav><nav class="compact"><b>C</b><b>D</b></nav>'
+        self.assertEqual([t["gap"] for t in tracks(css,body)], ["16px","16px","6px","6px"])
+
     def test_scoped_gaps_admit_only_supported_lengths(self):
         css = """:root{--space:8px} main{display:flex;gap:var(--space)}
             .a{--space:-2px} .b{--space:1rem 2rem 3rem} .c{--space:url(/ignored)}

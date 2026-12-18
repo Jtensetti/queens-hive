@@ -43,14 +43,17 @@ class InlineLayout(unittest.TestCase):
                 ("calc( 8*.25rem ) calc(.125rem * 6)", "32px 12px"),
                 ("calc(2.5 * 3px)", "7.5px"),
                 ("calc(.1rem * 10)", "16px"),
+                ("calc( 1rem / 2 ) calc(48px/1.5)", "8px 32px"),
+                ("calc(15px/2) calc(.25rem * 3)", "7.5px 12px"),
             ):
                 with self.subTest(width=width, value=value):
                     page = (f"<style>main{{display:grid;gap:{value}}}</style><main>{cards}</main>"
                             f'<nav style="display:flex;gap:{value}">{cards}</nav>')
                     self.assertEqual(render(page, width), render(page.replace(value, expected), width))
 
-    def test_scaled_gaps_keep_the_prior_spacing_on_invalid_products(self):
-        for bad in ("1px*2px", "4*8", "1px*2*3", "1px*1e999", "4 px*8", "1rem*2)"):
+    def test_scaled_gaps_keep_the_prior_spacing_on_unsupported_expressions(self):
+        for bad in ("1px*2px", "4*8", "1px*2*3", "1px*1e999", "4 px*8", "1rem*2)",
+                    "2/1rem", "8px/4px", "4rem/0", "16px/2/2", "8px/2*3"):
             with self.subTest(bad=bad):
                 page = f'<nav style="display:flex;gap:7px;gap:calc({bad})"><b>A</b><b>B</b></nav>'
                 t = next(r["tracks"][0] for r in render(page) if r["data"] == "B")

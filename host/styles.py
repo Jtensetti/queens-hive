@@ -649,7 +649,7 @@ def _scoped_gap(key,value):
     if not 1<=len(parts)<=(2 if key in ("gap","grid-gap") else 1):
         return "0"
     if not all(p in ("normal","0") or re.fullmatch(rf"{NUM}(?:px|rem)",p,re.ASCII)
-               or (len(p)<=80 and "*" in p and _BOX_MATH.fullmatch(p)) for p in parts):
+               or (len(p)<=80 and ("*" in p or "/" in p) and _BOX_MATH.fullmatch(p)) for p in parts):
         return "0"
     return value if "calc(" in value else _track_lengths(value)
 

@@ -71,7 +71,8 @@ fn simple_gap(s: Text) -> Bool =
     s in ["0","normal"] or (begins_with(s,"-qh-gap-") and s in doc.palette) or (tally(px) == 2 and finishes_with(s,"px") and ratio_number(px[0] ?? ""))
 
 fn scaled_gap(value: Text) -> Text =
-    let terms = cut_text(cut_text(value,"calc(")[1] ?? "", "*")
+    let op = if has_text(value,"/") then "/" else "*"
+    let terms = cut_text(cut_text(value,"calc(")[1] ?? "", op)
     let a = terms[0] ?? ""
     let b = cut_text(terms[1] ?? "",")")[0] ?? ""
     let first = finishes_with(a,"px") or finishes_with(a,"rem")
@@ -79,10 +80,12 @@ fn scaled_gap(value: Text) -> Text =
     let scale = if first then b else a
     let unit = if finishes_with(length,"rem") then "rem" else "px"
     let n = cut_text(length,unit)[0] ?? ""
-    if value != "calc(" + a + "*" + b + ")" or length != n + unit or has_text(n + scale,"e")
-       or not ratio_number(n) or not ratio_number(scale) then value
+    if value != "calc(" + a + op + b + ")" or length != n + unit or has_text(n + scale,"e")
+       or not ratio_number(n) or not ratio_number(scale)
+       or (op == "/" and (not first or as_decimal(scale) == 0)) then value
     else
-        let px = as_decimal(n) * as_decimal(scale) * (if unit == "rem" then 16 else 1)
+        let scaled = if op == "/" then as_decimal(n) / as_decimal(scale) else as_decimal(n) * as_decimal(scale)
+        in let px = scaled * (if unit == "rem" then 16 else 1)
         in if px > 1000000 then value
            else (if px == round_to_even(px) then spell_value(round_to_even(px)) else spell_value(px)) + "px"
 
@@ -100,7 +103,8 @@ fn gap_parts(value: Text) -> List[Text] =
     let tokens = if not has_text(value,"calc(") then words
         else
             let tight = swap_text(swap_text(stitch(words," "),"( ","(")," )",")")
-            in layout.words(swap_text(swap_text(tight," *","*"),"* ","*"))
+            in let products = swap_text(swap_text(tight," *","*"),"* ","*")
+            in layout.words(swap_text(swap_text(products," /","/"),"/ ","/"))
     [gap_length(p) for p in tokens]
 
 fn expand_gap(d: Text) -> Text =
