@@ -292,6 +292,8 @@
         if (s.type === 1 && owner===document && (on || wasConnected)) {
             if (on) byId.set(s.id,node); else byId.delete(s.id);
             indexId(node,s.attrs.id,on);
+            if (on && initializing && (s.tag==="video" || s.tag==="audio") && !s.namespace && s.attrs.src)
+                selectMedia(node);
             if (on && s.tag==="source" && !s.namespace) {
                 const parent=state(s.parent);
                 if ((parent?.tag==="video" || parent?.tag==="audio") && !parent.namespace &&

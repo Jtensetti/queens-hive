@@ -526,3 +526,19 @@ class VideoLoad(unittest.TestCase):
             self.assertEqual((page["title"],page["scriptErrors"],session.listener_errors),
                              ("waiting|error|error",0,0))
             self.assertNotIn("mediaAction",page)
+
+    def test_parser_src_announces_the_same_selection_as_a_child_without_a_request(self):
+        for tag, clip in (("video","clip.mp4"), ("audio","speech.m4a")):
+            for src, child in ((f'src="{clip}"', '<source src="ignored.mp4">'),
+                               ("", f'<source src="{clip}">')):
+                html=f"""<{tag} controls {src}>{child}</{tag}><script>
+                    const m=document.querySelector("{tag}");
+                    document.title="pending"+m.currentSrc;
+                    m.onloadstart=()=>document.title+="|"+m.currentSrc+"|"+m.paused;
+                    </script>"""
+                for policies in ((), ("media-src 'none'",)):
+                    with self.subTest(tag=tag,src=src,policies=policies), self.open(html,policies) as session:
+                        page=session.render()
+                        expected="pending" if policies else "pending|"+BASE+clip+"|true"
+                        self.assertEqual((page["title"],page["scriptErrors"],session.listener_errors),(expected,0,0))
+                        self.assertNotIn("mediaAction",page)
