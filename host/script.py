@@ -299,61 +299,6 @@ def _without_map_line(source):
 
 
 _ASCII_ESCAPE = re.compile(r"(?<!\\)\\u00([2-6][0-9a-fA-F]|7[0-9a-eA-E])")
-_IIFE_JSON_START = re.compile(r"\)[ \t\r\n]*\([ \t\r\n]*(?=[{\[])")
-
-
-def _iife_json_argument_probe(source, engine=None):
-    """Describe one strict JSON argument without changing compiler input."""
-    if _initializer_prefix_form(source)!="parenthesized-function":
-        return "not-iife",0
-    if len(source)>MAX_SCRIPT_BYTES or source.count(r"\u00")>32768 or source.count(",")>32768:
-        return "scan-limit",0
-    starts = list(_IIFE_JSON_START.finditer(source))
-    if not starts or len(starts)>64:
-        return ("not-single-json" if not starts else "scan-limit"),0
-
-    def values(pairs):
-        keys = {key for key,_ in pairs}
-        if "__proto__" in keys or len(keys)!=len(pairs):
-            raise ValueError("Ambiguous object")
-        return [value for _,value in pairs]
-
-    def reject(_):
-        raise ValueError("Non-JSON constant")
-
-    decoder = json.JSONDecoder(object_pairs_hook=values,parse_constant=reject)
-    candidates = []
-    for match in starts:
-        start = match.end()
-        try:
-            value,end = decoder.raw_decode(source,start)
-        except (ValueError,RecursionError):
-            continue
-        if re.fullmatch(r"[ \t\r\n]*\)[ \t\r\n]*;?[ \t\r\n]*",source[end:]) is None:
-            continue
-        stack = [(value,0)]
-        deep = False
-        while stack:
-            item,depth = stack.pop()
-            if depth>32:
-                deep = True
-                break
-            if isinstance(item,list):
-                stack.extend((child,depth+1) for child in item if isinstance(child,list))
-        if deep:
-            return "depth",0
-        candidates.append((start,end))
-    if len(candidates)!=1:
-        return ("ambiguous" if len(candidates)>1 else "not-single-json"),0
-
-    start,end = candidates[0]
-    # Replace private data with one literal before asking the existing isolated,
-    # parse-only helper to validate the entire call expression.
-    parsed = _scan_imports(source[:start]+"null"+source[end:],monotonic()+1.0,engine)
-    if parsed != []:
-        return "parse-failed",0
-    safe = sum(chr(int(match[1],16)) not in '"\\<>' for match in _ASCII_ESCAPE.finditer(source,start,end))
-    return ("eligible" if safe else "no-safe-escape"),safe
 
 
 def _initializer_input(source):
@@ -775,16 +720,13 @@ def scripts(tree, address, mode, cafile, jar=None, *, policy=None, observations=
     admitted_modules = {}
     freeze_aliases = False
     initializers = []
-    largest_initializer_source = None
 
     def reconsider(node, text, length):
-        nonlocal largest_initializer_source
         compiled, attempt = inspect_initializer(
             text, execution_metadata[node]["candidate"], length)
         largest = plan.largest_initializer_attempt
         if largest is None or length > largest["bytes"]:
             plan.largest_initializer_attempt = attempt
-            largest_initializer_source = text
         return compiled
 
     def inspect_initializer(text, candidate, length):
@@ -897,15 +839,6 @@ def scripts(tree, address, mode, cafile, jar=None, *, policy=None, observations=
             if inline and not retained:
                 initializers.append((len(immediate),size))
             (deferred if defer_run else immediate).append((kind, source, ref))
-    attempt = plan.largest_initializer_attempt
-    if (largest_initializer_source is not None and attempt is not None
-            and attempt.get("outcome")=="not-var"
-            and attempt.get("prefix_form")=="parenthesized-function"
-            and attempt.get("u00",0)):
-        outcome,safe = _iife_json_argument_probe(largest_initializer_source,engine)
-        attempt["iife_outcome"] = outcome
-        attempt["iife_safe_escapes"] = safe
-    largest_initializer_source = None
     bindings = {}
     retained_bytes = 0
     registered_bytes = 0
