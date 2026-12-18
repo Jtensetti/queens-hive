@@ -185,16 +185,34 @@ final class Probe {
               stream.completedFile == nil else {
             fail("No progressive picture, bytes \(count)/\(movie.count), item \(item.status.rawValue), time \(item.currentTime().seconds), waiting \(layer.player?.reasonForWaitingToPlay?.rawValue ?? "none")")
         }
-        if #available(macOS 14.4, *) {
+        @MainActor func verifyMotion(_ name: String) async throws {
+            guard #available(macOS 14.4, *) else { return }
             guard let png = try await movingPNG(panel,surface:surface,layer:layer,item:item,authorized:{
                 panel.parent === window && self.localTransport.window === panel && stream.completedFile == nil
             }) else { fail("No visible motion with the tail withheld") }
-            savePNG(png,"local-progressive-player")
+            savePNG(png,name)
         }
+        try await verifyMotion("local-progressive-player")
         let output = try FileHandle(forWritingTo:file)
         let offset = try output.seekToEnd()
         guard offset == UInt64(count) else { fail("Unexpected file growth") }
-        try output.write(contentsOf:movie.dropFirst(count))
+        let next = movie.count * 7 / 8
+        let firstTime = item.currentTime().seconds
+        try output.write(contentsOf:movie[count..<next])
+        stream.advance(to:next)
+        // The local fixture runs for eight seconds. Leave the last eighth on hold.
+        let deadline = Date().addingTimeInterval(10)
+        while Date() < deadline && item.currentTime().seconds < 5 {
+            try await Task.sleep(nanoseconds:50_000_000)
+        }
+        guard stream.completedFile == nil, item.currentTime().seconds >= 5,
+              item.currentTime().seconds > firstTime, layer.isReadyForDisplay,
+              layer.player?.currentItem === item, layer.player?.timeControlStatus == .playing else {
+            fail("No continued playback after the second write at \(next)/\(movie.count) bytes")
+        }
+        try await verifyMotion("local-progressive-next")
+        print("PASS local progressive second write, \(next)/\(movie.count) bytes at \(item.currentTime().seconds)s")
+        try output.write(contentsOf:movie.dropFirst(next))
         try output.close()
         stream.finish(success:true)
         guard localTransport.completedFile(for:item) == file else { fail("Incomplete local movie") }
