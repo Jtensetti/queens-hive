@@ -3760,6 +3760,19 @@
         get redirected() { return responseState.get(this).redirected; }
         get headers() { return responseState.get(this).headers; }
         get bodyUsed() { return responseState.get(this).used; }
+        clone() {
+            const state=weakGet(responseState,this);
+            if (!state || state.used) throw new TypeError("Response body already read");
+            const copy=new Response(state.body,{status:state.status});
+            const target=weakGet(responseState,copy);
+            // Binary replies may exceed the text budget even when the bytes fit.
+            if (state.body===null) target.body=null;
+            target.body64=state.body64;
+            target.url=state.url;
+            target.redirected=state.redirected;
+            target.headers=new ResponseHeaders(weakGet(responseHeaderState,state.headers));
+            return copy;
+        }
         async text() { return consumeResponse(this,false); }
         async arrayBuffer() { return consumeResponse(this,true); }
         async json() { return JSON.parse(await this.text()); }

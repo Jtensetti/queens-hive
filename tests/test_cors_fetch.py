@@ -138,9 +138,17 @@ class Document(BaseHTTPRequestHandler):
                 const url=API+"/api/segment", p=document.querySelector("p");
                 try {
                     const r=await fetch(url);
+                    const mirror=r.clone();
+                    if(mirror.headers===r.headers || mirror.headers.get("content-type")!=="video/mp4" ||
+                       mirror.headers.has("set-cookie") || mirror.url!==url || mirror.status!==200 ||
+                       mirror.redirected!==false || mirror.bodyUsed || r.bodyUsed) throw new Error();
                     const pending=r.arrayBuffer(), used=r.bodyUsed;
+                    try { r.clone(); throw new Error() } catch(e) { if(!(e instanceof TypeError)) throw e }
+                    if(mirror.bodyUsed) throw new Error();
+                    const mirrored=await mirror.arrayBuffer();
                     const second=await r.text().then(()=>false,e=>e instanceof TypeError);
                     const data=await pending;
+                    if(!mirror.bodyUsed || new Uint8Array(mirrored).toHex()!==new Uint8Array(data).toHex()) throw new Error();
                     const copy=await new Response(data).arrayBuffer();
                     if(new Uint8Array(copy).toHex()!==new Uint8Array(data).toHex()) throw new Error();
                     const request=new XMLHttpRequest();
@@ -167,7 +175,9 @@ class Document(BaseHTTPRequestHandler):
                 try {
                     const data=new Uint8Array(await (await fetch(url)).arrayBuffer());
                     const r=await fetch(url);
+                    const mirror=r.clone();
                     const denied=await r.text().then(()=>false,e=>e instanceof TypeError);
+                    if(!await mirror.text().then(()=>false,e=>e instanceof TypeError)) throw new Error();
                     p.textContent=[data.length,data[0],data.at(-1),denied,r.bodyUsed,
                         await xhr("arraybuffer"),await xhr("text")].join("/");
                 } catch(e) { p.textContent="failed" }
@@ -178,7 +188,11 @@ class Document(BaseHTTPRequestHandler):
                 const response=new Response(bytes.subarray(1,4));
                 const view=new Response(new DataView(bytes.buffer,1,3));
                 const whole=new Response(bytes.buffer);
+                const twin=view.clone();
                 bytes.fill(1);
+                new Uint8Array(await twin.arrayBuffer()).fill(0);
+                try { Response.prototype.clone.call({}); throw new Error() }
+                catch(e) { if(!(e instanceof TypeError)) throw e }
                 const text=await new Response(Uint8Array.of(239,187,191,195,165,226,130,65)).text();
                 const decoded=await response.text();
                 const hex=async r=>new Uint8Array(await r.arrayBuffer()).toHex();
