@@ -850,13 +850,20 @@ final class VideoPlayerController: NSObject, NSWindowDelegate {
         }
         else {
             if finished {
-                let accepted = seek(0,notify:false,scripted:true) { [weak self] ok,current in
-                    guard let self, ok else { return }
-                    self.nativePlayBaseline = self.scriptedStateObserver == nil ? nil : current
-                    self.player.rate = self.speeds[self.speedIndex].rate
-                    self.updatePlayControl(playing:true,notify:true)
+                let accepted = seek(0,notify:false,scripted:true) { [weak self] ok,_ in
+                    guard let self, !ok else { return }
+                    self.nativePlayBaseline = nil
+                    self.player.pause()
+                    self.finished = true
+                    self.timeline.doubleValue = self.timeline.maxValue
+                    self.updatePlayControl(playing:false,notify:true)
+                    self.updateClock()
                 }
-                if !accepted { nativePlayBaseline = nil }
+                if accepted {
+                    nativePlayBaseline = scriptedStateObserver == nil ? nil : 0
+                    player.rate = speeds[speedIndex].rate
+                    updatePlayControl(playing:true,notify:true)
+                } else { nativePlayBaseline = nil }
                 return
             }
             let current = player.currentTime().seconds
