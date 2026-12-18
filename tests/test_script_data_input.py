@@ -124,6 +124,9 @@ class ScriptDataInput(unittest.TestCase):
     def test_complete_json_call_uses_safe_escapes_without_changing_the_call(self):
         source = r'bootstrap.load({"query":"a\u0026b","literal":"\\u0026"});'
         compact = source.replace(r"\u0026","&",1)
+        # A fitting script keeps its exact compiler input; recovery is only
+        # attempted after the unchanged document budget rejects the source.
+        self.assertEqual(self.plan(source,len(source.encode())),[("s","0;"),("s",source)])
         self.assertEqual(self.plan(source,len(source)-2),[("s","0;"),("s",compact)])
         spaced = source.replace("bootstrap.load(","bootstrap . load ( ")
         self.assertEqual(self.plan(spaced,len(spaced)-2),
