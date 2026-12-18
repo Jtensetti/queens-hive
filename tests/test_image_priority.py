@@ -57,6 +57,33 @@ class ImagePriority(unittest.TestCase):
                     self.assertEqual([r["href"] for r in page["runs"]],[ROOT+f"watch/{i}" for i in range(7)])
                     self.assertEqual(load.call_count,7)
 
+    def test_returned_thumbnail_survives_title_insertion_but_not_retargeting(self):
+        cards = "".join(f'<a href="/watch/{i}"><img src="{i}.png"></a>' for i in range(7))
+        html = cards + """<button>Update</button><script>
+            let first=true;
+            document.querySelector("button").onclick=()=>{
+                if (first) document.title="Updated";
+                else document.querySelectorAll("a")[6].href="/other";
+                first=false;
+            };
+        </script>"""
+        doc = Reply(html,ROOT,"text/html","","","")
+        def image(url,*args,**kwargs):
+            return Reply(b"x"*(2*1024*1024),url,"image/png","","","")
+        with patch("browser.fetch",return_value=doc), patch("assets.fetch",side_effect=image) as load, \
+                closing(Session(ROOT,"compatible",ENGINE,width=390)) as s:
+            slot, = [i for i,r in enumerate(s.render()["runs"]) if r["href"]==ROOT+"watch/6"]
+            initial = s.render(image_focus=[slot])
+            target, = [r["target"] for r in initial["runs"] if r["data"]=="Update"]
+            self.assertEqual(initial["runs"][slot]["image"],"6.png")
+            changed = s.click(target,pointer=True)
+            self.assertEqual(changed["title"],"Updated")
+            self.assertEqual(changed["runs"][slot]["image"],"6.png")
+            replaced = s.click(target,pointer=True)
+            self.assertEqual(replaced["runs"][slot]["href"],ROOT+"other")
+            self.assertFalse(replaced["runs"][slot]["image"])
+            self.assertEqual(load.call_count,7)
+
     def test_first_visible_card_wins_under_frame_pressure(self):
         html = "".join(f'<a href="/watch/{i}"><img src="{i}.png"></a>' for i in range(7))
         page,urls = self.load(html,payload=b"x"*(2*1024*1024),focus=[6,5,4,3,2,1])

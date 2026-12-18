@@ -1839,7 +1839,7 @@ class Session:
             key = r.get("image")
             if (r["kind"]=="image" and not r.get("visual") and key in refs
                     and r.get("href","").startswith("https://")):
-                return (r["node"],r["href"],refs[key])
+                return (tree.dom[r["node"]][0],r["href"],refs[key])
         if image_focus is not None:
             self._image_view = ()
             if (isinstance(image_focus,list) and 1 <= len(image_focus) <= IMAGE_LIMIT
