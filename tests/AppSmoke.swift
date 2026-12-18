@@ -1767,6 +1767,10 @@ final class Probe {
                 root.cacheDisplay(in:root.bounds,to:rep)
                 try? rep.representation(using:.png,properties:[:])?.write(to:URL(fileURLWithPath:".build/search-results.png"))
             }
+            if let styles = page.styleResources {
+                print("Top-level styles step \(step) initial/ready/admitted/loaded/failed:",styles.initial,
+                      styles.ready,styles.admitted,styles.loaded,styles.failed)
+            }
             let link = resultLink(query,on:page,canvas:canvas,text:text)
             if step == 20 { capture(root,"second-results") }
             if step == 17 {
@@ -1786,6 +1790,10 @@ final class Probe {
             guard page.httpStatus == 200, page.address == expectedHit, page.title.localizedCaseInsensitiveContains(query),
                   text.localizedCaseInsensitiveContains(query) else {
                 fail("Click did not open the expected \(query) article with matching title and content")
+            }
+            if let styles = page.styleResources {
+                print("Top-level styles step \(step) initial/ready/admitted/loaded/failed:",styles.initial,
+                      styles.ready,styles.admitted,styles.loaded,styles.failed)
             }
             capture(canvas.window?.contentView,step == 18 ? "first-article" : "second-article")
             if step == 21 {
