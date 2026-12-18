@@ -423,7 +423,8 @@ def properties(text, variables, width, resolved=None, paint=None):
             val = f"{number:.4f}".rstrip("0").rstrip(".") + ("!" if margin_important else "")
         if key=="font-size":
             val = font_size(val,width)
-        if key in ("gap","column-gap","row-gap","grid-template-columns"):
+        # Do not round a fractional rem before Bee multiplies it.
+        if key=="grid-template-columns" or (key in ("gap","column-gap","row-gap") and "calc(" not in val.lower()):
             val = _track_lengths(val)
         if key=="grid-template-columns" and (m := AUTO.fullmatch("".join(val.split()))):
             size = pixels(m[2])
@@ -643,12 +644,14 @@ def _top_offsets(rules, nodes):
 
 
 def _scoped_gap(key,value):
-    parts = value.lower().split()
+    value = " ".join(value.lower().split())
+    parts = _box_words(value)
     if not 1<=len(parts)<=(2 if key in ("gap","grid-gap") else 1):
         return "0"
-    if not all(p in ("normal","0") or re.fullmatch(rf"{NUM}(?:px|rem)",p,re.ASCII) for p in parts):
+    if not all(p in ("normal","0") or re.fullmatch(rf"{NUM}(?:px|rem)",p,re.ASCII)
+               or (len(p)<=80 and "*" in p and _BOX_MATH.fullmatch(p)) for p in parts):
         return "0"
-    return _track_lengths(" ".join(parts))
+    return value if "calc(" in value else _track_lengths(value)
 
 
 def _local_values(rules, nodes, root, palette, selectors):

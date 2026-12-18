@@ -70,20 +70,45 @@ fn simple_gap(s: Text) -> Bool =
     let px = cut_text(s,"px")
     s in ["0","normal"] or (begins_with(s,"-qh-gap-") and s in doc.palette) or (tally(px) == 2 and finishes_with(s,"px") and ratio_number(px[0] ?? ""))
 
+fn scaled_gap(value: Text) -> Text =
+    let terms = cut_text(cut_text(value,"calc(")[1] ?? "", "*")
+    let a = terms[0] ?? ""
+    let b = cut_text(terms[1] ?? "",")")[0] ?? ""
+    let first = finishes_with(a,"px") or finishes_with(a,"rem")
+    let length = if first then a else b
+    let scale = if first then b else a
+    let unit = if finishes_with(length,"rem") then "rem" else "px"
+    let n = cut_text(length,unit)[0] ?? ""
+    if value != "calc(" + a + "*" + b + ")" or length != n + unit or has_text(n + scale,"e")
+       or not ratio_number(n) or not ratio_number(scale) then value
+    else
+        let px = as_decimal(n) * as_decimal(scale) * (if unit == "rem" then 16 else 1)
+        in if px > 1000000 then value
+           else (if px == round_to_even(px) then spell_value(round_to_even(px)) else spell_value(px)) + "px"
+
 fn gap_length(value: Text) -> Text =
-    if not finishes_with(value,"rem") then value
+    if begins_with(value,"calc(") and tally(value) <= 80 then scaled_gap(value)
+    else if not finishes_with(value,"rem") then value
     else
         let parts = cut_text(value,"rem")
         in let n = parts[0] ?? ""
         in if tally(parts) == 2 and tally(n) <= 32 and not has_text(n,"e") and ratio_number(n)
            then spell_value(round_to_even(as_decimal(n) * 16)) + "px" else value
 
+fn gap_parts(value: Text) -> List[Text] =
+    let words = layout.words(value)
+    let tokens = if not has_text(value,"calc(") then words
+        else
+            let tight = swap_text(swap_text(stitch(words," "),"( ","(")," )",")")
+            in layout.words(swap_text(swap_text(tight," *","*"),"* ","*"))
+    [gap_length(p) for p in tokens]
+
 fn expand_gap(d: Text) -> Text =
     let key = prop_name(d)
     if not (key in ["gap","row-gap","column-gap"]) then d
     else
         let fields = cut_text(d, ":")
-        in let parts = [gap_length(p) for p in layout.words(quiet(fields[1] ?? ""))]
+        in let parts = gap_parts(quiet(fields[1] ?? ""))
         in let rows = parts[0] ?? "0"
         in if tally(fields) != 2 or not (tally(parts) in [1,2]) or false in [simple_gap(p) for p in parts] then d
            else if key == "gap" then "row-gap:" + rows + ";column-gap:" + (parts[1] ?? rows)
@@ -302,8 +327,8 @@ let first_node = doc.nodes[0] ?? plain
 fn track_gap(e: Element, value: Text, axis: Int) -> Text =
     if not has_palette or not begins_with(value,"-qh-gap-") then value
     else
-        let parts = layout.words(palette_entry(e,doc.palette[value] ?? {}))
-        in parts[axis] ?? (parts[0] ?? "0")
+        let parts = gap_parts(palette_entry(e,doc.palette[value] ?? {}))
+        in if false in [simple_gap(p) for p in parts] then "0" else parts[axis] ?? (parts[0] ?? "0")
 
 fn make_tracks(e: Element, pos: Int) -> Tracks =
     let parent = styles[pos] ?? empty

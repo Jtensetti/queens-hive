@@ -43,6 +43,14 @@ class FlexColumns(unittest.TestCase):
                 self.assertEqual([(t["rowgap"],t["gap"]) for t in cells],
                                  [(vertical,horizontal)]*2+[("6px",horizontal)]*2+[("3px","3px")]*2)
 
+    def test_scaled_gaps_follow_the_local_spacing_variable(self):
+        css = """:root{--space:.25rem}
+            main{display:grid;gap:calc(var(--space) * 4) calc(8 * var(--space))}
+            .loose{--space:6px} .broken{--space:url(/ignored)}"""
+        body = '<main><b>A</b></main><main class="loose"><b>B</b></main><main class="broken"><b>C</b></main>'
+        self.assertEqual([(t["rowgap"], t["gap"]) for t in tracks(css, body)],
+                         [("16px","32px"), ("24px","48px"), ("0","0")])
+
     def test_scoped_gaps_admit_only_supported_lengths(self):
         css = """:root{--space:8px} main{display:flex;gap:var(--space)}
             .a{--space:-2px} .b{--space:1rem 2rem 3rem} .c{--space:url(/ignored)}

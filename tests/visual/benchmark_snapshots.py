@@ -318,7 +318,7 @@ def capture_pictures(Session, rows, url, png):
 
 
 def capture_cards(Session, rows):
-    """Compare blockification and inline rem spacing against the same explicit px reference."""
+    """Compare blockification and CSS gaps against the same explicit px reference."""
     from transport import Reply
 
     url = "https://cards.test/"
@@ -327,8 +327,8 @@ def capture_cards(Session, rows):
         row = dict(name=f"local-cards-{width}",kind="offline-fixture",width=width,captured=False)
         rows.append(row)
         try:
-            for variant in ("block", "direct", "rem"):
-                gap = "" if variant == "rem" else "gap:24px"
+            for variant, gap in (("block","gap:24px"), ("direct","gap:24px"), ("rem",""),
+                                 ("calc","gap:calc(.25rem * 6)")):
                 inline = ' style="gap:1.5rem"' if variant == "rem" else ""
                 markup = (f"<style>main{{{layout};{gap}}}a{{padding:16px 24px;background:#def;"
                           + ("display:block" if variant != "direct" else "") + "}</style>"
@@ -343,7 +343,7 @@ def capture_cards(Session, rows):
                     if variant == "block":
                         reference = png
                     else:
-                        row["same_png" if variant == "direct" else "rem_same_png"] = reference == png
+                        row["same_png" if variant == "direct" else variant + "_same_png"] = reference == png
                         if reference != png or sum(r.get("linkBox")=="end" for r in page["runs"])!=3:
                             row["failure"] = variant + " card box mismatch"
         except Exception as exc:
