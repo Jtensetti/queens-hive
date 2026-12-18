@@ -184,10 +184,12 @@ struct MediaTarget: Equatable {
 
     var urlKey: String { audioOnly ? "audioURL" : "videoURL" }
 
-    func matches(_ run: Run) -> Bool {
-        run.node == node && (audioOnly ? run.audioURL == url && run.videoURL == nil
-                                       : run.videoURL == url && run.audioURL == nil)
+    func source(in run: Run) -> String? {
+        guard run.node == node, (run.audioURL == nil) != (run.videoURL == nil) else { return nil }
+        return audioOnly ? run.audioURL : run.videoURL
     }
+
+    func matches(_ run: Run) -> Bool { source(in:run) == url }
 }
 
 struct MediaAction: Decodable {

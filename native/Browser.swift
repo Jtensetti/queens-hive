@@ -574,6 +574,26 @@ final class Browser: NSObject, NSApplicationDelegate, NSWindowDelegate, NSTextFi
         resizeWork?.perform()
     }
 
+    func closeReplacedPlayback(_ target: MediaTarget) {
+        precondition(scriptPlayback == nil && deferredMediaState == nil && !tab.waiting)
+        func binding(_ id: Int) -> ScriptMediaBinding {
+            ScriptMediaBinding(tab:tab,sequence:tab.sequence,id:id,address:tab.address,operation:"play",target:target)
+        }
+        let stale = binding(1), current = binding(2)
+        scriptPlayback = stale
+        tab.waiting = true
+        reportMediaState(stale,in:tab,reason:.close,active:false,paused:true,currentTime:12)
+        tab.waiting = false
+        precondition(deferredMediaState != nil)
+        scriptPlayback = current
+        precondition(!settleMediaState(in:tab,action:nil) && deferredMediaState == nil)
+        reportMediaState(stale,in:tab,reason:.close,active:false,paused:true,currentTime:12)
+        reportMediaState(current,in:tab,reason:.end,active:true,paused:true,currentTime:25)
+        precondition(!tab.waiting && scriptPlayback != nil)
+        reportMediaState(current,in:tab,reason:.close,active:false,paused:true,currentTime:25)
+        precondition(scriptPlayback == nil)
+    }
+
     func withPendingAudioRequest(_ check: () -> Void) {
         precondition(scriptMedia == nil)
         scriptMedia = ScriptMediaBinding(tab:tab,sequence:tab.sequence,id:1,address:tab.address,operation:"play",
@@ -1157,18 +1177,26 @@ final class Browser: NSObject, NSApplicationDelegate, NSWindowDelegate, NSTextFi
         return t.sequence == binding.sequence && t.address == binding.address
     }
 
+    private func acceptsMediaState(_ binding: ScriptMediaBinding, in t: Tab, active: Bool) -> Bool {
+        guard let playing = scriptPlayback, same(playing,binding), binding.tab === t,
+              binding.sequence == t.sequence, binding.address == t.address,
+              let page = t.page, page.address == binding.address else { return false }
+        return page.runs.contains { run in
+            guard let url = binding.target.source(in:run) else { return false }
+            if url == binding.target.url { return true }
+            // An ended listener may have replaced src. Only close can retire the old URL.
+            guard !active, let site = Workspaces.site(binding.address) else { return false }
+            return Workspaces.site(url) == site
+        }
+    }
+
     private func reportMediaState(_ binding: ScriptMediaBinding, in t: Tab,
                                   reason: VideoPlayerController.MediaStateReason,
                                   active: Bool, paused: Bool, currentTime: Double) {
-        guard let playing = scriptPlayback, playing.tab === t,
-              playing.sequence == binding.sequence, playing.address == binding.address,
-              playing.target == binding.target,
-              active == (reason != .close),
+        guard active == (reason != .close),
               (reason != .play || !paused),
               (![.pause,.end,.close].contains(reason) || paused),
-              t === tab, t.sequence == binding.sequence, t.address == binding.address,
-              t.page?.runs.contains(where:binding.target.matches) == true
-        else { return }
+              t === tab, acceptsMediaState(binding,in:t,active:active) else { return }
         if !active, mediaTarget == binding.target { mediaTarget = nil }
         let time = currentTime.isFinite && currentTime >= 0 ? min(currentTime,86_400) : 0
         guard !t.waiting else {
@@ -1188,7 +1216,7 @@ final class Browser: NSObject, NSApplicationDelegate, NSWindowDelegate, NSTextFi
     private func settleMediaState(in t: Tab, action: MediaAction?) -> Bool {
         guard let state = deferredMediaState else { return false }
         let binding = state.binding
-        guard binding.tab === t, binding.sequence == t.sequence, binding.address == t.address else {
+        guard acceptsMediaState(binding,in:t,active:state.active) else {
             if binding.tab === t { deferredMediaState = nil }
             return false
         }

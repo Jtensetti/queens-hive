@@ -158,6 +158,8 @@ choose = """<title>Initial</title><video controls src="one.mp4"></video>
     <video controls src="two.mp4"></video><button>Play</button><script>
     document.querySelector("button").onclick=()=>{
       const v=document.querySelectorAll("video")[1];
+      v.onended=()=>{ if (v.ended && v.paused) v.src="next.mp4"; };
+      v.onloadstart=()=>{ if (v.currentSrc.endsWith("/next.mp4")) document.title=v.currentTime+"|"+v.ended; };
       v.muted=true; v.src="one.mp4";
       document.title="waiting";
       v.play().then(()=>document.title="playing",()=>document.title="denied");
@@ -170,6 +172,14 @@ with patch("browser.fetch",return_value=Reply(choose,address,"text/html","","","
     page = session.click(button,pointer=True)
     assert page["title"] == "waiting" and page["mediaAction"]["videoURL"] == address+"one.mp4"
     frames.append(page)
+    action = page["mediaAction"]
+    session.media_ack(dict(op="mediaAck",id=action["id"],ok=True,active=True,paused=False,currentTime=.2))
+    old = dict(op="mediaState",node=action["node"],videoURL=action["videoURL"],paused=True,currentTime=25)
+    ended = session.media_state(dict(old,reason="end",active=True))
+    assert ended["title"]=="0|false" and "mediaAction" not in ended
+    frames.append(ended)
+    closed = session.media_state(dict(old,reason="close",active=False))
+    assert session.active_media is None and closed["title"]==ended["title"]
     download.assert_not_called()
 
 print(json.dumps(frames))

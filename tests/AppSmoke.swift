@@ -687,9 +687,31 @@ final class Probe {
         let path = URL(fileURLWithPath:".build/filter-frames.json")
         guard let data = try? Data(contentsOf:path),
               let frames = try? JSONDecoder().decode([Page].self,from:data),
-              frames.count == 21 else { self.fail("Missing packaged controls") }
+              frames.count == 22 else { self.fail("Missing packaged controls") }
         return frames
     }()
+
+    private func testReplacedPlayback(_ browser: Browser) {
+        let ended = filterFrames[21]
+        guard let old = filterFrames[20].mediaAction?.target,
+              !ended.runs.contains(where:old.matches),
+              ended.runs.contains(where:{ $0.node == old.node && $0.videoURL == "https://library.test/next.mp4" })
+              else { fail("Missing replacement after playback") }
+        browser.withTestPage(ended) { sample in
+            let pipe = Pipe()
+            sample.input = pipe.fileHandleForWriting
+            browser.closeReplacedPlayback(old)
+            try? pipe.fileHandleForWriting.close()
+            sample.input = nil
+            let bytes = pipe.fileHandleForReading.readDataToEndOfFile()
+            guard let state = try? JSONSerialization.jsonObject(with:bytes) as? [String:Any],
+                  state["op"] as? String == "mediaState", state["reason"] as? String == "close",
+                  state["active"] as? Bool == false, state["paused"] as? Bool == true,
+                  state["node"] as? Int == old.node, state["videoURL"] as? String == old.url,
+                  state["currentTime"] as? Double == 25 else { fail("Closed the wrong video") }
+        }
+        print("PASS end handler replaced the source, only the previous player closed")
+    }
 
     private func testFilters(in window: NSWindow) {
         let frames = filterFrames
@@ -1331,6 +1353,7 @@ final class Probe {
             testProgressiveInput(in:window)
             testInertChildFrame(in:window)
             testFilters(in:window)
+            testReplacedPlayback(browser)
             testSearchRecovery(browser,views,palette,click)
             testDocumentHistory(browser,click)
             testStandaloneSearch(browser,canvas:canvas)
