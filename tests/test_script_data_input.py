@@ -6,7 +6,7 @@ from unittest.mock import patch
 from test_page import ENGINE
 from browser import Session
 from document import Document
-from script import MAX_SCRIPT_BYTES, _initializer_prefix_form, scripts
+from script import MAX_SCRIPT_BYTES, _iife_json_argument_probe, _initializer_prefix_form, scripts
 from transport import Reply
 
 SITE = "https://library.test/"
@@ -62,6 +62,71 @@ class ScriptDataInput(unittest.TestCase):
                 result = _initializer_prefix_form(source)
                 self.assertEqual(result,expected)
                 self.assertNotIn("private",result)
+
+    def test_iife_json_argument_probe_reports_only_fixed_outcomes(self):
+        source = r'(function(){return "prefix"})( {"q":"\u0026\u003d","literal":"\\u0026"} );'
+        with patch("script._scan_imports",return_value=[]) as scan:
+            plan = self.plan(source,len(source)-2)
+        attempt = plan.largest_initializer_attempt
+        self.assertEqual((attempt["outcome"],attempt["prefix_form"]),
+                         ("not-var","parenthesized-function"))
+        self.assertEqual((attempt["iife_outcome"],attempt["iife_safe_escapes"]),
+                         ("eligible",2))
+        # This is observation only: the rejected source is never compacted or run.
+        self.assertEqual(plan,[("s","0;")])
+        parsed = scan.call_args.args[0]
+        self.assertIn("null",parsed)
+        self.assertNotIn(r"\u00",parsed)
+        self.assertNotIn("prefix",repr(attempt))
+
+    def test_iife_probe_rejects_executable_or_ambiguous_forms(self):
+        value = r'{"q":"\u0026"}'
+        deep = "["*34 + r'"\u0026"' + "]"*34
+        sources = (
+            f'(function(){{}})({value},1);',
+            f'(function(){{}})(...{value});',
+            f'(function(){{}})({value}).q;',
+            f'(function(){{}})({value});run();',
+            r'(function(){return "\u0026"} )({"q":"plain"});',
+            r'(function(){} )({"q":"\u0026","q":1});',
+            r'(function(){} )({"__proto__":"\u0026"});',
+            f'(function(){{}})({deep});',
+        )
+        with patch("script._scan_imports",return_value=[]):
+            for source in sources:
+                with self.subTest(source=source):
+                    plan = self.plan(source,len(source)-2)
+                    attempt = plan.largest_initializer_attempt
+                    self.assertEqual((attempt["outcome"],attempt["prefix_form"]),
+                                     ("not-var","parenthesized-function"))
+                    self.assertNotEqual(attempt["iife_outcome"],"eligible")
+                    self.assertEqual(attempt["iife_safe_escapes"],0)
+
+    def test_iife_probe_uses_the_outer_boundary_around_js_delimiters(self):
+        bodies = (
+            'return ")({";',
+            'return `)({`;',
+            'return /)({/.source;',
+            '/* )({ */ return true;',
+        )
+        for body in bodies:
+            with self.subTest(body=body), patch("script._scan_imports",return_value=[]) as scan:
+                source = '(function(){'+body+r'})({"q":"\u0026"});'
+                outcome,safe = _iife_json_argument_probe(source,ENGINE)
+                self.assertEqual((outcome,safe),("eligible",1))
+                parsed = scan.call_args.args[0]
+                self.assertIn(body,parsed)
+                self.assertNotIn(r'{"q":"\u0026"}',parsed)
+
+    def test_iife_probe_uses_the_packaged_parse_only_helper(self):
+        source = r'(function(){return true})({"q":"\u0026"});'
+        self.assertEqual(_iife_json_argument_probe(source,ENGINE),("eligible",1))
+
+    def test_iife_probe_fails_closed_when_parse_helper_is_unavailable(self):
+        source = r'(function(){} )({"q":"\u0026"});'
+        with patch("script._scan_imports",return_value=None):
+            outcome,safe = _iife_json_argument_probe(source,ENGINE)
+        self.assertEqual((outcome,safe),("parse-failed",0))
 
     def test_external_script_can_use_earlier_initializer_savings_once(self):
         prefix = 'var ready=true;'.ljust(191343)

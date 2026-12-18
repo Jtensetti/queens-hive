@@ -3880,6 +3880,10 @@
             discardBody(s);
         }
         values(options={}) {
+            // Validate the built-in receiver before reading any option getter or
+            // dispatching through a page-supplied getReader property.
+            const state=this.#state;
+            if (state.stream!==this) throw new TypeError("Illegal ReadableStream receiver");
             const preventCancel=Boolean(options?.preventCancel), reader=this.getReader();
             let finished=false;
             const release=()=>{

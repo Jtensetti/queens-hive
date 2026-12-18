@@ -140,6 +140,15 @@ class Document(BaseHTTPRequestHandler):
                     const r=await fetch(url);
                     const mirror=r.clone();
                     const streamed=r.clone(), chunks=[];
+                    let optionRead=false;
+                    try {
+                        streamed.body.values.call({getReader(){throw new Error()}},{
+                            get preventCancel(){optionRead=true; return false}
+                        });
+                        throw new Error();
+                    } catch(e) {
+                        if(!(e instanceof TypeError) || optionRead) throw e;
+                    }
                     for await (const chunk of streamed.body) chunks.push(chunk);
                     if(!streamed.bodyUsed || streamed.body.locked || chunks.length>1) throw new Error();
                     if(mirror.headers===r.headers || mirror.headers.get("content-type")!=="video/mp4" ||
