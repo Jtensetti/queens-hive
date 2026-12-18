@@ -81,7 +81,7 @@ final class Browser: NSObject, NSApplicationDelegate, NSWindowDelegate, NSTextFi
     private let mediaDownload = MediaDownload()
     private var mediaTarget: MediaTarget?
     private var scriptMedia: ScriptMediaBinding?
-    private var scriptPlayback: ScriptMediaBinding?
+    private var scriptPlayback: (binding: ScriptMediaBinding, address: String)?
     private var deferredMediaAck: (binding: ScriptMediaBinding, ok: Bool, active: Bool,
                                    paused: Bool, currentTime: Double)?
     private var deferredMediaState: (binding: ScriptMediaBinding,
@@ -574,18 +574,32 @@ final class Browser: NSObject, NSApplicationDelegate, NSWindowDelegate, NSTextFi
         resizeWork?.perform()
     }
 
+    func pauseAcrossHistory(_ target: MediaTarget, update: Page, paused: Page) {
+        precondition(scriptPlayback == nil && deferredMediaState == nil && !tab.waiting)
+        let binding = ScriptMediaBinding(tab:tab,sequence:tab.sequence,id:1,address:tab.address,operation:"play",target:target)
+        scriptPlayback = (binding,binding.address)
+        tab.waiting = true
+        reportMediaState(binding,in:tab,reason:.pause,active:true,paused:true,currentTime:3)
+        precondition(deferredMediaState != nil)
+        received(update,error:nil,in:tab)
+        precondition(tab.waiting && deferredMediaState == nil && tab.historyStep(-1) == nil)
+        received(paused,error:nil,in:tab)
+        precondition(acceptsMediaState(binding,in:tab,active:true))
+        scriptPlayback = nil
+    }
+
     func closeReplacedPlayback(_ target: MediaTarget) {
         precondition(scriptPlayback == nil && deferredMediaState == nil && !tab.waiting)
         func binding(_ id: Int) -> ScriptMediaBinding {
             ScriptMediaBinding(tab:tab,sequence:tab.sequence,id:id,address:tab.address,operation:"play",target:target)
         }
         let stale = binding(1), current = binding(2)
-        scriptPlayback = stale
+        scriptPlayback = (stale,stale.address)
         tab.waiting = true
         reportMediaState(stale,in:tab,reason:.close,active:false,paused:true,currentTime:12)
         tab.waiting = false
         precondition(deferredMediaState != nil)
-        scriptPlayback = current
+        scriptPlayback = (current,current.address)
         precondition(!settleMediaState(in:tab,action:nil) && deferredMediaState == nil)
         reportMediaState(stale,in:tab,reason:.close,active:false,paused:true,currentTime:12)
         reportMediaState(current,in:tab,reason:.end,active:true,paused:true,currentTime:25)
@@ -844,10 +858,10 @@ final class Browser: NSObject, NSApplicationDelegate, NSWindowDelegate, NSTextFi
     private func failed(_ message: String, in t: Tab) {
         if t.page?.provisional == true { t.page = nil }
         let failedTarget = mediaTarget
-        let failedMedia = scriptMedia?.tab === t || scriptPlayback?.tab === t ||
+        let failedMedia = scriptMedia?.tab === t || scriptPlayback?.binding.tab === t ||
             deferredMediaAck?.binding.tab === t || deferredMediaState?.binding.tab === t
         if scriptMedia?.tab === t { scriptMedia = nil }
-        if scriptPlayback?.tab === t { scriptPlayback = nil }
+        if scriptPlayback?.binding.tab === t { scriptPlayback = nil }
         if deferredMediaAck?.binding.tab === t { deferredMediaAck = nil }
         if deferredMediaState?.binding.tab === t { deferredMediaState = nil }
         if deferredHistory?.tab === t { deferredHistory = nil }
@@ -962,6 +976,17 @@ final class Browser: NSObject, NSApplicationDelegate, NSWindowDelegate, NSTextFi
             t.visit(page.address); t.edits = [:]
         }
         t.waiting = false; t.loading = false
+        // A playing handler can update history before the first native pause arrives.
+        if let playing = scriptPlayback, playing.address != page.address, t === tab,
+           page.navigated != true, page.follow == nil, page.javascript == "active",
+           page.interactive, page.httpStatus == 200, page.refusal == nil,
+           page.accessNotice == nil, !page.verificationPrompt,
+           let site = Workspaces.site(playing.address), site.hasPrefix("https://"),
+           site == Workspaces.site(page.address), site == Workspaces.site(playing.binding.target.url),
+           acceptsMediaState(playing.binding,in:t,active:true),
+           page.runs.contains(where:playing.binding.target.matches) {
+            scriptPlayback?.address = page.address
+        }
         // A click can replace the current search URL and follow a link at once.
         // Save the replacement before visit appends the destination.
         let previousControls = t.page?.controls
@@ -1116,13 +1141,13 @@ final class Browser: NSObject, NSApplicationDelegate, NSWindowDelegate, NSTextFi
             return false
         }
         if let pending = scriptMedia, same(pending,binding) { scriptMedia = nil }
-        if !active, let playing = scriptPlayback, playing.tab === binding.tab,
-           playing.sequence == binding.sequence, playing.address == binding.address,
-           playing.target == binding.target {
+        if !active, let playing = scriptPlayback, playing.binding.tab === binding.tab,
+           playing.binding.sequence == binding.sequence, playing.address == binding.address,
+           playing.binding.target == binding.target {
             scriptPlayback = nil
         }
         if ok, binding.operation == "play", !paused {
-            scriptPlayback = binding
+            scriptPlayback = (binding,binding.address)
             movie.observeScriptedState { [weak self,weak t] reason,active,paused,current in
                 guard let self, let t else { return }
                 self.reportMediaState(binding,in:t,reason:reason,active:active,
@@ -1178,9 +1203,9 @@ final class Browser: NSObject, NSApplicationDelegate, NSWindowDelegate, NSTextFi
     }
 
     private func acceptsMediaState(_ binding: ScriptMediaBinding, in t: Tab, active: Bool) -> Bool {
-        guard let playing = scriptPlayback, same(playing,binding), binding.tab === t,
-              binding.sequence == t.sequence, binding.address == t.address,
-              let page = t.page, page.address == binding.address else { return false }
+        guard let playing = scriptPlayback, same(playing.binding,binding), binding.tab === t,
+              binding.sequence == t.sequence, playing.address == t.address,
+              let page = t.page, page.address == playing.address else { return false }
         return page.runs.contains { run in
             guard let url = binding.target.source(in:run) else { return false }
             if url == binding.target.url { return true }

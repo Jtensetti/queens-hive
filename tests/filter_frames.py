@@ -142,15 +142,25 @@ with patch("browser.fetch",return_value=Reply(sound,address,"text/html","","",""
 # One user action must bind the second occurrence, never the first identical URL.
 repeated = """<video controls src="one.mp4"></video><video controls muted src="one.mp4"></video>
     <button>Play</button><script>
-    document.querySelector("button").onclick=()=>document.querySelectorAll("video")[1].play();
+    const selected=document.querySelectorAll("video")[1];
+    selected.onplaying=()=>history.pushState(null,"","/watch");
+    selected.onpause=()=>document.title="paused|"+selected.currentTime;
+    document.querySelector("button").onclick=()=>selected.play();
     </script>"""
 with patch("browser.fetch",return_value=Reply(repeated,address,"text/html","","","")), \
         patch("media.fetch") as download, closing(Session(address,"compatible",bundle/"hive-page")) as session:
-    button, = [r["target"] for r in session.render()["runs"] if r["data"]=="Play"]
+    initial = session.render()
+    button, = [r["target"] for r in initial["runs"] if r["data"]=="Play"]
     page = session.click(button,pointer=True)
     videos = [r for r in page["runs"] if r.get("videoURL")]
     assert len(videos) == 2 and page["mediaAction"]["node"] == videos[1]["node"]
     frames.append(page)
+    action = page["mediaAction"]
+    playing = session.media_ack(dict(op="mediaAck",id=action["id"],ok=True,active=True,paused=False,currentTime=.2))
+    assert playing["address"] == address+"watch" and playing["documentIndex"] == 1
+    paused = session.media_state(dict(op="mediaState",node=action["node"],videoURL=action["videoURL"],
+                                      reason="pause",active=True,paused=True,currentTime=3))
+    assert paused["title"] == "paused|3" and session.traverse(-1)["address"] == address
     download.assert_not_called()
 
 # Keep the old control so AppKit can try its action after the URL changes.
@@ -182,4 +192,5 @@ with patch("browser.fetch",return_value=Reply(choose,address,"text/html","","","
     assert session.active_media is None and closed["title"]==ended["title"]
     download.assert_not_called()
 
+frames.extend([initial,playing,paused])
 print(json.dumps(frames))

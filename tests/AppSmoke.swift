@@ -687,7 +687,7 @@ final class Probe {
         let path = URL(fileURLWithPath:".build/filter-frames.json")
         guard let data = try? Data(contentsOf:path),
               let frames = try? JSONDecoder().decode([Page].self,from:data),
-              frames.count == 22 else { self.fail("Missing packaged controls") }
+              frames.count == 25 else { self.fail("Missing packaged controls") }
         return frames
     }()
 
@@ -711,6 +711,25 @@ final class Probe {
                   state["currentTime"] as? Double == 25 else { fail("Closed the wrong video") }
         }
         print("PASS end handler replaced the source, only the previous player closed")
+
+        guard let selected = filterFrames[18].mediaAction?.target else { fail("Missing selected control") }
+        browser.withTestPage(filterFrames[22]) { sample in
+            let pipe = Pipe()
+            sample.input = pipe.fileHandleForWriting
+            browser.pauseAcrossHistory(selected,update:filterFrames[23],paused:filterFrames[24])
+            guard sample.page?.title == "paused|3", sample.historyStep(-1) == .traverse else {
+                fail("Lost local Back after pushState")
+            }
+            try? pipe.fileHandleForWriting.close()
+            sample.input = nil
+            let bytes = pipe.fileHandleForReading.readDataToEndOfFile()
+            guard let state = try? JSONSerialization.jsonObject(with:bytes) as? [String:Any],
+                  state["op"] as? String == "mediaState", state["reason"] as? String == "pause",
+                  state["node"] as? Int == selected.node, state["videoURL"] as? String == selected.url,
+                  state["currentTime"] as? Double == 3
+            else { fail("Lost the native pause across pushState") }
+        }
+        print("PASS native pause followed the same video through a history update")
     }
 
     private func testFilters(in window: NSWindow) {
