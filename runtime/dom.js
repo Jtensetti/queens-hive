@@ -3660,11 +3660,22 @@
         }
         has(name) { return this.get(name)!==null; }
     }
+    const encodeResponse=bind(TextEncoder.prototype.encode,new TextEncoder());
+    const decodeResponse=Uint8Array.fromBase64;
+    function consumeResponse(receiver,binary) {
+        const state=weakGet(responseState,receiver);
+        if (!state || state.used) throw new TypeError("Response body already read");
+        state.used=true;
+        const {body,body64}=state;
+        state.body=state.body64=null;
+        if (!binary) return body;
+        return (body64==null ? encodeResponse(body) : decodeResponse(body64)).buffer;
+    }
     class Response {
         constructor(body="", init={}) {
             const status=Number(init.status ?? 200);
             if (!Number.isInteger(status) || status<200 || status>599) throw new RangeError("Invalid status");
-            responseState.set(this,{body:String(body ?? ""),used:false,status,url:"",redirected:false,
+            responseState.set(this,{body:String(body ?? ""),body64:null,used:false,status,url:"",redirected:false,
                 headers:new ResponseHeaders()});
         }
         get status() { return responseState.get(this).status; }
@@ -3673,13 +3684,8 @@
         get redirected() { return responseState.get(this).redirected; }
         get headers() { return responseState.get(this).headers; }
         get bodyUsed() { return responseState.get(this).used; }
-        async text() {
-            const state=responseState.get(this);
-            if (state.used) throw new TypeError("Response body already read");
-            state.used=true;
-            const body=state.body; state.body=null;
-            return body;
-        }
+        async text() { return consumeResponse(this,false); }
+        async arrayBuffer() { return consumeResponse(this,true); }
         async json() { return JSON.parse(await this.text()); }
     }
     function fetch(input, options) {
@@ -3766,10 +3772,11 @@
                 if (!xhrCurrent(state,generation,controller)) return;
                 xhrReady(this,3);
                 if (!xhrCurrent(state,generation,controller)) return;
-                const text=await response.text();
+                const binary=state.responseType==="arraybuffer";
+                const data=binary ? await response.arrayBuffer() : await response.text();
                 if (!xhrCurrent(state,generation,controller)) return;
-                state.responseText=text;
-                try { state.response=state.responseType==="json" ? JSON.parse(text) : text; }
+                state.responseText=binary ? "" : data;
+                try { state.response=state.responseType==="json" ? JSON.parse(data) : data; }
                 catch (_) { state.response=null; }
                 state.sent=false; xhrReady(this,4);
                 if (!xhrCurrent(state,generation,controller,false)) return;
@@ -3809,7 +3816,7 @@
         get responseType() { return xhr(this).responseType; }
         set responseType(value) {
             const state=xhr(this), type=String(value);
-            if (!["","text","json"].includes(type) || state.sent)
+            if (!["","text","json","arraybuffer"].includes(type) || state.sent)
                 throw new DOMException("Unsupported response type","InvalidStateError");
             state.responseType=type;
         }
@@ -4494,6 +4501,7 @@
             else {
                 const r=new Response(message.body,{status:message.status});
                 Object.assign(responseState.get(r),{url:message.url,redirected:message.redirected,
+                    body64:primordialDescriptor(message,"body64")?.value,
                     headers:new ResponseHeaders(message.contentType)});
                 p.resolve(r);
             }

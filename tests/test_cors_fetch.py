@@ -1,4 +1,5 @@
 """Credentialless CORS Fetch, preflight and document-origin boundaries."""
+import gzip
 import json
 import os
 from pathlib import Path
@@ -54,9 +55,12 @@ class Api(BaseHTTPRequestHandler):
 
     def do_GET(self):
         self.record()
-        data=b'{"title":"Bibliotek"}'
+        segment=self.path=="/api/segment"
+        data=gzip.compress(self.server.segment) if segment else b'{"title":"Bibliotek"}'
         self.send_response(200)
-        self.send_header("Content-Type","application/json")
+        self.send_header("Content-Type","video/mp4" if segment else "application/json")
+        if segment:
+            self.send_header("Content-Encoding","gzip")
         self.cors()
         self.send_header("Set-Cookie","api=secret; Secure; SameSite=None")
         self.send_header("Content-Length",str(len(data)))
@@ -129,7 +133,26 @@ class Document(BaseHTTPRequestHandler):
             self.end_headers()
             self.wfile.write(data)
             return
-        if self.path=="/key":
+        if self.path=="/bytes":
+            script='''(async()=>{
+                const url=API+"/api/segment", p=document.querySelector("p");
+                try {
+                    const r=await fetch(url);
+                    const pending=r.arrayBuffer(), used=r.bodyUsed;
+                    const second=await r.text().then(()=>false,e=>e instanceof TypeError);
+                    const data=await pending;
+                    const request=new XMLHttpRequest();
+                    request.open("GET",url); request.responseType="arraybuffer";
+                    request.onload=()=>{
+                        let blocked=false;
+                        try { request.responseText } catch(e) { blocked=e.name==="InvalidStateError" }
+                        p.textContent=[used,second,blocked,data instanceof ArrayBuffer,
+                            new Uint8Array(data).toHex(),new Uint8Array(request.response).toHex()].join("/");
+                    };
+                    request.send();
+                } catch(e) { p.textContent="failed" }
+            })()'''.replace("API",json.dumps(self.server.api))
+        elif self.path=="/key":
             script=f'''(()=>{{
                 const request=new XMLHttpRequest();
                 request.open("GET",{json.dumps(api)});
@@ -247,6 +270,24 @@ class CorsFetch(unittest.TestCase):
             for thread in threads: thread.join(3)
         self.addCleanup(stop)
         return api,api_url,document,doc_url
+
+    def test_binary_fetch_and_xhr_preserve_gzip_bytes_and_cors(self):
+        api,_,_,doc=self.servers()
+        binary=b"\xef\xbb\xbf\x00\x00\x00\x10moof\xff\x80\x00\xc3\xa5"
+        for data in (binary,b"\xef\xbb\xbfok","å🍯".encode(),b""):
+            api.segment=data
+            page=Session(doc+"/bytes","strict",ENGINE,cafile=self.cert,jar=Cookies())
+            self.addCleanup(page.close)
+            expected="true/true/true/true/"+"/".join([data.hex()]*2)
+            self.assertIn(expected,[r["data"] for r in page.render()["runs"]])
+            self.assertEqual(page.fetch_bytes,2*len(gzip.compress(data)))
+        self.assertEqual([call["cookie"] for call in api.calls],[None]*8)
+        for data,origins in ((binary,[]),(b"x"*(256*1024+1),[doc])):
+            api.segment,api.allow_origins=data,origins
+            denied=Session(doc+"/bytes","strict",ENGINE,cafile=self.cert)
+            self.addCleanup(denied.close)
+            self.assertIn("failed",[r["data"] for r in denied.render()["runs"]])
+        self.assertEqual(len(api.calls),10)
 
     def test_json_authorization_preflight_and_response_in_one_realm(self):
         api,api_url,_,doc_url=self.servers()

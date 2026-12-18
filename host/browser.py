@@ -616,7 +616,7 @@ class Session:
                 except ValueError:
                     return False
             options = dict(within=target,deadline=deadline,media_types=("*/*",),
-                           max_bytes=limit,fetch_api=True,body=body,
+                           max_bytes=limit,fetch_api=True,raw_body=True,body=body,
                            request_method=request["method"],request_headers=headers,
                            document_origin=self.address,url_policy=admitted,
                            _initial=None if omit or request["method"]!="GET" else initial,
@@ -634,11 +634,17 @@ class Session:
         if options is not None:
             try:
                 result = fetch(url,self.mode,self.cafile,**options)
-                size = max(len(result.body.encode("utf-8")),result.resource_bytes)
+                raw = result.body
+                text = raw.decode("utf-8-sig","replace") if isinstance(raw,bytes) else raw
+                encoded = text.encode("utf-8")
+                size = max(len(raw),len(encoded),result.resource_bytes)
                 if size > options["max_bytes"]:
                     raise ValueError("Decoded fetch response exceeds budget.")
                 used = size
-                reply.update(error=False, body=result.body, status=result.status,
+                # Only a BOM or invalid UTF-8 needs a second representation.
+                if isinstance(raw,bytes) and raw != encoded:
+                    reply["body64"] = base64.b64encode(raw).decode("ascii")
+                reply.update(error=False, body=text, status=result.status,
                              url=result.address, redirected=result.address!=url)
                 content_type = _response_content_type(result.media)
                 if content_type:
