@@ -3661,13 +3661,24 @@
         has(name) { return this.get(name)!==null; }
     }
     const encodeResponse=bind(TextEncoder.prototype.encode,new TextEncoder());
-    const decodeResponse=Uint8Array.fromBase64;
+    const Bytes=Uint8Array, BufferType=ArrayBuffer, isView=ArrayBuffer.isView;
+    const decodeResponse=Bytes.fromBase64;
+    const decodeUTF8=globalThis.__qhDecodeUTF8;
+    delete globalThis.__qhDecodeUTF8;
+    function copyBody(body) {
+        if (typeof body==="string") return body;
+        if (isView(body)) body=new Bytes(body.buffer,body.byteOffset,body.byteLength);
+        else if (body instanceof BufferType) body=new Bytes(body);
+        else return String(body ?? "");
+        return new Bytes(body);
+    }
     function consumeResponse(receiver,binary) {
         const state=weakGet(responseState,receiver);
         if (!state || state.used) throw new TypeError("Response body already read");
         state.used=true;
         const {body,body64}=state;
         state.body=state.body64=null;
+        if (typeof body!=="string") return binary ? body.buffer : decodeUTF8(body).replace(/^\uFEFF/,"");
         if (!binary) return body;
         return (body64==null ? encodeResponse(body) : decodeResponse(body64)).buffer;
     }
@@ -3675,7 +3686,7 @@
         constructor(body="", init={}) {
             const status=Number(init.status ?? 200);
             if (!Number.isInteger(status) || status<200 || status>599) throw new RangeError("Invalid status");
-            responseState.set(this,{body:String(body ?? ""),body64:null,used:false,status,url:"",redirected:false,
+            responseState.set(this,{body:copyBody(body),body64:null,used:false,status,url:"",redirected:false,
                 headers:new ResponseHeaders()});
         }
         get status() { return responseState.get(this).status; }

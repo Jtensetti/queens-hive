@@ -7,15 +7,16 @@
 
     // decodeURIComponent rejects the whole component on a malformed escape.
     // In that case recover valid bytes, replacing only malformed UTF-8 subsequences.
-    function recover(run) {
+    function decodeUTF8(run) {
+        const escaped = typeof run === "string", step = escaped ? 3 : 1;
         let out = "", point = 0, pending = 0, low = 0x80, high = 0xbf;
-        for (let i = 0; i < run.length; i += 3) {
-            const b = parseInt(run.slice(i + 1, i + 3), 16);
+        for (let i = 0; i < run.length; i += step) {
+            const b = escaped ? parseInt(run.slice(i + 1, i + 3), 16) : run[i];
             if (pending) {
                 if (b < low || b > high) {
                     out += "\ufffd";
                     pending = 0;
-                    i -= 3; // Reprocess this byte as a potential lead byte.
+                    i -= step; // Reprocess this byte as a potential lead byte.
                 } else {
                     point = (point << 6) | (b & 63);
                     if (--pending === 0) out += String.fromCodePoint(point);
@@ -35,10 +36,11 @@
         }
         return pending ? out + "\ufffd" : out;
     }
+    globalThis.__qhDecodeUTF8 = decodeUTF8;
     function decode(value) {
         const spaced = value.replace(/\+/g, " ");
         try { return decodeURIComponent(spaced); }
-        catch (_) { return spaced.replace(/(?:%[0-9a-f]{2})+/gi, recover); }
+        catch (_) { return spaced.replace(/(?:%[0-9a-f]{2})+/gi, decodeUTF8); }
     }
     function encode(value) {
         return encodeURIComponent(value).replace(/[!'()~]/g,

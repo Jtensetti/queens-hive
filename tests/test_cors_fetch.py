@@ -141,6 +141,8 @@ class Document(BaseHTTPRequestHandler):
                     const pending=r.arrayBuffer(), used=r.bodyUsed;
                     const second=await r.text().then(()=>false,e=>e instanceof TypeError);
                     const data=await pending;
+                    const copy=await new Response(data).arrayBuffer();
+                    if(new Uint8Array(copy).toHex()!==new Uint8Array(data).toHex()) throw new Error();
                     const request=new XMLHttpRequest();
                     request.open("GET",url); request.responseType="arraybuffer";
                     request.onload=()=>{
@@ -152,6 +154,21 @@ class Document(BaseHTTPRequestHandler):
                     request.send();
                 } catch(e) { p.textContent="failed" }
             })()'''.replace("API",json.dumps(self.server.api))
+        elif self.path=="/views":
+            script=r'''(async()=>{
+                const bytes=Uint8Array.of(7,0,255,128,9);
+                const response=new Response(bytes.subarray(1,4));
+                const view=new Response(new DataView(bytes.buffer,1,3));
+                const whole=new Response(bytes.buffer);
+                bytes.fill(1);
+                const text=await new Response(Uint8Array.of(239,187,191,195,165,226,130,65)).text();
+                const decoded=await response.text();
+                const hex=async r=>new Uint8Array(await r.arrayBuffer()).toHex();
+                document.querySelector("p").textContent=[
+                    await hex(view),await hex(whole),text,decoded==="\0\ufffd\ufffd",
+                    await response.arrayBuffer().then(()=>false,e=>e instanceof TypeError)
+                ].join("/");
+            })()'''
         elif self.path=="/key":
             script=f'''(()=>{{
                 const request=new XMLHttpRequest();
@@ -270,6 +287,13 @@ class CorsFetch(unittest.TestCase):
             for thread in threads: thread.join(3)
         self.addCleanup(stop)
         return api,api_url,document,doc_url
+
+    def test_response_copies_only_the_view_at_construction(self):
+        api,_,_,doc=self.servers()
+        page=Session(doc+"/views","strict",ENGINE,cafile=self.cert)
+        self.addCleanup(page.close)
+        self.assertIn("00ff80/0700ff8009/å\ufffdA/true/true",[r["data"] for r in page.render()["runs"]])
+        self.assertEqual(api.calls,[])
 
     def test_binary_fetch_and_xhr_preserve_gzip_bytes_and_cors(self):
         api,_,_,doc=self.servers()
