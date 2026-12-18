@@ -124,16 +124,22 @@ final class Probe {
         try FileManager.default.setAttributes([.posixPermissions:0o600],ofItemAtPath:file.path)
         guard let stream = ProgressiveMovie(file:file,length:movie.count) else { fail("Rejected local clip") }
         stream.advance(to:count)
-        localTransport.present(file:file,from:window,muted:true,progressive:stream)
-        guard let panel = localTransport.window, let surface = panel.contentView,
+        var started = false
+        localTransport.present(file:file,from:window,muted:true,progressive:stream) { ok,active,paused,time in
+            guard ok, active, !paused, time > 0, stream.completedFile == nil else {
+                self.fail("Premature or failed progressive play acknowledgment")
+            }
+            started = true
+        }
+        guard !started, let panel = localTransport.window, let surface = panel.contentView,
               let layer = surface.subviews.compactMap({$0.layer as? AVPlayerLayer}).first,
               let item = layer.player?.currentItem else { fail("Missing local player") }
         let opening = Date().addingTimeInterval(20)
         while Date() < opening {
-            if layer.isReadyForDisplay && item.currentTime().seconds > 0.25 { break }
+            if started && layer.isReadyForDisplay && item.currentTime().seconds > 0.25 { break }
             try await Task.sleep(nanoseconds:50_000_000)
         }
-        guard layer.isReadyForDisplay, item.currentTime().seconds > 0.25,
+        guard started, layer.isReadyForDisplay, item.currentTime().seconds > 0.25,
               stream.completedFile == nil else {
             fail("No progressive picture, bytes \(count)/\(movie.count), item \(item.status.rawValue), time \(item.currentTime().seconds), waiting \(layer.player?.reasonForWaitingToPlay?.rawValue ?? "none")")
         }
@@ -639,7 +645,7 @@ final class Probe {
         let path = URL(fileURLWithPath:".build/filter-frames.json")
         guard let data = try? Data(contentsOf:path),
               let frames = try? JSONDecoder().decode([Page].self,from:data),
-              frames.count == 18 else { fail("Missing packaged controls") }
+              frames.count == 19 else { fail("Missing packaged controls") }
         let scroll = NSScrollView(frame:NSRect(x:0,y:0,width:390,height:190))
         let preview = Canvas()
         scroll.documentView = preview
@@ -970,6 +976,22 @@ final class Probe {
         preview.show([],images:[:],scale:1)
         guard !listen() else { fail("Stale audio action") }
         print("PASS audio click, keyboard and accessible action")
+
+        let clicked = frames[18]
+        let clips = clicked.runs.filter { $0.videoURL == clip }
+        preview.show(clicked.runs,images:[:],scale:1)
+        guard clips.count == 2, clicked.mediaAction?.operation == "play",
+              let film = clicked.mediaAction?.target, film.urlKey == "videoURL",
+              !film.matches(clips[0]), film.matches(clips[1]), clips[1].videoMuted == true,
+              let videoBox = preview.videoFrame(node:film.node,url:film.url),
+              preview.audioFrame(node:film.node,url:film.url) == nil else {
+            fail("Scripted video matched the wrong media control")
+        }
+        preview.scroll(.zero)
+        guard !localTransport.canStartInline(videoBox,in:preview) else { fail("Offscreen script video") }
+        preview.scroll(NSPoint(x:0,y:videoBox.minY))
+        guard localTransport.canStartInline(videoBox,in:preview) else { fail("Visible script video rejected") }
+        print("PASS scripted video targets the visible muted occurrence of a repeated URL")
     }
 
     private func testProgressiveInput(in window: NSWindow) {

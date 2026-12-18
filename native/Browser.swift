@@ -64,8 +64,9 @@ private final class PaletteRow: NSButton {
 final class Browser: NSObject, NSApplicationDelegate, NSWindowDelegate, NSTextFieldDelegate {
     private struct ScriptMediaBinding {
         let tab: Tab
-        let sequence, id, node: Int
-        let address, audioURL, operation: String
+        let sequence, id: Int
+        let address, operation: String
+        let target: MediaTarget
     }
 
     private struct DeferredHistory {
@@ -78,8 +79,7 @@ final class Browser: NSObject, NSApplicationDelegate, NSWindowDelegate, NSTextFi
     private var window: NSWindow!
     private let movie = VideoPlayerController()
     private let mediaDownload = MediaDownload()
-    private var videoTarget: (node: Int, url: String)?
-    private var audioTarget: (node: Int, url: String)?
+    private var mediaTarget: MediaTarget?
     private var scriptMedia: ScriptMediaBinding?
     private var scriptPlayback: ScriptMediaBinding?
     private var deferredMediaAck: (binding: ScriptMediaBinding, ok: Bool, active: Bool,
@@ -323,23 +323,16 @@ final class Browser: NSObject, NSApplicationDelegate, NSWindowDelegate, NSTextFi
         spring.setContentHuggingPriority(.init(1), for: .horizontal)
         scroll.scrollerStyle = .overlay; scroll.autohidesScrollers = true; scroll.documentView = canvas
         scroll.hasVerticalScroller = NSScroller.preferredScrollerStyle == .overlay
-        canvas.playVideo = { [weak self] node, url in
-            guard let self, self.tab.page?.runs.contains(where: { $0.node == node && $0.videoURL == url }) == true else { return }
-            self.startMedia(page:self.tab.address,url:url,node:node)
+        canvas.playVideo = { [weak self] node,url in
+            self?.openControl(MediaTarget(node:node,url:url,audioOnly:false))
         }
-        canvas.playAudio = { [weak self] node, url in
-            guard let self, self.tab.page?.runs.contains(where: { $0.node == node && $0.audioURL == url }) == true else { return }
-            self.startMedia(page:self.tab.address,url:url,node:node,audioOnly:true)
+        canvas.playAudio = { [weak self] node,url in
+            self?.openControl(MediaTarget(node:node,url:url,audioOnly:true))
         }
         canvas.videoLayoutChanged = { [weak self] in
-            guard let self else { return }
-            if let target = self.videoTarget {
-                guard let box = self.canvas.videoFrame(node:target.node,url:target.url) else { self.stopVideo(); return }
-                self.movie.updateInlineFrame(box)
-            } else if let target = self.audioTarget {
-                guard let box = self.canvas.audioFrame(node:target.node,url:target.url) else { self.stopVideo(); return }
-                self.movie.updateInlineFrame(box)
-            }
+            guard let self, let target = self.mediaTarget else { return }
+            guard let box = self.mediaFrame(target) else { self.stopVideo(); return }
+            self.movie.updateInlineFrame(box)
         }
         canvas.follow = { [weak self] url in
             guard let self else { return }
@@ -583,8 +576,8 @@ final class Browser: NSObject, NSApplicationDelegate, NSWindowDelegate, NSTextFi
 
     func withPendingAudioRequest(_ check: () -> Void) {
         precondition(scriptMedia == nil)
-        scriptMedia = ScriptMediaBinding(tab:tab,sequence:tab.sequence,id:1,node:5,
-                                         address:tab.address,audioURL:tab.address+"tone.m4a",operation:"play")
+        scriptMedia = ScriptMediaBinding(tab:tab,sequence:tab.sequence,id:1,address:tab.address,operation:"play",
+                                         target:MediaTarget(node:5,url:tab.address+"tone.m4a",audioOnly:true))
         defer { scriptMedia = nil }
         check()
     }
@@ -830,7 +823,7 @@ final class Browser: NSObject, NSApplicationDelegate, NSWindowDelegate, NSTextFi
 
     private func failed(_ message: String, in t: Tab) {
         if t.page?.provisional == true { t.page = nil }
-        let failedAudio = audioTarget
+        let failedTarget = mediaTarget
         let failedMedia = scriptMedia?.tab === t || scriptPlayback?.tab === t ||
             deferredMediaAck?.binding.tab === t || deferredMediaState?.binding.tab === t
         if scriptMedia?.tab === t { scriptMedia = nil }
@@ -839,12 +832,11 @@ final class Browser: NSObject, NSApplicationDelegate, NSWindowDelegate, NSTextFi
         if deferredMediaState?.binding.tab === t { deferredMediaState = nil }
         if deferredHistory?.tab === t { deferredHistory = nil }
         t.stop()
-        if failedMedia, let target = failedAudio {
-            // A failed pipe must not keep native audio alive or retain a global
+        if failedMedia, let target = failedTarget {
+            // A failed pipe must not keep native playback alive or retain a global
             // script binding. Close after the current AVPlayer callback returns.
             DispatchQueue.main.async { [weak self] in
-                guard let self, self.audioTarget?.node == target.node,
-                      self.audioTarget?.url == target.url else { return }
+                guard let self, self.tab === t, self.mediaTarget == target else { return }
                 self.stopVideo()
             }
         }
@@ -1024,33 +1016,35 @@ final class Browser: NSObject, NSApplicationDelegate, NSWindowDelegate, NSTextFi
         }
     }
 
+    private func mediaFrame(_ target: MediaTarget) -> CGRect? {
+        target.audioOnly ? canvas.audioFrame(node:target.node,url:target.url)
+                         : canvas.videoFrame(node:target.node,url:target.url)
+    }
+
     private func perform(_ action: MediaAction, in t: Tab) {
         guard t === tab, t.page?.address == t.address,
               t.page?.provisional != true, t.page?.javascript == "active" else { return }
-        guard scriptMedia == nil else {
+        guard scriptMedia == nil, let target = action.target else {
             if (1...64).contains(action.id) {
                 send(["op":"mediaAck","id":action.id,"ok":false,"active":false,
                       "paused":true,"currentTime":0],to:t)
             }
             return
         }
-        let binding = ScriptMediaBinding(tab:t,sequence:t.sequence,id:action.id,node:action.node,
-                                         address:t.address,audioURL:action.audioURL,operation:action.operation)
+        let binding = ScriptMediaBinding(tab:t,sequence:t.sequence,id:action.id,
+                                         address:t.address,operation:action.operation,target:target)
         guard (1...64).contains(action.id), action.node > 0,
-              action.audioURL.utf8.count <= 8192,
+              target.url.utf8.count <= 8192,
               let pageSite = Workspaces.site(t.address), pageSite.hasPrefix("https://"),
-              Workspaces.site(action.audioURL) == pageSite,
-              t.page?.runs.contains(where: { $0.node == action.node && $0.audioURL == action.audioURL }) == true,
-              canvas.audioFrame(node:action.node,url:action.audioURL) != nil else {
+              Workspaces.site(target.url) == pageSite,
+              t.page?.runs.contains(where:target.matches) == true, let frame = mediaFrame(target),
+              target.audioOnly || action.operation != "play" || movie.canStartInline(frame,in:canvas) else {
             scriptMedia = binding
             finish(binding,in:t,ok:false,active:false,paused:true,currentTime:0)
             return
         }
         switch action.operation {
-        case "play": guard action.currentTime == nil else {
-            scriptMedia = binding; finish(binding,in:t,ok:false,active:false,paused:true,currentTime:0); return
-        }
-        case "pause": guard action.currentTime == nil else {
+        case "play","pause": guard action.currentTime == nil else {
             scriptMedia = binding; finish(binding,in:t,ok:false,active:false,paused:true,currentTime:0); return
         }
         case "seek": guard let seconds = action.currentTime, seconds.isFinite,
@@ -1072,25 +1066,24 @@ final class Browser: NSObject, NSApplicationDelegate, NSWindowDelegate, NSTextFi
         }
         switch action.operation {
         case "play":
-            if audioTarget?.node == action.node, audioTarget?.url == action.audioURL,
-               movie.scriptedPlay(completion) { return }
-            startMedia(page:t.address,url:action.audioURL,node:action.node,audioOnly:true,onStarted:completion)
+            if mediaTarget == target, movie.scriptedPlay(completion) { return }
+            startMedia(page:t.address,target:target,onStarted:completion)
         case "pause":
-            guard audioTarget?.node == action.node, audioTarget?.url == action.audioURL else {
+            guard mediaTarget == target else {
                 finish(binding,in:t,ok:false,active:false,paused:true,currentTime:0)
                 return
             }
             if !movie.scriptedPause(completion) {
-                finish(binding,in:t,ok:false,active:movie.hasActiveAudio,
+                finish(binding,in:t,ok:false,active:movie.hasActiveItem,
                        paused:true,currentTime:0)
             }
         case "seek":
-            guard audioTarget?.node == action.node, audioTarget?.url == action.audioURL else {
+            guard mediaTarget == target else {
                 finish(binding,in:t,ok:false,active:false,paused:true,currentTime:0)
                 return
             }
             if !movie.scriptedSeek(action.currentTime!,completion:completion) {
-                finish(binding,in:t,ok:false,active:movie.hasActiveAudio,
+                finish(binding,in:t,ok:false,active:movie.hasActiveItem,
                        paused:true,currentTime:0)
             }
         default: break
@@ -1110,7 +1103,7 @@ final class Browser: NSObject, NSApplicationDelegate, NSWindowDelegate, NSTextFi
         if let pending = scriptMedia, same(pending,binding) { scriptMedia = nil }
         if !active, let playing = scriptPlayback, playing.tab === binding.tab,
            playing.sequence == binding.sequence, playing.address == binding.address,
-           playing.node == binding.node, playing.audioURL == binding.audioURL {
+           playing.target == binding.target {
             scriptPlayback = nil
         }
         if ok, binding.operation == "play", !paused {
@@ -1161,8 +1154,7 @@ final class Browser: NSObject, NSApplicationDelegate, NSWindowDelegate, NSTextFi
 
     private func same(_ first: ScriptMediaBinding, _ second: ScriptMediaBinding) -> Bool {
         first.id == second.id && first.tab === second.tab && first.sequence == second.sequence &&
-            first.address == second.address && first.node == second.node &&
-            first.audioURL == second.audioURL && first.operation == second.operation
+            first.address == second.address && first.target == second.target && first.operation == second.operation
     }
 
     private func matches(_ binding: ScriptMediaBinding, in t: Tab) -> Bool {
@@ -1175,22 +1167,20 @@ final class Browser: NSObject, NSApplicationDelegate, NSWindowDelegate, NSTextFi
                                   active: Bool, paused: Bool, currentTime: Double) {
         guard let playing = scriptPlayback, playing.tab === t,
               playing.sequence == binding.sequence, playing.address == binding.address,
-              playing.node == binding.node, playing.audioURL == binding.audioURL,
+              playing.target == binding.target,
               active == (reason != .close),
               (reason != .play || !paused),
               (![.pause,.end,.close].contains(reason) || paused),
               t === tab, t.sequence == binding.sequence, t.address == binding.address,
-              t.page?.runs.contains(where: { $0.node == binding.node && $0.audioURL == binding.audioURL }) == true
+              t.page?.runs.contains(where:binding.target.matches) == true
         else { return }
-        if !active, audioTarget?.node == binding.node, audioTarget?.url == binding.audioURL {
-            audioTarget = nil
-        }
+        if !active, mediaTarget == binding.target { mediaTarget = nil }
         let time = currentTime.isFinite && currentTime >= 0 ? min(currentTime,86_400) : 0
         guard !t.waiting else {
             deferredMediaState = (binding,reason,active,paused,time)
             return
         }
-        if send(["op":"mediaState","node":binding.node,"audioURL":binding.audioURL,
+        if send(["op":"mediaState","node":binding.target.node,binding.target.urlKey:binding.target.url,
                  "reason":reason.rawValue,"active":active,
                  "paused":paused,"currentTime":time],to:t) {
             if !active { scriptPlayback = nil }
@@ -1214,7 +1204,7 @@ final class Browser: NSObject, NSApplicationDelegate, NSWindowDelegate, NSTextFi
                 deferredHistory?.request = t.request
             }
         } else {
-            if send(["op":"mediaState","node":binding.node,"audioURL":binding.audioURL,
+            if send(["op":"mediaState","node":binding.target.node,binding.target.urlKey:binding.target.url,
                      "reason":state.reason.rawValue,"active":state.active,
                      "paused":state.paused,"currentTime":state.currentTime],to:t) {
                 deferredMediaState = nil
@@ -1273,8 +1263,7 @@ final class Browser: NSObject, NSApplicationDelegate, NSWindowDelegate, NSTextFi
     private func stopVideo(abandonScript: Bool = true) {
         let pending = abandonScript ? scriptMedia : nil
         if abandonScript { deferredHistory = nil }
-        videoTarget = nil
-        audioTarget = nil
+        mediaTarget = nil
         if mediaDownload.pending { pageNotice.isHidden = true }
         mediaDownload.cancel()
         movie.close()
@@ -1283,19 +1272,22 @@ final class Browser: NSObject, NSApplicationDelegate, NSWindowDelegate, NSTextFi
         }
     }
 
-    private func startMedia(page: String, url: String, node: Int? = nil, audioOnly: Bool = false,
+    private func openControl(_ target: MediaTarget) {
+        guard tab.page?.runs.contains(where:target.matches) == true else { return }
+        startMedia(page:tab.address,target:target)
+    }
+
+    private func startMedia(page: String, target: MediaTarget? = nil,
                             onStarted: VideoPlayerController.ScriptedCompletion? = nil) {
         guard let dir = Bundle.main.resourceURL else { onStarted?(false,false,true,0); return }
         stopVideo(abandonScript:onStarted == nil)
-        if let node {
-            if audioOnly { audioTarget = (node,url) }
-            else { videoTarget = (node,url) }
-        }
+        let audioOnly = target?.audioOnly == true
+        mediaTarget = target
         let current = tab, generation = current.sequence
         pageNotice.stringValue = audioOnly ? "Hämtar ljud…  Esc för att avbryta" : "Hämtar video…  Esc för att avbryta"
         pageNotice.toolTip = pageNotice.stringValue
         pageNotice.isHidden = false
-        mediaDownload.start(page:page,url:url,mode:current.mode,resources:dir,audioOnly:audioOnly) { [weak self,weak current] file,stream in
+        mediaDownload.start(page:page,url:target?.url ?? page,mode:current.mode,resources:dir,audioOnly:audioOnly) { [weak self,weak current] file,stream in
             guard let self, let current, self.tab === current, current.sequence == generation else {
                 stream?.onCancel?()
                 if let file { try? FileManager.default.removeItem(at:file) }
@@ -1304,36 +1296,34 @@ final class Browser: NSObject, NSApplicationDelegate, NSWindowDelegate, NSTextFi
             }
             self.pageNotice.isHidden = true
             guard let file else {
-                self.videoTarget = nil
-                self.audioTarget = nil
+                self.mediaTarget = nil
                 onStarted?(false,false,true,0)
                 self.showPageNotice(audioOnly ? "Ljudet kunde inte öppnas." : "Videon kunde inte öppnas. Välj en tillgänglig MP4-fil på högst 32 MiB.", in:current)
                 return
             }
             var muted = false
-            if let node {
-                let control = current.page?.runs.first(where: { run in
-                    run.node == node && (audioOnly ? run.audioURL == url : run.videoURL == url)
-                })
-                let box = audioOnly ? self.canvas.audioFrame(node:node,url:url) : self.canvas.videoFrame(node:node,url:url)
-                guard current.address == page, let control, let box else {
+            if let target {
+                guard current.address == page, self.mediaTarget == target,
+                      let control = current.page?.runs.first(where:target.matches),
+                      let box = self.mediaFrame(target),
+                      audioOnly || onStarted == nil || self.movie.canStartInline(box,in:self.canvas) else {
                     stream?.onCancel?()
                     try? FileManager.default.removeItem(at:file)
-                    self.videoTarget = nil
-                    self.audioTarget = nil
+                    self.mediaTarget = nil
                     onStarted?(false,false,true,0)
                     return
                 }
                 muted = audioOnly ? control.audioMuted == true : control.videoMuted == true
-                if audioOnly || (box.width >= 260 && box.height >= 146) {
+                // Only an explicit native action may open a fullscreen window.
+                if audioOnly || onStarted != nil || (box.width >= 260 && box.height >= 146) {
                     self.movie.present(file:file,from:self.window,inlineIn:self.canvas,frame:box,
                                        muted:muted,progressive:stream,audioOnly:audioOnly,onStarted:onStarted)
                     return
                 }
             }
-            guard !audioOnly else {
+            guard !audioOnly, onStarted == nil else {
                 stream?.onCancel?(); try? FileManager.default.removeItem(at:file)
-                self.audioTarget = nil; onStarted?(false,false,true,0); return
+                self.mediaTarget = nil; onStarted?(false,false,true,0); return
             }
             self.movie.present(file:file,from:self.window,muted:muted,progressive:stream)
         }
@@ -1349,7 +1339,7 @@ final class Browser: NSObject, NSApplicationDelegate, NSWindowDelegate, NSTextFi
 
     private func visit(_ address: String, fromPage: Bool = false, siteSearch: Bool = false) {
         if !fromPage, let url = URL(string:address), url.scheme == "https", url.pathExtension.lowercased() == "mp4" {
-            startMedia(page:address,url:address)
+            startMedia(page:address)
             return
         }
         tab.initiator = fromPage ? Workspaces.site(tab.address) ?? "" : ""

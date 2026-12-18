@@ -470,7 +470,11 @@ struct VideoSmoke {
         let host = VideoPage(frame:source.contentView!.bounds)
         source.contentView = host
         let rect = CGRect(x:37,y:56,width:260,height:146)
-        controller.present(file:file, from:source, inlineIn:host, frame:rect)
+        var videoAck: (Bool,Bool,Bool,Double)?
+        controller.present(file:file, from:source, inlineIn:host, frame:rect) {
+            videoAck = ($0,$1,$2,$3)
+        }
+        precondition(videoAck == nil)
         guard let surface = host.subviews.first(where:{ $0.identifier?.rawValue == "QueenHiveMovieSurface" }),
               let layer = surface.subviews.compactMap({$0.layer as? AVPlayerLayer}).first,
               let player = layer.player, let item = player.currentItem,
@@ -479,7 +483,27 @@ struct VideoSmoke {
         precondition(player.automaticallyWaitsToMinimizeStalling)
         precondition(controller.isInline && controller.window == nil && surface.frame == rect)
         precondition(player !== shortPlayer && shortPlayer.currentItem == nil && player.isMuted == initialMute)
-        wait("Embedded clip did not start", startup:player) { timeline.maxValue == 25 && timeline.doubleValue > 0 && layer.isReadyForDisplay }
+        wait("Embedded clip did not start", startup:player) {
+            videoAck != nil && timeline.maxValue == 25 && timeline.doubleValue > 0 && layer.isReadyForDisplay
+        }
+        precondition(videoAck!.0 && videoAck!.1 && !videoAck!.2 && videoAck!.3 > 0)
+        videoAck = nil
+        precondition(controller.scriptedPause { videoAck = ($0,$1,$2,$3) })
+        wait("Video pause was not acknowledged") { videoAck != nil }
+        precondition(videoAck!.0 && videoAck!.1 && videoAck!.2 && player.rate == 0)
+        videoAck = nil
+        precondition(controller.scriptedSeek(0) { videoAck = ($0,$1,$2,$3) })
+        wait("Video seek was not acknowledged") { videoAck != nil }
+        precondition(videoAck!.0 && videoAck!.1 && videoAck!.2 && abs(videoAck!.3) <= 0.1)
+        let videoPosition = videoAck!.3
+        videoAck = nil
+        precondition(controller.scriptedPlay { videoAck = ($0,$1,$2,$3) })
+        wait("Video resume was not acknowledged") { videoAck != nil }
+        precondition(videoAck!.0 && videoAck!.1 && !videoAck!.2 && videoAck!.3 > videoPosition)
+        var videoPaused = false
+        controller.observeScriptedState { reason,active,paused,time in
+            if reason == .pause && active && paused && time > videoPosition { videoPaused = true }
+        }
         precondition(source.makeFirstResponder(host))
         precondition(!controller.handleInlineKey(event(49,in:source)) && player.rate > 0)
         precondition(!controller.handleInlineKey(event(125,in:source)) && player.volume == 1)
@@ -490,6 +514,8 @@ struct VideoSmoke {
         precondition(source.makeFirstResponder(surface))
         precondition(controller.handleInlineKey(event(49,in:source)))
         wait("Embedded pause") { player.rate == 0 && controls.arrangedSubviews.contains { $0.toolTip == "Spela" } }
+        precondition(videoPaused && player.isMuted == initialMute)
+        print("PASS inline video script play, pause, seek, resume, native pause and mute retention")
         precondition(controller.handleInlineKey(event(124,in:source)))
         wait("Embedded seek") { timeline.doubleValue >= 10 && player.currentTime().seconds >= 10 }
         let position = player.currentTime().seconds

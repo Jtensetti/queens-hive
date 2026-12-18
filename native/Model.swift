@@ -177,10 +177,29 @@ struct StyleResources: Decodable {
     let initial, ready, admitted, loaded, failed: Int
 }
 
+struct MediaTarget: Equatable {
+    let node: Int
+    let url: String
+    let audioOnly: Bool
+
+    var urlKey: String { audioOnly ? "audioURL" : "videoURL" }
+
+    func matches(_ run: Run) -> Bool {
+        run.node == node && (audioOnly ? run.audioURL == url && run.videoURL == nil
+                                       : run.videoURL == url && run.audioURL == nil)
+    }
+}
+
 struct MediaAction: Decodable {
     let id, node: Int
-    let operation, audioURL: String
+    let operation: String
+    let audioURL, videoURL: String?
     let currentTime: Double?
+
+    var target: MediaTarget? {
+        guard (audioURL == nil) != (videoURL == nil), let url = audioURL ?? videoURL else { return nil }
+        return MediaTarget(node:node,url:url,audioOnly:audioURL != nil)
+    }
 }
 
 struct Page: Decodable {

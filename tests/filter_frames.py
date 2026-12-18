@@ -139,4 +139,18 @@ with patch("browser.fetch",return_value=Reply(sound,address,"text/html","","",""
     frames.append(session.render())
     download.assert_not_called()
 
+# One user action must bind the second occurrence, never the first identical URL.
+repeated = """<video controls src="one.mp4"></video><video controls muted src="one.mp4"></video>
+    <button>Play</button><script>
+    document.querySelector("button").onclick=()=>document.querySelectorAll("video")[1].play();
+    </script>"""
+with patch("browser.fetch",return_value=Reply(repeated,address,"text/html","","","")), \
+        patch("media.fetch") as download, closing(Session(address,"compatible",bundle/"hive-page")) as session:
+    button, = [r["target"] for r in session.render()["runs"] if r["data"]=="Play"]
+    page = session.click(button,pointer=True)
+    videos = [r for r in page["runs"] if r.get("videoURL")]
+    assert len(videos) == 2 and page["mediaAction"]["node"] == videos[1]["node"]
+    frames.append(page)
+    download.assert_not_called()
+
 print(json.dumps(frames))
