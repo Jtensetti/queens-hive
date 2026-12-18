@@ -686,6 +686,7 @@ def media_entry(url, *, sample=None, first_card=False):
         scripts = [a for _,tag,a,_ in dom if tag=="script"]
         nodes = [a for _,tag,a,_ in dom if tag=="img"]
         images = [r for r in page["runs"] if r["kind"]=="image" and r["image"] in page["images"]]
+        views = {urljoin(session.tree.base,ref) for ref in page["images"]}
         row = dict(http=session.http_status, redirected=session.document_url!=url,
                     site_search=session.search_stage, site_action=bool(page.get("siteSearchTemplate")),
                     csp=session.has_csp, policy_supported=session.nonce_policy is not None,
@@ -721,6 +722,7 @@ def media_entry(url, *, sample=None, first_card=False):
                     srcsets=sum(bool(a.get("srcset")) for a in nodes),
                     image_runs=sum(r["kind"]=="image" for r in page["runs"]),
                     cached_images=len(session.pictures), loaded_images=len(images),
+                    loaded_fragment_aliases=len(views)-len({v.partition("#")[0] for v in views}),
                     linked_images=sum(bool(r.get("href")) for r in images),
                     distinct_linked_sources=len({r["image"] for r in images if r.get("href")}),
                     distinct_loaded_destinations=len({r["href"] for r in images if r.get("href")}),

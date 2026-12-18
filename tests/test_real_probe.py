@@ -388,6 +388,19 @@ class MediaEntry(unittest.TestCase):
             self.assertNotIn("private",repr(row))
             film.assert_not_called()
 
+    def test_loaded_fragment_alias_count_excludes_repeats_queries_and_denials(self):
+        from real_sites import media_entry
+        url="https://library.test/"
+        html=''.join(f'<img src="{ref}">' for ref in (
+            "pic.png#private","pic.png#private","/pic.png#second","pic.png?q=private#second",
+            "https://blocked.test/pic.png#a","https://blocked.test/pic.png#b"))
+        with patch("browser.fetch",return_value=Reply(html,url,"text/html","","","",True,("img-src 'self'",))), \
+                patch("assets.fetch",return_value=Reply(b"pic",url,"image/png","","","")) as send:
+            row=media_entry(url)
+        self.assertEqual((send.call_count,row["loaded_images"],row["loaded_fragment_aliases"]),(2,4,1))
+        for secret in ("pic.png","private","second","blocked.test"):
+            self.assertNotIn(secret,repr(row))
+
     def test_denied_image_responses_are_counted_without_recording_the_request(self):
         from real_sites import media_entry
         from test_script_integrity import response
