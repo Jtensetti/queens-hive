@@ -24,8 +24,32 @@ class FlexColumns(unittest.TestCase):
         for width, n in [(390,1), (895,1), (896,3), (1024,3), (1440,3)]:
             with self.subTest(width=width):
                 cells = tracks(width=width)
+                self.assertEqual([(t["rowgap"],t["gap"]) for t in cells],[("16px","16px")]*7)
                 self.assertEqual([(t["row"],t["column"],t["cols"]) for t in cells],
                                  [(i//n,i%n,n) for i in range(7)])
+
+    def test_scoped_gaps_follow_the_container_and_cascade_per_axis(self):
+        css = """:root{--space:3px}
+            section{--space:4px 1rem}
+            @media (min-width:800px){section{--space:12px 2rem}}
+            main{display:grid;grid-template-columns:1fr 1fr;column-gap:0;gap:var(--space)}
+            #tight{--y:6px;row-gap:var(--y)}
+            b{--space:80px}"""
+        body = """<section><main><b>A</b><b>B</b></main>
+            <main id="tight"><b>C</b><b>D</b></main></section><main><b>E</b><b>F</b></main>"""
+        for width, vertical, horizontal in [(390,"4px","16px"),(1280,"12px","32px")]:
+            with self.subTest(width=width):
+                cells = tracks(css,body,width)
+                self.assertEqual([(t["rowgap"],t["gap"]) for t in cells],
+                                 [(vertical,horizontal)]*2+[("6px",horizontal)]*2+[("3px","3px")]*2)
+
+    def test_scoped_gaps_admit_only_supported_lengths(self):
+        css = """:root{--space:8px} main{display:flex;gap:var(--space)}
+            .a{--space:-2px} .b{--space:1rem 2rem 3rem} .c{--space:url(/ignored)}
+            .d{--space:1rem 2rem;column-gap:var(--space)}"""
+        body = "".join(f'<main class="{c}"><b>X</b></main>' for c in "abcd")
+        self.assertEqual([(t["rowgap"],t["gap"]) for t in tracks(css,body)],
+                         [("0","0")]*3+[("16px","0")])
 
     def test_ignore_hidden_items_and_keep_different_rows_independent(self):
         mixed = ROW.replace('class="card@wide"', 'style="flex:1"', 1)

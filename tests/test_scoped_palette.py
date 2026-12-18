@@ -107,6 +107,21 @@ class ScopedPalette(unittest.TestCase):
                   '<p class="card" id="card">Result</p></body>')
         self.check_palette(markup,[("Result","#e5edf0","")])
 
+    def test_many_distinct_gaps_preserve_scoped_colors(self):
+        sizes = "".join(f".v{i}{{--spacing:{i}px}}" for i in range(128))
+        rows = "".join(f'<b class="v{i}"></b>' for i in range(128))
+        self.check_palette(page(".theme{--surface:var(--paper)} b{display:flex;gap:var(--spacing)}"+sizes,
+                                '<body class="theme">'+rows+'<p class="card">Results</p></body>'),
+                           [("Results","#e5edf0","#28201e")])
+
+    def test_many_gap_expressions_do_not_displace_a_late_color(self):
+        values = "".join(f"--s{i}:{i}px;" for i in range(64))
+        sizes = "".join(f".v{i}{{display:flex;gap:var(--s{i})}}" for i in range(64))
+        rows = "".join(f'<b class="v{i}"></b>' for i in range(64))
+        markup = ('<style>:root{--ink:navy}.theme{--ink:#123456;'+values+'}'+sizes+
+                  'p{color:var(--ink)}</style><body class="theme">'+rows+'<p>Text</p></body>')
+        self.check_palette(markup,[("Text",None,"#123456")])
+
     def test_scoped_channels_in_rgb_and_local_alias(self):
         markup = page("""
             :root { --channels:5 19 131 }

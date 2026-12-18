@@ -342,6 +342,10 @@ def _resolve(text, variables):
         return ""
 
 
+def _track_lengths(value):
+    return re.sub(rf"({NUM})rem\b",lambda m:str(round(float(m[1])*16))+"px",value)
+
+
 def properties(text, variables, width, resolved=None, paint=None):
     result = {}
     for pair in _declarations(text):
@@ -369,7 +373,7 @@ def properties(text, variables, width, resolved=None, paint=None):
         if background:
             val = _background(key,val)
             key = "background-color"
-        if paint and (background or key=="color") and "var(" in expression.lower():
+        if paint and (background or key=="color" or key in GAPS) and "var(" in expression.lower():
             val = paint(key,expression,val)
         if key in ("list-style","list-style-type"):
             val = val.strip().lower()
@@ -420,7 +424,7 @@ def properties(text, variables, width, resolved=None, paint=None):
         if key=="font-size":
             val = font_size(val,width)
         if key in ("gap","column-gap","row-gap","grid-template-columns"):
-            val = re.sub(rf"({NUM})rem\b",lambda m:str(round(float(m[1])*16))+"px",val)
+            val = _track_lengths(val)
         if key=="grid-template-columns" and (m := AUTO.fullmatch("".join(val.split()))):
             size = pixels(m[2])
             if size:
@@ -589,8 +593,8 @@ def _root_variables(rules, root=None):
 # Keep the custom property cascade separate from the cascade of properties
 # that use it. A descendant inherits an alias computed at its defining node.
 _SCOPE = re.compile(r"([a-zA-Z][\w-]*)?([.#][\w-]+)?")
-_COLOR_USE = re.compile(r"(?:^|;)\s*(?:background(?:-color)?|color)\s*:\s*([^;]{1,512})(?=;|$)",re.I)
-_COLOR_VARIABLE = re.compile(r"var\(\s*(--[\w-]+)",re.I)
+_SCOPED_USE = re.compile(r"(?:^|;)\s*(background(?:-color)?|color|(?:grid-)?(?:row-|column-)?gap)\s*:\s*([^;]{1,512})(?=;|$)",re.I)
+_VARIABLE = re.compile(r"var\(\s*(--[\w-]+)",re.I)
 
 _OFFSET_SCOPE = re.compile(r"(?:[a-zA-Z][\w-]*)?(?:[.#][\w-]+)*")
 
@@ -638,20 +642,17 @@ def _top_offsets(rules, nodes):
     return winners
 
 
-def _local_colors(rules, nodes, root, palette, selectors):
-    """Compile bounded, per-node color tables for the Bee cascade."""
-    # Missing utility classes and unrelated layout variables must not
-    # consume the scope limit for a visible card. Follow aliases transitively.
-    wanted = set()
-    for header,body in rules:
-        value = body.lower()
-        if ("var(" not in value or ("color" not in value and "background" not in value)
-                or not any(selectors(header))):
-            continue
-        for match in _COLOR_USE.finditer(body):
-            wanted.update(_COLOR_VARIABLE.findall(match[1]))
-    if not wanted:
-        return None
+def _scoped_gap(key,value):
+    parts = value.lower().split()
+    if not 1<=len(parts)<=(2 if key in ("gap","grid-gap") else 1):
+        return "0"
+    if not all(p in ("normal","0") or re.fullmatch(rf"{NUM}(?:px|rem)",p,re.ASCII) for p in parts):
+        return "0"
+    return _track_lengths(" ".join(parts))
+
+
+def _local_values(rules, nodes, root, palette, selectors):
+    """Compile bounded, per-node colors and gaps for the Bee cascade."""
     dependencies = {}
     local_rules = []
     for order,(header,body) in enumerate(rules):
@@ -668,9 +669,33 @@ def _local_colors(rules, nodes, root, palette, selectors):
                 important = IMPORTANT.search(val)
                 if important or key not in declarations or not declarations[key][0]:
                     declarations[key] = (bool(important),(val[:important.start()] if important else val).strip())
-                dependencies.setdefault(key,set()).update(_COLOR_VARIABLE.findall(val))
+                dependencies.setdefault(key,set()).update(_VARIABLE.findall(val))
         if declarations:
             local_rules.append((order,local,declarations))
+    if not dependencies:
+        return None
+    # Missing utility classes and unrelated layout variables must not
+    # consume the scope limit for a visible card. Follow aliases transitively.
+    colors, gaps, uses = set(), set(), set()
+    for header,body in rules:
+        value = body.lower()
+        if ("var(" not in value or ("color" not in value and "background" not in value and "gap" not in value)
+                or not any(selectors(header))):
+            continue
+        for match in _SCOPED_USE.finditer(body):
+            names = _VARIABLE.findall(match[2])
+            target = gaps if match[1].lower() in GAPS else colors
+            target.update(names)
+            if len(uses)<=64 and any(name in dependencies for name in names):
+                uses.add((match[1].lower(),match[2].strip()))
+    # Avoid letting a large set of distinct gaps evict the palette.
+    if len(uses)>64 and not colors.isdisjoint(dependencies):
+        gaps.clear()
+    return _compile_scopes(nodes,root,palette,local_rules,dependencies,colors,gaps,32768)
+
+
+def _compile_scopes(nodes,root,palette,local_rules,dependencies,colors,gaps,budget):
+    wanted = colors | gaps
     if wanted.isdisjoint(dependencies):
         return None
     pending = list(wanted)
@@ -711,7 +736,7 @@ def _local_colors(rules, nodes, root, palette, selectors):
         for selector in (tag,*keys,*(tag+k for k in keys)):
             for rank,order,decls in by_selector.get(selector,()):
                 cost += len(decls)
-                if cost>32768:
+                if cost>budget:
                     return None
                 for name,(important,value) in decls.items():
                     priority = (important,rank,order)
@@ -723,6 +748,9 @@ def _local_colors(rules, nodes, root, palette, selectors):
             identity = (parent,tuple(sorted((k,v[1]) for k,v in matches.items())))
             if identity not in computed:
                 if len(computed)>=128:
+                    # Preserve existing colors using only the remaining match budget.
+                    if colors and gaps:
+                        return _compile_scopes(nodes,root,palette,local_rules,dependencies,colors,set(),budget-cost)
                     return None
                 computed[identity] = len(computed)+1
             scope = computed[identity]
@@ -756,27 +784,32 @@ def _local_colors(rules, nodes, root, palette, selectors):
         values = {k:_resolve("var("+k+")",env) or None for k in local}
         environments.append(Values(inherited,values))
 
-    # One node-to-scope table, then at most 64 x 128 computed colors.
-    # A long list sharing one palette needs just one copy of each color.
+    # One node-to-scope table, then at most 64 x 128 computed values.
     compiled = {}
 
     def token(key,expression,base):
+        if key in GAPS and not gaps:
+            return base
         if (key,expression) in compiled:
             return compiled[key,expression]
         if (len(compiled)>=64 or
-                not any(name in changed for name in _COLOR_VARIABLE.findall(expression))):
+                not any(name in changed for name in _VARIABLE.findall(expression))):
             return base
-        colors = {"base":base}
+        gap = key in GAPS
+        values = {"base":_scoped_gap(key,base) if gap else base}
         for scope,environment in enumerate(environments[1:],1):
             value = _resolve(expression,environment)
-            color = (_background(key,value) or "transparent") if key!="color" else (solid_color(value) or "inherit")
-            if color!=base:
-                colors[str(scope)] = color
+            if gap:
+                value = _scoped_gap(key,value)
+            else:
+                value = (_background(key,value) or "transparent") if key!="color" else (solid_color(value) or "inherit")
+            if value!=values["base"]:
+                values[str(scope)] = value
         result = base
-        if len(colors)>1:
+        if len(values)>1:
             palette["scopes"] = members
-            result = "-qh-paint-"+str(len(palette))
-            palette[result] = colors
+            result = ("-qh-gap-" if gap else "-qh-paint-")+str(len(palette))
+            palette[result] = values
         compiled[key,expression] = result
         return result
     return token
@@ -1012,7 +1045,7 @@ def prepare(css, nodes, width, palette=None, margins=None, columns=None, *, root
         rules = list(rules)
         variables = _root_variables(rules,root)
         if palette is not None:
-            paint = _local_colors(rules,nodes,variables,palette,selectors)
+            paint = _local_values(rules,nodes,variables,palette,selectors)
     resolved = {}
     for index,(header,body) in enumerate(rules):
         if spacing is not None and (">" in header or "+" in header or "~" in header):
