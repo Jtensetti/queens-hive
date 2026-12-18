@@ -3799,22 +3799,92 @@
         else return String(body ?? "");
         return new Bytes(body);
     }
-    function consumeResponse(receiver,binary) {
+    function availableResponse(receiver) {
         const state=weakGet(responseState,receiver);
-        if (!state || state.used) throw new TypeError("Response body already read");
-        state.used=true;
+        if (!state || state.used || state.locked) throw new TypeError("Response body unavailable");
+        return state;
+    }
+    function takeBody(state,binary) {
+        state.used=!state.absent;
         const {body,body64}=state;
+        if (state.absent) return binary ? new Bytes() : "";
         state.body=state.body64=null;
-        if (binary && body64!=null) return decodeResponse(body64).buffer;
+        if (binary && body64!=null) return decodeResponse(body64);
         if (body===null) throw new TypeError("Response text exceeds budget");
-        if (typeof body!=="string") return binary ? body.buffer : decodeUTF8(body).replace(/^\uFEFF/,"");
-        return binary ? encodeResponse(body).buffer : body;
+        if (typeof body!=="string") return binary ? body : decodeUTF8(body).replace(/^\uFEFF/,"");
+        return binary ? encodeResponse(body) : body;
+    }
+    function consumeResponse(receiver,binary) {
+        const state=availableResponse(receiver);
+        state.locked=!state.absent;
+        return takeBody(state,binary);
+    }
+    function discardBody(state) {
+        state.used=true;
+        state.body=state.body64=null;
+    }
+
+    // Fetch supplies one complete, budget-checked reply. Expose one byte chunk
+    // without borrowing from the network again or decoding it as text.
+    const bodyToken={};
+    class ReadableStreamDefaultReader {
+        #state; #closed; #resolve; #reject;
+        constructor(token,state) {
+            if (token!==bodyToken) throw new TypeError("Illegal constructor");
+            this.#state=state;
+            this.#closed=new Promise((resolve,reject)=>{this.#resolve=resolve;this.#reject=reject;});
+            if (state.used) this.#resolve();
+        }
+        get closed() { return this.#closed; }
+        async read() {
+            const s=this.#state;
+            if (!s) throw new TypeError("Released reader");
+            const bytes=s.used ? null : takeBody(s,true);
+            this.#resolve();
+            return bytes?.length ? {value:bytes,done:false} : {value:undefined,done:true};
+        }
+        async cancel() {
+            if (!this.#state) throw new TypeError("Released reader");
+            discardBody(this.#state);
+            this.#resolve();
+        }
+        releaseLock() {
+            const s=this.#state;
+            if (!s) return;
+            this.#state=null;
+            s.locked=false;
+            const error=new TypeError("Released reader");
+            if (s.used) this.#closed=Promise.reject(error);
+            else this.#reject(error);
+            this.#closed.catch(()=>{});
+        }
+    }
+    class ReadableStream {
+        #state;
+        constructor(token,state) {
+            if (token!==bodyToken) throw new TypeError("Illegal constructor");
+            this.#state=state;
+        }
+        get locked() { return this.#state.stream!==this || this.#state.locked; }
+        getReader(options) {
+            if (options?.mode!==undefined) throw new TypeError("Expected default reader");
+            const s=this.#state;
+            if (s.stream!==this || s.locked) throw new TypeError("Locked stream");
+            s.locked=true;
+            return new ReadableStreamDefaultReader(bodyToken,s);
+        }
+        async cancel() {
+            const s=this.#state;
+            if (s.stream!==this || s.locked) throw new TypeError("Locked stream");
+            discardBody(s);
+        }
     }
     class Response {
-        constructor(body="", init={}) {
+        constructor(body=null, init={}) {
             const status=Number(init.status ?? 200);
             if (!Number.isInteger(status) || status<200 || status>599) throw new RangeError("Invalid status");
-            responseState.set(this,{body:copyBody(body),body64:null,used:false,status,url:"",redirected:false,
+            responseState.set(this,{body:copyBody(body),body64:null,used:false,absent:body==null,
+                stream:null,locked:false,status,url:"",redirected:false,
                 headers:new ResponseHeaders()});
         }
         get status() { return responseState.get(this).status; }
@@ -3823,11 +3893,16 @@
         get redirected() { return responseState.get(this).redirected; }
         get headers() { return responseState.get(this).headers; }
         get bodyUsed() { return responseState.get(this).used; }
+        get body() {
+            const s=weakGet(responseState,this);
+            return s.absent ? null : s.stream ??= new ReadableStream(bodyToken,s);
+        }
         clone() {
-            const state=weakGet(responseState,this);
-            if (!state || state.used) throw new TypeError("Response body already read");
+            const state=availableResponse(this);
             const copy=new Response(state.body,{status:state.status});
             const target=weakGet(responseState,copy);
+            state.stream=null;
+            target.absent=state.absent;
             // Binary replies may exceed the text budget even when the bytes fit.
             if (state.body===null) target.body=null;
             target.body64=state.body64;
@@ -3837,7 +3912,8 @@
             return copy;
         }
         async text() { return consumeResponse(this,false); }
-        async arrayBuffer() { return consumeResponse(this,true); }
+        async arrayBuffer() { return consumeResponse(this,true).buffer; }
+        async bytes() { return consumeResponse(this,true); }
         async json() { return JSON.parse(await this.text()); }
     }
     function fetch(input, options) {
@@ -4652,7 +4728,7 @@
             if (p.detach) p.detach();
             if (message.error) p.reject(new TypeError("Fetch failed"));
             else {
-                const r=new Response("",{status:message.status});
+                const r=new Response(message.status===204 || message.status===205 || message.status===304 ? null : "",{status:message.status});
                 Object.assign(responseState.get(r),{body:message.body,url:message.url,redirected:message.redirected,
                     body64:primordialDescriptor(message,"body64")?.value,
                     headers:new ResponseHeaders(message.contentType)});

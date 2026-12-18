@@ -74,6 +74,47 @@ class Crownboard(unittest.TestCase):
             document.querySelector('p').textContent=String(checks.every(Boolean));</script>""")
         run_with(s.render(),"true")
 
+    def test_response_reader_lock_release_and_clone(self):
+        page=self.open("""<p></p><script>(async()=>{
+            const r=new Response("Å🐝"), original=r.body, clone=r.clone();
+            const body=r.body, reader=body.getReader(), checks=[
+                original.locked, body===r.body, body.locked, !r.bodyUsed, !clone.body.locked
+            ];
+            for(const test of [()=>body.getReader(),()=>r.clone(),()=>r.text(),()=>body.cancel()]){
+                try { await test(); checks.push(false) } catch(e) { checks.push(e instanceof TypeError) }
+            }
+            reader.releaseLock();
+            checks.push(!body.locked,!r.bodyUsed,await reader.read().then(()=>false,e=>e instanceof TypeError));
+            const other=body.getReader(), pending=other.read();
+            checks.push(r.bodyUsed);
+            const {done,value}=await pending;
+            checks.push(!done,value instanceof Uint8Array,new TextDecoder().decode(value)==="Å🐝");
+            value.fill(0);
+            await other.closed;
+            checks.push((await other.read()).done,await clone.text()==="Å🐝",clone.body.locked);
+            other.releaseLock();
+            checks.push((await body.getReader().read()).done);
+            document.querySelector("p").textContent=checks.every(Boolean)?"passed":JSON.stringify(checks);
+        })()</script>""").render()
+        run_with(page,"passed")
+
+    def test_response_reader_cancel_empty_and_null(self):
+        page=self.open("""<p></p><script>(async()=>{
+            const none=new Response(), empty=new Response(""), r=new Response("secret");
+            const checks=[none.body===null,await none.text()==="", (await none.bytes()).length===0,!none.bodyUsed];
+            const a=empty.body.getReader(), b=r.body.getReader();
+            checks.push((await a.read()).done,empty.bodyUsed);
+            await b.cancel();
+            checks.push(r.bodyUsed,(await b.read()).done);
+            b.releaseLock();
+            checks.push(await r.arrayBuffer().then(()=>false,e=>e instanceof TypeError));
+            const c=new Response("unused");
+            await c.body.cancel();
+            checks.push(c.bodyUsed,(await c.body.getReader().read()).done);
+            document.querySelector("p").textContent=checks.every(Boolean)?"passed":JSON.stringify(checks);
+        })()</script>""").render()
+        run_with(page,"passed")
+
     def test_fetch_promise_status_and_origin(self):
         html = """<p>Loading</p><script>
           async function show() {

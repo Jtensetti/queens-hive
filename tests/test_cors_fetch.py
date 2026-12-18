@@ -139,6 +139,10 @@ class Document(BaseHTTPRequestHandler):
                 try {
                     const r=await fetch(url);
                     const mirror=r.clone();
+                    const streamed=r.clone(), reader=streamed.body.getReader();
+                    const bytes=await reader.read();
+                    if(!streamed.bodyUsed || !(await reader.read()).done) throw new Error();
+                    reader.releaseLock();
                     if(mirror.headers===r.headers || mirror.headers.get("content-type")!=="video/mp4" ||
                        mirror.headers.has("set-cookie") || mirror.url!==url || mirror.status!==200 ||
                        mirror.redirected!==false || mirror.bodyUsed || r.bodyUsed) throw new Error();
@@ -146,6 +150,7 @@ class Document(BaseHTTPRequestHandler):
                     try { r.clone(); throw new Error() } catch(e) { if(!(e instanceof TypeError)) throw e }
                     if(mirror.bodyUsed) throw new Error();
                     const mirrored=await mirror.arrayBuffer();
+                    if ((bytes.value?.toHex() ?? "")!==new Uint8Array(mirrored).toHex()) throw new Error();
                     const second=await r.text().then(()=>false,e=>e instanceof TypeError);
                     const data=await pending;
                     if(!mirror.bodyUsed || new Uint8Array(mirrored).toHex()!==new Uint8Array(data).toHex()) throw new Error();
@@ -176,6 +181,9 @@ class Document(BaseHTTPRequestHandler):
                     const data=new Uint8Array(await (await fetch(url)).arrayBuffer());
                     const r=await fetch(url);
                     const mirror=r.clone();
+                    const reader=r.clone().body.getReader();
+                    const first=await reader.read();
+                    if(first.value.length!==data.length || !(await reader.read()).done) throw new Error();
                     const denied=await r.text().then(()=>false,e=>e instanceof TypeError);
                     if(!await mirror.text().then(()=>false,e=>e instanceof TypeError)) throw new Error();
                     p.textContent=[data.length,data[0],data.at(-1),denied,r.bodyUsed,
