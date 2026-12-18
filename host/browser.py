@@ -368,6 +368,7 @@ class Session:
         self._layout_sent = []
         self.pending_media = None
         self.active_media = None
+        self.media_source = None
         self.status = "none"
         self.http_status = 200
         self.response_start_age = self.response_end_age = 0
@@ -1309,6 +1310,12 @@ class Session:
         self.apply_base(tree)
         self._observe_frame_policies(tree)
         self.tree = tree
+        # A child frame, local page or restricted realm cannot supply a player.
+        if (self.local or self.http_status!=200 or self.has_csp or tree.csp or
+                self._frame_policy_blocked or self._frame_meta_activations):
+            self.media_source = None
+        else:
+            self.media_source = media.completed_source(self.address,snapshot.get("mediaSource"),self.media_source)
         target = snapshot.get("scrollToNode")
         if type(target) is int and target > 0:
             self.scroll_ref, self.scroll_y = target, None
@@ -1336,6 +1343,7 @@ class Session:
     def close(self):
         self.pending_media = None
         self.active_media = None
+        self.media_source = None
         child, self.child_frame = self.child_frame, None
         try:
             if child is not None:
@@ -1567,7 +1575,7 @@ class Session:
         meta = [attrs.get("content","") for _,tag,attrs,_ in tree.dom
                 if tag=="meta" and attrs.get("http-equiv","").strip().lower()=="content-security-policy"]
         videos = {} if self.local or self.http_status >= 400 else media.candidates(
-            tree,self.address,self.media_policies+meta,self.width,self.engine)
+            tree,self.address,self.media_policies+meta,self.width,self.engine,self.media_source)
         audios = {} if self.local or self.http_status >= 400 else media.audio_candidates(
             tree,self.address,self.media_policies+meta,self.width,self.engine,16-len(videos))
         for i in tree.inactive:
@@ -1959,6 +1967,10 @@ class Session:
         site_search.discover(self,page)
         if self.realm and self.status=="active" and not self.local and self.http_status<400:
             page.update(self.document_history)
+            source = self.media_source
+            if source and any(r.get("node")==source["node"] and r.get("videoURL")==source["videoURL"]
+                              for r in page["runs"]):
+                page["mediaSource"] = source
         if self.scroll_y is not None:
             page["scrollY"] = self.scroll_y
             self.scroll_y = None
@@ -2151,10 +2163,15 @@ class Session:
             self.status = "stopped"
             raise ValueError("Invalid media action.")
         index = next((i for i,(node,_,_,_) in enumerate(self.tree.dom) if node==ref),None)
-        try:
-            same_origin = origin(url)==origin(self.document_url)
-        except ValueError:
-            same_origin = False
+        if url.startswith("blob:"):
+            source = self.media_source
+            same_origin = (source is not None and page.get("mediaSource") is source and
+                           key=="videoURL" and source["node"]==ref and source["videoURL"]==url)
+        else:
+            try:
+                same_origin = origin(url)==origin(self.document_url)
+            except ValueError:
+                same_origin = False
         live = (index is not None and index>0 and same_origin and
                 "controls" in self.tree.dom[index][2] and
                 any(run.get("node")==ref and run.get(key)==url

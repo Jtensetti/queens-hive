@@ -1,4 +1,5 @@
-"""User-initiated same-origin MP4 downloads. Never give AVFoundation a web URL."""
+"""User-initiated MP4 playback. Never give AVFoundation a web URL."""
+import base64
 import json
 from pathlib import Path
 import re
@@ -10,9 +11,10 @@ import time
 from urllib.parse import urljoin, urlsplit
 
 from styles import screen
-from transport import fetch, origin
+from transport import fetch, origin, serialized_origin
 
 MAX_VIDEO = 32 * 1024 * 1024
+MAX_SOURCE = 512 * 1024
 LABEL = "Spela video"
 AUDIO_LABEL = "Spela ljud"
 
@@ -65,13 +67,13 @@ def _supported(tree, engine, offers, command="mp4-types"):
 
 
 def _candidates(tree, address, policies, width, engine, tag_name, mime_type, extensions,
-                command, limit):
+                command, limit, source=None):
     # Until full CSP source expressions are supported, fail closed for restricted media.
     if any(d.strip().lower().split()[:1] in (["media-src"], ["default-src"], ["sandbox"])
            for rule in policies for d in rule.replace(",", ";").split(";")):
         return {}
     choices, offers = {}, {}
-    for i, (_, tag, attrs, _) in enumerate(tree.dom):
+    for i, (ref, tag, attrs, _) in enumerate(tree.dom):
         if len(choices)>=limit:
             break
         if tag != tag_name or i in tree.template_content or (tag_name=="audio" and "controls" not in attrs):
@@ -88,14 +90,20 @@ def _candidates(tree, address, policies, width, engine, tag_name, mime_type, ext
             mime = declared.split(";",1)[0].strip().lower()
             if not src or mime not in ("",mime_type):
                 continue
-            try:
-                url = urljoin(tree.base,src)
-                if not mime and not urlsplit(url).path.lower().endswith(extensions):
+            if src.startswith("blob:"):
+                if (not source or ref!=source["node"] or "controls" not in attrs or
+                        attrs.get("src")!=source["videoURL"]):
                     continue
-                if origin(url)!=origin(address):
+                url = src
+            else:
+                try:
+                    url = urljoin(tree.base,src)
+                    if not mime and not urlsplit(url).path.lower().endswith(extensions):
+                        continue
+                    if origin(url)!=origin(address):
+                        continue
+                except ValueError:
                     continue
-            except ValueError:
-                continue
             codecs = _codecs(declared) if declared else ()
             if codecs is None:
                 continue
@@ -116,9 +124,9 @@ def _candidates(tree, address, policies, width, engine, tag_name, mime_type, ext
     return urls
 
 
-def candidates(tree, address, policies, width=1280, engine=None):
+def candidates(tree, address, policies, width=1280, engine=None, source=None):
     return _candidates(tree,address,policies,width,engine,"video","video/mp4",(".mp4",),
-                       "mp4-types",16)
+                       "mp4-types",16,source)
 
 
 def audio_candidates(tree, address, policies, width=1280, engine=None, limit=16):
@@ -129,7 +137,7 @@ def audio_candidates(tree, address, policies, width=1280, engine=None, limit=16)
 def pending_posters(tree, model, videos, policy):
     """A player may supply its source only after the user activates it."""
     posters, actions = {}, {}
-    clips = {_resource_key(url) for url in videos.values()}
+    clips = {_resource_key(url) for url in videos.values() if not url.startswith("blob:")}
     for i, (_, tag, attrs, kids) in enumerate(tree.dom):
         if tag != "video" or "src" in attrs or i in tree.inactive or i in tree.template_content:
             continue
@@ -204,7 +212,7 @@ def _resource_key(url):
 
 def insert_posters(tree, runs, refs, videos, policy):
     """Use the ordinary image loader, limits and CSP for visible video stills."""
-    clips = {_resource_key(url) for url in videos.values()}
+    clips = {_resource_key(url) for url in videos.values() if not url.startswith("blob:")}
     painted = []
     for control in runs:
         painted.append(control)
@@ -273,6 +281,81 @@ def _priority_indices(tree, engine, hints, visible):
 def _check_mp4(data, length):
     if len(data)<16 or data[4:8]!=b"ftyp" or not 16<=int.from_bytes(data[:4],"big")<=length:
         raise ValueError("Not an MP4 file")
+
+
+def _boxes(data):
+    """Only nonempty, 32-bit, fully contained boxes are admitted here."""
+    while data:
+        if len(data)<8:
+            raise ValueError("Truncated MP4 header")
+        size, kind = struct.unpack_from(">I4s",data)
+        if not 8<size<=len(data):
+            raise ValueError("Invalid MP4 box")
+        yield kind, data[8:size]
+        data = data[size:]
+
+
+def _child(data, kind):
+    child, = (payload for tag,payload in _boxes(data) if tag==kind)
+    return child
+
+
+def _fragmented_video(data):
+    _check_mp4(data,len(data))
+    boxes = _boxes(memoryview(data))
+    next(boxes)  # ftyp
+    kind, movie = next(boxes,(None,None))
+    if kind!=b"moov":
+        return False
+    codecs = set()
+    for kind,track in _boxes(movie):
+        if kind in (b"mvhd",b"mvex",b"udta"):
+            continue
+        if kind!=b"trak":  # In particular, never open a reference movie (rmra).
+            return False
+        info = _child(_child(track,b"mdia"),b"minf")
+        # A single local URL entry with the self-contained flag, never a path.
+        refs = _child(_child(info,b"dinf"),b"dref")
+        if refs!=struct.pack(">III4sI",0,1,12,b"url ",1):
+            return False
+        samples = _child(_child(info,b"stbl"),b"stsd")
+        (codec,entry), = _boxes(samples[8:])
+        if (samples[:8]!=struct.pack(">II",0,1) or entry[:8]!=struct.pack(">Q",1) or
+                codec not in (b"avc1",b"mp4a") or codec in codecs):
+            return False
+        codecs.add(codec)
+    if b"avc1" not in codecs:
+        return False
+    complete = False
+    for kind,_ in boxes:
+        if kind==b"mfra":
+            return complete and next(boxes,None) is None
+        if kind!=b"moof" or next(boxes,(None,None))[0]!=b"mdat":
+            return False
+        complete = True
+    return complete
+
+
+def completed_source(address, source, previous=None):
+    """Admit one finished MediaSource from the private top-level snapshot."""
+    if type(source) is not dict or set(source)!={"node","videoURL","data"}:
+        return None
+    node,url,encoded = source["node"],source["videoURL"],source["data"]
+    if (type(node) is not int or not 0<node<=2**31 or type(url) is not str or len(url)>8192 or
+            type(encoded) is not str or len(encoded)>4*((MAX_SOURCE+2)//3)):
+        return None
+    try:
+        prefix = "blob:"+serialized_origin(address)+"/qh-mse-"
+        if not url.startswith(prefix) or not re.fullmatch(r"[1-9]|[1-5][0-9]|6[0-4]",url[len(prefix):]):
+            return None
+        if source==previous:
+            return previous
+        data = base64.b64decode(encoded,validate=True)
+        if len(data)<=MAX_SOURCE and _fragmented_video(data):
+            return source
+    except ValueError:
+        pass
+    return None
 
 
 class MovieWriter:
