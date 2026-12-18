@@ -292,6 +292,14 @@
         if (s.type === 1 && owner===document && (on || wasConnected)) {
             if (on) byId.set(s.id,node); else byId.delete(s.id);
             indexId(node,s.attrs.id,on);
+            if (on && s.tag==="source" && !s.namespace) {
+                const parent=state(s.parent);
+                if ((parent?.tag==="video" || parent?.tag==="audio") && !parent.namespace &&
+                    parent.attrs.src===undefined && !parent.mediaChoice.active) {
+                    s.emptyNotified=false;
+                    selectMedia(s.parent);
+                }
+            }
             if (!initializing && node.localName==="iframe") scheduleFrame(node);
         }
         if (reactions && s.type===1 && on!==wasConnected && (s.definition || definitions.has(node.localName)))
@@ -1857,8 +1865,10 @@
         changed(node,k,old,v);
         if (!initializing && k==="src" && (s.tag==="video" || s.tag==="audio") && !s.namespace) selectMedia(node);
         if (!initializing && k==="src" && s.tag==="source" && !s.namespace) {
+            s.emptyNotified=false;
             const parent=state(s.parent);
-            if ((parent?.tag==="video" || parent?.tag==="audio") && !parent.namespace) selectMedia(s.parent);
+            if ((parent?.tag==="video" || parent?.tag==="audio") && !parent.namespace &&
+                parent.attrs.src===undefined) selectMedia(s.parent);
         }
         if (!initializing && (k==="src" || k==="srcdoc") && node.localName==="iframe") scheduleFrame(node);
     }
@@ -2466,7 +2476,7 @@
     function mediaSelectionAllowed(s) {
         return topLevelMedia && !metaCSPOverflow && !metaCSPPolicies.length && s.owner===document;
     }
-    function mediaChoice(s) {
+    function mediaChoice(s,notify=false) {
         if (!mediaSelectionAllowed(s)) return "";
         function resolve(attrs) {
             const src=attrs.src?.trim(), type=attrs.type?.trim();
@@ -2487,6 +2497,19 @@
             const item=state(child);
             if (item.tag!=="source" || item.namespace) continue;
             hasSource=true;
+            if (!item.attrs.src) {
+                // A failed child can have its own fallback listener. Playback
+                // validation also calls mediaChoice and must stay side-effect free.
+                if (notify && !item.emptyNotified && documentTasks.length<32) {
+                    documentTasks.push(()=>{
+                        if (!item.connected || state(item.parent)!==s || item.attrs.src ||
+                            s.attrs.src!==undefined || s.mediaChoice.pending || !mediaSelectionAllowed(s)) return;
+                        item.emptyNotified=true;
+                        invoke(dispatchMediaEvent,child,[new Event("error")]);
+                    });
+                }
+                continue;
+            }
             const query=item.attrs.media?.trim();
             if (query && (query.length>2048 || !matchesWidth(query))) continue;
             const url=resolve(item.attrs);
@@ -2505,6 +2528,10 @@
             if (explicit) throw new DOMException("Task limit reached","QuotaExceededError");
             return;
         }
+        if (explicit) for (const child of s.kids) {
+            const item=state(child);
+            if (item.tag==="source" && !item.namespace) item.emptyNotified=false;
+        }
         choice.pending=true;
         documentTasks.push(()=>{
             if (choice.active) {
@@ -2515,7 +2542,7 @@
                 invoke(dispatchMediaEvent,node,[new Event("emptied")]);
             }
             choice.pending=false;
-            const url=mediaChoice(s);
+            const url=mediaChoice(s,true);
             if (url===null) return;
             choice.url=url;
             choice.active=!!url;
@@ -2693,6 +2720,7 @@
         constructor(token,id) {
             if (token!==inputToken) throw new TypeError("Illegal constructor");
             super("source",id);
+            primordialDefine(state(this),"emptyNotified",{value:false,writable:true});
         }
         get src() { return mediaURL(this,"src"); }
         set src(value) { invoke(setAttribute,this,["src",tokenString(value)]); }

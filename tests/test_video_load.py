@@ -436,3 +436,93 @@ class VideoLoad(unittest.TestCase):
                 page=session.render()
                 self.assertEqual((page["scriptErrors"],session.listener_errors,page["title"]),(0,0,"waiting"))
                 self.assertFalse(any(r.get("videoURL") for r in page["runs"]))
+
+    def test_insert_preconfigured_source_selects_once_without_load(self):
+        for tag,clip in (("video","film.mp4"),("audio","speech.m4a")):
+            html = f"""<{tag} controls></{tag}><button>Choose</button><script>
+                const m=document.querySelector("{tag}");
+                m.onloadstart=()=>{{document.title+="|"+m.currentSrc;m.muted=true;}};
+                document.querySelector("button").onclick=()=>{{
+                    const s=document.createElement("source");
+                    s.src="{clip}";
+                    m.append(s,s.cloneNode());
+                    document.title="selected"+m.currentSrc;
+                }};
+                </script>"""
+            with self.subTest(tag=tag), self.open(html) as session:
+                button,=[r["target"] for r in session.render()["runs"] if r["data"]=="Choose"]
+                page=session.click(button,pointer=True)
+                self.assertEqual((page["title"],page["scriptErrors"],session.listener_errors),
+                                 ("selected|"+BASE+clip,0,0))
+                row,=[r for r in page["runs"] if r.get(tag+"URL")]
+                self.assertEqual((row[tag+"URL"],row[tag+"Muted"]),(BASE+clip,True))
+                self.assertNotIn("mediaAction",page)
+
+    def test_empty_child_source_can_offer_a_manual_fallback(self):
+        for tag,clip in (("video","film.mp4"),("audio","speech.m4a")):
+            html = f"""<{tag} controls><source src=""></{tag}><script>
+                const m=document.querySelector("{tag}"), s=m.firstElementChild;
+                document.title="pending";
+                m.onerror=()=>document.title="bubbled";
+                s.addEventListener("error",event=>{{
+                    if(event.target!==s || event.bubbles || event.cancelable || m.currentSrc) throw 1;
+                    document.title+="|error";
+                    const next=document.createElement("source");
+                    next.src="{clip}"; m.replaceChildren(next);
+                    m.play().catch(e=>document.title+="|"+e.name);
+                }},{{once:true}});
+                m.onloadstart=()=>document.title+="|"+m.currentSrc;
+                </script>"""
+            with self.subTest(tag=tag), self.open(html) as session:
+                page=session.render()
+                self.assertEqual((page["title"],page["scriptErrors"],session.listener_errors),
+                                 ("pending|error|NotAllowedError|"+BASE+clip,0,0))
+                self.assertEqual([r[tag+"URL"] for r in page["runs"] if r.get(tag+"URL")],[BASE+clip])
+                self.assertNotIn("mediaAction",page)
+
+    def test_child_error_is_bound_to_the_failed_selection(self):
+        for body in ('m.src="chosen.mp4"', 's.src="chosen.mp4"', 's.remove()', 'm.remove()',
+                     'm.prepend(Object.assign(document.createElement("source"),{src:"chosen.mp4"}))',
+                     's.src="https://else.test/blocked.mp4"',
+                     's.src="blocked.webm";s.type="video/webm"'):
+            with self.subTest(body=body), self.open("""<video controls><source></video><script>
+                const m=document.querySelector("video"), s=m.firstChild;
+                document.title="ready";s.onerror=()=>document.title="stale";
+                """+body+"</script>") as session:
+                page=session.render()
+                self.assertEqual((page["title"],page["scriptErrors"],session.listener_errors),("ready",0,0))
+                self.assertNotIn("mediaAction",page)
+
+    def test_appending_a_fallback_does_not_repeat_the_same_source_error(self):
+        html="""<video controls><source></video><script>
+            const m=document.querySelector("video"), s=m.firstChild;
+            document.title="ready";
+            s.onerror=()=>{
+                document.title+="|error";
+                const n=document.createElement("source");
+                n.src="https://else.test/blocked.mp4";
+                m.append(n);
+            };
+            </script>"""
+        for policies,count in (((),1),(("media-src 'none'",),0)):
+            with self.subTest(policies=policies), self.open(html,policies) as session:
+                page=session.render()
+                self.assertEqual((page["title"],page["scriptErrors"],session.listener_errors),
+                                 ("ready"+"|error"*count,0,0))
+                self.assertNotIn("mediaAction",page)
+                self.assertFalse(any(r.get("videoURL") for r in page["runs"]))
+
+    def test_explicit_reload_retries_an_empty_child_once(self):
+        html="""<video controls><source></video><script>
+            const m=document.querySelector("video"), s=m.firstChild;
+            document.title="waiting";
+            s.onerror=()=>{
+                document.title+="|error";
+                if(document.title==="waiting|error") { m.load(); m.load(); }
+            };
+            </script>"""
+        with self.open(html) as session:
+            page=session.render()
+            self.assertEqual((page["title"],page["scriptErrors"],session.listener_errors),
+                             ("waiting|error|error",0,0))
+            self.assertNotIn("mediaAction",page)
