@@ -39,12 +39,13 @@ class MediaSourceTests(unittest.TestCase):
                 const parts=[bytes.subarray(0,16),bytes.subarray(16)];
                 const append=async()=>{
                     if (!parts.length) return m.endOfStream();
-                    const reader=new Response(parts.shift()).body.getReader();
-                    const {value}=await reader.read();
-                    if (!(await reader.read()).done) throw new Error();
-                    reader.releaseLock();
-                    b.appendBuffer(value);
-                    value.fill(0);
+                    let chunks=0;
+                    for await (const value of new Response(parts.shift()).body) {
+                        chunks++;
+                        b.appendBuffer(value);
+                        value.fill(0);
+                    }
+                    if (chunks!==1) throw new Error();
                 };
                 b.onupdateend=append;
                 append();

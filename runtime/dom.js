@@ -3879,6 +3879,38 @@
             if (s.stream!==this || s.locked) throw new TypeError("Locked stream");
             discardBody(s);
         }
+        values(options={}) {
+            const preventCancel=Boolean(options?.preventCancel), reader=this.getReader();
+            let finished=false;
+            const release=()=>{
+                if (finished) return;
+                finished=true;
+                reader.releaseLock();
+            };
+            const iterator={
+                async next() {
+                    if (finished) return {value:undefined,done:true};
+                    try {
+                        const result=await reader.read();
+                        if (result.done) release();
+                        return result;
+                    } catch (error) {
+                        release();
+                        throw error;
+                    }
+                },
+                async return(value) {
+                    if (!finished) {
+                        try { if (!preventCancel) await reader.cancel(); }
+                        finally { release(); }
+                    }
+                    return {value,done:true};
+                },
+                [Symbol.asyncIterator]() { return this; }
+            };
+            return iterator;
+        }
+        [Symbol.asyncIterator]() { return this.values(); }
     }
     class Response {
         constructor(body=null, init={}) {

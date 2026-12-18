@@ -115,6 +115,29 @@ class Crownboard(unittest.TestCase):
         })()</script>""").render()
         run_with(page,"passed")
 
+    def test_response_body_async_iterator(self):
+        page=self.open("""<p></p><script>(async()=>{
+            const r=new Response(Uint8Array.of(1,2,3)), body=r.body;
+            const iterator=body[Symbol.asyncIterator](), checks=[
+                iterator[Symbol.asyncIterator]()===iterator,body.locked,!r.bodyUsed
+            ];
+            const first=await iterator.next();
+            checks.push(!first.done,first.value.toHex()==="010203",r.bodyUsed,body.locked);
+            checks.push((await iterator.next()).done,!body.locked,(await iterator.next()).done);
+            const early=new Response("secret"), earlyBody=early.body;
+            for await (const chunk of earlyBody) {
+                checks.push(new TextDecoder().decode(chunk)==="secret");
+                break;
+            }
+            checks.push(early.bodyUsed,!earlyBody.locked);
+            const kept=new Response("stay"), keepBody=kept.body;
+            const keep=keepBody.values({preventCancel:true});
+            checks.push((await keep.return("done")).value==="done",!kept.bodyUsed,!keepBody.locked,
+                await kept.text()==="stay");
+            document.querySelector("p").textContent=checks.every(Boolean)?"passed":JSON.stringify(checks);
+        })()</script>""").render()
+        run_with(page,"passed")
+
     def test_fetch_promise_status_and_origin(self):
         html = """<p>Loading</p><script>
           async function show() {

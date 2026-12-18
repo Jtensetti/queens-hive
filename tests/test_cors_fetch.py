@@ -139,10 +139,9 @@ class Document(BaseHTTPRequestHandler):
                 try {
                     const r=await fetch(url);
                     const mirror=r.clone();
-                    const streamed=r.clone(), reader=streamed.body.getReader();
-                    const bytes=await reader.read();
-                    if(!streamed.bodyUsed || !(await reader.read()).done) throw new Error();
-                    reader.releaseLock();
+                    const streamed=r.clone(), chunks=[];
+                    for await (const chunk of streamed.body) chunks.push(chunk);
+                    if(!streamed.bodyUsed || streamed.body.locked || chunks.length!==1) throw new Error();
                     if(mirror.headers===r.headers || mirror.headers.get("content-type")!=="video/mp4" ||
                        mirror.headers.has("set-cookie") || mirror.url!==url || mirror.status!==200 ||
                        mirror.redirected!==false || mirror.bodyUsed || r.bodyUsed) throw new Error();
@@ -150,7 +149,7 @@ class Document(BaseHTTPRequestHandler):
                     try { r.clone(); throw new Error() } catch(e) { if(!(e instanceof TypeError)) throw e }
                     if(mirror.bodyUsed) throw new Error();
                     const mirrored=await mirror.arrayBuffer();
-                    if ((bytes.value?.toHex() ?? "")!==new Uint8Array(mirrored).toHex()) throw new Error();
+                    if (chunks[0].toHex()!==new Uint8Array(mirrored).toHex()) throw new Error();
                     const second=await r.text().then(()=>false,e=>e instanceof TypeError);
                     const data=await pending;
                     if(!mirror.bodyUsed || new Uint8Array(mirrored).toHex()!==new Uint8Array(data).toHex()) throw new Error();
