@@ -140,6 +140,30 @@ class VideoLoad(unittest.TestCase):
             self.assertEqual((pause["operation"],pause["node"]),("pause",first["node"]))
             self.assertNotIn("mediaAction",ack(pause,True,2))
 
+    def test_equal_urls_keep_their_own_player_when_the_page_inserts_a_title(self):
+        for tag,src in (("video","clip.mp4"), ("audio","tone.m4a")):
+            html=f"""<{tag} controls src="{src}"></{tag}><{tag} controls muted src="{src}"></{tag}>
+            <button>Play</button><script>
+                const m=document.querySelectorAll("{tag}")[1];
+                document.querySelector("button").onclick=()=>m.play().then(()=>{{
+                    document.title="Playing";
+                    m.pause();
+                }});
+            </script>"""
+            with self.subTest(tag=tag), self.open(html) as session:
+                key=tag+"URL"
+                page=session.render()
+                nodes=[r["node"] for r in page["runs"] if r.get(key)]
+                self.assertEqual(len(set(nodes)),2)
+                target,=[r["target"] for r in page["runs"] if r["data"]=="Play"]
+                action=session.click(target,pointer=True)["mediaAction"]
+                self.assertEqual(action["node"],nodes[1])
+                painted=session.media_ack(dict(op="mediaAck",id=action["id"],ok=True,active=True,
+                                               paused=False,currentTime=.3))
+                self.assertEqual(painted["title"],"Playing")
+                self.assertEqual([r["node"] for r in painted["runs"] if r.get(key)],nodes)
+                self.assertEqual(painted["mediaAction"],dict(action,id=2,operation="pause"))
+
     def test_video_cannot_start_without_an_unchanged_eligible_control(self):
         for attrs,script,policies in [
             ("",'play()',()), ("controls hidden",'play()',()), ("controls inert",'play()',()),

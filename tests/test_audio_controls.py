@@ -65,8 +65,9 @@ class AudioControls(unittest.TestCase):
                 closing(Session(BASE,"compatible",ENGINE)) as session:
             page = session.render()
             target, = [r["target"] for r in page["runs"] if r["data"]=="Start"]
+            audio, = [ref for ref,tag,_,_ in session.tree.dom if tag=="audio"]
             result = session.click(target)
-            self.assertEqual(result["mediaAction"],dict(id=1,node=5,operation="play",
+            self.assertEqual(result["mediaAction"],dict(id=1,node=audio,operation="play",
                                                         audioURL=BASE+"tone.m4a"))
             self.assertEqual(result["title"],"pending")
             stale = session.media_ack(dict(op="mediaAck",id=9,ok=True,active=True,
@@ -75,12 +76,12 @@ class AudioControls(unittest.TestCase):
             self.assertEqual(stale["title"],"pending")
             paused = session.media_ack(dict(op="mediaAck",id=1,ok=True,active=True,
                                             paused=False,currentTime=.2))
-            self.assertEqual(paused["mediaAction"],dict(id=2,node=5,operation="pause",
+            self.assertEqual(paused["mediaAction"],dict(id=2,node=audio,operation="pause",
                                                         audioURL=BASE+"tone.m4a"))
             self.assertEqual(paused["title"],"resolved")
             seek = session.media_ack(dict(op="mediaAck",id=2,ok=True,active=True,
                                           paused=True,currentTime=.3))
-            self.assertEqual(seek["mediaAction"],dict(id=3,node=5,operation="seek",
+            self.assertEqual(seek["mediaAction"],dict(id=3,node=audio,operation="seek",
                                                       audioURL=BASE+"tone.m4a",currentTime=1))
             done = session.media_ack(dict(op="mediaAck",id=3,ok=True,active=True,
                                           paused=True,currentTime=1.02))

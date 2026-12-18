@@ -1896,6 +1896,9 @@ class Session:
                     images[url] = base64.b64encode(pictures[k]).decode("ascii")
                     budget -= len(pictures[k])
             for r in painted:
+                # A player's position in the layout can change while its DOM element survives.
+                if (videos or audios) and ("videoURL" in r or "audioURL" in r or r.get("visual")=="poster"):
+                    r["node"] = tree.dom[r["node"]][0]
                 if r["kind"]=="image" or r.get("visual")=="tile":
                     url = refs.get(r["image"],"")
                     r["image"] = url if url in images else ""
@@ -2132,15 +2135,15 @@ class Session:
             same_origin = False
         live = (index is not None and index>0 and same_origin and
                 "controls" in self.tree.dom[index][2] and
-                any(run.get("node")==index and run.get(key)==url
+                any(run.get("node")==ref and run.get(key)==url
                     for run in page["runs"]))
         if not live:
             return self._reject_media_action(action)
-        native = {"id":ident,"node":index,"operation":operation,key:url}
+        native = {"id":ident,"node":ref,"operation":operation,key:url}
         if operation=="seek":
             native["currentTime"] = seconds
         self.pending_media = {"id":ident,"operation":operation,"currentTime":seconds,
-                              "binding":{"ref":ref,"node":index,"key":key,"url":url}}
+                              "binding":{"node":ref,"key":key,"url":url}}
         page["mediaAction"] = native
         return page
 
@@ -2200,7 +2203,7 @@ class Session:
         if (binding is None or node!=binding["node"] or key!=binding["key"] or url!=binding["url"] or
                 self.realm is None):
             return self.render()
-        accepted = self.realm.command({"op":"mediaState","node":binding["ref"],key:url,
+        accepted = self.realm.command({"op":"mediaState","node":node,key:url,
                                        "reason":reason,"active":active,
                                        "paused":paused,"currentTime":seconds})
         if accepted is not True:
