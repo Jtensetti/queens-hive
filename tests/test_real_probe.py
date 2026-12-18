@@ -329,6 +329,18 @@ class MediaEntry(unittest.TestCase):
                         self.assertEqual(calls[1],("https://www.youtube.com/watch?v=aqz-KE-bpKQ",{}))
                         self.assertFalse(rows["youtube"]["watch_control"]["playback_verified"])
 
+    def test_report_script_slot_pressure_without_contents_or_new_requests(self):
+        from real_sites import media_entry
+        from script import MAX_SCRIPT_COMMANDS
+        url="https://library.test/"
+        html=('<script>/* private */</script>' + '<script>1</script>'*(MAX_SCRIPT_COMMANDS-1)
+              + '<script src="https://else.test/private"></script>'*2)
+        with patch("browser.fetch",return_value=Reply(html,url,"text/html","","","")), patch("assets.fetch") as load:
+            row=media_entry(url)
+            load.assert_not_called()
+        self.assertEqual((row["inert_inline"],row["omitted_script_events"],row["resource_events"]["error"]),(1,1,1))
+        self.assertNotIn("private",repr(row))
+
     def test_count_only_dispatched_empty_source_errors(self):
         from real_sites import media_entry
         url="https://example.test/"

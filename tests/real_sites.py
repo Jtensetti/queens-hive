@@ -663,6 +663,7 @@ def first_card_probe(page, row):
     result=media_entry(link)
     return {k:result[k] for k in ("http","redirected","videos","video_sources","posters","controls","javascript",
             "errors","failures","first_callback_error","empty_source_errors","script_requests","script_sources","script_commands","resource_events",
+            "inert_inline","omitted_script_events",
             "csp","policy_supported","cross_origin_script_capabilities",
             "first_script_limit","playback_verified")
             if k in result} if "error" not in result else {"stop":"navigation"}
@@ -692,6 +693,7 @@ def media_entry(url, *, sample=None, first_card=False):
                     locked_sinks=bool(session.nonce_policy and session.nonce_policy.locked_sinks),
                     script_commands=session.realm.source_count if session.realm else 0,
                     resource_events=session.realm.resource_events if session.realm else {},
+                    inert_inline=session.inert_inline, omitted_script_events=session.omitted_script_events,
                     parser_nonce_scripts=session.realm.nonce_count if session.realm else None,
                     failed_commands=session.realm.failed_sources if session.realm else [],
                     failures=session.realm.failed_source_details if session.realm else [],

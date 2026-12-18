@@ -25,7 +25,11 @@ SCRIPT_VERIFIED_BYTES = 384 * 1024
 SCRIPT_FILE_BYTES = MAX_SCRIPT_BYTES
 # Only ECMAScript whitespace and line terminators already ignored by str.strip().
 # Python also strips U+001C–001F and U+0085, which are not JS whitespace.
-_BLANK_CLASSIC = re.compile(r"[\t-\r \u00a0\u1680\u2000-\u200a\u2028\u2029\u202f\u205f\u3000]*")
+_SPACE = r"\t-\r \u00a0\u1680\u2000-\u200a\u2028\u2029\u202f\u205f\u3000"
+_BLANK_CLASSIC = re.compile(rf"[{_SPACE}]*")
+# Stop at the first closing delimiter. Backtracking past it could hide real code.
+_INERT_INLINE = re.compile(
+    rf"(?:[{_SPACE}\ufeff;]++|//[^\r\n\u2028\u2029\0]*+|(?>/\*[^\0]*?\*/))*+")
 
 
 class ScriptPlan(list):
@@ -43,6 +47,8 @@ class ScriptPlan(list):
         self.blocked_external_initializer_attempt = None
         self.execution = {}
         self.resource_events = {}
+        self.inert_inline = 0
+        self.omitted_events = 0
 
 
 _DATA_VAR = re.compile(r"[ \t\r\n]*var[ \t\r\n]+([a-zA-Z_$][a-zA-Z0-9_$]{0,127})[ \t\r\n]*=[ \t\r\n]*")
@@ -818,6 +824,10 @@ def scripts(tree, address, mode, cafile, jar=None, *, policy=None, observations=
             # remain eligible in their own phase.
             continue
         source_bytes[retained] += size
+        # Comments and empty statements still cost source bytes, but need no VM command.
+        if inline and _INERT_INLINE.fullmatch(source):
+            plan.inert_inline += 1
+            continue
         if kind=="m":
             module_bytes += size
         if module_path is not None:
@@ -867,6 +877,8 @@ def scripts(tree, address, mode, cafile, jar=None, *, policy=None, observations=
     if allow_external:
         executed = {meta["candidate"]:i for i,meta in plan.execution.items()}
         slots = min(MAX_EXTERNAL_SCRIPTS, MAX_SCRIPT_COMMANDS-len(plan))
+        plan.omitted_events = max(0,sum(kind=="s" and "src" in attrs
+                                       for _,kind,attrs,_ in planned)-slots)
         boundary = 0
         for defer in (False,True):
             for candidate,(ref,kind,attrs,_,_,retained) in enumerate(decoded,1):

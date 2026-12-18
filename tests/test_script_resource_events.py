@@ -91,3 +91,23 @@ class ScriptResourceEvents(unittest.TestCase):
             self.assertEqual(len(plan),n)
             self.assertEqual(sum(map(len,plan.resource_events.values())),
                              min(MAX_EXTERNAL_SCRIPTS,MAX_SCRIPT_COMMANDS-n))
+
+    def test_inert_inline_classic_leaves_one_slot_for_a_denied_script_fallback(self):
+        busy=LISTENER+'<script>1</script>'*(MAX_SCRIPT_COMMANDS-3)
+        denied='<script src="https://elsewhere.test/no.js"></script>'
+        for padding in ("/* build */", "// note\u2028;", "\ufeff ; /* end */ ;"):
+            with self.subTest(padding=padding):
+                result=self.page(denied,"",0,busy+"<script>"+padding+"</script>")
+                self.assertEqual(result,("start,error,after,ready",0,[BASE+"clip.mp4"]))
+        self.assertEqual(self.page(denied,"",0,busy+"<script>1</script>"),
+                         ("start,after,ready",0,[]))
+
+    def test_only_complete_inert_classics_are_skipped(self):
+        sources=["/*/", "/*test*/record(1)/*more*/", "//x\u2028record(2)", "//x\u2029record(3)",
+                 "/**/\x85", "/* unterminated", "/* comment */\nfunction f(){/*keep*/}"]
+        doc=Document(BASE)
+        doc.feed('<script type="module">/* module */</script>'+
+                 ''.join('<script>'+s+'</script>' for s in sources))
+        doc.close()
+        plan,_=scripts(doc,BASE,"compatible",None)
+        self.assertEqual(plan,[("s",s) for s in sources]+[("m","/* module */")])

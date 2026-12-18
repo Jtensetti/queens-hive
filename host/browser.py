@@ -330,6 +330,7 @@ class Session:
         self.style_loads = []
         self._initial_styles = self._ready_styles = 0
         self.script_source_limit = None
+        self.inert_inline = self.omitted_script_events = 0
         self.initializer_bytes_saved = 0
         self.map_comment_bytes_saved = 0
         self.largest_initializer_attempt = None
@@ -445,6 +446,8 @@ class Session:
         sources, handlers = scripts(self.tree, address, mode, cafile, jar=jar, policy=locked_policy or self.nonce_policy,
                                     observations=self.script_loads,startup=startup,engine=engine)
         self.script_source_limit = sources.source_limit
+        self.inert_inline = sources.inert_inline
+        self.omitted_script_events = sources.omitted_events
         self.initializer_bytes_saved = sources.initializer_bytes_saved
         self.map_comment_bytes_saved = sources.map_comment_bytes_saved
         self.largest_initializer_attempt = sources.largest_initializer_attempt
