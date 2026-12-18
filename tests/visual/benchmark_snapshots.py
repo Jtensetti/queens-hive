@@ -328,7 +328,7 @@ def capture_cards(Session, rows):
         rows.append(row)
         try:
             variants = [("block","gap:24px"), ("direct","gap:24px"), ("rem",""),
-                        ("calc","gap:calc(.25rem * 6)")]
+                        ("calc","gap:calc(.25rem * 6)"), ("division","gap:calc(3rem / 2)")]
             if width == 1280:
                 variants.extend([("mixed","gap:24px"),("fractional","gap:24px")])
             for variant, gap in variants:
