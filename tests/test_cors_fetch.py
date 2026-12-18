@@ -193,7 +193,9 @@ class Document(BaseHTTPRequestHandler):
         elif self.path=="/views":
             script=r'''(async()=>{
                 const bytes=Uint8Array.of(7,0,255,128,9);
-                const response=new Response(bytes.subarray(1,4));
+                const slice=bytes.subarray(1,4);
+                Object.defineProperties(slice,{byteOffset:{value:0},byteLength:{value:5}});
+                const response=new Response(slice);
                 const view=new Response(new DataView(bytes.buffer,1,3));
                 const whole=new Response(bytes.buffer);
                 const twin=view.clone();

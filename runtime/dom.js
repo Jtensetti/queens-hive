@@ -3438,6 +3438,7 @@
     }
     const documentTasks=[];
     let mediaOrigin;
+    const responseBytes=globalThis.__qhBufferBytes;
     const mediaSources=globalThis.__qhMediaSources({
         EventTarget,Event,origin:()=>mediaOrigin,allowed:mediaSelectionAllowed,supported:mediaSupport,
         enqueue(task) {
@@ -3794,7 +3795,7 @@
     delete globalThis.__qhDecodeUTF8;
     function copyBody(body) {
         if (typeof body==="string") return body;
-        if (isView(body)) body=new Bytes(body.buffer,body.byteOffset,body.byteLength);
+        if (isView(body)) body=responseBytes(body);
         else if (body instanceof BufferType) body=new Bytes(body);
         else return String(body ?? "");
         return new Bytes(body);
