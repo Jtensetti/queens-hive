@@ -1183,6 +1183,7 @@ final class Probe {
             guard let panel = app.windows.first(where: { $0.title == "Video – Queen’s Hive" }),
                   let root = panel.contentView, let screen = panel.screen,
                   descendants(root).contains(where: { $0.identifier?.rawValue == "QueenHiveTimeline" && (($0 as? NSSlider)?.doubleValue ?? 0) > 0 }) else { return }
+            if panel.frame != screen.frame && deadline.timeIntervalSinceNow > 38 { return }
             guard panel.frame == screen.frame else { fail("Video does not fill screen") }
             guard movieStep != .capturing,
                   let layer = root.subviews.compactMap({ $0.layer as? AVPlayerLayer }).first,
