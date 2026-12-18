@@ -585,7 +585,15 @@ final class Browser: NSObject, NSApplicationDelegate, NSWindowDelegate, NSTextFi
         precondition(tab.waiting && deferredMediaState == nil && tab.historyStep(-1) == nil)
         received(paused,error:nil,in:tab)
         precondition(acceptsMediaState(binding,in:tab,active:true))
-        scriptPlayback = nil
+    }
+
+    func closeDuringNavigation(_ replacement: Page) {
+        guard let binding = scriptPlayback?.binding else { preconditionFailure("Missing active playback") }
+        tab.waiting = true
+        reportMediaState(binding,in:tab,reason:.close,active:false,paused:true,currentTime:3)
+        precondition(deferredMediaState != nil)
+        received(replacement,error:nil,in:tab)
+        precondition(!tab.waiting && scriptPlayback == nil && deferredMediaState == nil)
     }
 
     func closeReplacedPlayback(_ target: MediaTarget) {
@@ -855,16 +863,20 @@ final class Browser: NSObject, NSApplicationDelegate, NSWindowDelegate, NSTextFi
         return (try? JSONSerialization.jsonObject(with:encoded)) ?? []
     }
 
-    private func failed(_ message: String, in t: Tab) {
-        if t.page?.provisional == true { t.page = nil }
-        let failedTarget = mediaTarget
-        let failedMedia = scriptMedia?.tab === t || scriptPlayback?.binding.tab === t ||
-            deferredMediaAck?.binding.tab === t || deferredMediaState?.binding.tab === t
+    private func clearScriptMedia(in t: Tab) {
         if scriptMedia?.tab === t { scriptMedia = nil }
         if scriptPlayback?.binding.tab === t { scriptPlayback = nil }
         if deferredMediaAck?.binding.tab === t { deferredMediaAck = nil }
         if deferredMediaState?.binding.tab === t { deferredMediaState = nil }
         if deferredHistory?.tab === t { deferredHistory = nil }
+    }
+
+    private func failed(_ message: String, in t: Tab) {
+        if t.page?.provisional == true { t.page = nil }
+        let failedTarget = mediaTarget
+        let failedMedia = scriptMedia?.tab === t || scriptPlayback?.binding.tab === t ||
+            deferredMediaAck?.binding.tab === t || deferredMediaState?.binding.tab === t
+        clearScriptMedia(in:t)
         t.stop()
         if failedMedia, let target = failedTarget {
             // A failed pipe must not keep native playback alive or retain a global
@@ -972,6 +984,8 @@ final class Browser: NSObject, NSApplicationDelegate, NSWindowDelegate, NSTextFi
         t.pendingLogin = nil
         if t === tab { rememberScroll() }
         if page.navigated == true {
+            // A form can replace the document yet reuse its address, nodes and media URLs.
+            clearScriptMedia(in:t)
             if t === tab { stopVideo(); hideTransientControls() }
             t.visit(page.address); t.edits = [:]
         }

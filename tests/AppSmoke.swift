@@ -687,7 +687,7 @@ final class Probe {
         let path = URL(fileURLWithPath:".build/filter-frames.json")
         guard let data = try? Data(contentsOf:path),
               let frames = try? JSONDecoder().decode([Page].self,from:data),
-              frames.count == 25 else { self.fail("Missing packaged controls") }
+              frames.count == 26 else { self.fail("Missing packaged controls") }
         return frames
     }()
 
@@ -720,6 +720,7 @@ final class Probe {
             guard sample.page?.title == "paused|3", sample.historyStep(-1) == .traverse else {
                 fail("Lost local Back after pushState")
             }
+            browser.closeDuringNavigation(filterFrames[25])
             try? pipe.fileHandleForWriting.close()
             sample.input = nil
             let bytes = pipe.fileHandleForReading.readDataToEndOfFile()
@@ -729,7 +730,7 @@ final class Probe {
                   state["currentTime"] as? Double == 3
             else { fail("Lost the native pause across pushState") }
         }
-        print("PASS native pause followed the same video through a history update")
+        print("PASS native pause survived pushState and the next document received no stale close")
     }
 
     private func testFilters(in window: NSWindow) {

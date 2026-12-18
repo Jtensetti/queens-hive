@@ -141,7 +141,7 @@ with patch("browser.fetch",return_value=Reply(sound,address,"text/html","","",""
 
 # One user action must bind the second occurrence, never the first identical URL.
 repeated = """<video controls src="one.mp4"></video><video controls muted src="one.mp4"></video>
-    <button>Play</button><script>
+    <button>Play</button><form action="/watch"><button>Reload</button></form><script>
     const selected=document.querySelectorAll("video")[1];
     selected.onplaying=()=>history.pushState(null,"","/watch");
     selected.onpause=()=>document.title="paused|"+selected.currentTime;
@@ -161,6 +161,13 @@ with patch("browser.fetch",return_value=Reply(repeated,address,"text/html","",""
     paused = session.media_state(dict(op="mediaState",node=action["node"],videoURL=action["videoURL"],
                                       reason="pause",active=True,paused=True,currentTime=3))
     assert paused["title"] == "paused|3" and session.traverse(-1)["address"] == address
+    restored = session.traverse(1)
+    reload_button, = [r["target"] for r in restored["runs"] if r["data"]=="Reload"]
+    with patch("browser.fetch",return_value=Reply(repeated,paused["address"],"text/html","","","")) as submit:
+        reloaded = session.click(reload_button,pointer=True)
+    assert submit.call_count==1 and submit.call_args.args[0] == paused["address"]
+    assert reloaded["navigated"] and reloaded["address"] == paused["address"] and session.active_media is None
+    assert any(r.get("videoURL")==action["videoURL"] and r["node"]==action["node"] for r in reloaded["runs"])
     download.assert_not_called()
 
 # Keep the old control so AppKit can try its action after the URL changes.
@@ -192,5 +199,5 @@ with patch("browser.fetch",return_value=Reply(choose,address,"text/html","","","
     assert session.active_media is None and closed["title"]==ended["title"]
     download.assert_not_called()
 
-frames.extend([initial,playing,paused])
+frames.extend([initial,playing,paused,reloaded])
 print(json.dumps(frames))
