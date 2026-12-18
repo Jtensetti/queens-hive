@@ -85,6 +85,61 @@ class VideoLoad(unittest.TestCase):
                                                ok=True,active=True,paused=False,currentTime=.3))
                     self.assertEqual(ack["title"],expected+"|playing")
 
+    def test_pause_cancels_only_its_own_unsent_play(self):
+        for tag,src in (("video","clip.mp4"), ("audio","tone.m4a")):
+            for stop in ("m.pause()", "Promise.resolve().then(()=>m.pause())",
+                         'm.addEventListener("loadstart",()=>m.pause(),{once:true})'):
+                html=f"""<{tag} controls></{tag}><{tag} controls src="{src}"></{tag}>
+                <button>Stop</button><button>Retry</button><script>
+                const [m,other]=document.querySelectorAll("{tag}");
+                const [stop,retry]=document.querySelectorAll("button");
+                stop.onclick=()=>{{
+                    m.src="{src}";
+                    m.play().then(()=>document.title="unexpected",e=>document.title=e.name+"|"+m.paused);
+                    {stop};
+                }};
+                retry.onclick=()=>{{ m.play().then(()=>document.title="playing"); other.pause(); }};
+                </script>"""
+                with self.subTest(tag=tag,stop=stop), self.open(html) as session:
+                    targets={r["data"]:r["target"] for r in session.render()["runs"]
+                             if r["data"] in ("Stop","Retry")}
+                    page=session.click(targets["Stop"],pointer=True)
+                    self.assertNotIn("mediaAction",page)
+                    self.assertIsNone(session.pending_media)
+                    self.assertEqual(page["title"],"AbortError|true")
+                    action=session.click(targets["Retry"],pointer=True)["mediaAction"]
+                    self.assertEqual((action["operation"],action[tag+"URL"]),("play",BASE+src))
+                    reply=session.media_ack(dict(op="mediaAck",id=action["id"],ok=True,
+                                                 active=True,paused=False,currentTime=.3))
+                    self.assertEqual(reply["title"],"playing")
+
+    def test_cancelling_a_switch_keeps_the_current_players_seek_before_pause(self):
+        html="""<title>List</title><video controls src="a.mp4"></video><video controls src="b.mp4"></video>
+        <button>Start</button><button>Switch</button><script>
+            const [a,b]=document.querySelectorAll("video"), [start,change]=document.querySelectorAll("button");
+            start.onclick=()=>a.play();
+            change.onclick=()=>{
+                b.play().catch(e=>document.title=e.name);
+                a.currentTime=2;
+                b.pause();
+                a.pause();
+            };
+        </script>"""
+        with self.open(html) as session:
+            start,change=[r["target"] for r in session.render()["runs"] if r["data"] in ("Start","Switch")]
+            first=session.click(start,pointer=True)["mediaAction"]
+            def ack(action,paused,t):
+                return session.media_ack(dict(op="mediaAck",id=action["id"],ok=True,active=True,
+                                              paused=paused,currentTime=t))
+            ack(first,False,.25)
+            page=session.click(change,pointer=True)
+            self.assertEqual(page["title"],"AbortError")
+            seek=page["mediaAction"]
+            self.assertEqual((seek["operation"],seek["node"],seek["currentTime"]),("seek",first["node"],2))
+            pause=ack(seek,False,2)["mediaAction"]
+            self.assertEqual((pause["operation"],pause["node"]),("pause",first["node"]))
+            self.assertNotIn("mediaAction",ack(pause,True,2))
+
     def test_video_cannot_start_without_an_unchanged_eligible_control(self):
         for attrs,script,policies in [
             ("",'play()',()), ("controls hidden",'play()',()), ("controls inert",'play()',()),

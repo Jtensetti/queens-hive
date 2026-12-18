@@ -2548,7 +2548,7 @@
         request.url=url;
         request.action=action;
         request.sent=false;
-        if (mediaRequest) mediaQueue[mediaQueue.length]=request;
+        if (mediaRequest || mediaQueue.length) mediaQueue[mediaQueue.length]=request;
         else mediaRequest=request;
         return request;
     }
@@ -2615,6 +2615,12 @@
             const s=state(this);
             if ((s?.tag!=="video" && s?.tag!=="audio") || s.namespace)
                 throw new TypeError("Expected media element");
+            // The player has not seen this request yet, so there is nothing to stop there.
+            if (mediaRequest?.node===this && mediaRequest.operation==="play" && !mediaRequest.sent) {
+                const pending=mediaRequest;
+                mediaRequest=null;
+                pending.reject(new AbortException("Playback interrupted by pause","AbortError"));
+            }
             if (s.mediaState.paused) return;
             requestMedia(this,"pause");
         }
