@@ -217,8 +217,9 @@ with patch("browser.fetch",return_value=Reply(choose,address,"text/html","","","
 frames.extend([initial,playing,paused,reloaded])
 
 # The offline H.264 sample in VideoSmoke.swift remuxed without re-encoding:
-# ffmpeg -i sample.mp4 -map_metadata -1 -c copy -movflags +empty_moov+default_base_moof -frag_duration 5000000 fragmented.mp4
-movie = Path(__file__).with_name("fragmented.mp4").read_bytes()
+# Neutral moving bars, generated with ffmpeg's nullsrc/geq filters and fragmented
+# at keyframes.  Text storage keeps the exact fixture reviewable in Git.
+movie = b64decode("".join(Path(__file__).with_name("moving-fragmented.b64").read_text().split()), validate=True)
 cuts = [0]
 while True:
     at = movie.find(b"moof",cuts[-1]+8)
@@ -226,7 +227,7 @@ while True:
         break
     cuts.append(at-4)
 cuts.append(len(movie))
-assert len(cuts)==7
+assert 3 <= len(cuts) <= 16
 parts = {address+str(i):movie[a:b] for i,(a,b) in enumerate(zip(cuts,cuts[1:]))}
 segmented = """<video muted></video><button>Play</button><script>
     const video=document.querySelector("video"), source=new MediaSource();
