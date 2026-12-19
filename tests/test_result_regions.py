@@ -19,14 +19,15 @@ BASE = "https://library.test/"
 
 class ResultRegions(unittest.TestCase):
     def run_dynamic(self, *, structured=True, field='', region='main', heading='h2',
-                    update=True, status=200, cancel=False):
+                    update=True, status=200, cancel=False, opaque=False):
         def reply(url, *args, **kwargs):
             parts = urlsplit(url)
             if parts.path == "/find":
                 word = parse_qs(parts.query)["term"][0]
                 return Reply(json.dumps(word), url, "application/json", "", "", "", status=status)
             if parts.path != "/":
-                word = parts.path.strip("/")
+                word = ({"entry-1":"bibliotek","entry-2":"bygglov"}.get(parts.path.strip("/"))
+                        if opaque else parts.path.strip("/"))
                 return Reply(f"<title>{word}</title><h1>{word}</h1>", url, "text/html", "", "", "")
             html = "<form><input type=search name=term></form>"
             if parts.query:
@@ -39,7 +40,7 @@ class ResultRegions(unittest.TestCase):
                     function show(q) {{
                         fetch('/find?term='+q).then(r=>r.json()).then(word=>{{
                             link.textContent=word;
-                            link.href='/'+word+'/';
+                            link.href={"word==='bibliotek'?'/entry-1/':'/entry-2/'" if opaque else "'/'+word+'/'"};
                             {"history.replaceState(null,'','?term='+word);" if update else ""}
                         }});
                     }}
@@ -124,6 +125,15 @@ class ResultRegions(unittest.TestCase):
             self.assertEqual(stage["additional_matches"], 1)
             self.assertEqual(stage["heading_matches"], 1)
             self.assertEqual([o["status"] for o in stage["fetch_observations"]], [200])
+
+    def test_verified_heading_result_may_use_an_opaque_article_path(self):
+        result, visits = self.run_dynamic(opaque=True)
+
+        self.assertTrue(complete_search(result), result)
+        self.assertEqual(visits,
+                         ["/", "/", "/find", "/entry-1/", "/", "/find", "/find", "/entry-2/"])
+        for stage in (result, result["back"], result["second"]):
+            self.assertEqual(stage["heading_matches"], 1)
 
     def test_form_bound_dynamic_search_opens_restores_and_changes_query(self):
         result, visits = self.run_form_dynamic()

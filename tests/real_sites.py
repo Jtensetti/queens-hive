@@ -253,8 +253,7 @@ def observed_hits(session, page, query, stage, *, observer):
     for row in extra:
         link = urlsplit(row["href"])
         if (row["target"] < 0 or session.links.get(row["target"]) != row["href"]
-                or origin(row["href"]) != origin(session.address) or link.query or link.fragment
-                or query not in link.path.casefold()):
+                or origin(row["href"]) != origin(session.address) or link.query or link.fragment):
             continue
         path = session.tree.nodes[row["node"]]["path"]
         if any(session.tree.dom[i][1] in ("h1","h2","h3","h4","h5","h6") for i in path):
@@ -271,7 +270,8 @@ def open_hit(session, page, result, engine, *, observer="original"):
     result["opened"] = False
     for row in items:
         href = row["href"]
-        if origin(href)!=origin(session.address) or urlsplit(href).query or query not in urlsplit(href).path.casefold():
+        if (origin(href)!=origin(session.address) or urlsplit(href).query or
+                (not result.get("heading_matches") and query not in urlsplit(href).path.casefold())):
             continue
         if row["target"]>=0 and checked(session.click(row["target"])).get("follow")!=href:
             if result.get("heading_matches"):
