@@ -713,6 +713,7 @@ def media_entry(url, *, sample=None, first_card=False):
                     blocked_external_initializer_attempt=session.blocked_external_initializer_attempt,
                     initializer_bytes_saved=session.initializer_bytes_saved,
                     map_comment_bytes_saved=session.map_comment_bytes_saved,
+                    style_projection=page["styleProjection"],
                     javascript=page["javascript"], errors=page["scriptErrors"],
                     scripts=len(scripts), nonce_scripts=sum(bool(a.get("nonce")) for a in scripts),
                     cross_origin_script_capabilities=cross_origin_script_capabilities(session),

@@ -341,6 +341,26 @@ class MediaEntry(unittest.TestCase):
         self.assertEqual((row["inert_inline"],row["omitted_script_events"],row["resource_events"]["error"]),(1,1,1))
         self.assertNotIn("private",repr(row))
 
+    def test_media_entry_reports_only_fixed_css_projection_counts(self):
+        from real_sites import media_entry
+        url="https://library.test/"
+        html=("<style>main{display:grid;color:#123456}.missing{font-weight:bold}</style>"
+              "<main>private page text</main>")
+        with patch("browser.fetch",return_value=Reply(html,url,"text/html","","","")), \
+                patch("assets.fetch") as load:
+            row=media_entry(url)
+            load.assert_not_called()
+        self.assertEqual(row["style_projection"],{
+            "source_rules":2,
+            "emitted_rules":1,
+            "emitted_declarations":2,
+        })
+        self.assertEqual(set(row["style_projection"]),{
+            "source_rules","emitted_rules","emitted_declarations",
+        })
+        self.assertNotIn("private",repr(row))
+        self.assertNotIn("123456",repr(row))
+
     def test_omitted_resources_count_matching_listeners_without_running_page_code(self):
         from real_sites import media_entry
         from script import MAX_SCRIPT_COMMANDS
