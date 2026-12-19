@@ -112,7 +112,8 @@ final class Probe {
     // Use the packaged realm's actual six appends, validated by the host.
     private func bufferedFixture() throws -> URL {
         let page = filterFrames[26]
-        guard let source = page.mediaSource, let target = page.mediaAction?.target,
+        guard page.title == "custom-controls/ended",
+              let source = page.mediaSource, let target = page.mediaAction?.target,
               page.mediaAction?.operation == "play", page.runs.contains(where:target.matches),
               let site = Workspaces.site(page.address), source.matches(target,site:site)
             else { fail("Missing completed MediaSource") }
@@ -1661,6 +1662,14 @@ final class Probe {
             }
             movieStep = .capturing
             Task { @MainActor in
+                if #available(macOS 14.4, *) {
+                    do {
+                        guard let png = try await self.movingPNG(panel,surface:surface,layer:layer,item:item,authorized:{
+                            panel.parent === canvas.window && self.localTransport.window === panel
+                        }) else { self.fail("No moving custom-controlled video") }
+                        self.savePNG(png,"local-custom-player")
+                    } catch { self.fail("Custom-controlled video capture: \(error)") }
+                }
                 await self.checkTransport(panel,layer:layer,item:item,canvas:canvas)
                 self.localTransport.close()
                 print("PASS local H.264, no audio track, pause, seek while paused, resume and gain")

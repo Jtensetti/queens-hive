@@ -139,6 +139,21 @@ with patch("browser.fetch",return_value=Reply(sound,address,"text/html","","",""
     frames.append(session.render())
     download.assert_not_called()
 
+# A page may delegate video playback to a separate visible button because QH
+# paints its own player. Audio remains explicitly opt-in through controls.
+custom_audio = """<audio src="speech.m4a"></audio><button>Listen</button><script>
+    const sound=document.querySelector("audio");
+    document.querySelector("button").onclick=()=>sound.play().catch(e=>document.title=e.name);
+    </script>"""
+with patch("browser.fetch",return_value=Reply(custom_audio,address,"text/html","","","")), \
+        patch("media.fetch") as download, closing(Session(address,"compatible",bundle/"hive-page")) as session:
+    initial = session.render()
+    button, = [r["target"] for r in initial["runs"] if r["data"]=="Listen"]
+    denied = session.click(button,pointer=True)
+    assert denied["title"]=="NotAllowedError" and "mediaAction" not in denied
+    assert not any(r.get("audioURL") for r in denied["runs"])
+    download.assert_not_called()
+
 # One user action must bind the second occurrence, never the first identical URL.
 repeated = """<video controls src="one.mp4"></video><video controls muted src="one.mp4"></video>
     <button>Play</button><form action="/watch"><button>Reload</button></form><script>
@@ -213,7 +228,7 @@ while True:
 cuts.append(len(movie))
 assert len(cuts)==7
 parts = {address+str(i):movie[a:b] for i,(a,b) in enumerate(zip(cuts,cuts[1:]))}
-segmented = """<video controls muted></video><button>Play</button><script>
+segmented = """<video muted></video><button>Play</button><script>
     const video=document.querySelector("video"), source=new MediaSource();
     const parts=PARTS;
     source.onsourceopen=()=>{
@@ -228,7 +243,7 @@ segmented = """<video controls muted></video><button>Play</button><script>
         buffer.onupdateend=()=>parts.length ? append() : source.endOfStream();
         append();
     };
-    source.onsourceended=()=>document.title=source.readyState;
+    source.onsourceended=()=>document.title="custom-controls/"+source.readyState;
     video.src=URL.createObjectURL(source);
     document.querySelector("button").onclick=()=>video.play();
     </script>""".replace("PARTS",json.dumps(list(parts)))
@@ -240,7 +255,7 @@ def offline(url,*args,**kwargs):
 with patch("browser.fetch",side_effect=offline) as network, \
         patch("media.fetch") as download, closing(Session(address,"compatible",bundle/"hive-page")) as session:
     page = session.render()
-    assert page["title"]=="ended" and not page["scriptErrors"] and "mediaAction" not in page
+    assert page["title"]=="custom-controls/ended" and not page["scriptErrors"] and "mediaAction" not in page
     button, = [r["target"] for r in page["runs"] if r["data"]=="Play"]
     page = session.click(button,pointer=True)
     assert b64decode(page["mediaSource"]["data"],validate=True)==movie
