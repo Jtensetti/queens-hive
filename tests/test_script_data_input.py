@@ -80,7 +80,7 @@ class ScriptDataInput(unittest.TestCase):
             for source,expected in cases:
                 with self.subTest(expected=expected):
                     result = _iife_json_argument_probe(source)
-                    self.assertEqual(result,expected)
+                    self.assertEqual(result[:6],expected)
                     self.assertNotIn("scope",repr(result))
 
     def test_iife_probe_ignores_body_and_json_delimiters(self):
@@ -93,7 +93,7 @@ class ScriptDataInput(unittest.TestCase):
             return value;
         })({\"text\":\")({,]}\",\"q\":\"\\u0026\"},window);''')
         with patch("script._scan_imports",return_value=[]):
-            self.assertEqual(_iife_json_argument_probe(source),
+            self.assertEqual(_iife_json_argument_probe(source)[:6],
                              ("eligible",1,1,1,"identifier",1))
 
     def test_iife_probe_requires_the_immediate_parenthesized_function_call(self):
@@ -109,13 +109,13 @@ class ScriptDataInput(unittest.TestCase):
             r'(function(){return /)({"q":"\u0026"})/.source})()',
         )
         with patch("script._scan_imports",side_effect=parse_only) as scan:
-            self.assertEqual(_iife_json_argument_probe(direct),
+            self.assertEqual(_iife_json_argument_probe(direct)[:6],
                              ("eligible",1,1,0,"none",1))
             for source in false:
                 with self.subTest(source=source):
                     result = _iife_json_argument_probe(source)
                     self.assertNotEqual(result[0],"eligible")
-                    self.assertEqual(result[-1],0)
+                    self.assertEqual(result[5],0)
         self.assertEqual(scan.call_count,3)
 
     def test_packaged_parser_proves_only_direct_function_declarations(self):
@@ -140,7 +140,7 @@ class ScriptDataInput(unittest.TestCase):
             with self.subTest(source=source):
                 result = _iife_json_argument_probe(source,ENGINE)
                 self.assertNotEqual(result[0],"eligible")
-                self.assertEqual(result[-1],0)
+                self.assertEqual(result[5],0)
 
     def test_iife_probe_fails_closed_for_json_and_scan_limits(self):
         deep = "["*34 + r'"\u0026"' + "]"*34
@@ -156,30 +156,47 @@ class ScriptDataInput(unittest.TestCase):
             for source in cases:
                 with self.subTest(source=source):
                     result = _iife_json_argument_probe(source)
-                    self.assertEqual(result[-1],0)
+                    self.assertEqual(result[5],0)
                     self.assertNotEqual(result[0],"eligible")
             self.assertEqual(scan.call_count,0)
         capped = "(function(){/*" + ")( {"*65 + r'''*/})({"q":"\u0026"},1);'''
-        self.assertEqual(_iife_json_argument_probe(capped),
+        self.assertEqual(_iife_json_argument_probe(capped)[:6],
                          ("scan-limit",64,0,0,"none",0))
 
     def test_iife_probe_requires_one_isolated_parse_only_success(self):
         source = r'(function(v,a){return v})({"q":"\u0026"},window);'
         with patch("script._scan_imports",return_value=None) as scan:
-            self.assertEqual(_iife_json_argument_probe(source),
+            self.assertEqual(_iife_json_argument_probe(source)[:6],
                              ("parse-failed",1,1,1,"other",0))
             self.assertEqual(scan.call_count,1)
         with patch("script._scan_imports",return_value=["./private.js"]) as scan:
-            self.assertEqual(_iife_json_argument_probe(source),
+            self.assertEqual(_iife_json_argument_probe(source)[:6],
                              ("parse-failed",1,1,1,"other",0))
             self.assertEqual(scan.call_count,1)
+
+    def test_iife_probe_reports_each_content_free_proof_gate(self):
+        cases = (
+            (r'(function(v){})()', ("none",0,0,0,0)),
+            (r'(function(v){})({q:"\u0026"});', ("none",1,0,0,0)),
+            (r'(function(v){})({"q":"\u0026"},window||{});',
+             ("none",1,1,0,0)),
+            (r'(function(){}||other)({"q":"\u0026"});',
+             ("parse-failed",1,1,1,0)),
+            (r'(function(v){return v})({"q":"\u0026"});',
+             ("eligible",1,1,1,1)),
+        )
+        for source,expected in cases:
+            with self.subTest(expected=expected):
+                result = _iife_json_argument_probe(source,ENGINE)
+                self.assertEqual((result[0],)+result[6:],expected)
+                self.assertNotIn("other",repr(result[6:]))
 
     def test_iife_probe_rejects_multiple_matching_candidates_before_parsing(self):
         source = r'(function(v,a){return v})({"q":"\u0026"},window);'
         prefix = _iife_json_argument_probe.__globals__["_IIFE_PREFIXES"][0]
         with patch("script._IIFE_PREFIXES",(prefix,prefix)), \
                 patch("script._scan_imports",return_value=[]) as scan:
-            self.assertEqual(_iife_json_argument_probe(source),
+            self.assertEqual(_iife_json_argument_probe(source)[:6],
                              ("ambiguous",2,0,0,"none",0))
             self.assertEqual(scan.call_count,0)
 
@@ -192,7 +209,9 @@ class ScriptDataInput(unittest.TestCase):
             candidate=2,bytes=len(source),outcome="not-var",u00=1,commas=2,
             prefix_form="parenthesized-function",iife_json_outcome="eligible",
             iife_json_candidates=1,iife_json_position=1,iife_json_suffixes=1,
-            iife_json_suffix_kind="identifier",iife_json_safe_escapes=1))
+            iife_json_suffix_kind="identifier",iife_json_safe_escapes=1,
+            iife_json_prefix_hits=1,iife_json_decodes=1,
+            iife_json_suffix_matches=1,iife_json_parser_verified=1))
         self.assertNotIn("private",repr(plan.largest_initializer_attempt))
         self.assertIsNone(self.plan(source,len(source)).largest_initializer_attempt)
 

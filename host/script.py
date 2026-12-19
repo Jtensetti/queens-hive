@@ -400,12 +400,14 @@ _IIFE_NAMED_FUNCTION = re.compile(
 
 def _iife_json_argument_probe(source, engine=None):
     """Describe one strict-JSON IIFE argument without retaining page text."""
-    empty = ("none",0,0,0,"none",0)
+    # The final four integers expose only which bounded proof gate was
+    # reached. They never retain source text, names, values or locations.
+    empty = ("none",0,0,0,"none",0,0,0,0,0)
     if _initializer_prefix_form(source)!="parenthesized-function":
         return empty
     if (len(source)>MAX_SCRIPT_BYTES or source.count(r"\u00")>32768
             or source.count(",")>32768):
-        return ("scan-limit",0,0,0,"none",0)
+        return ("scan-limit",0,0,0,"none",0,0,0,0,0)
 
     def values(pairs):
         keys = {key for key,_ in pairs}
@@ -419,19 +421,24 @@ def _iife_json_argument_probe(source, engine=None):
     decoder = json.JSONDecoder(object_pairs_hook=values,parse_constant=reject)
     found = []
     attempts = 0
+    json_decodes = 0
+    suffix_matches = 0
     for position,prefix in enumerate(_IIFE_PREFIXES,1):
         for match in prefix.finditer(source):
             attempts += 1
             if attempts>64:
-                return ("scan-limit",64,0,0,"none",0)
+                return ("scan-limit",64,0,0,"none",0,64,
+                        min(json_decodes,64),min(suffix_matches,64),0)
             try:
                 value,end = decoder.raw_decode(source,match.end())
             except (ValueError,RecursionError):
                 continue
+            json_decodes += 1
             suffix_count = next((index for index,pattern in enumerate(_IIFE_SUFFIXES)
                                  if pattern.fullmatch(source,end)),None)
             if suffix_count is None:
                 continue
+            suffix_matches += 1
             suffix_match = _IIFE_SUFFIXES[suffix_count].fullmatch(source,end)
             stack = [(value,0)]
             invalid = False
@@ -452,9 +459,10 @@ def _iife_json_argument_probe(source, engine=None):
                        for escape in _ASCII_ESCAPE.finditer(source,match.end(),end))
             found.append((match.start(),match.end(),end,position,suffix_count,kind,safe))
     if not found:
-        return empty
+        return empty[:6]+(attempts,min(json_decodes,64),min(suffix_matches,64),0)
     if len(found)!=1:
-        return ("ambiguous",min(len(found),64),0,0,"none",0)
+        return ("ambiguous",min(len(found),64),0,0,"none",0,
+                attempts,min(json_decodes,64),min(suffix_matches,64),0)
     call_close,_,_,position,suffix_count,kind,safe = found[0]
     head = len(source)-len(source.lstrip(" \t\r\n"))
     checked = source[head+1:call_close]
@@ -462,18 +470,23 @@ def _iife_json_argument_probe(source, engine=None):
     if anonymous is not None:
         checked = checked[:anonymous.end()]+" __qhIIFEProbe"+checked[anonymous.end():]
     elif _IIFE_NAMED_FUNCTION.match(checked) is None:
-        return ("parse-failed",1,position,suffix_count,"other",0)
+        return ("parse-failed",1,position,suffix_count,"other",0,
+                attempts,min(json_decodes,64),min(suffix_matches,64),0)
     # A standalone declaration proves that call_close immediately closes the
     # prefix-classified function, not a comma, operator or later expression.
     try:
         oversized = len(checked.encode("utf-8"))>len(source.encode("utf-8"))
     except UnicodeEncodeError:
-        return ("parse-failed",1,position,suffix_count,"other",0)
+        return ("parse-failed",1,position,suffix_count,"other",0,
+                attempts,min(json_decodes,64),min(suffix_matches,64),0)
     if oversized:
-        return ("scan-limit",1,0,0,"none",0)
+        return ("scan-limit",1,0,0,"none",0,
+                attempts,min(json_decodes,64),min(suffix_matches,64),0)
     if _scan_imports(checked,monotonic()+1.0,engine)!=[]:
-        return ("parse-failed",1,position,suffix_count,"other",0)
-    return ("eligible",1,position,suffix_count,kind,min(safe,32768))
+        return ("parse-failed",1,position,suffix_count,"other",0,
+                attempts,min(json_decodes,64),min(suffix_matches,64),0)
+    return ("eligible",1,position,suffix_count,kind,min(safe,32768),
+            attempts,min(json_decodes,64),min(suffix_matches,64),1)
 
 
 def _direct_classic(tree, address, attrs):
@@ -954,11 +967,15 @@ def scripts(tree, address, mode, cafile, jar=None, *, policy=None, observations=
     probe_source = largest_initializer_source
     largest_initializer_source = None
     if probe_source is not None and attempt is not None:
-        outcome,candidates,position,suffixes,kind,safe = _iife_json_argument_probe(
-            probe_source,engine)
+        (outcome,candidates,position,suffixes,kind,safe,prefix_hits,json_decodes,
+         suffix_matches,parser_verified) = _iife_json_argument_probe(probe_source,engine)
         attempt.update(iife_json_outcome=outcome,iife_json_candidates=candidates,
                        iife_json_position=position,iife_json_suffixes=suffixes,
-                       iife_json_suffix_kind=kind,iife_json_safe_escapes=safe)
+                       iife_json_suffix_kind=kind,iife_json_safe_escapes=safe,
+                       iife_json_prefix_hits=prefix_hits,
+                       iife_json_decodes=json_decodes,
+                       iife_json_suffix_matches=suffix_matches,
+                       iife_json_parser_verified=parser_verified)
     probe_source = None
     bindings = {}
     retained_bytes = 0
