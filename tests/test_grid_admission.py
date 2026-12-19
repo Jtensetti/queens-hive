@@ -4,6 +4,60 @@ from test_page import Document, render
 
 
 class GridAdmission(unittest.TestCase):
+    def test_explicit_result_columns_keep_the_cover_beside_content(self):
+        page = """<style>
+            .result {display:grid;grid-template-columns:minmax(0,70%) minmax(8rem,30%)}
+            .content {grid-column:1;grid-row:1}
+            .cover {grid-column:2;grid-row:1}
+            </style><main class="result"><span class="content">Copy</span>
+            <img class="cover" src="/cover.png"></main>"""
+        for width in (390,1280):
+            with self.subTest(width=width):
+                runs = render(page,width)
+                content = next(r for r in runs if r["kind"]=="text" and r["data"]=="Copy")
+                cover = next(r for r in runs if r["kind"]=="image")
+                self.assertEqual((content["tracks"][0]["row"],content["tracks"][0]["column"],
+                                  content["tracks"][0]["percent"],content["tracks"][0]["minimumPixels"]),
+                                 (0,0,70,0))
+                self.assertEqual((cover["tracks"][0]["row"],cover["tracks"][0]["column"],
+                                  cover["tracks"][0]["percent"],cover["tracks"][0]["minimumPixels"]),
+                                 (0,1,30,128))
+
+    def test_unsafe_explicit_placement_falls_back_to_dom_order(self):
+        template = "minmax(0,70%) minmax(8rem,30%)"
+
+        def positions(styles):
+            children = "".join(f'<b style="{style}">{name}</b>'
+                               for name,style in zip("ABC",styles))
+            page = f'<main style="display:grid;grid-template-columns:{template}">{children}</main>'
+            text = {r["data"]:r["tracks"][0] for r in render(page)
+                    if r["kind"]=="text" and r["data"] in ("A","B","C")}
+            return [(text[name]["row"],text[name]["column"]) for name in "ABC"]
+
+        fallback = positions(["","",""])
+        self.assertEqual(fallback,[(0,0),(0,1),(1,0)])
+        cases = {
+            "partial":["grid-column:2;grid-row:1","grid-column:1","grid-column:1;grid-row:2"],
+            "overlap":["grid-column:2;grid-row:1","grid-column:2;grid-row:1","grid-column:1;grid-row:2"],
+            "nonmonotonic":["grid-column:1;grid-row:2","grid-column:2;grid-row:1","grid-column:1;grid-row:3"],
+            "skipped-row":["grid-column:1;grid-row:1","grid-column:1;grid-row:3","grid-column:2;grid-row:3"],
+        }
+        for bad in ("0","-1","33","span 1","1 / 2"):
+            cases["invalid-"+bad] = [f"grid-column:{bad};grid-row:1",
+                                     "grid-column:2;grid-row:1","grid-column:1;grid-row:2"]
+        for name,styles in cases.items():
+            with self.subTest(name=name):
+                self.assertEqual(positions(styles),fallback)
+
+    def test_unsafe_fixed_minimum_grid_keeps_one_column(self):
+        for value in ("minmax(128px,30%) minmax(0,70%)",
+                      "1fr minmax(128px,30%)",
+                      "minmax(0,60%) minmax(128px,30%)"):
+            with self.subTest(value=value):
+                body = f'<main style="display:grid;grid-template-columns:{value}"><b>A</b><b>B</b></main>'
+                tracks = [r["tracks"][0] for r in render(body) if r["kind"]=="text"]
+                self.assertEqual([track["cols"] for track in tracks],[1,1])
+
     def test_linked_thumbnails_keep_columns_with_spaced_grid_functions(self):
         cards = "".join(f'<a href="/{i}"><img src="/{i}.png">{i}</a>' for i in range(3))
         for tracks, columns in (("repeat( 3, minmax( 0 , 1fr ) )", [0, 1, 2]),

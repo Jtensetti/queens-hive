@@ -7,11 +7,11 @@ record Step { parts: List[Text], direct: Bool }
 record Selector { right: List[Text], left: List[Text], kind: Text, chain: List[Step], rank: Int }
 record Rule { keys: List[Text], selectors: List[Selector], props: Dict[Text, Text] }
 record Match { rank: Int, props: Dict[Text, Text] }
-record Track { owner: Int, child: Int, row: Int, column: Int, cols: Int, offset: Int, weight: Int, units: Int, beforePixels: Int, pixels: Int, totalPixels: Int, beforePercent: Int, percent: Int, totalPercent: Int, gap: Text, rowgap: Text }
-record Tracks { order: Dict[Text, Int], fractionEnds: List[Int], units: Int, pixelEnds: List[Int], percentEnds: List[Int], gap: Text, rowgap: Text }
+record Track { owner: Int, child: Int, row: Int, column: Int, cols: Int, offset: Int, weight: Int, units: Int, beforePixels: Int, pixels: Int, totalPixels: Int, beforePercent: Int, percent: Int, totalPercent: Int, minimumPixels: Int, gap: Text, rowgap: Text }
+record Tracks { order: Dict[Text, Int], fractionEnds: List[Int], units: Int, pixelEnds: List[Int], percentEnds: List[Int], minimumPixels: List[Int], gap: Text, rowgap: Text }
 record VideoBox { height: Text, aspect: Text }
 record VideoControl { height: Text, aspect: Text, name: Text, muted: Bool }
-record Style { clipped: Bool, visibility: Text, mediaWidth: Text, videoBox: VideoBox, padding: Text, marker: Text, editable: Bool, tag: Text, display: Text, background: Text, color: Text, weight: Text, slant: Text, lines: Int, size: Text, href: Text, family: Text, whitespace: Text, align: Text, ordinal: Int, hidden: Bool, ident: Text, ref: Int, listener: Bool, columns: Text, direction: Text, gap: Text, rowgap: Text, grow: Text }
+record Style { clipped: Bool, visibility: Text, mediaWidth: Text, videoBox: VideoBox, padding: Text, marker: Text, editable: Bool, tag: Text, display: Text, background: Text, color: Text, weight: Text, slant: Text, lines: Int, size: Text, href: Text, family: Text, whitespace: Text, align: Text, ordinal: Int, hidden: Bool, ident: Text, ref: Int, listener: Bool, columns: Text, gridColumn: Int, gridRow: Int, direction: Text, gap: Text, rowgap: Text, grow: Text }
 record Run { mediaWidth: Text, linkBox: Text, node: Int, background: Text, backgroundEnd: Bool, kind: Text, data: Text, href: Text, color: Text, size: Text, bold: Bool, medium: Bool, italic: Bool, textLines: Int, mono: Bool, pre: Bool, anchor: Text, indent: Int, align: Text, family: Text, image: Text, target: Int, tracks: List[Track] }
 
 fn prop_name(d: Text) -> Text =
@@ -110,8 +110,14 @@ fn grid_lengths(src: Text) -> Text =
     let value = quiet(src)
     if not has_text(value,"rem") then value
     else
-        let tokens = layout.words(swap_text(swap_text(value,",",", "),")"," )"))
-        in stitch([rem_length(p) for p in tokens], " ")
+        let tokens = layout.words(swap_text(swap_text(swap_text(value,"(","( "),","," , "),")"," )"))
+        in let converted = [rem_length(p) for p in tokens]
+        in stitch([if finishes_with(tokens[i] ?? "","rem") and (tokens[i] ?? "") != "0rem" and (converted[i] ?? "") == "0px" then tokens[i] ?? "" else converted[i] ?? "" for i in steps(tally(tokens))], " ")
+
+fn grid_line(src: Text) -> Int =
+    let value = quiet(strip(src))
+    let n = layout.number(value)
+    if n > 0 and n <= 32 and value == spell_value(n) then n else 0
 
 fn expand_gap(d: Text) -> Text =
     let key = prop_name(d)
@@ -283,13 +289,15 @@ fn styled(e: Element, ms: List[Match], inline: Dict[Text, Text]) -> Style =
     let family = inline["font-family"] ?? property(ms, "font-family", if e.tag in ["pre","code","kbd","samp"] then "monospace" else "")
     let align = inline["text-align"] ?? property(ms, "text-align", "")
     let columns = inline["grid-template-columns"] ?? property(ms, "grid-template-columns", inline["-qh-columns"] ?? "")
+    let gridColumn = grid_line(inline["grid-column"] ?? property(ms,"grid-column",""))
+    let gridRow = grid_line(inline["grid-row"] ?? property(ms,"grid-row",""))
     let direction = inline["flex-direction"] ?? property(ms, "flex-direction", "row")
     let gaps = layout.words(inline["gap"] ?? property(ms, "gap", inline["-qh-gap"] ?? "0"))
     let rowgap = inline["row-gap"] ?? property(ms, "row-gap", gaps[0] ?? "0")
     let colgap = inline["column-gap"] ?? property(ms, "column-gap", gaps[1] ?? (gaps[0] ?? "0"))
     let grow = inline["flex-grow"] ?? (inline["flex"] ?? property(ms, "flex-grow", property(ms, "flex", "1")))
     let padding = if e.tag in ["a","ul","ol"] then inline["padding"] ?? property(ms, "padding", "") else ""
-    Style(clipped: clipped_link(e,ms,inline), visibility: visibility, videoBox: if e.tag == "video" then video_box(inline, ms) else empty_video, mediaWidth: media_width(e.tag, inline, ms), padding: padding, marker: marker, editable: e.editable, tag: e.tag, display: display, background: background, color: color, weight: quiet(weight), slant: quiet(slant), lines: lines, size: quiet(size), href: if e.tag == "a" then e.href else "", family: quiet(family), whitespace: quiet(space), align: quiet(align), ordinal: e.ordinal, hidden: e.hidden or invisible(e.tag) or display == "none" or visibility == "collapse", ident: e.ident, ref: e.ref, listener: e.listener, columns: columns, direction: direction, gap: colgap, rowgap: rowgap, grow: grow)
+    Style(clipped: clipped_link(e,ms,inline), visibility: visibility, videoBox: if e.tag == "video" then video_box(inline, ms) else empty_video, mediaWidth: media_width(e.tag, inline, ms), padding: padding, marker: marker, editable: e.editable, tag: e.tag, display: display, background: background, color: color, weight: quiet(weight), slant: quiet(slant), lines: lines, size: quiet(size), href: if e.tag == "a" then e.href else "", family: quiet(family), whitespace: quiet(space), align: quiet(align), ordinal: e.ordinal, hidden: e.hidden or invisible(e.tag) or display == "none" or visibility == "collapse", ident: e.ident, ref: e.ref, listener: e.listener, columns: columns, gridColumn:gridColumn, gridRow:gridRow, direction: direction, gap: colgap, rowgap: rowgap, grow: grow)
 
 let plain = Element(editable: false, tag:"", ident:"", classes:[], style:"", href:"", hidden:false, ordinal:0, ref:0, listener:false, parent:-1, children:[], path:[])
 let empty = styled(plain, [], {}) with {ref: -1, direction: ""}
@@ -330,8 +338,8 @@ let has_listeners = true in [node.listener for node in doc.nodes]
 let has_hidden = true in [s.hidden for s in styles]
 let has_clipped = true in [true for s in styles where s.clipped]
 let has_visibility = true in [true for s in styles where s.visibility == "hidden"]
-let inactive = Tracks(order: {}, fractionEnds: [], units: 0, pixelEnds: [], percentEnds: [], gap: "0", rowgap: "0")
-let blank = Track(owner: -1, child: -1, row: 0, column: 0, cols: 1, offset: 0, weight: 1, units: 1, beforePixels: 0, pixels: 0, totalPixels: 0, beforePercent: 0, percent: 0, totalPercent: 0, gap: "0", rowgap: "0")
+let inactive = Tracks(order: {}, fractionEnds: [], units: 0, pixelEnds: [], percentEnds: [], minimumPixels:[], gap: "0", rowgap: "0")
+let blank = Track(owner: -1, child: -1, row: 0, column: 0, cols: 1, offset: 0, weight: 1, units: 1, beforePixels: 0, pixels: 0, totalPixels: 0, beforePercent: 0, percent: 0, totalPercent: 0, minimumPixels:0, gap: "0", rowgap: "0")
 let first_node = doc.nodes[0] ?? plain
 
 fn track_gap(e: Element, value: Text, axis: Int) -> Text =
@@ -340,19 +348,32 @@ fn track_gap(e: Element, value: Text, axis: Int) -> Text =
         let parts = gap_parts(palette_entry(e,doc.palette[value] ?? {}))
         in if false in [simple_gap(p) for p in parts] then "0" else parts[axis] ?? (parts[0] ?? "0")
 
+fn placed_order(visible: List[Int], columns: Int) -> Dict[Text,Int] =
+    let n = tally(visible)
+    let rows = [(styles[i] ?? empty).gridRow for i in visible]
+    let cols = [(styles[i] ?? empty).gridColumn for i in visible]
+    let cells = {spell_value(rows[i] ?? 0) + ":" + spell_value(cols[i] ?? 0): true for i in steps(n)}
+    let rowSteps = [(rows[i] ?? 0) - (rows[i-1] ?? 0) for i in steps(n) where i > 0]
+    let complete = n > 0 and not (0 in rows) and not (0 in cols)
+        and tally([true for c in cols where c > columns]) == 0
+        and (rows[0] ?? 0) == 1 and tally([true for d in rowSteps where not (d in [0,1])]) == 0
+        and tally(labels(cells)) == n
+    if complete then {spell_value(visible[i] ?? -1): ((rows[i] ?? 1)-1)*columns + (cols[i] ?? 1)-1 for i in steps(n)} else {}
+
 fn make_tracks(e: Element, pos: Int) -> Tracks =
     let parent = styles[pos] ?? empty
     let visible = [i for i in e.children where not (styles[i] ?? empty).hidden and not (styles[i] ?? empty).clipped]
     let n = tally(visible)
     let backwards = (parent.display == "flex" or parent.display == "inline-flex") and parent.direction == "row-reverse"
     let arranged = if backwards then [visible[n-i-1] ?? -1 for i in steps(n)] else visible
-    let order = {spell_value(arranged[j] ?? -1): j for j in steps(n)}
     let template = if parent.display in ["grid","inline-grid"] then layout.grid_columns(grid_lengths(parent.columns)) else layout.no_grid
     let grid = template.columns
+    let placed = if parent.display in ["grid","inline-grid"] then placed_order(visible,tally(grid)) else {}
+    let order = if tally(placed) == n and n > 0 then placed else {spell_value(arranged[j] ?? -1): j for j in steps(n)}
     let vertical = parent.direction == "column"
     let weights = if tally(grid) > 0 then [t.fraction for t in grid] else if vertical then [1] else [layout.grow((styles[i] ?? empty).grow) for i in arranged]
     let ends = layout.prefix_ends(weights,1)
-    Tracks(order: order, fractionEnds: ends, units: pick_high(template.minimumUnits, ends[tally(ends)-1] ?? 0), pixelEnds: layout.prefix_ends([t.pixels for t in grid],1), percentEnds: layout.prefix_ends([t.percent for t in grid],1), gap: track_gap(e,parent.gap,1), rowgap: track_gap(e,parent.rowgap,0))
+    Tracks(order: order, fractionEnds: ends, units: pick_high(template.minimumUnits, ends[tally(ends)-1] ?? 0), pixelEnds: layout.prefix_ends([t.pixels for t in grid],1), percentEnds: layout.prefix_ends([t.percent for t in grid],1), minimumPixels:[t.minimumPixels for t in grid], gap: track_gap(e,parent.gap,1), rowgap: track_gap(e,parent.rowgap,0))
 
 let has_frames = tally([true for s in styles where s.display in ["grid","flex","inline-grid","inline-flex"]]) > 0
 let frames = if has_frames then [if (styles[i] ?? empty).display in ["grid","flex","inline-grid","inline-flex"] then make_tracks(doc.nodes[i] ?? first_node, i) else inactive for i in steps(tally(styles))] else []
@@ -364,7 +385,7 @@ fn positioned(frame: Tracks, n: Int, child: Int, parent: Int) -> Track =
     let before = if col > 0 then frame.pixelEnds[col-1] ?? 0 else 0
     let pct = if col > 0 then frame.percentEnds[col-1] ?? 0 else 0
     if parent < 0 or position < 0 then blank
-    else Track(owner: parent, child: child, row: divide_euclidean(position,n), column: col, cols: n, offset: offset, weight: (frame.fractionEnds[col] ?? 1) - offset, units: frame.units, beforePixels: before, pixels: (frame.pixelEnds[col] ?? 0) - before, totalPixels: frame.pixelEnds[n-1] ?? 0, beforePercent: pct, percent: (frame.percentEnds[col] ?? 0) - pct, totalPercent: frame.percentEnds[n-1] ?? 0, gap: frame.gap, rowgap: frame.rowgap)
+    else Track(owner: parent, child: child, row: divide_euclidean(position,n), column: col, cols: n, offset: offset, weight: (frame.fractionEnds[col] ?? 1) - offset, units: frame.units, beforePixels: before, pixels: (frame.pixelEnds[col] ?? 0) - before, totalPixels: frame.pixelEnds[n-1] ?? 0, beforePercent: pct, percent: (frame.percentEnds[col] ?? 0) - pct, totalPercent: frame.percentEnds[n-1] ?? 0, minimumPixels:frame.minimumPixels[col] ?? 0, gap: frame.gap, rowgap: frame.rowgap)
 
 fn slot(child: Int, parent: Int) -> Track =
     let frame = frames[parent] ?? inactive

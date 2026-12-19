@@ -4,7 +4,7 @@ import re
 from css_declarations import declarations as _declarations
 from sibling_spacing import SiblingSpacing
 
-PROPERTIES = set("""display visibility clip-path position grid-template-columns gap row-gap column-gap grid-gap grid-column-gap
+PROPERTIES = set("""display visibility clip-path position grid-template-columns grid-column grid-row gap row-gap column-gap grid-gap grid-column-gap
 grid-row-gap flex-direction flex-wrap flex flex-grow font-family font-weight font-style font-size
 white-space text-align text-decoration text-decoration-line list-style list-style-type color
 background background-color padding margin margin-top width height aspect-ratio""".split())

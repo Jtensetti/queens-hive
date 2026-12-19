@@ -95,7 +95,8 @@ struct Flow {
             let percent = w / 100
             let unit = max(0, w - percent * CGFloat(t.totalPercent) - gaps * g - CGFloat(t.totalPixels) * scale) / CGFloat(max(1, t.units))
             x += percent * CGFloat(t.beforePercent) + CGFloat(t.beforePixels) * scale + unit * CGFloat(t.offset) + g * CGFloat(t.column)
-            w = percent * CGFloat(t.percent) + CGFloat(t.pixels) * scale + unit * CGFloat(t.weight)
+            let declared = percent * CGFloat(t.percent) + CGFloat(t.pixels) * scale + unit * CGFloat(t.weight)
+            w = max(declared, CGFloat(t.minimumPixels ?? 0) * scale)
         }
         return (x, w)
     }
