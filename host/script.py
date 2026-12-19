@@ -370,74 +370,42 @@ def _initializer_prefix_form(source):
     return next((name for name,pattern in _INITIALIZER_PREFIX_FORMS if pattern.match(source)),"other")
 
 
-_TAIL_SIMPLE_ARGUMENT = (
-    r"(?:" + _IDENTIFIER + r"(?:[ \t\r\n]*\.[ \t\r\n]*" + _IDENTIFIER +
-    r"){0,3}|true|false|null|-?(?:0|[1-9][0-9]{0,15}))")
-_TAIL_ONE_SIMPLE = re.compile(
-    r"[ \t\r\n]*" + _TAIL_SIMPLE_ARGUMENT + r"[ \t\r\n]*,[ \t\r\n]*")
-_TAIL_TWO_SIMPLE = re.compile(
-    r"[ \t\r\n]*" + _TAIL_SIMPLE_ARGUMENT + r"[ \t\r\n]*,[ \t\r\n]*" +
-    _TAIL_SIMPLE_ARGUMENT + r"[ \t\r\n]*,[ \t\r\n]*")
+_IIFE_SIMPLE_LITERAL = (
+    r'(?:true|false|null|-?(?:0|[1-9][0-9]{0,15})(?:\.[0-9]+)?(?:[eE][+-]?[0-9]+)?|'
+    r'"(?:\\[^\r\n]|[^"\\\r\n])*"|\'(?:\\[^\r\n]|[^\'\\\r\n])*\')')
+_IIFE_SIMPLE_IDENTIFIER = (
+    _IDENTIFIER + r"(?:[ \t\r\n]*\.[ \t\r\n]*" + _IDENTIFIER + r"){0,3}")
+_IIFE_SIMPLE = rf"(?:{_IIFE_SIMPLE_LITERAL}|{_IIFE_SIMPLE_IDENTIFIER})"
+_IIFE_PREFIXES = tuple(re.compile(pattern) for pattern in (
+    r"\)[ \t\r\n]*\([ \t\r\n]*(?=[{\[])",
+    rf"\)[ \t\r\n]*\([ \t\r\n]*{_IIFE_SIMPLE}[ \t\r\n]*,[ \t\r\n]*(?=[{{\[])",
+    rf"\)[ \t\r\n]*\([ \t\r\n]*{_IIFE_SIMPLE}[ \t\r\n]*,[ \t\r\n]*"
+    rf"{_IIFE_SIMPLE}[ \t\r\n]*,[ \t\r\n]*(?=[{{\[])",
+))
+_IIFE_SUFFIXES = tuple(re.compile(pattern) for pattern in (
+    r"[ \t\r\n]*\)[ \t\r\n]*;?[ \t\r\n]*",
+    rf"[ \t\r\n]*,[ \t\r\n]*(?P<a>{_IIFE_SIMPLE})[ \t\r\n]*"
+    r"\)[ \t\r\n]*;?[ \t\r\n]*",
+    rf"[ \t\r\n]*,[ \t\r\n]*(?P<a>{_IIFE_SIMPLE})[ \t\r\n]*,[ \t\r\n]*"
+    rf"(?P<b>{_IIFE_SIMPLE})[ \t\r\n]*\)[ \t\r\n]*;?[ \t\r\n]*",
+))
+_IIFE_LITERAL = re.compile(_IIFE_SIMPLE_LITERAL)
+_IIFE_ANONYMOUS_FUNCTION = re.compile(
+    r"[ \t\r\n]*(?:async[ \t]+)?function(?:[ \t\r\n]*\*)?[ \t\r\n]*(?=\()")
+_IIFE_NAMED_FUNCTION = re.compile(
+    r"[ \t\r\n]*(?:async[ \t]+)?function(?:"
+    r"[ \t\r\n]*\*[ \t\r\n]*" + _IDENTIFIER + r"|[ \t\r\n]+" + _IDENTIFIER +
+    r")[ \t\r\n]*(?=\()")
 
 
-def _tail_json_argument_probe(source, engine=None):
-    """Classify one final strict-JSON call argument without retaining page text."""
+def _iife_json_argument_probe(source, engine=None):
+    """Describe one strict-JSON IIFE argument without retaining page text."""
+    empty = ("none",0,0,0,"none",0)
     if _initializer_prefix_form(source)!="parenthesized-function":
-        return "none",0,0
+        return empty
     if (len(source)>MAX_SCRIPT_BYTES or source.count(r"\u00")>32768
             or source.count(",")>32768):
-        return "scan-limit",0,0
-
-    # Peel only whitespace, one optional semicolon and the final call close.
-    end = len(source)
-    while end and source[end-1] in " \t\r\n":
-        end -= 1
-    if end and source[end-1]==";":
-        end -= 1
-        while end and source[end-1] in " \t\r\n":
-            end -= 1
-    if not end or source[end-1]!=")":
-        return "none",0,0
-    json_end = end-1
-    while json_end and source[json_end-1] in " \t\r\n":
-        json_end -= 1
-    if not json_end or source[json_end-1] not in "}]":
-        return "none",0,0
-
-    # Match the final JSON container backwards. Quotes are handled by their
-    # preceding escape parity; no candidate positions or source fragments
-    # survive this function.
-    expected = []
-    in_string = False
-    start = None
-    i = json_end-1
-    while i>=0:
-        char = source[i]
-        if char=='"':
-            slashes = 0
-            j = i-1
-            while j>=0 and source[j]=="\\":
-                slashes += 1
-                j -= 1
-            if slashes%2==0:
-                in_string = not in_string
-        elif not in_string:
-            if char=="}":
-                expected.append("{")
-            elif char=="]":
-                expected.append("[")
-            if len(expected)>33:
-                return "depth",1,0
-            if char in "[{":
-                if not expected or char!=expected[-1]:
-                    return "parse-failed",0,0
-                expected.pop()
-                if not expected:
-                    start = i
-                    break
-        i -= 1
-    if start is None or in_string:
-        return "parse-failed",0,0
+        return ("scan-limit",0,0,0,"none",0)
 
     def values(pairs):
         keys = {key for key,_ in pairs}
@@ -448,67 +416,64 @@ def _tail_json_argument_probe(source, engine=None):
     def reject(_):
         raise ValueError("Non-JSON constant")
 
+    decoder = json.JSONDecoder(object_pairs_hook=values,parse_constant=reject)
+    found = []
+    attempts = 0
+    for position,prefix in enumerate(_IIFE_PREFIXES,1):
+        for match in prefix.finditer(source):
+            attempts += 1
+            if attempts>64:
+                return ("scan-limit",64,0,0,"none",0)
+            try:
+                value,end = decoder.raw_decode(source,match.end())
+            except (ValueError,RecursionError):
+                continue
+            suffix_count = next((index for index,pattern in enumerate(_IIFE_SUFFIXES)
+                                 if pattern.fullmatch(source,end)),None)
+            if suffix_count is None:
+                continue
+            suffix_match = _IIFE_SUFFIXES[suffix_count].fullmatch(source,end)
+            stack = [(value,0)]
+            invalid = False
+            while stack:
+                item,depth = stack.pop()
+                if depth>32 or (isinstance(item,(int,float)) and
+                        not -(2**53)<item<2**53):
+                    invalid = True
+                    break
+                if isinstance(item,list):
+                    stack.extend((child,depth+1) for child in item)
+            if invalid:
+                continue
+            kinds = ["literal" if _IIFE_LITERAL.fullmatch(suffix_match[name]) else "identifier"
+                     for name in ("a","b") if suffix_match.groupdict().get(name) is not None]
+            kind = "none" if not kinds else kinds[0] if len(set(kinds))==1 else "mixed"
+            safe = sum(chr(int(escape[1],16)) not in '"\\<>'
+                       for escape in _ASCII_ESCAPE.finditer(source,match.end(),end))
+            found.append((match.start(),match.end(),end,position,suffix_count,kind,safe))
+    if not found:
+        return empty
+    if len(found)!=1:
+        return ("ambiguous",min(len(found),64),0,0,"none",0)
+    call_close,_,_,position,suffix_count,kind,safe = found[0]
+    head = len(source)-len(source.lstrip(" \t\r\n"))
+    checked = source[head+1:call_close]
+    anonymous = _IIFE_ANONYMOUS_FUNCTION.match(checked)
+    if anonymous is not None:
+        checked = checked[:anonymous.end()]+" __qhIIFEProbe"+checked[anonymous.end():]
+    elif _IIFE_NAMED_FUNCTION.match(checked) is None:
+        return ("parse-failed",1,position,suffix_count,"other",0)
+    # A standalone declaration proves that call_close immediately closes the
+    # prefix-classified function, not a comma, operator or later expression.
     try:
-        value,parsed_end = json.JSONDecoder(
-            object_pairs_hook=values,parse_constant=reject).raw_decode(source,start)
-    except (ValueError,RecursionError):
-        return "parse-failed",0,0
-    if parsed_end!=json_end or re.fullmatch(
-            r"[ \t\r\n]*\)[ \t\r\n]*;?[ \t\r\n]*",source[parsed_end:]) is None:
-        return "parse-failed",0,0
-
-    stack = [(value,0)]
-    while stack:
-        item,depth = stack.pop()
-        if depth>32:
-            return "depth",1,0
-        if isinstance(item,list):
-            stack.extend((child,depth+1) for child in item if isinstance(child,list))
-
-    # Describe the argument position with a fixed enum. Walk backwards from
-    # the data instead of materializing all call-looking tokens in the file.
-    # A simple pair of arguments is bounded by the identifier grammar above;
-    # after 4096 characters no earlier opener can qualify.
-    shape = None
-    candidates = 0
-    seen = 0
-    i = start-1
-    while i>=0 and start-i<=4096:
-        if source[i]=="(":
-            j = i-1
-            while j>=0 and source[j] in " \t\r\n":
-                j -= 1
-            if j>=0 and source[j]==")":
-                seen += 1
-                if seen>=65:
-                    return "scan-limit",65,0
-                fragment = source[i+1:start]
-                current = None
-                if not fragment.strip(" \t\r\n"):
-                    current = "first"
-                elif _TAIL_ONE_SIMPLE.fullmatch(fragment):
-                    current = "after-1-simple"
-                elif _TAIL_TWO_SIMPLE.fullmatch(fragment):
-                    current = "after-2-simple"
-                if current is not None:
-                    candidates += 1
-                    if shape is not None:
-                        return "ambiguous",candidates,0
-                    shape = current
-        i -= 1
-    if shape is None:
-        shape,candidates = "other",1
-
-    # Ask the existing isolated parse-only helper to validate the whole call
-    # with private data replaced by a single literal. The original source is
-    # neither modified nor returned.
-    parsed = _scan_imports(source[:start]+"null"+source[parsed_end:],
-                           monotonic()+1.0,engine)
-    if parsed != []:
-        return "parse-failed",candidates,0
-    safe = sum(chr(int(match[1],16)) not in '"\\<>'
-               for match in _ASCII_ESCAPE.finditer(source,start,parsed_end))
-    return shape,candidates,safe
+        oversized = len(checked.encode("utf-8"))>len(source.encode("utf-8"))
+    except UnicodeEncodeError:
+        return ("parse-failed",1,position,suffix_count,"other",0)
+    if oversized:
+        return ("scan-limit",1,0,0,"none",0)
+    if _scan_imports(checked,monotonic()+1.0,engine)!=[]:
+        return ("parse-failed",1,position,suffix_count,"other",0)
+    return ("eligible",1,position,suffix_count,kind,min(safe,32768))
 
 
 def _direct_classic(tree, address, attrs):
@@ -989,10 +954,11 @@ def scripts(tree, address, mode, cafile, jar=None, *, policy=None, observations=
     probe_source = largest_initializer_source
     largest_initializer_source = None
     if probe_source is not None and attempt is not None:
-        form,candidates,safe = _tail_json_argument_probe(probe_source,engine)
-        attempt["tail_json_form"] = form
-        attempt["tail_json_candidates"] = candidates
-        attempt["tail_json_safe_escapes"] = safe
+        outcome,candidates,position,suffixes,kind,safe = _iife_json_argument_probe(
+            probe_source,engine)
+        attempt.update(iife_json_outcome=outcome,iife_json_candidates=candidates,
+                       iife_json_position=position,iife_json_suffixes=suffixes,
+                       iife_json_suffix_kind=kind,iife_json_safe_escapes=safe)
     probe_source = None
     bindings = {}
     retained_bytes = 0

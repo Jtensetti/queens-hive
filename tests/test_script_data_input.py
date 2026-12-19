@@ -6,7 +6,7 @@ from unittest.mock import patch
 from test_page import ENGINE
 from browser import Session
 from document import Document
-from script import MAX_SCRIPT_BYTES, _initializer_prefix_form, _tail_json_argument_probe, scripts
+from script import MAX_SCRIPT_BYTES, _iife_json_argument_probe, _initializer_prefix_form, scripts
 from transport import Reply
 
 SITE = "https://library.test/"
@@ -63,87 +63,144 @@ class ScriptDataInput(unittest.TestCase):
                 self.assertEqual(result,expected)
                 self.assertNotIn("private",result)
 
-    def test_tail_json_argument_probe_reports_only_fixed_shapes(self):
+    def test_iife_probe_reports_only_fixed_argument_shapes(self):
         cases = (
-            ("first",r'(function(){return true})({"q":"\u0026"});'),
-            ("after-1-simple",r'(function(scope){return scope})(window,{"q":"\u0026"});'),
-            ("after-2-simple",r'(function(a,b){return a})(window,globalThis.data,{"q":"\u0026"});'),
-            ("other",r'(function(a,b){return a})(window||{},{"q":"\u0026"});'),
-        )
-        with patch("script._scan_imports",return_value=[]):
-            for expected,source in cases:
-                with self.subTest(expected=expected):
-                    self.assertEqual(
-                        _tail_json_argument_probe(source),
-                        (expected,1,1))
-
-    def test_tail_json_probe_ignores_function_delimiters_and_retains_no_content(self):
-        bodies = (
-            'return ")({";',
-            'return '+chr(96)+')({'+chr(96)+';',
-            'return /)({/.source;',
-            '/* )({ */ return true;',
-        )
-        with patch("script._scan_imports",return_value=[]):
-            for body in bodies:
-                with self.subTest(body=body):
-                    source = ('(function(privateScope){'+body+
-                              r'})(window,{"privateValue":"\u0026\u003d"});')
-                    result = _tail_json_argument_probe(source)
-                    self.assertEqual(result,("after-1-simple",1,2))
-                    self.assertNotIn("private",repr(result))
-
-    def test_tail_json_probe_fails_closed_for_executable_or_ambiguous_data(self):
-        deep = "["*34 + r'"\u0026"' + "]"*34
-        cases = (
-            (r'(function(){})(...items,{"q":"\u0026"});',"other"),
-            (r'(function(){})(window,{"a":1},{"q":"\u0026"});',"other"),
-            (r'(function(){})(window,{"q":"\u0026"},1);',"none"),
-            (r'(function(){})(window,{"q":"\u0026","q":1});',"parse-failed"),
-            (r'(function(){})(window,{"__proto__":"\u0026"});',"parse-failed"),
-            (f'(function(){{}})(window,{deep});',"depth"),
+            (r'(function(v){return v})({"q":"\u0026"});',
+             ("eligible",1,1,0,"none",1)),
+            (r'(function(v,a){return v})({"q":"\u0026"},1);',
+             ("eligible",1,1,1,"literal",1)),
+            (r'(function(v,a,b){return v})({"q":"\u0026"},window,scope.value);',
+             ("eligible",1,1,2,"identifier",1)),
+            (r'(function(a,v,b,c){return v})(window,{"q":"\u0026"},1,scope.value);',
+             ("eligible",1,2,2,"mixed",1)),
+            (r'(function(a,b,v,c){return v})(window,1,{"q":"\u0026"},"ok");',
+             ("eligible",1,3,1,"literal",1)),
         )
         with patch("script._scan_imports",return_value=[]):
             for source,expected in cases:
                 with self.subTest(expected=expected):
-                    outcome,candidates,safe = _tail_json_argument_probe(source)
-                    self.assertEqual(outcome,expected)
-                    if expected in ("none","parse-failed","depth"):
-                        self.assertEqual(safe,0)
-                    self.assertLessEqual(candidates,65)
+                    result = _iife_json_argument_probe(source)
+                    self.assertEqual(result,expected)
+                    self.assertNotIn("scope",repr(result))
 
-    def test_tail_json_probe_caps_call_shape_scanning(self):
-        source = ('(function(){return true})(' + ')('*65 +
-                  r'{"q":"\u0026"});')
-        self.assertEqual(
-            _tail_json_argument_probe(source),
-            ("scan-limit",65,0))
-
-    def test_tail_json_probe_uses_packaged_parse_only_validation(self):
-        source = r'(function(scope){return scope})(window,{"q":"\u0026"});'
-        self.assertEqual(
-            _tail_json_argument_probe(source,ENGINE),
-            ("after-1-simple",1,1))
-        with patch("script._scan_imports",return_value=None):
-            self.assertEqual(
-                _tail_json_argument_probe(source),
-                ("parse-failed",1,0))
-
-    def test_largest_tail_json_attempt_has_only_fixed_fields(self):
-        source = r'(function(privateScope){return privateScope})(window,{"private":"\u0026"});'
+    def test_iife_probe_ignores_body_and_json_delimiters(self):
+        tick = chr(96)
+        source = ('''(function(value){
+            const quoted=\")({ private\";
+            const template=''' + tick + ''')({ private''' + tick + ''';
+            const pattern=/)({ private/.source;
+            /* )({ private */
+            return value;
+        })({\"text\":\")({,]}\",\"q\":\"\\u0026\"},window);''')
         with patch("script._scan_imports",return_value=[]):
-            attempt = self.plan(source,len(source)-1).largest_initializer_attempt
-        self.assertEqual(attempt,dict(
-            candidate=2,bytes=len(source),outcome="not-var",u00=1,commas=1,
-            prefix_form="parenthesized-function",tail_json_form="after-1-simple",
-            tail_json_candidates=1,tail_json_safe_escapes=1))
-        self.assertNotIn("private",repr(attempt))
+            self.assertEqual(_iife_json_argument_probe(source),
+                             ("eligible",1,1,1,"identifier",1))
 
-    def test_only_final_largest_tail_candidate_runs_parse_probe(self):
+    def test_iife_probe_requires_the_immediate_parenthesized_function_call(self):
+        accepted = "function __qhIIFEProbe(v){return v}"
+        def parse_only(source,*_):
+            return [] if source==accepted else None
+        direct = r'(function(v){return v})({"q":"\u0026"});'
+        false = (
+            r'(function(){}) // )({"q":"\u0026"})',
+            r'(function(){});(other)({"q":"\u0026"});',
+            r'(function(){return ")({\"q\":\"\\u0026\"})"})()',
+            '(function(){return '+chr(96)+')({"q":"\\u0026"})'+chr(96)+'})()',
+            r'(function(){return /)({"q":"\u0026"})/.source})()',
+        )
+        with patch("script._scan_imports",side_effect=parse_only) as scan:
+            self.assertEqual(_iife_json_argument_probe(direct),
+                             ("eligible",1,1,0,"none",1))
+            for source in false:
+                with self.subTest(source=source):
+                    result = _iife_json_argument_probe(source)
+                    self.assertNotEqual(result[0],"eligible")
+                    self.assertEqual(result[-1],0)
+        self.assertEqual(scan.call_count,3)
+
+    def test_packaged_parser_proves_only_direct_function_declarations(self):
+        data = r'({"q":"\u0026"});'
+        accepted = (
+            "(function(){})"+data,
+            "(function named(){})"+data,
+            "(async function(){})"+data,
+            "(function*(){})"+data,
+        )
+        rejected = (
+            "(function(){},other)"+data,
+            "(function(){}||other)"+data,
+            "(function(){}?other:other)"+data,
+            "(function(){}.bind(other))"+data,
+            "(function(){},function(){})"+data,
+        )
+        for source in accepted:
+            with self.subTest(source=source):
+                self.assertEqual(_iife_json_argument_probe(source,ENGINE)[0],"eligible")
+        for source in rejected:
+            with self.subTest(source=source):
+                result = _iife_json_argument_probe(source,ENGINE)
+                self.assertNotEqual(result[0],"eligible")
+                self.assertEqual(result[-1],0)
+
+    def test_iife_probe_fails_closed_for_json_and_scan_limits(self):
+        deep = "["*34 + r'"\u0026"' + "]"*34
+        cases = (
+            r'(function(v,a){})(window,{"nested":{"x":1,"x":"\u0026"}},1);',
+            r'(function(v,a){})(window,{"nested":{"__prot\u006f__":"\u0026"}},1);',
+            r'(function(v,a){})(window,{"x":NaN,"q":"\u0026"},1);',
+            r'(function(v,a){})(window,{"x":1e999,"q":"\u0026"},1);',
+            f'(function(v,a){{}})(window,{deep},1);',
+            r'(function(v,a){})(window,{"q":"\u0026"},window||{});',
+        )
+        with patch("script._scan_imports",return_value=[]) as scan:
+            for source in cases:
+                with self.subTest(source=source):
+                    result = _iife_json_argument_probe(source)
+                    self.assertEqual(result[-1],0)
+                    self.assertNotEqual(result[0],"eligible")
+            self.assertEqual(scan.call_count,0)
+        capped = "(function(){/*" + ")( {"*65 + r'''*/})({"q":"\u0026"},1);'''
+        self.assertEqual(_iife_json_argument_probe(capped),
+                         ("scan-limit",64,0,0,"none",0))
+
+    def test_iife_probe_requires_one_isolated_parse_only_success(self):
+        source = r'(function(v,a){return v})({"q":"\u0026"},window);'
+        with patch("script._scan_imports",return_value=None) as scan:
+            self.assertEqual(_iife_json_argument_probe(source),
+                             ("parse-failed",1,1,1,"other",0))
+            self.assertEqual(scan.call_count,1)
+        with patch("script._scan_imports",return_value=["./private.js"]) as scan:
+            self.assertEqual(_iife_json_argument_probe(source),
+                             ("parse-failed",1,1,1,"other",0))
+            self.assertEqual(scan.call_count,1)
+
+    def test_iife_probe_rejects_multiple_matching_candidates_before_parsing(self):
+        source = r'(function(v,a){return v})({"q":"\u0026"},window);'
+        prefix = _iife_json_argument_probe.__globals__["_IIFE_PREFIXES"][0]
+        with patch("script._IIFE_PREFIXES",(prefix,prefix)), \
+                patch("script._scan_imports",return_value=[]) as scan:
+            self.assertEqual(_iife_json_argument_probe(source),
+                             ("ambiguous",2,0,0,"none",0))
+            self.assertEqual(scan.call_count,0)
+
+    def test_largest_iife_probe_has_an_exact_content_free_schema(self):
+        source = r'(function(privateValue,a){return privateValue})({"private":"\u0026"},window);'
+        with patch("script._scan_imports",return_value=[]):
+            plan = self.plan(source,len(source)-1)
+        self.assertEqual(plan,[("s","0;")])
+        self.assertEqual(plan.largest_initializer_attempt,dict(
+            candidate=2,bytes=len(source),outcome="not-var",u00=1,commas=2,
+            prefix_form="parenthesized-function",iife_json_outcome="eligible",
+            iife_json_candidates=1,iife_json_position=1,iife_json_suffixes=1,
+            iife_json_suffix_kind="identifier",iife_json_safe_escapes=1))
+        self.assertNotIn("private",repr(plan.largest_initializer_attempt))
+        self.assertIsNone(self.plan(source,len(source)).largest_initializer_attempt)
+
+    def test_only_final_largest_iife_candidate_runs_parse_probe(self):
         configs = [
-            r'(function(){})({"q":"\u0026\u0026\u0026"});',
-            r'(function(){})({"q":"\u0026\u0026"});',
-            r'(function(){})({"q":"\u0026"});',
+            r'(function(v,a){})({"q":"\u0026\u0026\u0026"},window);',
+            r'(function(v,a){})({"q":"\u0026\u0026"},window);',
+            r'(function(v,a){})({"q":"\u0026"},window);',
         ]
         external = "privateCall();"*8
         tree = Document(SITE)
@@ -158,7 +215,7 @@ class ScriptDataInput(unittest.TestCase):
             plan = scripts(tree,SITE,"compatible",None)[0]
         self.assertEqual(scan.call_count,1)
         self.assertEqual(plan.largest_initializer_attempt["bytes"],len(configs[0]))
-        self.assertEqual(plan.largest_initializer_attempt["tail_json_safe_escapes"],3)
+        self.assertEqual(plan.largest_initializer_attempt["iife_json_safe_escapes"],3)
 
     def test_external_script_can_use_earlier_initializer_savings_once(self):
         prefix = 'var ready=true;'.ljust(191343)
