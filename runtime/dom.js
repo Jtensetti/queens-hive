@@ -2578,7 +2578,9 @@
     function requestMedia(node,operation,seconds) {
         const s=state(node), choice=s?.mediaChoice, playback=s?.mediaState;
         if ((s?.tag!=="audio" && s?.tag!=="video") || s.namespace || !node.isConnected || inactiveForUser(node) ||
-            s.attrs.controls===undefined || (choice.pending && operation!=="play") || nextMediaRequest>=64 ||
+            s.attrs.hidden!==undefined ||
+            (s.tag==="audio" && s.attrs.controls===undefined) ||
+            (choice.pending && operation!=="play") || nextMediaRequest>=64 ||
             !mediaSelectionAllowed(s) || mediaQueue.length+(mediaRequest ? 1 : 0)>=4) return null;
         const url=mediaChoice(s);
         if (!url || (operation==="play" ? !mediaUserActivation || mediaRequest || mediaQueue.length :

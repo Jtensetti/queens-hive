@@ -284,21 +284,27 @@ class VideoLoad(unittest.TestCase):
                 self.assertEqual([r["node"] for r in painted["runs"] if r.get(key)],nodes)
                 self.assertEqual(painted["mediaAction"],dict(action,id=2,operation="pause"))
 
-    def test_video_cannot_start_without_an_unchanged_eligible_control(self):
-        for attrs,script,policies in [
-            ("",'play()',()), ("controls hidden",'play()',()), ("controls inert",'play()',()),
-            ('controls src="https://other.example/clip.mp4"','play()',()),
-            ('controls style="display:none"','play()',()),
-            ("controls",'Promise.resolve().then(play)',()), ("controls",'play();v.controls=false',()),
-            ("controls",'play();v.src="other.mp4"',()), ("controls",'play();v.hidden=true',()),
-            ("controls",'v.src="new.mp4";play();v.src="other.mp4"',()),
-            ("controls",'v.src="new.mp4";play();v.controls=false',()),
-            ("controls",'v.src="new.mp4";play();v.setAttribute("inert","")',()),
-            ("controls",'v.addEventListener("loadstart",()=>v.controls=false);v.src="new.mp4";play()',()),
-            ("controls",'v.src="new.mp4";Promise.resolve().then(play)',()),
-            ("controls",'v.src="https://else.test/new.mp4";play()',()),
-            ("controls",'v.src="new.mp4";play()',("media-src 'none'",)),
-            ("controls",'play()',("media-src 'none'",)), ("controls",'play()',())]:
+    def test_video_needs_an_unchanged_visible_player_and_direct_user_action(self):
+        cases = [
+            ("",'play()',(),True), ("controls hidden",'play()',(),False),
+            ("controls inert",'play()',(),False),
+            ('controls src="https://other.example/clip.mp4"','play()',(),False),
+            ('controls style="display:none"','play()',(),False),
+            ("controls",'Promise.resolve().then(play)',(),False),
+            ("controls",'play();v.controls=false',(),True),
+            ("controls",'play();v.src="other.mp4"',(),False),
+            ("controls",'play();v.hidden=true',(),False),
+            ("controls",'v.src="new.mp4";play();v.src="other.mp4"',(),False),
+            ("controls",'v.src="new.mp4";play();v.controls=false',(),True),
+            ("controls",'v.src="new.mp4";play();v.setAttribute("inert","")',(),False),
+            ("controls",'v.addEventListener("loadstart",()=>v.controls=false);v.src="new.mp4";play()',(),True),
+            ("controls",'v.src="new.mp4";Promise.resolve().then(play)',(),False),
+            ("controls",'v.src="https://else.test/new.mp4";play()',(),False),
+            ("controls",'v.src="new.mp4";play()',("media-src 'none'",),False),
+            ("controls",'play()',("media-src 'none'",),False),
+            ("controls",'play()',(),True),
+        ]
+        for attrs,script,policies,allowed in cases:
             src = '' if "src=" in attrs else 'src="clip.mp4"'
             html=f"""<video {attrs} {src}></video><button>Watch</button>
                 <script>
@@ -309,14 +315,14 @@ class VideoLoad(unittest.TestCase):
             with self.subTest(attrs=attrs,script=script,policies=policies), self.open(html,policies) as session:
                 target,=[r["target"] for r in session.render()["runs"] if r["data"]=="Watch"]
                 result=session.click(target)
-                if attrs=="controls" and script=="play()" and not policies:
+                if allowed:
                     result=session.media_ack(dict(op="mediaAck",id=result["mediaAction"]["id"],
-                                                   ok=True,active=True,paused=False,currentTime=0))
+                                                   ok=True,active=True,paused=False,currentTime=.2))
                 self.assertNotIn("mediaAction",result)
-                if 'v.src="new.mp4"' in script and not policies:
+                if 'v.src="new.mp4"' in script and not policies and not allowed:
                     self.assertEqual(result["title"],"denied")
-                self.assertNotEqual(result["title"],"played")
-                self.assertIsNone(session.active_media)
+                self.assertEqual(result["title"]=="played",allowed)
+                self.assertEqual(session.active_media is not None,allowed)
 
     def test_click_selects_last_source_without_pretending_to_play(self):
         html = """<video aria-label="Select" controls><source src="" type="video/mp4"><source></video>

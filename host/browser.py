@@ -2176,8 +2176,11 @@ class Session:
                 same_origin = origin(url)==origin(self.document_url)
             except ValueError:
                 same_origin = False
+        # A visible video is already painted as Queen's Hive's own player,
+        # even when the page uses a separate custom play button. Audio stays
+        # opt-in through its explicit controls attribute.
         live = (index is not None and index>0 and same_origin and
-                "controls" in self.tree.dom[index][2] and
+                (key=="videoURL" or "controls" in self.tree.dom[index][2]) and
                 any(run.get("node")==ref and run.get(key)==url
                     for run in page["runs"]))
         if not live:
