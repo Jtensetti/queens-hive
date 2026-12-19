@@ -91,8 +91,10 @@ def _candidates(tree, address, policies, width, engine, tag_name, mime_type, ext
             if not src or mime not in ("",mime_type):
                 continue
             if src.startswith("blob:"):
-                if (not source or ref!=source["node"] or "controls" not in attrs or
-                        attrs.get("src")!=source["videoURL"]):
+                # The realm has already bound these private bytes to this exact
+                # live video node and object URL. Pages may expose their own
+                # visible play button; QH still supplies the native controls.
+                if (not source or ref!=source["node"] or attrs.get("src")!=source["videoURL"]):
                     continue
                 url = src
             else:

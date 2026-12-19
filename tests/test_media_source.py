@@ -12,8 +12,9 @@ from transport import Reply
 
 class MediaSourceTests(unittest.TestCase):
     @contextmanager
-    def open(self, script, policies=()):
-        html = """<video controls></video><button>Play</button><script>
+    def open(self, script, policies=(), controls=True):
+        control = " controls" if controls else ""
+        html = "<video"+control+"""></video><button>Play</button><script>
             const v=document.querySelector("video"), m=new MediaSource(), url=URL.createObjectURL(m);
             const mime='video/mp4; codecs="avc1.42E01E, mp4a.40.2"';
             const bytes=new Uint8Array(BYTES);
@@ -88,6 +89,24 @@ class MediaSourceTests(unittest.TestCase):
             self.assertEqual(request["title"],page["title"])
             action = request["mediaAction"]
             self.assertEqual(action["videoURL"],page["mediaSource"]["videoURL"])
+            result = session.media_ack(dict(op="mediaAck",id=action["id"],ok=True,
+                                             active=True,paused=False,currentTime=.2))
+            self.assertEqual(result["title"],"playing")
+
+    def test_visible_custom_control_plays_the_exact_completed_source(self):
+        with self.open("""
+            m.onsourceopen=()=>{
+                const b=m.addSourceBuffer(mime);
+                b.onupdateend=()=>m.endOfStream();
+                b.appendBuffer(bytes);
+            };
+            v.src=url;
+        """, controls=False) as (session,page,button):
+            source = page["mediaSource"]
+            self.assertEqual(b64decode(source["data"],validate=True),clip())
+            request = session.click(button,pointer=True)
+            action = request["mediaAction"]
+            self.assertEqual(action["videoURL"],source["videoURL"])
             result = session.media_ack(dict(op="mediaAck",id=action["id"],ok=True,
                                              active=True,paused=False,currentTime=.2))
             self.assertEqual(result["title"],"playing")

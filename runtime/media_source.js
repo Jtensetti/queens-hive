@@ -121,8 +121,8 @@ globalThis.__qhMediaSources = function(dom) {
     function snapshot() {
         if (!active?.data) return;
         const {element:s,url,data}=active;
-        if (!s.connected || s.attrs.src!==url || s.attrs.controls===undefined ||
-            s.mediaChoice.pending || s.mediaChoice.url!==url || !allowed(s)) return;
+        if (!s.connected || s.attrs.src!==url || s.mediaChoice.pending ||
+            s.mediaChoice.url!==url || !allowed(s)) return;
         const out=create(null);
         out.node=s.id;
         out.videoURL=url;

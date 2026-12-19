@@ -70,14 +70,18 @@ class CompletedSource(unittest.TestCase):
                 return session.render(preview)
             attrs = dict(src=BLOB,controls="")
             for changes in (dict(source=None),dict(source=dict(proposal(),node=10)),
-                            dict(tag="audio"),dict(attrs=dict(src=BLOB)),dict(attrs=dict(attrs,hidden="")),
-                            dict(attrs=dict(attrs,inert="")),dict(attrs=dict(attrs,src=BLOB+"2"))):
+                            dict(tag="audio"),dict(tag="audio",attrs=dict(src=BLOB)),
+                            dict(attrs=dict(attrs,hidden="")),dict(attrs=dict(src=BLOB,hidden="")),
+                            dict(attrs=dict(attrs,inert="")),dict(attrs=dict(src=BLOB,inert="")),
+                            dict(attrs=dict(attrs,src=BLOB+"2"))):
                 frame = render(**(dict(attrs=attrs)|changes))
                 self.assertNotIn("mediaSource",frame)
                 self.assertFalse(any("videoURL" in r or "audioURL" in r for r in frame["runs"]))
-            frame = render(attrs)
-            self.assertEqual(frame["mediaSource"],proposal())
-            self.assertEqual([(r["node"],r["videoURL"]) for r in frame["runs"] if "videoURL" in r],[(9,BLOB)])
+            for playable in (attrs,dict(src=BLOB)):
+                frame = render(playable)
+                self.assertEqual(frame["mediaSource"],proposal())
+                self.assertEqual([(r["node"],r["videoURL"]) for r in frame["runs"] if "videoURL" in r],
+                                 [(9,BLOB)])
             previews = []
             def images(requests,*args,preview=None,**kwargs):
                 self.assertEqual(requests,[(BASE+"still.png",BASE+"still.png")])
