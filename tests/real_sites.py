@@ -104,6 +104,8 @@ def record_fetches(result, session, start=0, *, new_document=True):
         }
     if new_document:
         result["style_resources"] = session.style_resources
+        if session.tree.style_projection is not None:
+            result["style_projection"] = session.tree.style_projection
     if new_document and session.script_loads:
         result["style_socket_handoffs"] = session.style_handoffs
         result["script_loads"] = [
@@ -119,7 +121,7 @@ def probe(job):
     start = time.monotonic()
     try:
         engine = Path(os.environ.get("HIVE_ENGINE",ROOT / ".build/hive-page"))
-        session = Session(url,mode,engine)
+        session = Session(url,mode,engine,style_probe=True)
         result["security"] = session.security
         page = checked(session.render())
         result.update(finalAddress=page["address"],title=page["title"],javascript=page["javascript"],
@@ -275,7 +277,8 @@ def open_hit(session, page, result, engine, *, observer="original"):
             if result.get("heading_matches"):
                 return
             continue
-        dest = Session(href,"compatible",engine,block_js=session.block_js,jar=session.jar)
+        dest = Session(href,"compatible",engine,block_js=session.block_js,jar=session.jar,
+                       style_probe=True)
         try:
             opened = checked(dest.render())
             result["opened"] = (origin(dest.address)==origin(session.address) and
@@ -448,7 +451,7 @@ def search_probe(home=None, *, block_js=False, tab=False, structured=False):
     try:
         engine = Path(os.environ.get("HIVE_ENGINE",ROOT / ".build/hive-page"))
         with stage(result, "home" if home else "first_results"):
-            s = Session(url,"compatible",engine,block_js=block_js,jar=jar)
+            s = Session(url,"compatible",engine,block_js=block_js,jar=jar,style_probe=True)
             page = checked(s.render())
         if home:
             record_fetches(result.setdefault("initial",{}), s)
@@ -477,7 +480,7 @@ def search_probe(home=None, *, block_js=False, tab=False, structured=False):
         saved = page["address"]
         with stage(result, "back"):
             s.close()
-            s = Session(saved,"compatible",engine,block_js=block_js,jar=jar)
+            s = Session(saved,"compatible",engine,block_js=block_js,jar=jar,style_probe=True)
             back = checked(s.render())
             record_fetches(result.setdefault("back",{}), s)
         result["restored_errors"] = back["scriptErrors"]
@@ -674,7 +677,8 @@ def media_entry(url, *, sample=None, first_card=False):
     session = None
     try:
         engine = Path(os.environ.get("HIVE_ENGINE",ROOT / ".build/hive-page"))
-        session = Session(url,"compatible",engine,width=1280,height=800,observe_omitted=True)
+        session = Session(url,"compatible",engine,width=1280,height=800,observe_omitted=True,
+                          style_probe=True)
         # Match the Mac window's progressive load. Discard provisional frames.
         requests = []
         page = session.render(preview=lambda _: None,image_observations=requests)

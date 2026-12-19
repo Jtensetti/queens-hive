@@ -1740,6 +1740,10 @@ final class Probe {
                 print("Top-level styles initial/ready/admitted/loaded/failed:",styles.initial,styles.ready,
                       styles.admitted,styles.loaded,styles.failed)
             }
+            if let projection = page.styleProjection {
+                print("CSS projection source/rules/declarations:",projection.source_rules,
+                      projection.emitted_rules,projection.emitted_declarations)
+            }
             let languagePanelVisible = page.runs.contains {
                 $0.kind == "text" && $0.data.trimmingCharacters(in:.whitespacesAndNewlines) == "Choose language"
             }
@@ -1771,6 +1775,10 @@ final class Probe {
                 print("Top-level styles step \(step) initial/ready/admitted/loaded/failed:",styles.initial,
                       styles.ready,styles.admitted,styles.loaded,styles.failed)
             }
+            if let projection = page.styleProjection {
+                print("CSS projection step \(step) source/rules/declarations:",projection.source_rules,
+                      projection.emitted_rules,projection.emitted_declarations)
+            }
             let link = resultLink(query,on:page,canvas:canvas,text:text)
             if step == 20 { capture(root,"second-results") }
             if step == 17 {
@@ -1794,6 +1802,10 @@ final class Probe {
             if let styles = page.styleResources {
                 print("Top-level styles step \(step) initial/ready/admitted/loaded/failed:",styles.initial,
                       styles.ready,styles.admitted,styles.loaded,styles.failed)
+            }
+            if let projection = page.styleProjection {
+                print("CSS projection step \(step) source/rules/declarations:",projection.source_rules,
+                      projection.emitted_rules,projection.emitted_declarations)
             }
             capture(canvas.window?.contentView,step == 18 ? "first-article" : "second-article")
             if step == 21 {

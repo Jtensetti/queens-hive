@@ -177,6 +177,10 @@ struct StyleResources: Decodable {
     let initial, ready, admitted, loaded, failed: Int
 }
 
+struct StyleProjection: Decodable {
+    let source_rules, emitted_rules, emitted_declarations: Int
+}
+
 struct MediaTarget: Equatable {
     let node: Int
     let url: String
@@ -324,6 +328,7 @@ struct Page: Decodable {
     let mediaAction: MediaAction?
     let mediaSource: BufferedVideo?
     let styleResources: StyleResources?
+    let styleProjection: StyleProjection?
     let scriptSizeLimit: String?
     let siteSearchTemplate: String?
     let scriptErrors: Int

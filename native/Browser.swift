@@ -861,6 +861,9 @@ final class Browser: NSObject, NSApplicationDelegate, NSWindowDelegate, NSTextFi
         let blocked = spaces.active.blockJS == true
         var job: [String:Any] = ["address":t.address,"width":t.layoutWidth,"height":t.layoutHeight, "mode":t.mode.rawValue, "live":true, "progressive":true, "initiator":t.initiator,
               "blockJS":blocked, "cookies":seed, "custom":["site":site, "css":config.css, "js":startScript ?? config.js]]
+        #if QH_SMOKE
+        job["styleProbe"] = true
+        #endif
         if let storage = t.storageSeed(for:site,blocked:blocked) { job["webStorage"] = storage }
         if let focus = t.imageFocus { job["imageFocus"] = focus }
         send(job, to:t)

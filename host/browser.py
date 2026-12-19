@@ -317,8 +317,9 @@ def _scroll_position(value):
 
 
 class Session:
-    def __init__(self, address, mode, engine, resources=RESOURCES, *, cafile=None, jar=None, body=None, custom=None, block_js=False, width=1280, height=800, storage=None, form_origin=None, observe_omitted=False):
+    def __init__(self, address, mode, engine, resources=RESOURCES, *, cafile=None, jar=None, body=None, custom=None, block_js=False, width=1280, height=800, storage=None, form_origin=None, observe_omitted=False, style_probe=False):
         self.observe_omitted = observe_omitted
+        self.style_probe = style_probe is True
         self.navigation_start = (time_ns()//1_000_000, monotonic_ns())
         self.height = _viewport_height(height)
         self.storage = storage
@@ -1538,7 +1539,7 @@ class Session:
                 if tag == "button" and (label := submit_label(attrs,kids)):
                     labels[i] = label
         custom_css = self.custom.get("css","")[:32768]
-        model = tree.finish(sheets,self.width,custom_css=custom_css)
+        model = tree.finish(sheets,self.width,custom_css=custom_css,style_probe=self.style_probe)
         tree.responsive |= has_picture
         for i,(_,hint) in sources.items():
             if re.fullmatch(r"[0-9]{1,5}",hint) and 0 < int(hint) <= 16384:
@@ -1932,13 +1933,16 @@ class Session:
                 if r["kind"]=="image" or r.get("visual")=="tile":
                     url = refs.get(r["image"],"")
                     r["image"] = url if url in images else ""
-            return dict(httpStatus=self.http_status,continuation=destination,scrollIndex=None if provisional else scroll_index,
+            page = dict(httpStatus=self.http_status,continuation=destination,scrollIndex=None if provisional else scroll_index,
                         responsive=tree.responsive or self.realm is not None,submitTargets=submit_targets,address=self.document_url,title=title or urlsplit(self.address).hostname or self.address,
                         security=self.security,runs=painted,images=images,frames=frame_surfaces,interactive=self.realm is not None or bool(self.form_buttons or self.toggle_targets or self.popover_buttons or self.implicit_searches), controls=controls,
                         cookies=self.jar.drain() if self.jar and not provisional else [],
                         styleResources=self.style_resources,
                         scriptSizeLimit=size_limit,
                         javascript=self.status,scriptErrors=(self.realm.errors if self.realm else 0) + self.listener_errors)
+            if tree.style_projection is not None:
+                page["styleProjection"] = tree.style_projection
+            return page
 
         def publish(ready):
             page = frame(ready, provisional=True)
@@ -2261,7 +2265,7 @@ class Session:
         seed = self.storage.next_document(url) if self.storage else None
         other = Session(url,*self.options,cafile=self.cafile,jar=self.jar,body=body,custom=self.custom,
                         block_js=self.block_js,width=self.width,height=self.height,storage=seed,
-                        form_origin=origin(self.address) if restrict else None)
+                        form_origin=origin(self.address) if restrict else None,style_probe=self.style_probe)
         if self.storage and self.status == "active":
             other.submitted_storage = self.storage.take()
         self.close()
@@ -2286,7 +2290,8 @@ def main():
     if job.get("live") is True and job.get("blockJS") is not True:
         storage = WebStorage(job["address"],job.get("webStorage"))
     session = Session(job["address"],job["mode"],Path(sys.argv[1]).resolve(),jar=jar,custom=job.get("custom"),
-                      block_js=job.get("blockJS") is True,width=job.get("width",1280),height=job.get("height",800),storage=storage)
+                      block_js=job.get("blockJS") is True,width=job.get("width",1280),height=job.get("height",800),storage=storage,
+                      style_probe=job.get("styleProbe") is True)
     try:
         def emit(page):
             if session.submitted_storage and page.get("navigated") and not page.get("provisional"):

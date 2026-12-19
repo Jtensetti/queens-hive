@@ -984,7 +984,7 @@ def _later_tracks(nodes, merged, chosen, protected):
             yield sel,winner
 
 
-def prepare(css, nodes, width, palette=None, margins=None, columns=None, *, root=None, custom_css=""):
+def prepare(css, nodes, width, palette=None, margins=None, columns=None, *, root=None, custom_css="", projection=None):
     css = _without_comments(css[:2_000_000])
     classes = {name for node in nodes for name in node["classes"]}
     tags = {node["tag"] for node in nodes}
@@ -1050,6 +1050,10 @@ def prepare(css, nodes, width, palette=None, margins=None, columns=None, *, root
         if palette is not None:
             paint = _local_values(rules,nodes,variables,palette,selectors)
     resolved = {}
+    source_rules = None
+    if projection is not None:
+        rules = list(rules)
+        source_rules = len(rules)
     for index,(header,body) in enumerate(rules):
         if spacing is not None and (">" in header or "+" in header or "~" in header):
             spacing.add(header,body,variables,order=index)
@@ -1220,6 +1224,10 @@ def prepare(css, nodes, width, palette=None, margins=None, columns=None, *, root
     if root_marker is not None:
         i = root[0]
         nodes[i] = dict(nodes[i],classes=[*nodes[i]["classes"],root_marker])
+    if projection is not None:
+        emitted = [props for props in out.values() if props]
+        projection.update(source_rules=source_rules,emitted_rules=len(emitted),
+                          emitted_declarations=sum(len(props) for props in emitted))
     return "".join(encode(sel,out[i,sel]) for i,sel in sorted(out,key=lambda item:item[0]) if out[i,sel]),responsive
 
 
