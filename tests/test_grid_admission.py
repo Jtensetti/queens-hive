@@ -9,8 +9,8 @@ class GridAdmission(unittest.TestCase):
             .result {display:grid;grid-template-columns:minmax(0,70%) minmax(8rem,30%)}
             .content {grid-column:1;grid-row:1}
             .cover {grid-column:2;grid-row:1}
-            </style><main class="result"><span class="content">Copy</span>
-            <img class="cover" src="/cover.png"></main>"""
+            </style><main class="result"><img class="cover" src="/cover.png">
+            <span class="content">Copy</span></main>"""
         for width in (390,1280):
             with self.subTest(width=width):
                 runs = render(page,width)
@@ -22,6 +22,28 @@ class GridAdmission(unittest.TestCase):
                 self.assertEqual((cover["tracks"][0]["row"],cover["tracks"][0]["column"],
                                   cover["tracks"][0]["percent"],cover["tracks"][0]["minimumPixels"]),
                                  (0,1,30,128))
+
+    def test_explicit_grid_placement_survives_selector_cap(self):
+        decoy_css = "".join(
+            f".a{i:02d}{{color:red;font-size:12px;font-weight:bold}}"
+            for i in range(24)
+        )
+        classes = " ".join(f"a{i:02d}" for i in range(24))
+        page = (f"<style>.g{{display:grid;grid-template-columns:1fr 1fr}}{decoy_css}"
+                ".content{grid-column:1;grid-row:1}"
+                ".cover{grid-column:2;grid-row:1}</style>"
+                "<main class=g><img class=cover src=/c><b class=content>Copy</b></main>"
+                f"<i class='{classes}'></i>" + "<i></i>" * 4795)
+        doc = Document("https://example.test/")
+        doc.feed(page)
+        projected = doc.finish(width=390)
+        self.assertGreater(len(doc.nodes),4800)
+        self.assertIn(".content{grid-column:1;grid-row:1}",projected["css"])
+        self.assertIn(".cover{grid-column:2;grid-row:1}",projected["css"])
+        runs = render(page,390)
+        content = next(r for r in runs if r["kind"]=="text" and r["data"]=="Copy")
+        cover = next(r for r in runs if r["kind"]=="image")
+        self.assertEqual((content["tracks"][0]["column"],cover["tracks"][0]["column"]),(0,1))
 
     def test_unsafe_explicit_placement_falls_back_to_dom_order(self):
         template = "minmax(0,70%) minmax(8rem,30%)"

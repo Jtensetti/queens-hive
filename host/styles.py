@@ -1120,6 +1120,8 @@ def prepare(css, nodes, width, palette=None, margins=None, columns=None, *, root
                 padding[sel] = index,inset
     # Retain layout declarations when a large framework has many color rules.
     cap = min(512,max(24,120_000//max(1,len(nodes))))
+    grid_placements = {sel for sel,(_,props) in merged.items()
+                       if "grid-column" in props or "grid-row" in props}
     def inline_hint(props):
         # Clipping enables position across the sheet. Ordinary inline hints
         # must not gain priority just because a skip link uses clip-path.
@@ -1131,7 +1133,8 @@ def prepare(css, nodes, width, palette=None, margins=None, columns=None, *, root
         props = merged[selector][1]
         # Break ties in favour of standalone rules and state selectors
         # targeting them. Admission never changes their cascade order.
-        return (not any(key in props for key in ("display","visibility","grid-template-columns","clip-path")),
+        return (not any(key in props for key in ("display","visibility","grid-template-columns",
+                                                  "grid-column","grid-row","clip-path")),
                 -1 if inline_hint(props) else -len(props),selector.rsplit(" ",1)[-1] not in merged)
 
     def encode(sel,props):
@@ -1167,7 +1170,8 @@ def prepare(css, nodes, width, palette=None, margins=None, columns=None, *, root
                 chosen.remove(slots.pop())
                 chosen.add(sel)
         if any("grid-template-columns" in merged[s][1] and s not in chosen for s in ranked[cap:]):
-            protected = important_tracks.union(positions,backgrounds,padding,media_widths,video_heights,video_ratios)
+            protected = important_tracks.union(grid_placements,positions,backgrounds,padding,
+                                               media_widths,video_heights,video_ratios)
             room = budget - sum(len(encode(s,merged[s][1])) for s in chosen)
             for old,new in _later_tracks(nodes,merged,chosen,protected):
                 extra = len(encode(new,merged[new][1])) - len(encode(old,merged[old][1]))
