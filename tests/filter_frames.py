@@ -264,4 +264,18 @@ with patch("browser.fetch",side_effect=offline) as network, \
     assert [call.args[0] for call in network.call_args_list]==[address,*parts]
     frames.append(page)
     download.assert_not_called()
+
+# Real HN geometry: its 18 px logo is intentionally block-level inside the
+# first cell, while all cells must still share one table-wide row/column flow.
+table = '''<table><tbody><tr><td width="18"><a href="/news"><img style="display:block"
+    src="test.png" width="18" height="18" alt="Y"></a></td>
+    <td><a href="/newest">new</a> | <a href="/past">past</a></td>
+    <td style="text-align:right"><a href="/login">login</a></td></tr>
+    <tr><td>2.</td><td><a href="/item">story</a></td><td>age</td></tr></tbody></table>'''
+for width in (390,1280):
+    with patch("browser.fetch",return_value=Reply(table,address,"text/html","","","")), \
+            patch("browser.assets",return_value={address+"test.png":pixel}) as still, \
+            closing(Session(address,"compatible",bundle/"hive-page",width=width,block_js=True)) as session:
+        frames.append(session.render())
+        still.assert_called_once()
 print(json.dumps(frames))

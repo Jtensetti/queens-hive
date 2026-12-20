@@ -48,6 +48,25 @@ class DocumentStyleGate(unittest.TestCase):
         color.assert_not_called()
         self.assertNotIn("html-backgrounds",model["palette"])
 
+    def test_table_hints_are_bounded_and_do_not_revive_author_style(self):
+        document = Document("https://example.test/")
+        document.feed('<table><tr><td id="px" width="18" style="width:99px;color:red">A</td>'
+                      '<td id="pct" width="25%">B</td><td id="large" width="16385">C</td>'
+                      '<td id="over" width="101%">D</td><td id="span" colspan="1">E</td></tr></table>')
+        document.close()
+
+        allowed = document.finish(width=800)
+        blocked = document.finish(width=800,allow_style_attributes=False)
+        node = lambda model,name: model["nodes"][document.ids[name]]["style"]
+
+        self.assertEqual(node(allowed,"px"),"-qh-cell-width:18px;width:99px;color:red")
+        self.assertEqual(node(blocked,"px"),"-qh-cell-width:18px;")
+        self.assertEqual(node(blocked,"pct"),"-qh-cell-width:25%;")
+        self.assertEqual(node(blocked,"span"),"-qh-table-span:1;")
+        self.assertEqual((node(blocked,"large"),node(blocked,"over")),("",""))
+        self.assertNotIn("99",blocked["css"])
+        self.assertNotIn("red",blocked["css"])
+
 
 if __name__ == "__main__":
     unittest.main()

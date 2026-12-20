@@ -741,7 +741,7 @@ final class Probe {
         let path = URL(fileURLWithPath:".build/filter-frames.json")
         guard let data = try? Data(contentsOf:path),
               let frames = try? JSONDecoder().decode([Page].self,from:data),
-              frames.count == 27 else { self.fail("Missing packaged controls") }
+              frames.count == 29 else { self.fail("Missing packaged controls") }
         return frames
     }()
 
@@ -1223,6 +1223,32 @@ final class Probe {
         guard let old = preview.accessibilityCustomActions()?.first?.handler, old() else { fail("Missing buffer action") }
         preview.show(buffered,images:[:],scale:1)
         guard !old() else { fail("A stale action opened another document's buffer") }
+
+        for (index,width) in [(27,CGFloat(390)),(28,CGFloat(1280))] {
+            let page = frames[index]
+            scroll.frame.size.width = width
+            preview.show(page.runs,images:page.images,scale:1)
+            guard let imageIndex = page.runs.firstIndex(where: { $0.kind == "image" && $0.data == "Y" }),
+                  let imageBox = preview.imageBoxes[imageIndex], imageBox.size == CGSize(width:18,height:18),
+                  preview.find("new"), let navigation = preview.matchBounds,
+                  preview.find("login"), let login = preview.matchBounds,
+                  preview.find("story"), let story = preview.matchBounds,
+                  navigation.minY < imageBox.maxY, navigation.maxY > imageBox.minY,
+                  login.minY < imageBox.maxY, login.maxY > imageBox.minY,
+                  story.minY >= max(imageBox.maxY,navigation.maxY),
+                  let imageTrack = page.runs[imageIndex].tracks.first,
+                  let navigationTrack = page.runs.first(where: { $0.data == "new" })?.tracks.first,
+                  let loginTrack = page.runs.first(where: { $0.data == "login" })?.tracks.first,
+                  let storyTrack = page.runs.first(where: { $0.data == "story" })?.tracks.first,
+                  Set([imageTrack.owner,navigationTrack.owner,loginTrack.owner,storyTrack.owner]).count == 1,
+                  (imageTrack.row,imageTrack.column,imageTrack.pixels,imageTrack.weight) == (0,0,18,0),
+                  (navigationTrack.row,navigationTrack.column) == (0,1),
+                  (loginTrack.row,loginTrack.column) == (0,2),
+                  (storyTrack.row,storyTrack.column) == (1,1)
+            else { fail("Table-cell image, row or column geometry at \(Int(width)) points") }
+        }
+        scroll.frame.size.width = 390
+        print("PASS block logo, shared table columns and next row at 390/1280 points")
     }
 
     private func testProgressiveInput(in window: NSWindow) {

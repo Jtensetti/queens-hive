@@ -463,6 +463,15 @@ class Document(HTMLParser):
                     hint = attrs.get(dimension,"").strip()
                     if re.fullmatch(r"[0-9]{1,5}",hint) and (0 if video else 1) <= int(hint) <= 16384:
                         nodes[i] = dict(nodes[i],style=f"-qh-media-{dimension}:{int(hint)}px;"+nodes[i]["style"])
+            if node["tag"] in ("td","th"):
+                # Bee owns table layout; the host only preserves bounded HTML-only hints.
+                if "colspan" in attrs or "rowspan" in attrs:
+                    nodes[i] = dict(nodes[i],style="-qh-table-span:1;"+nodes[i]["style"])
+                hint = attrs.get("width","").strip()
+                if re.fullmatch(r"[0-9]{1,5}",hint) and 1 <= int(hint) <= 16384:
+                    nodes[i] = dict(nodes[i],style=f"-qh-cell-width:{int(hint)}px;"+nodes[i]["style"])
+                elif re.fullmatch(r"[0-9]{1,3}%",hint) and 1 <= int(hint[:-1]) <= 100:
+                    nodes[i] = dict(nodes[i],style=f"-qh-cell-width:{int(hint[:-1])}%;"+nodes[i]["style"])
             if nodes[i]["style"]:
                 style, fluid = inline_font_sizes(nodes[i]["style"],width)
                 self.responsive |= fluid

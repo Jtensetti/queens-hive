@@ -11,7 +11,7 @@ record Track { owner: Int, child: Int, row: Int, column: Int, cols: Int, offset:
 record Tracks { order: Dict[Text, Int], fractionEnds: List[Int], units: Int, pixelEnds: List[Int], percentEnds: List[Int], minimumPixels: List[Int], gap: Text, rowgap: Text }
 record VideoBox { height: Text, aspect: Text }
 record VideoControl { height: Text, aspect: Text, name: Text, muted: Bool }
-record Style { clipped: Bool, visibility: Text, mediaWidth: Text, videoBox: VideoBox, padding: Text, marker: Text, editable: Bool, tag: Text, display: Text, background: Text, color: Text, weight: Text, slant: Text, lines: Int, size: Text, href: Text, family: Text, whitespace: Text, align: Text, ordinal: Int, hidden: Bool, ident: Text, ref: Int, listener: Bool, columns: Text, direction: Text, gap: Text, rowgap: Text, grow: Text }
+record Style { clipped: Bool, visibility: Text, mediaWidth: Text, boxWidth: Text, videoBox: VideoBox, padding: Text, marker: Text, editable: Bool, tag: Text, display: Text, background: Text, color: Text, weight: Text, slant: Text, lines: Int, size: Text, href: Text, family: Text, whitespace: Text, align: Text, ordinal: Int, hidden: Bool, ident: Text, ref: Int, listener: Bool, columns: Text, direction: Text, gap: Text, rowgap: Text, grow: Text }
 record Run { mediaWidth: Text, linkBox: Text, node: Int, background: Text, backgroundEnd: Bool, kind: Text, data: Text, href: Text, color: Text, size: Text, bold: Bool, medium: Bool, italic: Bool, textLines: Int, mono: Bool, pre: Bool, anchor: Text, indent: Int, align: Text, family: Text, image: Text, target: Int, tracks: List[Track] }
 
 fn prop_name(d: Text) -> Text =
@@ -226,6 +226,12 @@ fn property(ms: List[Match], key: Text, fallback: Text) -> Text =
 
 fn block(t: Text) -> Bool =
     t in ["html","body","main","article","aside","header","footer","nav","section","div","p","pre","blockquote","ul","ol","li","dl","dt","dd","h1","h2","h3","h4","h5","h6","table","tr","figure","figcaption","details","summary","form","address"]
+fn default_display(t: Text) -> Text =
+    if t == "table" then "table"
+    else if t in ["thead","tbody","tfoot"] then "table-row-group"
+    else if t == "tr" then "table-row"
+    else if t in ["td","th"] then "table-cell"
+    else if block(t) then "block" else "inline"
 fn invisible(t: Text) -> Bool =
     t in ["head","title","script","style","template","svg","canvas","object","select","textarea","datalist"]
 fn heading_size(t: Text) -> Text =
@@ -272,6 +278,10 @@ fn media_width(tag: Text, inline: Dict[Text, Text], ms: List[Match]) -> Text =
     if tag != "img" and tag != "video" and tag != "audio" then ""
     else media_dimension(inline["width"] ?? property(ms, "width", inline["-qh-source-width"] ?? (inline["-qh-media-width"] ?? "")))
 
+fn box_width(tag: Text, inline: Dict[Text, Text], ms: List[Match]) -> Text =
+    if not (tag in ["td","th"]) then ""
+    else media_dimension(inline["width"] ?? property(ms, "width", inline["-qh-cell-width"] ?? ""))
+
 let empty_video = VideoBox(height:"", aspect:"")
 
 fn video_box(inline: Dict[Text, Text], ms: List[Match]) -> VideoBox =
@@ -286,7 +296,7 @@ fn clipped_link(e: Element, ms: List[Match], inline: Dict[Text, Text]) -> Bool =
     e.tag == "a" and e.href != "" and quiet(inline["position"] ?? property(ms, "position", "")) in ["absolute","fixed"] and stitch(layout.words(quiet(inline["clip-path"] ?? property(ms, "clip-path", ""))), "") == "inset(50%)"
 
 fn styled(e: Element, ms: List[Match], inline: Dict[Text, Text], background_hint: Text) -> Style =
-    let declared = quiet(inline["display"] ?? property(ms, "display", inline["-qh-display"] ?? (if block(e.tag) then "block" else "inline")))
+    let declared = quiet(inline["display"] ?? property(ms, "display", inline["-qh-display"] ?? default_display(e.tag)))
     let visibility = quiet(inline["visibility"] ?? property(ms, "visibility", ""))
     let wrap = if declared in ["flex","inline-flex"] then inline["flex-wrap"] ?? property(ms, "flex-wrap", "nowrap") else "nowrap"
     let display = if wrap == "wrap" and (inline["-qh-columns"] ?? "") != "" then if declared == "inline-flex" then "inline-grid" else "grid" else declared
@@ -309,7 +319,7 @@ fn styled(e: Element, ms: List[Match], inline: Dict[Text, Text], background_hint
     let colgap = inline["column-gap"] ?? property(ms, "column-gap", gaps[1] ?? (gaps[0] ?? "0"))
     let grow = inline["flex-grow"] ?? (inline["flex"] ?? property(ms, "flex-grow", property(ms, "flex", "1")))
     let padding = if e.tag in ["a","ul","ol"] then inline["padding"] ?? property(ms, "padding", "") else ""
-    Style(clipped: clipped_link(e,ms,inline), visibility: visibility, videoBox: if e.tag == "video" then video_box(inline, ms) else empty_video, mediaWidth: media_width(e.tag, inline, ms), padding: padding, marker: marker, editable: e.editable, tag: e.tag, display: display, background: background, color: color, weight: quiet(weight), slant: quiet(slant), lines: lines, size: quiet(size), href: if e.tag == "a" then e.href else "", family: quiet(family), whitespace: quiet(space), align: quiet(align), ordinal: e.ordinal, hidden: e.hidden or invisible(e.tag) or display == "none" or visibility == "collapse", ident: e.ident, ref: e.ref, listener: e.listener, columns: columns, direction: direction, gap: colgap, rowgap: rowgap, grow: grow)
+    Style(clipped: clipped_link(e,ms,inline), visibility: visibility, videoBox: if e.tag == "video" then video_box(inline, ms) else empty_video, mediaWidth: media_width(e.tag, inline, ms), boxWidth: box_width(e.tag, inline, ms), padding: padding, marker: marker, editable: e.editable, tag: e.tag, display: display, background: background, color: color, weight: quiet(weight), slant: quiet(slant), lines: lines, size: quiet(size), href: if e.tag == "a" then e.href else "", family: quiet(family), whitespace: quiet(space), align: quiet(align), ordinal: e.ordinal, hidden: e.hidden or invisible(e.tag) or display == "none" or visibility == "collapse", ident: e.ident, ref: e.ref, listener: e.listener, columns: columns, direction: direction, gap: colgap, rowgap: rowgap, grow: grow)
 
 let plain = Element(editable: false, tag:"", ident:"", classes:[], style:"", href:"", hidden:false, ordinal:0, ref:0, listener:false, parent:-1, children:[], path:[])
 let empty = styled(plain, [], {}, "") with {ref: -1, direction: ""}
@@ -367,6 +377,93 @@ let inactive = Tracks(order: {}, fractionEnds: [], units: 0, pixelEnds: [], perc
 let blank = Track(owner: -1, child: -1, row: 0, column: 0, cols: 1, offset: 0, weight: 1, units: 1, beforePixels: 0, pixels: 0, totalPixels: 0, beforePercent: 0, percent: 0, totalPercent: 0, minimumPixels:0, gap: "0", rowgap: "0")
 let first_node = doc.nodes[0] ?? plain
 
+fn table_owner(e: Element) -> Int =
+    let tables = [i for i in e.path where (doc.nodes[i] ?? plain).tag == "table"]
+    tables[tally(tables)-1] ?? -1
+
+fn visible_cells(e: Element) -> List[Int] =
+    [i for i in e.children where (doc.nodes[i] ?? plain).tag in ["td","th"] and not (styles[i] ?? empty).hidden and (styles[i] ?? empty).visibility != "hidden"]
+
+fn table_rows(owner: Int) -> List[Int] =
+    [i for i in steps(tally(doc.nodes)) where (doc.nodes[i] ?? plain).tag == "tr" and table_owner(doc.nodes[i] ?? plain) == owner]
+
+fn nested_table(owner: Int) -> Bool =
+    true in [true for i in steps(tally(doc.nodes)) where i != owner and (doc.nodes[i] ?? plain).tag == "table" and owner in (doc.nodes[i] ?? plain).path]
+
+fn safe_row_group(group: Int, owner: Int) -> Bool =
+    let e = doc.nodes[group] ?? plain
+    let style = styles[group] ?? empty
+    e.parent == owner and e.tag in ["thead","tbody","tfoot"] and style.display == "table-row-group"
+        and not style.hidden and style.visibility != "hidden"
+        and not (false in [(doc.nodes[i] ?? plain).tag == "tr" for i in e.children])
+
+fn safe_row_parent(row: Int, owner: Int) -> Bool =
+    let parent = (doc.nodes[row] ?? plain).parent
+    parent == owner or safe_row_group(parent,owner)
+
+fn safe_table_child(child: Int, owner: Int) -> Bool =
+    let tag = (doc.nodes[child] ?? plain).tag
+    (tag == "tr" and (doc.nodes[child] ?? plain).parent == owner) or safe_row_group(child,owner)
+
+fn fixed_cell_width(value: Text) -> Text =
+    let width = quiet(value)
+    let unit = if finishes_with(width,"px") then "px" else if finishes_with(width,"%") then "%" else ""
+    let number = if unit == "" then "" else cut_text(width,unit)[0] ?? ""
+    let parsed = layout.number(number)
+    if unit != "" and parsed > 0 and parsed <= (if unit == "%" then 100 else 16384)
+       and width == spell_value(parsed) + unit then width else ""
+
+fn column_width(rows: List[Int], column: Int) -> Text =
+    let widths = [fixed_cell_width((styles[(visible_cells(doc.nodes[row] ?? plain)[column] ?? -1)] ?? empty).boxWidth) for row in rows]
+    let declared = [width for width in widths where width != ""]
+    let first = declared[0] ?? ""
+    if tally(declared) > 0 and not (false in [width == first for width in declared]) then first else "1fr"
+
+fn table_widths_safe(rows: List[Int], count: Int) -> Bool =
+    let template = layout.grid_columns(stitch([column_width(rows,i) for i in steps(count)]," "))
+    total([t.percent for t in template.columns]) <= 100 and total([t.pixels for t in template.columns]) <= 16384
+
+fn safe_table(owner: Int) -> Bool =
+    let table = doc.nodes[owner] ?? plain
+    let style = styles[owner] ?? empty
+    let rows = table_rows(owner)
+    let columns = tally(visible_cells(doc.nodes[rows[0] ?? 0] ?? plain))
+    let cells = total([tally(visible_cells(doc.nodes[row] ?? plain)) for row in rows])
+    let atoms = tally([true for atom in doc.atoms where table_owner(doc.nodes[atom.node] ?? plain) == owner])
+    table.tag == "table" and style.display == "table" and not style.hidden and style.visibility != "hidden"
+        and not nested_table(owner) and tally(table.children) > 0
+        and not (false in [safe_table_child(i,owner) for i in table.children])
+        and tally(rows) > 0 and tally(rows) <= 64 and columns >= 2 and columns <= 32
+        and cells <= 128 and atoms <= 256 and table_widths_safe(rows,columns)
+        and not (false in [safe_row_parent(row,owner)
+            and tally((doc.nodes[row] ?? plain).children) == columns
+            and tally(visible_cells(doc.nodes[row] ?? plain)) == columns
+            and (styles[row] ?? empty).display == "table-row"
+            and not (styles[row] ?? empty).hidden and (styles[row] ?? empty).visibility != "hidden" for row in rows])
+        and not (false in [(styles[i] ?? empty).display == "table-cell"
+            and not (styles[i] ?? empty).hidden and (styles[i] ?? empty).visibility != "hidden"
+            and (styles[i] ?? empty).background == ""
+            and not has_text((doc.nodes[i] ?? plain).style,"-qh-table-span:")
+            for i in steps(tally(doc.nodes)) where table_owner(doc.nodes[i] ?? plain) == owner and (doc.nodes[i] ?? plain).tag in ["td","th"]])
+
+fn cell_position(cell: Int, rows: List[Int], columns: Int) -> Int =
+    let row = (doc.nodes[cell] ?? plain).parent
+    let row_index = tally([i for i in rows where i < row])
+    let column = tally([i for i in visible_cells(doc.nodes[row] ?? plain) where i < cell])
+    row_index * columns + column
+
+fn make_table_tracks(owner: Int) -> Tracks =
+    let rows = table_rows(owner)
+    let columns = tally(visible_cells(doc.nodes[rows[0] ?? 0] ?? plain))
+    let template = layout.grid_columns(stitch([column_width(rows,i) for i in steps(columns)]," "))
+    let grid = template.columns
+    let ends = layout.prefix_ends([t.fraction for t in grid],1)
+    let order = {spell_value(i): cell_position(i,rows,columns) for i in steps(tally(doc.nodes)) where (doc.nodes[i] ?? plain).tag in ["td","th"] and table_owner(doc.nodes[i] ?? plain) == owner}
+    Tracks(order: order, fractionEnds: ends, units: pick_high(template.minimumUnits, ends[tally(ends)-1] ?? 0), pixelEnds: layout.prefix_ends([t.pixels for t in grid],1), percentEnds: layout.prefix_ends([t.percent for t in grid],1), minimumPixels:[t.minimumPixels for t in grid], gap:"0", rowgap:"0")
+
+let table_ids = [i for i in steps(tally(doc.nodes)) where (doc.nodes[i] ?? plain).tag == "table"]
+let table_frames = if tally(table_ids) > 64 then {} else {spell_value(i): make_table_tracks(i) for i in table_ids where safe_table(i)}
+
 fn track_gap(e: Element, value: Text, axis: Int) -> Text =
     if not has_palette or not begins_with(value,"-qh-gap-") then value
     else
@@ -414,8 +511,8 @@ fn make_tracks(e: Element, pos: Int) -> Tracks =
     let ends = layout.prefix_ends(weights,1)
     Tracks(order: order, fractionEnds: ends, units: pick_high(template.minimumUnits, ends[tally(ends)-1] ?? 0), pixelEnds: layout.prefix_ends([t.pixels for t in grid],1), percentEnds: layout.prefix_ends([t.percent for t in grid],1), minimumPixels:[t.minimumPixels for t in grid], gap: track_gap(e,parent.gap,1), rowgap: track_gap(e,parent.rowgap,0))
 
-let has_frames = tally([true for s in styles where s.display in ["grid","flex","inline-grid","inline-flex"]]) > 0
-let frames = if has_frames then [if (styles[i] ?? empty).display in ["grid","flex","inline-grid","inline-flex"] then make_tracks(doc.nodes[i] ?? first_node, i) else inactive for i in steps(tally(styles))] else []
+let has_frames = tally(labels(table_frames)) > 0 or tally([true for s in styles where s.display in ["grid","flex","inline-grid","inline-flex"]]) > 0
+let frames = if has_frames then [if spell_value(i) in table_frames then table_frames[spell_value(i)] ?? inactive else if (styles[i] ?? empty).display in ["grid","flex","inline-grid","inline-flex"] then make_tracks(doc.nodes[i] ?? first_node, i) else inactive for i in steps(tally(styles))] else []
 
 fn positioned(frame: Tracks, n: Int, child: Int, parent: Int) -> Track =
     let position = frame.order[spell_value(child)] ?? -1
@@ -426,12 +523,17 @@ fn positioned(frame: Tracks, n: Int, child: Int, parent: Int) -> Track =
     if parent < 0 or position < 0 then blank
     else Track(owner: parent, child: child, row: divide_euclidean(position,n), column: col, cols: n, offset: offset, weight: (frame.fractionEnds[col] ?? 1) - offset, units: frame.units, beforePixels: before, pixels: (frame.pixelEnds[col] ?? 0) - before, totalPixels: frame.pixelEnds[n-1] ?? 0, beforePercent: pct, percent: (frame.percentEnds[col] ?? 0) - pct, totalPercent: frame.percentEnds[n-1] ?? 0, minimumPixels:frame.minimumPixels[col] ?? 0, gap: frame.gap, rowgap: frame.rowgap)
 
+fn frame_parent(child: Int) -> Int =
+    let element = doc.nodes[child] ?? first_node
+    let owner = table_owner(element)
+    if element.tag in ["td","th"] and spell_value(owner) in table_frames then owner else element.parent
+
 fn slot(child: Int, parent: Int) -> Track =
     let frame = frames[parent] ?? inactive
     if parent < 0 or tally(frame.order) == 0 then blank
     else positioned(frame,pick_high(1,tally(frame.fractionEnds)),child,parent)
 
-let slots = if has_frames then [slot(i, (doc.nodes[i] ?? first_node).parent) for i in steps(tally(styles))] else []
+let slots = if has_frames then [slot(i, frame_parent(i)) for i in steps(tally(styles))] else []
 
 fn kind(a: Atom, current: Style) -> Text =
     if current.tag == "iframe" then if a.kind == "open" then "frame" else "skip"
@@ -445,7 +547,7 @@ fn kind(a: Atom, current: Style) -> Text =
     else if a.kind == current.tag and a.kind in ["audio","video"] then a.kind
     else if a.kind == "poster" and current.tag == "video" then "image"
     else if a.kind == "open" and current.display == "block" and current.tag == "li" then "item"
-    else if current.display in ["block","grid","flex"] then "block"
+    else if current.display in ["block","grid","flex","table","table-row"] then "block"
     else if current.tag == "a" and (current.padding != "" or current.background != "")
         and current.display in ["inline","inline-block","inline-flex","inline-grid"]
         and (slots[a.node] ?? blank).owner >= 0 then "block"
@@ -467,13 +569,6 @@ fn text_color(branch: List[Style]) -> Text =
 fn block_background(branch: List[Style], current: Style) -> Text =
     let value = if current.background == "inherit" then last([s.background for s in branch where s.background != "inherit"], "") else current.background
     if begins_with(value, "#") then value else ""
-
-fn table_owner(e: Element) -> Int =
-    let tables = [i for i in e.path where (doc.nodes[i] ?? plain).tag == "table"]
-    tables[tally(tables)-1] ?? -1
-
-fn visible_cells(e: Element) -> List[Int] =
-    [i for i in e.children where (doc.nodes[i] ?? plain).tag in ["td","th"] and not (styles[i] ?? empty).hidden and (styles[i] ?? empty).visibility != "hidden"]
 
 let unsafe_cell_tables = if not has_cell_background_hints then {} else {spell_value(table_owner(row)): true for row in doc.nodes where row.tag == "tr" and tally(visible_cells(row)) > 1}
 

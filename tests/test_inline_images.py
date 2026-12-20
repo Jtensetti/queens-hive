@@ -24,19 +24,33 @@ HTML = """<style>.block{display:block}</style>
 
 class InlineImages(unittest.TestCase):
     def test_hn_row_keeps_logo_space_and_text_in_document_order(self):
-        markup = ('<table><tr><td><a href="news"><img src="y18.svg" width="18" height="18" '
-                  'alt="Y"></a></td><td><a href="newest">new</a> | <a href="past">past</a></td></tr></table>')
-        doc = Document("https://news.ycombinator.com/")
-        doc.feed(markup)
-        result = subprocess.run([ENGINE],input=json.dumps(doc.finish(width=390)),text=True,
-                                stdout=subprocess.PIPE,stderr=subprocess.PIPE,check=True)
-        runs = json.loads(result.stdout)
-        visible = [(run["kind"],run["data"],run["href"],run["tracks"],run["linkBox"])
-                   for run in runs if run["kind"] in ("image","space","text")]
-        self.assertEqual(visible,[
-            ("image","Y","news",[],"inline-image"),("space","","",[],""),
-            ("text","new","newest",[],""),("text"," | ","",[],""),
-            ("text","past","past",[],""),("space","","",[],"")])
+        markup = ('<table><tr><td width="18"><a href="news"><img style="display:block" '
+                  'src="y18.svg" width="18" height="18" alt="Y"></a></td>'
+                  '<td><a href="newest">new</a> | <a href="past">past</a></td>'
+                  '<td style="text-align:right"><a href="login">login</a></td></tr>'
+                  '<tr><td>2.</td><td><a href="item">story</a></td><td>age</td></tr></table>')
+        for width in (390,1280):
+            with self.subTest(width=width):
+                doc = Document("https://news.ycombinator.com/")
+                doc.feed(markup)
+                result = subprocess.run([ENGINE],input=json.dumps(doc.finish(width=width)),text=True,
+                                        stdout=subprocess.PIPE,stderr=subprocess.PIPE,check=True)
+                runs = json.loads(result.stdout)
+                visible = [(run["kind"],run["data"],run["href"])
+                           for run in runs if run["kind"] in ("image","text")]
+                self.assertEqual(visible,[
+                    ("image","Y","news"),("text","new","newest"),("text"," | ",""),
+                    ("text","past","past"),("text","login","login"),("text","2.",""),
+                    ("text","story","item"),("text","age","")])
+                image = next(run for run in runs if run["kind"]=="image")
+                self.assertEqual(image["linkBox"],"")
+                cells = [next(run["tracks"] for run in runs if run["data"]==data)
+                         for data in ("Y","new","login","2.","story","age")]
+                self.assertEqual({track[0]["owner"] for track in cells},{1})
+                self.assertEqual([(track[0]["row"],track[0]["column"]) for track in cells],
+                                 [(0,0),(0,1),(0,2),(1,0),(1,1),(1,2)])
+                self.assertEqual((cells[0][0]["pixels"],cells[0][0]["weight"],
+                                  cells[1][0]["pixels"],cells[1][0]["weight"]),(18,0,0,1))
 
     def test_engine_marks_only_inline_images_without_large_wire_growth(self):
         doc = Document(BASE)
