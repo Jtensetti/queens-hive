@@ -1032,19 +1032,30 @@ final class Probe {
               let blockBox = preview.imageBoxes[0], blockText.minY > blockBox.maxY else {
             fail("Block image entered inline flow")
         }
-        preview.show([inline,separator,tail],images:[:],scale:1,completing:true)
-        guard preview.imageBoxes.isEmpty, preview.find("Y"), let missingAlt = preview.matchBounds,
-              preview.find("tail"), let missingText = preview.matchBounds,
+        // Keep this fallback assertion independent of the long wrapping sample
+        // above. A named missing image remains the established linked alt-text
+        // anchor; it must not turn into the 44-point unnamed-image pill.
+        let afterAlt = inlineRun("text","after")
+        preview.show([inline,separator,afterAlt],images:[:],scale:1,completing:true)
+        guard let missingLink = preview.imageBoxes[0], missingLink.height < 44,
+              preview.linkBounds(for:inline,below:0) == missingLink,
+              preview.find("Y"), let missingAlt = preview.matchBounds,
+              preview.find("after"), let missingText = preview.matchBounds,
               abs(missingAlt.minY-missingText.minY) < 2,
-              !(preview.accessibilityValue() as? String ?? "").contains("\u{fffc}") else {
+              let missingValue = preview.accessibilityValue() as? String,
+              missingValue.contains("Y"), missingValue.contains("after"),
+              !missingValue.contains("\u{fffc}") else {
             fail("Missing inline image changed its alt-text fallback")
         }
+        followed.removeAll()
+        tap(missingLink.midX,missingLink.midY)
+        guard followed == [firstURL] else { fail("Missing inline alt-text link") }
         // The existing empty-alt missing-link path remains deliberately unchanged.
         var unnamed = inlineRun("image","",firstURL,image.image)
         unnamed.inlineImage = true
         unnamed.mediaWidth = "18px"
         preview.show([unnamed],images:[:],scale:1,completing:true)
-        guard let missingLink = preview.imageBoxes[0], missingLink.height == 44 else {
+        guard let unnamedLink = preview.imageBoxes[0], unnamedLink.height == 44 else {
             fail("Missing inline image bypassed the established accessible link fallback")
         }
         print("PASS inline image dimensions, wrap, paint, link and accessibility at 390/1280 points")
