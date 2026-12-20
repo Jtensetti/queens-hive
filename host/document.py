@@ -1,7 +1,8 @@
 """Turn HTML tokens into a bounded element tree and ordered events for Bee."""
 from html.parser import HTMLParser
 import re
-from styles import prepare, properties, inline_backgrounds, inline_font_sizes, layout_style, AUTO
+from styles import (prepare, properties, inline_backgrounds, inline_font_sizes,
+                    layout_style, solid_color, AUTO)
 from urllib.parse import urljoin
 
 VOID = frozenset("area base br col embed hr img input link meta param source track wbr".split())
@@ -397,6 +398,7 @@ class Document(HTMLParser):
         entries = self.styles if style_entries is None else style_entries
         parts = [v if kind == "text" else sheets.get(v, "") for kind, v in entries]
         palette = {}
+        background_hints = {}
         self.top_margins = {}
         wrapping = {}
         nodes = self.nodes.copy()
@@ -448,6 +450,12 @@ class Document(HTMLParser):
                         nodes[child] = dict(item,style="-qh-display:inline;"+item["style"])
             elif i in wrapping and not columns:
                 nodes[i] = dict(nodes[i],style=f"-qh-columns:repeat({wrapping[i]},1fr);"+node["style"])
+            # Legacy HTML colors are presentational hints, below author CSS.
+            # Keep their provenance outside the author-controlled style text,
+            # and accept only the elements and opaque colors defined by HTML.
+            if (node["tag"] in ("body","table","tr","td","th") and
+                    "bgcolor" in attrs and (color := solid_color(attrs["bgcolor"]))):
+                background_hints[str(i)] = color
             if node["tag"] in ("img","video"):
                 # HTML dimensions are presentational hints, below author CSS.
                 video = node["tag"]=="video"
@@ -463,4 +471,6 @@ class Document(HTMLParser):
                     nodes[i] = dict(nodes[i],style=style)
         if self.component_states:
             css = state_displays(nodes,self.component_states,css)
+        if background_hints:
+            palette["html-backgrounds"] = background_hints
         return dict(nodes=nodes, atoms=self.atoms, css=css, palette=palette)

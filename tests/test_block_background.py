@@ -9,6 +9,45 @@ def markers(runs):
 
 
 class BlockBackground(unittest.TestCase):
+    def test_html_bgcolor_is_a_bounded_presentational_hint_below_css(self):
+        markup = ('<style>table{background-color:#112233}</style>'
+                  '<table bgcolor="#f6f6ef"><tr><td bgcolor="#ff6600">News</td></tr></table>'
+                  '<section bgcolor="url(https://tracker.test/pixel)">No fetch</section>')
+        self.assertEqual(markers(render(markup)),[(2,"#112233"),(3,"#ff6600"),(3,"end"),(2,"end")])
+
+        inline = render('<table bgcolor="#f6f6ef" style="background:#abcdef">News</table>')
+        self.assertEqual(markers(inline),[(1,"#abcdef"),(1,"end")])
+
+        reserved = render('<table bgcolor="#f6f6ef" style="-qh-html-background:#00ff00">News</table>'
+                          '<main bgcolor="#ff0000">Not an HTML hint</main>'
+                          '<section style="-qh-html-background:#ff0000">Author only</section>')
+        self.assertEqual(markers(reserved),[(1,"#f6f6ef"),(1,"end")])
+
+    def test_only_one_cell_can_lift_its_surface_without_changing_flow(self):
+        plain_html = '<table><tr><td><a href="/news">Y Hacker News</a></td></tr></table>'
+        colored_html = ('<table><tr><td bgcolor="#ff6600">'
+                        '<a href="/news">Y Hacker News</a></td></tr></table>')
+        structural = lambda rows: [{k:v for k,v in row.items()
+                                    if k not in ("background","backgroundEnd")} for row in rows]
+        for width in (390,1280):
+            with self.subTest(width=width):
+                plain = render(plain_html,width)
+                colored = render(colored_html,width)
+                self.assertEqual(structural(colored),structural(plain))
+                self.assertEqual(markers(colored),[(2,"#ff6600"),(2,"end")])
+
+        ambiguous = render('<table><tr><td bgcolor="#ff6600">A</td>'
+                           '<td bgcolor="#112233">B</td></tr></table>')
+        self.assertEqual(markers(ambiguous),[])
+
+        later_columns = render('<table><tr><td bgcolor="#ff6600">A</td></tr>'
+                               '<tr><td>B</td><td>C</td></tr></table>')
+        self.assertEqual(markers(later_columns),[])
+
+        transparent = render('<table><tr bgcolor="#112233">'
+                             '<td bgcolor="#ff6600" style="background:transparent">A</td></tr></table>')
+        self.assertEqual(markers(transparent),[(2,"#112233"),(2,"end")])
+
     def test_solid_colors_differ_without_changing_text_or_navigation(self):
         template = """<style>aside.notice {color:#222222;background-color:COLOR}</style>
             <aside class="notice"><strong>Alert</strong> <a href="/news">More</a></aside>"""
@@ -77,6 +116,10 @@ class CanvasBackground(unittest.TestCase):
                                '<p>News</p>'+js+'</body></html>')
                 self.assertEqual([r["canvasColor"] for r in runs if "canvasColor" in r],["#444466"])
                 self.assertEqual([color for _,color in markers(runs)],["#ffffff","end"])
+
+    def test_body_bgcolor_fills_canvas_without_becoming_inline_style(self):
+        runs = self.page('<html><body bgcolor="#f6f6ef"><p>News</p></body></html>')
+        self.assertEqual([r["canvasColor"] for r in runs if "canvasColor" in r],["#f6f6ef"])
 
     def test_transparent_or_implicit_root_uses_first_direct_body_only(self):
         for start,end in (('<html style="background:transparent">','</html>'),('','')):

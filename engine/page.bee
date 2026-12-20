@@ -255,6 +255,7 @@ fn list_type(t: Text, value: Text) -> Text =
 
 let palette_scopes = doc.palette["scopes"] ?? {}
 let has_palette = "scopes" in doc.palette
+let background_hints = doc.palette["html-backgrounds"] ?? {}
 
 fn palette_entry(e: Element, colors: Dict[Text,Text]) -> Text =
     let scope = palette_scopes[spell_value(e.path[tally(e.path)-1] ?? 0)] ?? "base"
@@ -284,7 +285,7 @@ fn video_box(inline: Dict[Text, Text], ms: List[Match]) -> VideoBox =
 fn clipped_link(e: Element, ms: List[Match], inline: Dict[Text, Text]) -> Bool =
     e.tag == "a" and e.href != "" and quiet(inline["position"] ?? property(ms, "position", "")) in ["absolute","fixed"] and stitch(layout.words(quiet(inline["clip-path"] ?? property(ms, "clip-path", ""))), "") == "inset(50%)"
 
-fn styled(e: Element, ms: List[Match], inline: Dict[Text, Text]) -> Style =
+fn styled(e: Element, ms: List[Match], inline: Dict[Text, Text], background_hint: Text) -> Style =
     let declared = quiet(inline["display"] ?? property(ms, "display", inline["-qh-display"] ?? (if block(e.tag) then "block" else "inline")))
     let visibility = quiet(inline["visibility"] ?? property(ms, "visibility", ""))
     let wrap = if declared in ["flex","inline-flex"] then inline["flex-wrap"] ?? property(ms, "flex-wrap", "nowrap") else "nowrap"
@@ -294,7 +295,7 @@ fn styled(e: Element, ms: List[Match], inline: Dict[Text, Text]) -> Style =
     let weight = inline["font-weight"] ?? property(ms, "font-weight", if heading != "" or e.tag in ["b","strong","th"] then "bold" else "")
     let slant = inline["font-style"] ?? property(ms, "font-style", if e.tag in ["i","em","cite"] then "italic" else "")
     let lines = decoration(e, inline["text-decoration-line"] ?? property(ms, "text-decoration-line", ""))
-    let background = paint_color(e, inline["background-color"] ?? property(ms, "background-color", ""))
+    let background = paint_color(e, inline["background-color"] ?? property(ms, "background-color", background_hint))
     let raw_color = paint_color(e, inline["color"] ?? property(ms, "color", ""))
     let color = if raw_color != "" and quiet(raw_color) in ["currentcolor","inherit","unset"] then (if e.tag == "a" then "inherit" else "") else raw_color
     let marker = if has_list_items then list_type(e.tag, quiet(inline["list-style-type"] ?? property(ms, "list-style-type", ""))) else ""
@@ -311,8 +312,8 @@ fn styled(e: Element, ms: List[Match], inline: Dict[Text, Text]) -> Style =
     Style(clipped: clipped_link(e,ms,inline), visibility: visibility, videoBox: if e.tag == "video" then video_box(inline, ms) else empty_video, mediaWidth: media_width(e.tag, inline, ms), padding: padding, marker: marker, editable: e.editable, tag: e.tag, display: display, background: background, color: color, weight: quiet(weight), slant: quiet(slant), lines: lines, size: quiet(size), href: if e.tag == "a" then e.href else "", family: quiet(family), whitespace: quiet(space), align: quiet(align), ordinal: e.ordinal, hidden: e.hidden or invisible(e.tag) or display == "none" or visibility == "collapse", ident: e.ident, ref: e.ref, listener: e.listener, columns: columns, direction: direction, gap: colgap, rowgap: rowgap, grow: grow)
 
 let plain = Element(editable: false, tag:"", ident:"", classes:[], style:"", href:"", hidden:false, ordinal:0, ref:0, listener:false, parent:-1, children:[], path:[])
-let empty = styled(plain, [], {}) with {ref: -1, direction: ""}
-let defaults = {tag: styled(plain with {tag: tag}, [], {}) for tag in labels(tag_names)}
+let empty = styled(plain, [], {}, "") with {ref: -1, direction: ""}
+let defaults = {tag: styled(plain with {tag: tag}, [], {}, "") for tag in labels(tag_names)}
 
 let tag_rules = {tag: [r for r in rules where "*" in r.keys or tag in r.keys] for tag in labels(tag_names)}
 
@@ -328,7 +329,7 @@ fn keyed_rule_indices(keys: List[Text], i: Int) -> List[Int] =
     if i == tally(keys) then []
     else (rules_by_key[keys[i] ?? ""] ?? []) + keyed_rule_indices(keys,i+1)
 
-fn compute(e: Element) -> Style =
+fn compute(e: Element, background_hint: Text) -> Style =
     let id = "#" + e.ident
     let classes = [key for key in labels(class_keys[e.path[tally(e.path)-1] ?? 0] ?? {}) where grouped or key in selector_keys]
     let tagged = tally(classes) == 0 and (e.ident == "" or (not grouped and not (id in selector_keys)))
@@ -337,14 +338,17 @@ fn compute(e: Element) -> Style =
         else [match_rule(r,e) for r in rules where "*" in r.keys or e.tag in r.keys or id in r.keys or tally([c for c in classes where c in r.keys]) > 0]
     let ms = [m for m in matches where m.rank >= 0]
     let base = defaults[e.tag] ?? empty
-    if tally(ms) == 0 and e.style == "" then base with {lines: if e.tag == "a" and e.href != "" then 1 else base.lines, editable: e.editable, href: if e.tag == "a" then e.href else "", hidden: base.hidden or e.hidden, ident: e.ident, ref: e.ref, ordinal: e.ordinal, listener: e.listener}
-    else styled(e, ms, declarations(e.style))
+    if tally(ms) == 0 and e.style == "" and background_hint == "" then base with {lines: if e.tag == "a" and e.href != "" then 1 else base.lines, editable: e.editable, href: if e.tag == "a" then e.href else "", hidden: base.hidden or e.hidden, ident: e.ident, ref: e.ref, ordinal: e.ordinal, listener: e.listener}
+    else styled(e, ms, declarations(e.style), background_hint)
 
 fn layout_whitespace(s: Text) -> Bool =
     if strip(s) != "" then false
     else swap_text(swap_text(swap_text(swap_text(swap_text(s, " ", ""), "\n", ""), "\t", ""), "\r", ""), "\f", "") == ""
 
-let styles = [compute(node) for node in doc.nodes]
+let has_background_hints = tally(labels(background_hints)) > 0
+let has_cell_background_hints = has_background_hints and true in [spell_value(i) in background_hints for i in steps(tally(doc.nodes)) where (doc.nodes[i] ?? plain).tag in ["td","th"]]
+let styles = if not has_background_hints then [compute(node, "") for node in doc.nodes]
+    else [compute(doc.nodes[i] ?? plain, background_hints[spell_value(i)] ?? "") for i in steps(tally(doc.nodes))]
 let grid_rules = [r for r in rules where "grid-column" in r.props or "grid-row" in r.props]
 let has_inline_grid = tally([true for e in doc.nodes where has_text(e.style,"grid-column") or has_text(e.style,"grid-row")]) > 0
 
@@ -464,6 +468,26 @@ fn block_background(branch: List[Style], current: Style) -> Text =
     let value = if current.background == "inherit" then last([s.background for s in branch where s.background != "inherit"], "") else current.background
     if begins_with(value, "#") then value else ""
 
+fn table_owner(e: Element) -> Int =
+    let tables = [i for i in e.path where (doc.nodes[i] ?? plain).tag == "table"]
+    tables[tally(tables)-1] ?? -1
+
+fn visible_cells(e: Element) -> List[Int] =
+    [i for i in e.children where (doc.nodes[i] ?? plain).tag in ["td","th"] and not (styles[i] ?? empty).hidden and (styles[i] ?? empty).visibility != "hidden"]
+
+let unsafe_cell_tables = if not has_cell_background_hints then {} else {spell_value(table_owner(row)): true for row in doc.nodes where row.tag == "tr" and tally(visible_cells(row)) > 1}
+
+fn row_background(e: Element, current: Style) -> Text =
+    if e.tag != "tr" or not has_cell_background_hints then current.background
+    else
+        let owner = table_owner(e)
+        in let cells = visible_cells(e)
+        in if owner < 0 or (unsafe_cell_tables[spell_value(owner)] ?? false) or tally(cells) != 1 then current.background
+        else
+            let cell_id = cells[0] ?? 0
+            in let cell = styles[cell_id] ?? empty
+            in if spell_value(cell_id) in background_hints and begins_with(cell.background,"#") then cell.background else current.background
+
 fn paint(idx: Int) -> Run =
     let path = (doc.nodes[idx] ?? first_node).path
     let slotpath = if has_frames then [slots[i] ?? blank for i in path] else []
@@ -483,7 +507,8 @@ fn paint(idx: Int) -> Run =
     let lines = [s.lines for s in branch where s.lines != 0]
     let marks = if tally(lines) < 2 then lines[0] ?? 0 else if 3 in lines or (1 in lines and 2 in lines) then 3 else lines[0] ?? 0
     let link = if current.tag == "a" and current.href != "" then "start:" + (if current.padding == "" then "0" else current.padding) else ""
-    Run(mediaWidth: current.mediaWidth, linkBox: link, node: if clip >= 0 then clip else idx, background: if current.background == "" then "" else block_background(branch, current), backgroundEnd: false, textLines: marks, target: target, tracks: [t for t in slotpath where t.owner >= 0], kind: k, data: marker, href: last([s.href for s in branch where s.href != ""], ""), color: text_color(branch), size: last([s.size for s in branch where s.size != ""], "16px"), medium: w == "500", bold: w in ["bold","bolder","600","700","800","900"], italic: slant in ["italic","oblique"], mono: has_text(family, "monospace"), pre: last([s.whitespace for s in branch where s.whitespace != ""], "normal") in ["pre","pre-wrap"], indent: indent, align: alignment, family: family, image: if current.tag == "img" then spell_value(idx) else "", anchor: current.ident)
+    let surface = row_background(doc.nodes[idx] ?? plain,current)
+    Run(mediaWidth: current.mediaWidth, linkBox: link, node: if clip >= 0 then clip else idx, background: if surface == "" then "" else block_background(branch, current with {background:surface}), backgroundEnd: false, textLines: marks, target: target, tracks: [t for t in slotpath where t.owner >= 0], kind: k, data: marker, href: last([s.href for s in branch where s.href != ""], ""), color: text_color(branch), size: last([s.size for s in branch where s.size != ""], "16px"), medium: w == "500", bold: w in ["bold","bolder","600","700","800","900"], italic: slant in ["italic","oblique"], mono: has_text(family, "monospace"), pre: last([s.whitespace for s in branch where s.whitespace != ""], "normal") in ["pre","pre-wrap"], indent: indent, align: alignment, family: family, image: if current.tag == "img" then spell_value(idx) else "", anchor: current.ident)
 
 let paints = [paint(i) for i in steps(tally(styles))]
 let fallback_paint = paints[0] ?? paint(0)
