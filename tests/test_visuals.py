@@ -51,6 +51,29 @@ class Visuals(unittest.TestCase):
             self.assertEqual(assets(refs,url,url,'compatible',None,media=('text/css',),**opts),{})
             self.assertEqual(fetch.call_count,2)
 
+    def test_cross_origin_stylesheet_requires_anonymous_cors_transport(self):
+        page='https://example.test/article'
+        sheet='https://static.example-cdn.test/layout.css'
+        def style(address,*args,**kwargs):
+            self.assertEqual(address,sheet)
+            self.assertEqual(kwargs['document_origin'],page)
+            self.assertEqual(kwargs['resource_origin'],origin(page))
+            self.assertEqual(kwargs['within'],origin(sheet))
+            self.assertNotIn('jar',kwargs)
+            return Reply('.desktop{display:flex}.mobile{display:none}',address,
+                         'text/css','TLS','','',resource_bytes=44)
+        options=dict(media=('text/css',),count=1,size=128*1024,jar=object(),
+                     cors_keys=frozenset({sheet}),expanded_keys=frozenset({sheet}),
+                     expanded_ceiling=1024*1024)
+        with patch('assets.fetch',side_effect=style) as fetch:
+            self.assertEqual(assets([(sheet,sheet)],page,page,'strict',None,**options),
+                             {sheet:'.desktop{display:flex}.mobile{display:none}'})
+            fetch.assert_called_once()
+        # A CORS refusal is a failed stylesheet, never usable opaque CSS.
+        with patch('assets.fetch',side_effect=ValueError('CORS response was refused.')) as fetch:
+            self.assertEqual(assets([(sheet,sheet)],page,page,'strict',None,**options),{})
+            fetch.assert_called_once()
+
     def test_css_wire_budget_does_not_count_utf8_reencoding(self):
         url='https://example.test/'
         reply=Reply('ääää',url+'style.css','text/css','TLS','','',resource_bytes=4)

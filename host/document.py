@@ -12,6 +12,7 @@ P_END = frozenset(("address article aside blockquote center dd details dialog di
 # recovery must never move scripts out of an inert or foreign ancestor.
 P_SCOPE = frozenset(("applet body button caption html marquee object table td template th "
                      "iframe math noscript svg").split())
+INERT_STYLE_TAGS = frozenset(("iframe","noscript","svg","math","object","template"))
 
 
 BREAKPOINTS = {"":0, "sm":640, "md":768, "lg":1024, "xl":1280, "2xl":1536}
@@ -121,6 +122,10 @@ class Document(HTMLParser):
         self.atoms = []
         self.stack = []
         self.styles = []
+        # Preserve the parser-time element contract separately from the broad
+        # legacy style list.  The host uses this only to decide whether an
+        # external sheet may enter its credentialless CORS path.
+        self.cors_style_links = []
         self.images = {}
         # Keep template descendants for the JS parser without activating resources or controls.
         self.template_content = set()
@@ -275,6 +280,19 @@ class Document(HTMLParser):
         if tag == "link" and "stylesheet" in attrs.get("rel", "").lower().split() and attrs.get("href"):
             if attrs.get("media", "").strip().lower() in ("", "all", "screen"):
                 self.styles.append(("url", attrs["href"]))
+                active = not any(self.nodes[parent]["tag"] in INERT_STYLE_TAGS
+                                 for parent in self.stack)
+                if active:
+                    rel = attrs.get("rel","").lower().split()
+                    kind = attrs.get("type","")
+                    credentials = attrs.get("crossorigin","").strip().lower()
+                    safe = ("disabled" not in attrs and "alternate" not in rel and
+                            "integrity" not in attrs and
+                            ("crossorigin" not in attrs or credentials in ("","anonymous")) and
+                            (not kind or kind.isascii() and
+                             kind.strip(" \t\r\n\f").lower()=="text/css") and
+                            len(attrs["href"])<=8192)
+                    self.cors_style_links.append((attrs["href"],safe))
         if tag == "base" and "href" in attrs and not self.has_base:
             self.has_base = True
             try:

@@ -59,6 +59,39 @@ class StyleBudget(unittest.TestCase):
         self.assertEqual(set(found),{0,1})
         self.assertEqual(sum(costs.values()),256*K)
 
+    def test_cross_origin_css_keeps_file_total_and_credential_boundaries(self):
+        cdn="https://static.library-cdn.test/"
+
+        def load(bodies,total):
+            costs,calls={},[]
+            urls=[cdn+f"{i}.css" for i in range(len(bodies))]
+            def fetched(url,*args,**options):
+                calls.append(options)
+                self.assertEqual(options["document_origin"],SITE)
+                self.assertEqual(options["resource_origin"],("library.test",443))
+                self.assertEqual(options["within"],("static.library-cdn.test",443))
+                self.assertNotIn("jar",options)
+                body=bodies[int(url.rsplit("/",1)[1].removesuffix(".css"))]
+                budget=options["_budget"]
+                limit=options["max_bytes"]
+                if len(body)>limit:
+                    limit=budget.grow(limit,options["_ceiling"],len(body))
+                budget.release(limit-len(body))
+                return Reply(body.decode(),url,"text/css","","","",resource_bytes=len(body))
+            with patch("assets.context",return_value=object()),patch("assets.fetch",side_effect=fetched):
+                found=assets([(url,url) for url in urls],SITE,SITE,"compatible",None,
+                             media=CSS,count=len(urls),size=128*K,jar=object(),
+                             cors_keys=urls,expanded_keys=urls,expanded_ceiling=1024*K,
+                             aggregate_size=total,accepted_costs=costs)
+            return found,costs,calls
+
+        found,costs,_=load([b"x"*(1024*K+1)],10*1024*K)
+        self.assertEqual((found,costs),({},{}))
+        found,costs,calls=load([b"x"*(1024*K)]*11,10*1024*K)
+        self.assertLess(len(found),11)
+        self.assertLessEqual(sum(costs.values()),10*1024*K)
+        self.assertEqual(len(calls),11)
+
 
 if __name__ == "__main__":
     unittest.main()

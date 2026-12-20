@@ -155,11 +155,12 @@ def assets(refs, base, page, mode, cafile, *, media, count, size, jar=None, prev
            observations=None, module_keys=(), module_ceiling=0, module_addresses=None,
            expanded_keys=(), expanded_ceiling=0, anonymous_keys=(), source_keys=(), url_policy=None,
            key_ceilings=None, aggregate_size=None, accepted_costs=None, expand=None,
-           dependency_keys=None, direct_anonymous=False):
+           dependency_keys=None, direct_anonymous=False, cors_keys=()):
     site = origin(page)
     # These sets grow only between joined rounds when ``expand`` discovers a
     # static module dependency. Workers therefore always see a stable view.
     anonymous_keys = set(anonymous_keys)
+    cors_keys = set(cors_keys)
     source_keys = set(source_keys)
     expanded_keys = set(expanded_keys)
     module_keys = set(module_keys)
@@ -175,7 +176,11 @@ def assets(refs, base, page, mode, cafile, *, media, count, size, jar=None, prev
             # redirects, and remain subject to CSP and CORP below.
             passive = media == IMAGES
             anonymous = media==JS_MEDIA and key in anonymous_keys
-            if (target == site or passive or anonymous) and (url in urls or len(urls) < count):
+            # A caller may opt a stylesheet into the transport's anonymous
+            # CORS path.  Admission still depends on the response granting the
+            # document origin; this is not the passive image exception above.
+            cors = media==("text/css",) and key in cors_keys
+            if (target == site or passive or anonymous or cors) and (url in urls or len(urls) < count):
                 urls.setdefault(url, []).append(key)
         except (ValueError, UnicodeError):
             continue
@@ -214,12 +219,15 @@ def assets(refs, base, page, mode, cafile, *, media, count, size, jar=None, prev
             target = origin(url)
             raw = raw_keys and any(key in raw_keys for key in urls[url])
             constrained = any(key in source_keys for key in urls[url])
+            cors = (media==("text/css",) and target!=site and
+                    any(key in cors_keys for key in urls[url]))
             limit = max(size,*(key_ceiling(key) for key in urls[url]))
             reply = fetch(url,mode,cafile,within=target,deadline=deadline,media_types=media,max_bytes=size if share else limit,_batch=tls,
                           _pool=connections, **({"raw_body":True} if raw else {}),
                           **({"jar":jar} if jar and target==site and not direct_anonymous else {}),
                           **({"url_policy":url_policy} if constrained and url_policy else {}),
                           **({"resource_origin":site} if target!=site else {}),
+                          **({"document_origin":page} if cors else {}),
                           **({"allow_redirects":False} if direct_anonymous or any(key in dependency_keys for key in urls[url]) else {}),
                           **({"_budget":share,"_ceiling":limit} if share else {}))
             if row is not None:
@@ -227,6 +235,8 @@ def assets(refs, base, page, mode, cafile, *, media, count, size, jar=None, prev
             # Script bodies execute only after a complete successful response.
             # Do not let a partial body bypass the per-element CSP decision.
             if media==JS_MEDIA and reply.status != 200:
+                return {}
+            if cors and reply.status != 200:
                 return {}
             if share:
                 share.accept()

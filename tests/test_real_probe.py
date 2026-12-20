@@ -366,6 +366,38 @@ class MediaEntry(unittest.TestCase):
         self.assertNotIn("private",repr(row))
         self.assertNotIn("123456",repr(row))
 
+    def test_media_entry_classifies_stylesheet_origins_without_requesting_them(self):
+        from real_sites import media_entry
+        url="https://library.test/"
+        links=[]
+        for i in range(11):
+            capability=(' crossorigin="anonymous"' if i in (0,2) else '')
+            capability+=(' integrity="sha256-private"' if i in (1,2) else '')
+            # Keep the diagnostic fixture outside the product's new CORS CSS
+            # path so this test can still prove that counting alone adds no
+            # requests. The type value is fixed and its contents stay private.
+            links.append('''<link rel="stylesheet" type="text/plain" href="https://else.test/private%d.css"%s>'''%
+                         (i,capability))
+        html=("".join(links) +
+              '''<script>document.addEventListener("DOMContentLoaded",()=>{})</script>''')
+        with patch("browser.fetch",return_value=Reply(html,url,"text/html","","","")), \
+                patch("assets.fetch") as load:
+            row=media_entry(url)
+            load.assert_not_called()
+        self.assertEqual(row["style_sources"],{
+            "missing":0,"same_origin":0,"cross_origin":11,"data":0,"invalid":0,
+        })
+        self.assertEqual(row["style_resources"],{
+            "initial":11,"ready":11,"admitted":0,"loaded":0,"failed":0,
+        })
+        self.assertEqual(row["cross_origin_style_capabilities"],{
+            "cross_origin":11,"anonymous":2,"sri":2,"anonymous_and_sri":1,
+        })
+        self.assertEqual(set(row["style_sources"]),{
+            "missing","same_origin","cross_origin","data","invalid",
+        })
+        self.assertNotIn("private",repr(row))
+
     def test_omitted_resources_count_matching_listeners_without_running_page_code(self):
         from real_sites import media_entry
         from script import MAX_SCRIPT_COMMANDS

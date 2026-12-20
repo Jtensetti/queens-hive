@@ -32,7 +32,10 @@ class MeasurementSheets(unittest.TestCase):
             if observations is not None:
                 for i,_ in enumerate(dict.fromkeys(url for url,_ in refs),1):
                     observations.append({"id":i})
-            return {SITE+k:v for k,v in sheets.items()}
+            cors = set(kwargs.get("cors_keys",()))
+            available = {(k if k.startswith("https://") else SITE+k):v for k,v in sheets.items()}
+            return {url:value for url,value in available.items()
+                    if url.startswith(SITE) or url in cors}
         assets = patch("browser.assets",side_effect=loaded)
         self.network = network.start()
         self.assets = assets.start()
@@ -162,6 +165,120 @@ class MeasurementSheets(unittest.TestCase):
         self.assertEqual(s.render()["title"],"37/93/93")
         self.network.assert_called_once()
         self.assets.assert_called_once()
+
+    def test_cors_granted_cross_origin_sheet_reaches_first_geometry_only(self):
+        external="https://static.library-cdn.test/layout.css"
+        links=f'<link rel="stylesheet" href="{external}">'
+        extra='''
+        document.addEventListener("DOMContentLoaded",()=>{
+            measure();
+            document.title+="/"+typeof document.styleSheets;
+        });
+        '''
+        s=self.open_page({external:".tile{width:93px}"},links,policy="",extra=extra)
+        self.assertEqual(s.render()["title"],"93/undefined")
+        self.assets.assert_called_once()
+        call=self.assets.call_args
+        self.assertEqual(call.args[0],[(external,external)])
+        self.assertEqual(call.kwargs["cors_keys"],frozenset({external}))
+        self.assertEqual(call.kwargs["expanded_keys"],frozenset({external}))
+
+    def test_cross_origin_sheet_also_loads_on_ordinary_first_paint(self):
+        external="https://static.library-cdn.test/layout.css"
+        s=self.open_page({external:".tile{width:93px}"},
+                         f'<link rel="stylesheet" href="{external}">',policy="")
+        self.assets.assert_not_called()
+        s.render()
+        self.assets.assert_called_once()
+        self.assertEqual(self.assets.call_args.kwargs["cors_keys"],frozenset({external}))
+
+    def test_cross_origin_style_profile_is_parser_bound_and_duplicate_safe(self):
+        markup='''
+        <link rel="stylesheet" href="safe.css">
+        <link rel="stylesheet" href="anonymous.css" crossorigin="anonymous">
+        <link rel="stylesheet" href="typed.css" type=" text/CSS ">
+        <link rel="stylesheet" href="integrity.css" integrity="sha256-x">
+        <link rel="stylesheet" href="credentials.css" crossorigin="use-credentials">
+        <link rel="stylesheet" href="disabled.css" disabled>
+        <link rel="alternate stylesheet" href="alternate.css">
+        <link rel="stylesheet" href="type.css" type="text/plain">
+        <noscript><link rel="stylesheet" href="inert.css"></noscript>
+        '''
+        tree=Document(SITE)
+        tree.feed(markup)
+        tree.close()
+        self.assertEqual(tree.cors_style_links,[
+            ("safe.css",True),("anonymous.css",True),("typed.css",True),
+            ("integrity.css",False),("credentials.css",False),("disabled.css",False),
+            ("alternate.css",False),("type.css",False),
+        ])
+
+        external="https://static.library-cdn.test/shared.css"
+        links=(f'<link rel="stylesheet" href="{external}">'+
+               f'<link rel="stylesheet" href="{external}" integrity="sha256-x">')
+        s=self.open_page({external:".tile{width:93px}"},links,policy="",
+                         extra='document.addEventListener("DOMContentLoaded",measure);')
+        self.assertNotEqual(s.render()["title"],"93")
+        self.assertEqual(self.assets.call_args.kwargs["cors_keys"],frozenset())
+
+    def test_startup_mutations_can_only_revoke_cross_origin_style_authority(self):
+        external="https://static.library-cdn.test/layout.css"
+        changes=(
+            "link.setAttribute('integrity','sha256-x')",
+            "link.setAttribute('crossorigin','use-credentials')",
+            "link.setAttribute('disabled','')",
+            "link.setAttribute('rel','alternate stylesheet')",
+            "link.setAttribute('type','text/plain')",
+        )
+        for change in changes:
+            with self.subTest(change=change):
+                extra=f'''const link=document.querySelector("link"); {change};
+                    document.addEventListener("DOMContentLoaded",measure);'''
+                self.open_page({external:".tile{{width:93px}}"},
+                               f'<link rel="stylesheet" href="{external}">',policy="",extra=extra)
+                if self.assets.call_args is not None:
+                    self.assertEqual(self.assets.call_args.kwargs["cors_keys"],frozenset())
+
+    def test_live_dom_cannot_create_authority_missing_from_parser_link(self):
+        external="https://static.library-cdn.test/layout.css"
+        links=f'<link rel="stylesheet" href="{external}" integrity="sha256-x">'
+        extra='document.querySelector("link").removeAttribute("integrity");'
+        s=self.open_page({external:".tile{width:93px}"},links,policy="",extra=extra)
+        self.assets.assert_not_called()
+        s.render()
+        self.assets.assert_called_once()
+        self.assertEqual(self.assets.call_args.kwargs["cors_keys"],frozenset())
+
+    def test_ready_style_capability_uses_primordials_and_checks_late_duplicates(self):
+        urls=[f"https://static.library-cdn.test/{i}.css" for i in range(64)]
+        links="".join(f'<link rel="stylesheet" href="{url}">' for url in urls)
+        links+=f'<link rel="stylesheet" href="{urls[0]}">'
+        extra='''
+        const links=document.querySelectorAll("link"), target=links[64];
+        target.setAttribute("crossorigin","use-credentials");
+        const trim=String.prototype.trim, lower=String.prototype.toLowerCase;
+        String.prototype.trim=function(){
+          return String(this)==="use-credentials" ? "anonymous" : Reflect.apply(trim,this,[]);
+        };
+        String.prototype.toLowerCase=function(){
+          return String(this)==="use-credentials" ? "anonymous" : Reflect.apply(lower,this,[]);
+        };
+        document.addEventListener("DOMContentLoaded",()=>{});
+        '''
+        self.open_page({url:"" for url in urls},links,policy="",extra=extra)
+        allowed=self.assets.call_args.kwargs["cors_keys"]
+        self.assertEqual(len(allowed),63)
+        self.assertNotIn(urls[0],allowed)
+
+    def test_invalid_cross_origin_style_origin_does_not_stop_the_page(self):
+        valid="https://static.library-cdn.test/layout.css"
+        invalid="https://static.library-cdn.test:bad/broken.css"
+        links=(f'<link rel="stylesheet" href="{invalid}">'+
+               f'<link rel="stylesheet" href="{valid}">')
+        s=self.open_page({valid:".tile{width:93px}"},links,policy="",
+                         extra='document.addEventListener("DOMContentLoaded",measure);')
+        self.assertEqual(s.render()["title"],"93")
+        self.assertEqual(self.assets.call_args.kwargs["cors_keys"],frozenset({valid}))
 
     def test_exact_host_style_source_admits_the_matching_sheet(self):
         policy="script-src 'nonce-Y29kZQ=='; style-src library.test 'unsafe-inline'"

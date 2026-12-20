@@ -416,6 +416,9 @@ class Session:
         self._frame_policy_blocked = initial_meta_overflow
         self._observe_frame_policies(self.tree,self.base_policies)
         self.apply_base(self.tree)
+        # Live DOM snapshots may revoke but never create anonymous stylesheet
+        # authority that was absent from the parser-owned document.
+        self._cors_style_capability = self._cors_style_urls(self.tree)
         self._initial_styles = self._style_count(ref for kind,ref in self.tree.styles if kind=="url")
         self.search_description = None if self.local or body is not None else site_search.advertised(self.tree,address)
         self.search_stage = "advertised" if self.search_description else "absent"
@@ -1384,7 +1387,7 @@ class Session:
                 url = urljoin(self.tree.base,ref)
                 if not self.nonce_policy or admitted(url):
                     by_key[key] = _image_request(url) if media == IMAGES else url
-            except ValueError:
+            except (ValueError,UnicodeError):
                 continue
         def keyed(available):
             return {key:available[url] for key,url in by_key.items() if url in available}
@@ -1409,6 +1412,18 @@ class Session:
                 continue
         return len(resolved)
 
+    @staticmethod
+    def _cors_style_urls(tree, live=None):
+        allowed, denied = set(), set()
+        live = None if live is None else set(live)
+        for ref,safe in tree.cors_style_links:
+            try:
+                target = urljoin(tree.base,ref)
+                (allowed if safe and (live is None or ref in live) else denied).add(target)
+            except (ValueError,UnicodeError):
+                continue
+        return allowed-denied
+
     @property
     def style_resources(self):
         # The public diagnostic is counts only; request identities stay inside
@@ -1430,6 +1445,10 @@ class Session:
                 not all(isinstance(v,str) and 0<len(v)<=8192 for v in live)):
             return
         retained = set(live)
+        cors_live = hints.get("corsRefs")
+        if (not isinstance(cors_live,list) or len(cors_live)>_STYLE_URLS or
+                not all(isinstance(v,str) and 0<len(v)<=8192 for v in cors_live)):
+            cors_live = ()
         self._ready_styles = self._style_count(
             ref for kind,ref in self.tree.styles if kind=="url" and ref in retained)
         urls = {}
@@ -1438,13 +1457,12 @@ class Session:
                 continue
             try:
                 url = urljoin(self.tree.base,ref)
-                if origin(url)==origin(self.address):
-                    urls[ref] = url
+                urls[ref] = url
             except ValueError:
                 continue
         if not urls:
             return
-        sheets = self._load_styles(urls,startup=startup)
+        sheets = self._load_styles(urls,startup=startup,cors_refs=frozenset(cors_live))
         self._early_failures = set(urls.values()).difference(self.sheets)
         if sheets:
             # Hints can only select declarations within an approved sheet.
@@ -1456,16 +1474,39 @@ class Session:
                 extra = ()
             self._sync_layout_styles(extra)
 
-    def _load_styles(self, refs, *, startup=None):
+    def _load_styles(self, refs, *, startup=None, cors_refs=None):
         # A failed early URL still occupies a slot for this first render. A
         # different spelling of the same absolute URL cannot cause a retry.
         failed, self._early_failures = self._early_failures, set()
-        links = [(v,v) for v in refs if not failed or urljoin(self.tree.base,v) not in failed]
-        expanded = frozenset(urljoin(self.tree.base,ref) for _,ref in links)
+        links, expanded = [], set()
+        for ref in refs:
+            try:
+                target = urljoin(self.tree.base,ref)
+            except (ValueError,UnicodeError):
+                continue
+            if not failed or target not in failed:
+                links.append((ref,ref))
+                expanded.add(target)
+        expanded = frozenset(expanded)
+        live = {key for key,_ in links} if cors_refs is None else set(cors_refs)
+        # All active elements sharing an absolute URL must fit the narrow
+        # anonymous profile.  This prevents a safe duplicate from lending its
+        # downloaded bytes to an integrity- or credential-bearing element.
+        permitted = self._cors_style_capability.intersection(
+            self._cors_style_urls(self.tree,live))
+        cors = set()
+        for url in expanded.intersection(permitted):
+            try:
+                if origin(url)!=origin(self.address):
+                    cors.add(url)
+            except (ValueError,UnicodeError):
+                continue
+        cors = frozenset(cors)
         remaining = max(0,_STYLE_TOTAL-sum(self.sheet_costs.values()))
         count = min(_STYLE_URLS-len(failed),len(self.sheets)+remaining//_STYLE_SHARE)
         sheets = self.resources(links,self.sheets,("text/css",),count,_STYLE_SHARE,
                                 expanded_keys=expanded,expanded_ceiling=_STYLE_FILE,
+                                cors_keys=cors,
                                 aggregate_size=remaining,accepted_costs=self.sheet_costs,
                                 observations=self.style_loads,
                                 **({"startup":startup} if startup else {}))
@@ -1485,9 +1526,9 @@ class Session:
             for kind,ref in self.tree.styles:
                 if kind=="url" and ref in self._layout_sources and ref not in approved:
                     try:
-                        if origin(urljoin(self.tree.base,ref))==origin(self.address):
-                            approved[ref] = self._layout_sources[ref]
-                    except ValueError:
+                        urljoin(self.tree.base,ref)
+                        approved[ref] = self._layout_sources[ref]
+                    except (ValueError,UnicodeError):
                         continue
                 if len(approved)==_STYLE_URLS:
                     break

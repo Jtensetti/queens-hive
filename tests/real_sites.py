@@ -551,10 +551,10 @@ def policy_obstacles(session):
     return sorted(reasons or {"invalid"})
 
 
-def source_counts(session, nodes):
+def source_counts(session, nodes, attribute="src"):
     counts = dict(missing=0, same_origin=0, cross_origin=0, data=0, invalid=0)
     for attrs in nodes:
-        src = attrs.get("src","").strip()
+        src = attrs.get(attribute,"").strip()
         if not src:
             counts["missing"] += 1
         elif src[:5].lower()=="data:":
@@ -562,7 +562,7 @@ def source_counts(session, nodes):
         else:
             try:
                 same = origin(urljoin(session.tree.base,src))==origin(session.document_url)
-            except ValueError:
+            except (ValueError,UnicodeError):
                 counts["invalid"] += 1
             else:
                 counts["same_origin" if same else "cross_origin"] += 1
@@ -589,6 +589,32 @@ def cross_origin_script_capabilities(session):
                    attrs["crossorigin"].strip(" \t\r\n\f").lower() in ("","anonymous"))
         integrity="integrity" in attrs
         counts["classic_cross_origin"]+=1
+        counts["anonymous"]+=anonymous
+        counts["sri"]+=integrity
+        counts["anonymous_and_sri"]+=anonymous and integrity
+    return counts
+
+
+def cross_origin_style_capabilities(session):
+    """Count declared external-style capabilities without retaining sources."""
+    tree=session.tree
+    counts=dict(cross_origin=0,anonymous=0,sri=0,anonymous_and_sri=0)
+    document_origin=origin(session.document_url)
+    for _,tag,attrs,_ in tree.dom:
+        if (tag!="link" or not attrs.get("href") or attrs.get("disabled") is not None or
+                "stylesheet" not in attrs.get("rel","").lower().split() or
+                attrs.get("media","").strip().lower() not in ("", "all", "screen")):
+            continue
+        try:
+            cross_origin=origin(urljoin(tree.base,attrs["href"]))!=document_origin
+        except (ValueError,UnicodeError):
+            continue
+        if not cross_origin:
+            continue
+        anonymous=("crossorigin" in attrs and
+                   attrs["crossorigin"].strip(" \t\r\n\f").lower() in ("","anonymous"))
+        integrity="integrity" in attrs
+        counts["cross_origin"]+=1
         counts["anonymous"]+=anonymous
         counts["sri"]+=integrity
         counts["anonymous_and_sri"]+=anonymous and integrity
@@ -688,6 +714,9 @@ def media_entry(url, *, sample=None, first_card=False):
                          if r.get("network_phase")=="status" and "status" in r)
         dom = session.tree.dom
         scripts = [a for _,tag,a,_ in dom if tag=="script"]
+        styles = [a for _,tag,a,_ in dom if tag=="link" and a.get("href") and
+                  "stylesheet" in a.get("rel","").lower().split() and
+                  a.get("media","").strip().lower() in ("", "all", "screen")]
         nodes = [a for _,tag,a,_ in dom if tag=="img"]
         images = [r for r in page["runs"] if r["kind"]=="image" and r["image"] in page["images"]]
         views = {urljoin(session.tree.base,ref) for ref in page["images"]}
@@ -714,6 +743,8 @@ def media_entry(url, *, sample=None, first_card=False):
                     initializer_bytes_saved=session.initializer_bytes_saved,
                     map_comment_bytes_saved=session.map_comment_bytes_saved,
                     style_resources=session.style_resources,
+                    style_sources=source_counts(session,styles,"href"),
+                    cross_origin_style_capabilities=cross_origin_style_capabilities(session),
                     style_projection=page["styleProjection"],
                     javascript=page["javascript"], errors=page["scriptErrors"],
                     scripts=len(scripts), nonce_scripts=sum(bool(a.get("nonce")) for a in scripts),

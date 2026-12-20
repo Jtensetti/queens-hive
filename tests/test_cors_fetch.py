@@ -56,16 +56,44 @@ class Api(BaseHTTPRequestHandler):
     def do_GET(self):
         self.record()
         segment=self.path=="/api/segment"
-        data=gzip.compress(self.server.segment) if segment else b'{"title":"Bibliotek"}'
-        self.send_response(200)
-        self.send_header("Content-Type","video/mp4" if segment else "application/json")
+        stylesheet=self.path.startswith("/style") and self.path.endswith(".css")
+        if self.path=="/style-redirect.css":
+            self.send_response(302)
+            self.send_header("Location","/style.css")
+            if self.server.redirect_cors:
+                self.cors()
+            self.send_header("Content-Length","0")
+            self.end_headers()
+            return
+        if segment:
+            data=gzip.compress(self.server.segment)
+        elif stylesheet:
+            data=(gzip.compress(self.server.style_body) if self.server.style_encoding=="gzip"
+                  else self.server.style_body)
+        else:
+            data=b'{"title":"Bibliotek"}'
+        self.send_response(self.server.style_status if stylesheet else 200)
+        self.send_header("Content-Type","video/mp4" if segment else
+                         self.server.style_media if stylesheet else "application/json")
         if segment:
             self.send_header("Content-Encoding","gzip")
+        elif stylesheet and self.server.style_encoding:
+            self.send_header("Content-Encoding",self.server.style_encoding)
         self.cors()
+        if stylesheet and self.server.style_corp is not None:
+            values=(self.server.style_corp if isinstance(self.server.style_corp,tuple)
+                    else (self.server.style_corp,))
+            for value in values:
+                self.send_header("Cross-Origin-Resource-Policy",value)
         self.send_header("Set-Cookie","api=secret; Secure; SameSite=None")
         self.send_header("Content-Length",str(len(data)))
         self.end_headers()
-        self.wfile.write(data)
+        try:
+            self.wfile.write(data)
+        except (BrokenPipeError,ConnectionResetError):
+            # A header- or decoded-size refusal intentionally closes before
+            # the fixture can finish writing its rejected representation.
+            pass
 
     def do_POST(self):
         body=self.rfile.read(int(self.headers.get("Content-Length","0")))
@@ -128,6 +156,25 @@ class Document(BaseHTTPRequestHandler):
             self.send_header("Content-Type","text/html; charset=utf-8")
             self.send_header("Content-Security-Policy",
                              f"script-src 'self'; connect-src {self.server.api}/api/")
+            self.send_header("Set-Cookie","doc=one; Secure; SameSite=None")
+            self.send_header("Content-Length",str(len(data)))
+            self.end_headers()
+            self.wfile.write(data)
+            return
+        if self.path=="/style-page":
+            sheet=self.server.api+self.server.style_path
+            data=(f'''<link rel="stylesheet" href="{sheet}">
+                <main class="tile">Measured</main>
+                <script nonce="Y29kZQ==">
+                document.addEventListener("DOMContentLoaded",()=>{{
+                  document.title=String(document.querySelector("main").offsetWidth)+
+                    "/"+typeof document.styleSheets;
+                }});
+                </script>''').encode()
+            self.send_response(200)
+            self.send_header("Content-Type","text/html; charset=utf-8")
+            self.send_header("Content-Security-Policy",
+                             f"script-src 'nonce-Y29kZQ=='; {self.server.style_csp}")
             self.send_header("Set-Cookie","doc=one; Secure; SameSite=None")
             self.send_header("Content-Length",str(len(data)))
             self.end_headers()
@@ -324,11 +371,19 @@ class CorsFetch(unittest.TestCase):
         api.calls=[]; api.allow_origins=[]; api.allow_headers="authorization, content-type"
         api.allow_methods="POST"; api.preflight_status=204; api.preflight_redirect=False
         api.preflight_body=b""
+        api.style_body=b'.tile{width:93px}'
+        api.style_media="text/css"
+        api.style_status=200
+        api.style_corp=None
+        api.style_encoding=None
+        api.redirect_cors=True
         api_url=f"https://localhost:{api.server_port}"
         document=ThreadingHTTPServer(("127.0.0.1",0),Document)
         self.tls(document)
         doc_url=f"https://localhost:{document.server_port}"
         document.api=api_url
+        document.style_path="/style.css"
+        document.style_csp=f"style-src 'unsafe-inline' {api_url}"
         api.allow_origins=[doc_url]
         threads=[threading.Thread(target=server.serve_forever,daemon=True) for server in (api,document)]
         for thread in threads: thread.start()
@@ -344,6 +399,77 @@ class CorsFetch(unittest.TestCase):
         self.addCleanup(page.close)
         self.assertIn("00ff80/0700ff8009/å\ufffdA/true/true",[r["data"] for r in page.render()["runs"]])
         self.assertEqual(api.calls,[])
+
+    def test_cross_origin_stylesheet_is_credentialless_and_server_granted(self):
+        api,api_url,document,doc=self.servers()
+        jar=Cookies()
+        page=Session(doc+"/style-page","strict",ENGINE,cafile=self.cert,jar=jar)
+        self.addCleanup(page.close)
+        self.assertEqual(page.render()["title"],"93/undefined")
+        call,=api.calls
+        self.assertEqual((call["path"],call["origin"],call["cookie"]),
+                         ("/style.css",doc,None))
+        self.assertEqual(jar.header(api_url+"/style.css","GET"),"")
+        self.assertEqual(page.style_resources,
+                         {"initial":1,"ready":1,"admitted":1,"loaded":1,"failed":0})
+
+        # Missing, wrong and ambiguous ACAO grants all fail closed.
+        for origins in ([],["null"],["https://wrong.test"],[doc,"*"]):
+            with self.subTest(origins=origins):
+                api.calls.clear()
+                api.allow_origins=origins
+                denied=Session(doc+"/style-page","strict",ENGINE,cafile=self.cert,jar=jar)
+                self.addCleanup(denied.close)
+                self.assertNotEqual(denied.render()["title"].split("/",1)[0],"93")
+                self.assertEqual(denied.style_resources,
+                                 {"initial":1,"ready":1,"admitted":1,"loaded":0,"failed":1})
+                refused,=api.calls
+                self.assertEqual((refused["origin"],refused["cookie"]),(doc,None))
+
+        # A redirect must carry its own CORS grant, independently of the final
+        # response. The resource also stays on the exact stylesheet origin.
+        api.calls.clear()
+        api.allow_origins=[doc]
+        api.redirect_cors=False
+        document.style_path="/style-redirect.css"
+        redirected=Session(doc+"/style-page","strict",ENGINE,cafile=self.cert,jar=jar)
+        self.addCleanup(redirected.close)
+        self.assertEqual(redirected.style_resources["loaded"],0)
+        self.assertEqual([call["path"] for call in api.calls],["/style-redirect.css"])
+
+        # CSP denies the URL before a stylesheet request, even when the server
+        # would have granted anonymous CORS.
+        api.calls.clear()
+        document.style_path="/style.css"
+        document.style_csp="style-src 'unsafe-inline' 'self'"
+        blocked=Session(doc+"/style-page","strict",ENGINE,cafile=self.cert,jar=jar)
+        self.addCleanup(blocked.close)
+        self.assertEqual(blocked.style_resources["loaded"],0)
+        self.assertEqual(api.calls,[])
+
+    def test_cross_origin_stylesheet_keeps_mime_status_and_corp_gates(self):
+        api,_,_,doc=self.servers()
+        cases=(
+            ("mime",dict(style_media="application/json")),
+            ("status",dict(style_status=206)),
+            ("empty-status",dict(style_status=204)),
+            ("error-status",dict(style_status=404)),
+            ("corp",dict(style_corp="same-origin")),
+            ("ambiguous-corp",dict(style_corp=("cross-origin","cross-origin"))),
+            ("file",dict(style_body=b"x"*(1024*1024+1))),
+            ("gzip-file",dict(style_body=b"x"*(1024*1024+1),style_encoding="gzip")),
+        )
+        defaults={"style_media":"text/css","style_status":200,"style_corp":None,
+                  "style_body":b'.tile{width:93px}',"style_encoding":None}
+        for name,changes in cases:
+            with self.subTest(gate=name):
+                for key,value in changes.items():
+                    setattr(api,key,value)
+                page=Session(doc+"/style-page","strict",ENGINE,cafile=self.cert)
+                self.addCleanup(page.close)
+                self.assertEqual(page.style_resources["loaded"],0)
+                for key in changes:
+                    setattr(api,key,defaults[key])
 
     def test_binary_fetch_and_xhr_preserve_gzip_bytes_and_cors(self):
         api,_,_,doc=self.servers()

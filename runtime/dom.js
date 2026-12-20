@@ -260,6 +260,25 @@
         while (end>start && whitespace(primordialApply(primordialCharCode,value,[end-1]))) end--;
         return primordialApply(primordialSlice,value,[start,end]);
     }
+    function asciiToken(value,want) {
+        if (typeof value!=="string") return false;
+        let start=0;
+        for (let i=0;i<=value.length;i++) {
+            const code=i<value.length ? primordialApply(primordialCharCode,value,[i]) : 0x20;
+            if (code!==0x09 && code!==0x0a && code!==0x0c && code!==0x0d && code!==0x20) continue;
+            if (i>start && primordialApply(primordialSlice,value,[start,i])===want) return true;
+            start=i+1;
+        }
+        return false;
+    }
+    function setWireValues(table,denied) {
+        const values=wireArray();
+        primordialApply(primordialSetForEach,table,[value=>{
+            if (!denied || !primordialApply(primordialSetHas,denied,[value]))
+                values[values.length]=value;
+        }]);
+        return values;
+    }
     function recordMetaCSP(node) {
         if (metaCSPOverflow) return;
         const s=state(node);
@@ -4784,35 +4803,75 @@
             if (!activeResizes.size && !listeners.get(document)?.get("DOMContentLoaded")?.length &&
                 !listeners.get(globalThis)?.get("DOMContentLoaded")?.length &&
                 !listeners.get(globalThis)?.get("load")?.length && typeof globalThis.onload!=="function") return [];
-            const refs=new Set(), names=new Set();
-            let remaining=16384;
-            for (const n of byId.values()) {
-                if (n.localName==="base") return [];
+            const refs=new Set(), corsAllowed=new Set(), corsDenied=new Set(), names=new Set();
+            let remaining=16384, refCount=0, nameCount=0, changedBase=false;
+            primordialApply(primordialMapForEach,byId,[n=>{
+                const current=state(n);
+                if (current.tag==="base") { changedBase=true; return; }
                 // The host still has the parsed tree at this point. Include
                 // current identifiers changed by startup scripts for layout
                 // matching only. Never return control values or extra URLs.
-                const current=state(n);
-                if (current.changedNames && remaining>0 && names.size<512) {
+                if (current.changedNames && remaining>0 && nameCount<512) {
                     const {id="",class:classes=""}=current.attrs;
                     if (id && id.length<=255 && id.length<=remaining) {
-                        names.add("#"+id);
+                        if (!primordialApply(primordialSetHas,names,["#"+id])) nameCount++;
+                        primordialApply(primordialSetAdd,names,["#"+id]);
                         remaining-=id.length;
                     }
                     if (classes && classes.length<=remaining) {
                         remaining-=classes.length;
                         for (const token of classes.split(tokenSpaces,512)) {
-                            if (names.size>=512) break;
-                            if (token && token.length<=255) names.add("."+token);
+                            if (nameCount>=512) break;
+                            if (token && token.length<=255) {
+                                if (!primordialApply(primordialSetHas,names,["."+token])) nameCount++;
+                                primordialApply(primordialSetAdd,names,["."+token]);
+                            }
                         }
                     }
                 }
-                if (n.localName!=="link" || refs.size>=64) continue;
-                const attrs=state(n).attrs;
+                if (current.tag!=="link") return;
+                const attrs=current.attrs;
+                const retained=primordialApply(primordialSetHas,refs,[attrs.href]);
+                const rel=lower(attrs.rel || ""), media=lower(asciiTrim(attrs.media || ""));
                 if (attrs.href && attrs.href.length<=8192 && attrs.disabled===undefined &&
-                    (!attrs.media || matchesWidth(attrs.media)) && hasToken(attrs.rel?.toLowerCase(),"stylesheet"))
-                    refs.add(attrs.href);
-            }
-            return {refs:Array.from(refs), names:Array.from(names)};
+                    (media==="" || media==="all" || media==="screen") &&
+                    asciiToken(rel,"stylesheet") &&
+                    (retained || refCount<64)) {
+                    primordialApply(primordialSetAdd,refs,[attrs.href]);
+                    if (!retained) refCount++;
+                }
+            }]);
+            if (changedBase) return wireArray();
+            // Reinspect every retained link with captured intrinsics. A later
+            // duplicate or startup mutation may only revoke parser authority.
+            primordialApply(primordialMapForEach,byId,[n=>{
+                const current=state(n), attrs=current.attrs;
+                if (current.tag!=="link" || !attrs.href || attrs.href.length>8192 ||
+                        !primordialApply(primordialSetHas,refs,[attrs.href])) return;
+                const rel=lower(attrs.rel || "");
+                const media=lower(asciiTrim(attrs.media || ""));
+                if (!asciiToken(rel,"stylesheet") ||
+                        (media!=="" && media!=="all" && media!=="screen")) return;
+                let active=current.connected;
+                for (let p=current.parent; active && p; p=state(p).parent) {
+                    const tag=state(p).tag;
+                    if (tag==="iframe" || tag==="template" || tag==="noscript" || tag==="svg" ||
+                        tag==="math" || tag==="object") active=false;
+                }
+                if (!active) return;
+                const credentials=lower(asciiTrim(attrs.crossorigin || ""));
+                const type=lower(asciiTrim(attrs.type || ""));
+                const safe=attrs.disabled===undefined && !asciiToken(rel,"alternate") &&
+                    attrs.integrity===undefined &&
+                    (attrs.crossorigin===undefined || credentials==="" || credentials==="anonymous") &&
+                    (attrs.type===undefined || type==="" || type==="text/css");
+                primordialApply(primordialSetAdd,safe ? corsAllowed : corsDenied,[attrs.href]);
+            }]);
+            const result=wireRecord();
+            result.refs=setWireValues(refs);
+            result.corsRefs=setWireValues(corsAllowed,corsDenied);
+            result.names=setWireValues(names);
+            return result;
         }
         case "interactive": {
             if (readyPhase>=1) return true;
