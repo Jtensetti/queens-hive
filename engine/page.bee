@@ -122,9 +122,16 @@ fn grid_line(src: Text) -> Int =
         in if n > 0 and n <= 32 and value == spell_value(n) then n else 0
 
 fn grid_cell(column: Text, row: Text) -> Int =
-    let c = grid_line(column)
-    let r = grid_line(row)
-    if c == 0 or r == 0 then 0 else (r-1)*32+c
+    let cvalue = quiet(column)
+    let rvalue = quiet(row)
+    let cauto = cvalue == "" or cvalue == "auto"
+    let rauto = rvalue == "" or rvalue == "auto"
+    if cauto and rauto then 0
+    else if cauto or rauto then -1
+    else
+        let c = grid_line(cvalue)
+        in let r = grid_line(rvalue)
+        in if c == 0 or r == 0 then -1 else (r-1)*32+c
 
 fn expand_gap(d: Text) -> Text =
     let key = prop_name(d)
@@ -356,18 +363,31 @@ fn track_gap(e: Element, value: Text, axis: Int) -> Text =
         let parts = gap_parts(palette_entry(e,doc.palette[value] ?? {}))
         in if false in [simple_gap(p) for p in parts] then "0" else parts[axis] ?? (parts[0] ?? "0")
 
-fn placed_order(visible: List[Int], columns: Int) -> Dict[Text,Int] =
+fn dense_placed_order(visible: List[Int], columns: Int, positions: List[Int], fixedCount: Int) -> Dict[Text,Int] =
     let n = tally(visible)
-    let positions = [(styles[i] ?? empty).gridCell for i in visible]
+    let trackCount = columns
     let rows = [if p > 0 then divide_euclidean(p-1,32)+1 else 0 for p in positions]
     let cols = [if p > 0 then (p-1)%32+1 else 0 for p in positions]
-    let cells = {spell_value(rows[i] ?? 0) + ":" + spell_value(cols[i] ?? 0): true for i in steps(n)}
-    let rowSteps = [(rows[i] ?? 0) - (rows[i-1] ?? 0) for i in steps(n) where i > 0]
-    let complete = n > 0 and not (0 in rows) and not (0 in cols)
-        and tally([true for c in cols where c > columns]) == 0
-        and (rows[0] ?? 0) == 1 and tally([true for d in rowSteps where not (d in [0,1])]) == 0
+    let slots = [if (positions[i] ?? 0) > 0 then ((rows[i] ?? 1)-1)*trackCount + (cols[i] ?? 1) else positions[i] ?? 0 for i in steps(n)]
+    let fixed = {spell_value(p): true for p in slots where p > 0}
+    let available = [i+1 for i in steps(n) where not (spell_value(i+1) in fixed)]
+    let autoRanks = layout.prefix_ends([if p == 0 then 1 else 0 for p in slots],1)
+    let resolved = [if (slots[i] ?? 0) < 0 then -1 else if (slots[i] ?? 0) > 0 then slots[i] ?? 0 else available[(autoRanks[i] ?? 1)-1] ?? 0 for i in steps(n)]
+    let resolvedRows = [if p > 0 then divide_euclidean(p-1,trackCount)+1 else 0 for p in resolved]
+    let rowSteps = [(resolvedRows[i] ?? 0) - (resolvedRows[i-1] ?? 0) for i in steps(n) where i > 0]
+    let cells = {spell_value(p): true for p in resolved}
+    let complete = tally([true for c in cols where c > columns]) == 0
+        and tally(labels(fixed)) == fixedCount
+        and not (0 in resolved) and tally([true for p in resolved where p > n]) == 0
+        and (resolvedRows[0] ?? 0) == 1 and tally([true for d in rowSteps where not (d in [0,1])]) == 0
         and tally(labels(cells)) == n
-    if complete then {spell_value(visible[i] ?? -1): ((rows[i] ?? 1)-1)*columns + (cols[i] ?? 1)-1 for i in steps(n)} else {}
+    if complete then {spell_value(visible[i] ?? -1): (resolved[i] ?? 1)-1 for i in steps(n)} else {}
+
+fn placed_order(visible: List[Int], columns: Int) -> Dict[Text,Int] =
+    let positions = [(styles[i] ?? empty).gridCell for i in visible]
+    let fixedCount = tally([true for p in positions where p > 0])
+    if tally(visible) == 0 or columns <= 0 or fixedCount == 0 or -1 in positions then {}
+    else dense_placed_order(visible,columns,positions,fixedCount)
 
 fn make_tracks(e: Element, pos: Int) -> Tracks =
     let parent = styles[pos] ?? empty

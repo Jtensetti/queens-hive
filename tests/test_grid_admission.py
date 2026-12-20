@@ -23,6 +23,28 @@ class GridAdmission(unittest.TestCase):
                                   cover["tracks"][0]["percent"],cover["tracks"][0]["minimumPixels"]),
                                  (0,1,30,128))
 
+    def test_explicit_cover_leaves_the_auto_placed_content_in_the_first_column(self):
+        page = """<style>
+            .result {display:grid;grid-template-columns:minmax(0,70%) minmax(8rem,30%)}
+            .cover {grid-column:2;grid-row:1}
+            </style><main class="result"><figure class="cover"><img src="/cover.png"></figure>
+            <div class="content"><span>Copy</span></div></main>"""
+        for width in (390,1280):
+            with self.subTest(width=width):
+                runs = render(page,width)
+                content = next(r for r in runs if r["kind"]=="text" and r["data"]=="Copy")
+                cover = next(r for r in runs if r["kind"]=="image")
+                self.assertEqual((content["tracks"][0]["column"],content["tracks"][0]["percent"]),(0,70))
+                self.assertEqual((cover["tracks"][0]["column"],cover["tracks"][0]["percent"]),(1,30))
+
+    def test_explicit_auto_matches_an_undeclared_grid_position(self):
+        page = ("<style>.result{display:grid;grid-template-columns:70% 30%}"
+                ".cover{grid-column:2;grid-row:1}</style>"
+                "<main class=result><figure class=cover><img src=/cover.png></figure>"
+                "<div class=content>Copy</div></main>")
+        explicit = page.replace(".cover{", ".content{grid-column:auto;grid-row:auto}.cover{")
+        self.assertEqual(render(page,1280),render(explicit,1280))
+
     def test_explicit_grid_placement_survives_selector_cap(self):
         decoy_css = "".join(
             f".a{i:02d}{{color:red;font-size:12px;font-weight:bold}}"
@@ -41,6 +63,23 @@ class GridAdmission(unittest.TestCase):
         self.assertIn(".content{grid-column:1;grid-row:1}",projected["css"])
         self.assertIn(".cover{grid-column:2;grid-row:1}",projected["css"])
         runs = render(page,390)
+        content = next(r for r in runs if r["kind"]=="text" and r["data"]=="Copy")
+        cover = next(r for r in runs if r["kind"]=="image")
+        self.assertEqual((content["tracks"][0]["column"],cover["tracks"][0]["column"]),(0,1))
+
+    def test_auto_placed_content_survives_selector_cap(self):
+        decoy_css = "".join(f".a{i:02d}{{color:red;font-size:12px;font-weight:bold}}" for i in range(24))
+        classes = " ".join(f"a{i:02d}" for i in range(24))
+        page = (f"<style>.g{{display:grid;grid-template-columns:70% 30%}}{decoy_css}"
+                ".cover{grid-column:2;grid-row:1}</style>"
+                "<main class=g><figure class=cover><img src=/c></figure><div>Copy</div></main>"
+                f"<i class='{classes}'></i>" + "<i></i>" * 4795)
+        doc = Document("https://example.test/")
+        doc.feed(page)
+        projected = doc.finish(width=1280)
+        self.assertGreater(len(doc.nodes),4800)
+        self.assertIn(".cover{grid-column:2;grid-row:1}",projected["css"])
+        runs = render(page,1280)
         content = next(r for r in runs if r["kind"]=="text" and r["data"]=="Copy")
         cover = next(r for r in runs if r["kind"]=="image")
         self.assertEqual((content["tracks"][0]["column"],cover["tracks"][0]["column"]),(0,1))
@@ -64,7 +103,7 @@ class GridAdmission(unittest.TestCase):
             "nonmonotonic":["grid-column:1;grid-row:2","grid-column:2;grid-row:1","grid-column:1;grid-row:3"],
             "skipped-row":["grid-column:1;grid-row:1","grid-column:1;grid-row:3","grid-column:2;grid-row:3"],
         }
-        for bad in ("0","-1","33","span 1","1 / 2"):
+        for bad in ("0","-1","33","auto","span 1","1 / 2"):
             cases["invalid-"+bad] = [f"grid-column:{bad};grid-row:1",
                                      "grid-column:2;grid-row:1","grid-column:1;grid-row:2"]
         for name,styles in cases.items():
