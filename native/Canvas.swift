@@ -588,7 +588,31 @@ final class Canvas: NSView, NSTextFieldDelegate {
                 let line = CTTypesetterCreateLine(typesetter, CFRange(location: cursor, length: count))
                 var ascent: CGFloat = 0, descent: CGFloat = 0, leading: CGFloat = 0
                 let length = CTLineGetTypographicBounds(line, &ascent, &descent, &leading)
-                let height = ceil((ascent + descent + max(leading, 2)) * 1.18)
+                var inlineHeight: CGFloat = 0
+                var fontHeight: CGFloat = 0
+                if hasInlineImage {
+                    let range = NSRange(location: cursor, length: count)
+                    text.enumerateAttribute(inlineImageKey, in: range) { value, _, _ in
+                        if let placement = value as? InlineImagePlacement {
+                            inlineHeight = max(inlineHeight, placement.size.height)
+                        }
+                    }
+                    if inlineHeight > 0 {
+                        text.enumerateAttribute(.font, in: range) { value, _, _ in
+                            if let font = value as? NSFont {
+                                fontHeight = max(fontHeight, font.ascender - font.descender + max(font.leading, 2))
+                            }
+                        }
+                    }
+                }
+                // Text benefits from generous leading, but scaling a tall replaced
+                // element's ascent by the same factor creates artificial space below
+                // the image. Keep the normal text rhythm for icons and use the exact
+                // Core Text extent plus minimal leading when an image is taller.
+                let baseHeight = ascent + descent + max(leading, 2)
+                let height = inlineHeight > 0
+                    ? ceil(baseHeight + fontHeight * 0.18)
+                    : ceil(baseHeight * 1.18)
                 let slack = max(0, available - CGFloat(length))
                 let x = margin + indent + padding + (align == "center" ? slack / 2 : (["end", "right"].contains(align) ? slack : 0))
                 let box = CGRect(x: x, y: y, width: CGFloat(length), height: height)
