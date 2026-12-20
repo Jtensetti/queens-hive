@@ -8,6 +8,15 @@ func mediaWidth(_ value: String?, intrinsic: CGFloat, available: CGFloat, scale:
     min(available, mediaLength(value, basis: available, scale: scale) ?? intrinsic * scale)
 }
 
+func imageSize(_ run: Run, bitmap: CGSize, available: CGFloat, scale: CGFloat) -> CGSize {
+    guard available > 0, scale > 0, bitmap.width > 0, bitmap.height > 0 else { return .zero }
+    let width = mediaWidth(run.mediaWidth,intrinsic:bitmap.width,available:available,scale:scale)
+    let height = width * bitmap.height / bitmap.width
+    guard width.isFinite, height.isFinite, width > 0, height > 0 else { return .zero }
+    let fit = min(1, 16384 * scale / height)
+    return CGSize(width:width * fit,height:height * fit)
+}
+
 private func mediaLength(_ value: String?, basis: CGFloat?, scale: CGFloat) -> CGFloat? {
     guard let value else { return nil }
     let percent = value.hasSuffix("%")

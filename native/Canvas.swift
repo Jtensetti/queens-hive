@@ -9,8 +9,35 @@ private final class InertFrameView: NSScrollView {
 
 private let toggleKey = NSAttributedString.Key("HiveToggleIndex")
 private let destinationKey = NSAttributedString.Key("HiveDestination")
+private let inlineImageKey = NSAttributedString.Key("HiveInlineImage")
+private let runDelegateKey = NSAttributedString.Key(kCTRunDelegateAttributeName as String)
 let ink = NSColor(srgbRed: 0.16, green: 0.13, blue: 0.11, alpha: 1)
 let amber = NSColor(srgbRed: 0.57, green: 0.28, blue: 0.10, alpha: 1)
+
+private final class InlineImagePlacement: NSObject {
+    let index: Int
+    let size: CGSize
+    let label: String
+
+    init(index: Int, size: CGSize, label: String) {
+        self.index = index; self.size = size; self.label = label
+    }
+}
+
+private func inlineImageDelegate(_ placement: InlineImagePlacement) -> CTRunDelegate? {
+    var callbacks = CTRunDelegateCallbacks(
+        version:kCTRunDelegateVersion1,
+        dealloc:{ ref in Unmanaged<InlineImagePlacement>.fromOpaque(ref).release() },
+        getAscent:{ ref in Unmanaged<InlineImagePlacement>.fromOpaque(ref).takeUnretainedValue().size.height },
+        getDescent:{ _ in 0 },
+        getWidth:{ ref in Unmanaged<InlineImagePlacement>.fromOpaque(ref).takeUnretainedValue().size.width })
+    let retained = Unmanaged.passRetained(placement)
+    guard let delegate = CTRunDelegateCreate(&callbacks,retained.toOpaque()) else {
+        retained.release()
+        return nil
+    }
+    return delegate
+}
 
 private struct DrawLine {
     let line: CTLine
@@ -243,7 +270,8 @@ final class Canvas: NSView, NSTextFieldDelegate {
         if let url = item.representedObject as? String { follow(url) }
     }
 
-    private func imageBox(_ picture:CGImage, _ box:CGRect, mask: Bool = false, fit: Bool = false) {
+    private func imageBox(_ picture:CGImage, _ box:CGRect, mask: Bool = false, fit: Bool = false,
+                          stretch: Bool = false) {
         paints.append { dirty in
             guard dirty.intersects(box), let ctx=NSGraphicsContext.current?.cgContext else { return }
             ctx.saveGState()
@@ -252,7 +280,8 @@ final class Canvas: NSView, NSTextFieldDelegate {
             ctx.scaleBy(x:1,y:-1)
             let x = box.width / CGFloat(picture.width), y = box.height / CGFloat(picture.height)
             let ratio = fit ? min(x,y) : max(x,y)
-            let w=CGFloat(picture.width)*ratio, h=CGFloat(picture.height)*ratio
+            let w=stretch ? box.width : CGFloat(picture.width)*ratio
+            let h=stretch ? box.height : CGFloat(picture.height)*ratio
             let rect=CGRect(x:-w/2,y:-h/2,width:w,height:h)
             if mask {
                 ctx.clip(to:rect,mask:picture)
@@ -537,6 +566,7 @@ final class Canvas: NSView, NSTextFieldDelegate {
         imageBoxes.removeAll(keepingCapacity:true)
         toggleActions.removeAll()
         var hasToggle = false
+        var hasInlineImage = false
         lines = []; dividers = []; regions = []; anchors = [:]
         focusLinks = [:]
         var focusSlots: [Int:Int] = [:]
@@ -564,6 +594,7 @@ final class Canvas: NSView, NSTextFieldDelegate {
                 let box = CGRect(x: x, y: y, width: CGFloat(length), height: height)
                 lines.append(DrawLine(line: line, origin: CGPoint(x: x, y: y + ascent),
                                       bounds: box, source: text))
+                var inlineAreas: [Int:CGRect] = [:]
                 if hasToggle {
                     text.enumerateAttribute(toggleKey,in:NSRange(location:cursor,length:count)) { value,range,_ in
                         guard let index = value as? Int else { return }
@@ -571,6 +602,20 @@ final class Canvas: NSView, NSTextFieldDelegate {
                         let b = CTLineGetOffsetForStringIndex(line,NSMaxRange(range),nil)
                         let side = max(20,min(height,abs(b-a)))
                         self.placeToggle(index,in:CGRect(x:x+min(a,b),y:box.midY-side/2,width:side,height:side))
+                    }
+                }
+                if hasInlineImage {
+                    text.enumerateAttribute(inlineImageKey,in:NSRange(location:cursor,length:count)) { value,range,_ in
+                        guard let placement = value as? InlineImagePlacement else { return }
+                        let start = CTLineGetOffsetForStringIndex(line,range.location,nil)
+                        let end = CTLineGetOffsetForStringIndex(line,NSMaxRange(range),nil)
+                        let image = CGRect(x:x+min(start,end),y:y+ascent-placement.size.height,
+                                           width:placement.size.width,height:placement.size.height)
+                        inlineAreas[placement.index] = image
+                        if let picture = bitmaps[source[placement.index].image] {
+                            imageBox(picture,image,stretch:true)
+                        }
+                        if source[placement.index].canShowImageLink { imageBoxes[placement.index] = image }
                     }
                 }
                 if primary {
@@ -584,7 +629,11 @@ final class Canvas: NSView, NSTextFieldDelegate {
                         guard let url = v as? String else { return }
                         let a = CTLineGetOffsetForStringIndex(line, range.location, nil)
                         let b = CTLineGetOffsetForStringIndex(line, NSMaxRange(range), nil)
-                        let area = CGRect(x: x + min(a,b), y: y, width: abs(b-a), height: height)
+                        let placement = range.length == 1
+                            ? text.attribute(inlineImageKey,at:range.location,effectiveRange:nil) as? InlineImagePlacement
+                            : nil
+                        let area = placement.flatMap { inlineAreas[$0.index] }
+                            ?? CGRect(x: x + min(a,b), y: y, width: abs(b-a), height: height)
                         regions.append((url, home ? area.insetBy(dx:-8,dy:-6) : area))
                         while caption < captions.count && captions[caption].offset < NSMaxRange(range) {
                             if captions[caption].offset >= range.location && !area.isEmpty {
@@ -596,10 +645,17 @@ final class Canvas: NSView, NSTextFieldDelegate {
                 }
                 y += height; cursor += count
             }
-            plain += text.string + "\n"
+            let accessible = NSMutableString(string:text.string)
+            var labels: [(NSRange,String)] = []
+            text.enumerateAttribute(inlineImageKey,in:NSRange(location:0,length:text.length)) { value,range,_ in
+                if let placement = value as? InlineImagePlacement { labels.append((range,placement.label)) }
+            }
+            for (range,label) in labels.reversed() { accessible.replaceCharacters(in:range,with:label) }
+            plain += (accessible as String) + "\n"
             paragraph = NSMutableAttributedString(string: "")
             captions.removeAll(keepingCapacity:true)
             hasToggle = false
+            hasInlineImage = false
             // Author-spaced cards supply their own vertical rhythm.
             if link == nil || link?.padding.top == 0 { y += 7 * scale }
             y += primary ? 33 : (home ? 5 : 0)
@@ -773,6 +829,30 @@ final class Canvas: NSView, NSTextFieldDelegate {
                 field.frame = CGRect(x: margin, y: y, width: min(measure, 230 * scale), height: height)
                 y += height + 7 * scale
             case "image":
+                if r.inlineImage == true && r.visual == nil, let picture = bitmaps[r.image] {
+                    let natural = CGSize(width:picture.width,height:picture.height)
+                    let size = imageSize(r,bitmap:natural,available:measure,scale:scale)
+                    guard size.width > 0, size.height > 0 else { continue }
+                    if paragraph.length == 0 {
+                        indent = min(measure / 2, CGFloat(r.indent) * 20 * scale); align = r.align
+                    }
+                    let a = attributes(r)
+                    if pendingSpace && paragraph.length > 0 {
+                        paragraph.append(NSAttributedString(string:" ",attributes:a))
+                    }
+                    pendingSpace = false
+                    let placement = InlineImagePlacement(index:index,size:size,label:r.data)
+                    if let delegate = inlineImageDelegate(placement) {
+                        var imageAttributes = a
+                        imageAttributes.removeValue(forKey:.underlineStyle)
+                        imageAttributes.removeValue(forKey:.strikethroughStyle)
+                        imageAttributes[inlineImageKey] = placement
+                        imageAttributes[runDelegateKey] = delegate
+                        paragraph.append(NSAttributedString(string:"\u{fffc}",attributes:imageAttributes))
+                        hasInlineImage = true
+                        continue
+                    }
+                }
                 if r.visual=="cover", waitingForImages || bitmaps[r.image] != nil {
                     flush()
                     let wide=tracks.isEmpty

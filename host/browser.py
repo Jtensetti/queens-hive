@@ -108,6 +108,20 @@ _LAYOUT_SECONDS = 15
 _LAYOUT_INPUT_PRIME_SECONDS = .01
 
 
+def _normalize_engine_runs(rows):
+    """Consume engine-only run markers before any host or native consumer."""
+    if not isinstance(rows,list):
+        return rows
+    for row in rows:
+        if not isinstance(row,dict) or row.get("linkBox")!="inline-image":
+            continue
+        if row.get("kind")!="image":
+            raise ValueError("Invalid inline image marker.")
+        row.pop("linkBox")
+        row["inlineImage"] = True
+    return rows
+
+
 def _validated_meta_csp_activations(value, previous=()):
     """Validate one append-only runtime policy log and its retained prefix."""
     if (type(value) is not dict or set(value)!={"policies","overflow"} or
@@ -1039,7 +1053,7 @@ class Session:
         wire = process.stdout
         if len(wire.encode("utf-8"))>_FRAME_PAINT_WIRE:
             raise ValueError("Child paint output exceeds its wire budget.")
-        rows = json.loads(wire)
+        rows = _normalize_engine_runs(json.loads(wire))
         if not isinstance(rows,list) or len(rows)>_FRAME_PAINT_RUNS:
             raise ValueError("Invalid child paint output.")
         painted = []
@@ -1689,7 +1703,7 @@ class Session:
             wire = process.stdout
             self.layout_cache = (style_key,wire) if self.realm is not None and len(wire)<=1024*1024 else None
         # Native href, image and form annotations are rebuilt for each response.
-        runs = json.loads(wire)
+        runs = _normalize_engine_runs(json.loads(wire))
         frame_surfaces = {}
         frame_key = None
         child = self.child_frame
@@ -1763,6 +1777,8 @@ class Session:
             # transparent runs keep their original, compact frame format.
             if r.get("mediaWidth","") in ("","auto"):
                 r.pop("mediaWidth",None)
+            if not r.get("inlineImage"):
+                r.pop("inlineImage",None)
             if not r.get("background"):
                 r.pop("background",None)
             if not r.get("backgroundEnd"):

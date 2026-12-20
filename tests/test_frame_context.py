@@ -10,7 +10,7 @@ from unittest.mock import patch
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0,str(ROOT/"host"))
-from browser import Session, _prime_renderer_input
+from browser import Session, _FRAME_PAINT_WIRE, _prime_renderer_input
 from transport import Reply
 
 ENGINE = Path(os.environ.get("HIVE_ENGINE",ROOT/".build/hive-page"))
@@ -254,7 +254,7 @@ class FrameContexts(unittest.TestCase):
         child = Reply("""<p id="value">CHILD_BEFORE</p><a href="/next">CHILD_LINK</a>
             <input type="password" value="secret" placeholder="Password">
             <button onclick="globalThis.clicked=true">CHILD_BUTTON</button>
-            <img src="/secret.png" alt="CHILD_IMAGE">
+            <img src="/secret.png" width="18" height="18" alt="CHILD_IMAGE">
             <script>document.getElementById('value').textContent='CHILD_AFTER'</script>""",
             FRAME,"text/html","","","")
         session,calls = self.open(parent,[child])
@@ -280,11 +280,42 @@ class FrameContexts(unittest.TestCase):
         self.assertTrue(all(r["target"]==-1 and r["href"]=="" for r in surface["runs"]))
         self.assertFalse(any("linkBox" in r for r in surface["runs"]))
         self.assertNotIn("secret",json.dumps(surface))
-        self.assertTrue(all(r.get("image","")=="" for r in surface["runs"] if r["kind"]=="image"))
+        child_image, = [r for r in surface["runs"] if r["kind"]=="image"]
+        self.assertEqual((child_image["data"],child_image["image"],child_image.get("inlineImage"),
+                          child_image["target"],child_image["href"]),
+                         ("CHILD_IMAGE","",True,-1,""))
+        self.assertNotIn("linkBox",child_image)
+        self.assertEqual(surface["images"],{})
         self.assertEqual(len(calls),2)
         self.assertFalse(session.links)
         self.assertFalse(session.fields)
         self.assertFalse(page["controls"])
+
+    def test_child_inline_marker_counts_against_unchanged_paint_wire_budget(self):
+        child = Reply('<img width="18" src="/logo.png" alt="Y">',FRAME,"text/html","","","")
+        session,_ = self.open('<iframe src="/frame"></iframe>',[child])
+        plain = {"node":0,"kind":"image","linkBox":"","image":"0","data":"Y"}
+        marked = dict(plain,linkBox="inline-image")
+        compact = lambda row: json.dumps([row],separators=(",",":"))
+        self.assertEqual(len(compact(marked).encode())-len(compact(plain).encode()),12)
+
+        marked["pad"] = ""
+        base = compact(marked)
+        marked["pad"] = "x" * (_FRAME_PAINT_WIRE-len(base.encode()))
+        exact = compact(marked)
+        self.assertEqual(len(exact.encode()),_FRAME_PAINT_WIRE)
+        completed = subprocess.CompletedProcess([ENGINE],0,exact,"")
+        with patch("browser.subprocess.run",return_value=completed):
+            surface = session._frame_paint(store=False)
+        run, = surface["runs"]
+        self.assertEqual((run["kind"],run["image"],run.get("inlineImage"),run["target"],run["href"]),
+                         ("image","",True,-1,""))
+        self.assertNotIn("linkBox",run)
+
+        oversized = subprocess.CompletedProcess([ENGINE],0,exact+" ","")
+        with patch("browser.subprocess.run",return_value=oversized), \
+             self.assertRaisesRegex(ValueError,"wire budget"):
+            session._frame_paint(store=False)
 
     def test_cold_parent_and_child_layout_start_concurrently(self):
         child = Reply("<p>parallel child</p>",FRAME,"text/html","","","")

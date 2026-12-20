@@ -978,6 +978,77 @@ final class Probe {
         guard !openLink(), let bitmapBox = preview.linkBounds(for:image,below:0),
               bitmapBox.height == 180, preview.imageBoxes[0] == bitmapBox else { fail("Stale missing image") }
         print("PASS missing thumbnail, keyboard, accessibility and bitmap replacement")
+
+        func inlineRun(_ kind:String, _ data:String, _ href:String = "", _ key:String = "") -> Run {
+            Run(videoURL:nil,banner:nil,visual:nil,accent:nil,menu:nil,target:-1,
+                textLines:nil,medium:nil,tracks:[],kind:kind,data:data,href:href,
+                color:"",size:"16px",anchor:"",align:"",family:"",image:key,
+                indent:0,bold:false,italic:false,mono:false,pre:false)
+        }
+        guard let inlineBytes = frames[15].images[image.image] else { fail("Missing inline bitmap fixture") }
+        var inline = inlineRun("image","Y",firstURL,image.image)
+        inline.inlineImage = true
+        inline.mediaWidth = "18px"
+        let separator = inlineRun("space","")
+        let tail = inlineRun("text",String(repeating:"word ",count:18)+"tail")
+        for width in [CGFloat(390),CGFloat(1280)] {
+            scroll.frame.size.width = width
+            preview.show([inline,separator,tail],images:[image.image:inlineBytes],scale:1)
+            guard preview.find("tail"), let textBox = preview.matchBounds,
+                  let inlineBox = preview.imageBoxes[0], inlineBox.width == 18, inlineBox.height == 18,
+                  let actionBox = preview.linkBounds(for:inline,below:0), actionBox == inlineBox,
+                  (width == 390 ? textBox.minY > inlineBox.minY
+                                : textBox.minY < inlineBox.maxY && textBox.maxY > inlineBox.minY),
+                  let accessible = preview.accessibilityValue() as? String,
+                  accessible.contains("Y"), accessible.contains("tail"), !accessible.contains("\u{fffc}")
+            else { fail("Inline image geometry, wrapping, link or accessibility at \(Int(width)) points") }
+            followed.removeAll()
+            tap(inlineBox.midX,inlineBox.midY)
+            guard followed == [firstURL] else { fail("Inline image link at \(Int(width)) points") }
+        }
+        preview.show([inline,separator,tail],images:[image.image:inlineBytes],scale:2)
+        guard let zoomedInline = preview.imageBoxes[0], zoomedInline.width == 36,
+              zoomedInline.height == 36, preview.linkBounds(for:inline,below:0) == zoomedInline else {
+            fail("Inline image geometry changed at zoom")
+        }
+        scroll.frame.size.width = 390
+        let rtlText = inlineRun("text","אבג")
+        preview.show([rtlText,inline],images:[image.image:inlineBytes],scale:1)
+        guard preview.find("אבג"), let rtlTextBox = preview.matchBounds,
+              let rtlImageBox = preview.imageBoxes[1],
+              abs(rtlImageBox.maxX-rtlTextBox.minX) < 1,
+              rtlImageBox.minY < rtlTextBox.maxY, rtlImageBox.maxY > rtlTextBox.minY else {
+            fail("Inline image left its CoreText RTL allocation")
+        }
+        let linkedTail = inlineRun("text","linked label",firstURL)
+        preview.show([inline,linkedTail],images:[image.image:inlineBytes],scale:1)
+        guard let linkedInline = preview.imageBoxes[0], linkedInline.width == 18,
+              linkedInline.height == 18 else { fail("Linked text enlarged the inline image Back anchor") }
+        var block = inline
+        block.inlineImage = nil
+        scroll.frame.size.width = 390
+        preview.show([block,separator,tail],images:[image.image:inlineBytes],scale:1)
+        guard preview.find("tail"), let blockText = preview.matchBounds,
+              let blockBox = preview.imageBoxes[0], blockText.minY > blockBox.maxY else {
+            fail("Block image entered inline flow")
+        }
+        preview.show([inline,separator,tail],images:[:],scale:1,completing:true)
+        guard preview.imageBoxes.isEmpty, preview.find("Y"), let missingAlt = preview.matchBounds,
+              preview.find("tail"), let missingText = preview.matchBounds,
+              abs(missingAlt.minY-missingText.minY) < 2,
+              !(preview.accessibilityValue() as? String ?? "").contains("\u{fffc}") else {
+            fail("Missing inline image changed its alt-text fallback")
+        }
+        // The existing empty-alt missing-link path remains deliberately unchanged.
+        var unnamed = inlineRun("image","",firstURL,image.image)
+        unnamed.inlineImage = true
+        unnamed.mediaWidth = "18px"
+        preview.show([unnamed],images:[:],scale:1,completing:true)
+        guard let missingLink = preview.imageBoxes[0], missingLink.height == 44 else {
+            fail("Missing inline image bypassed the established accessible link fallback")
+        }
+        print("PASS inline image dimensions, wrap, paint, link and accessibility at 390/1280 points")
+
         var icon = image
         icon.mediaWidth = "16px"
         preview.show([icon],images:[:],scale:1)
