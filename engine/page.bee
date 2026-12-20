@@ -11,7 +11,7 @@ record Track { owner: Int, child: Int, row: Int, column: Int, cols: Int, offset:
 record Tracks { order: Dict[Text, Int], fractionEnds: List[Int], units: Int, pixelEnds: List[Int], percentEnds: List[Int], minimumPixels: List[Int], gap: Text, rowgap: Text }
 record VideoBox { height: Text, aspect: Text }
 record VideoControl { height: Text, aspect: Text, name: Text, muted: Bool }
-record Style { clipped: Bool, visibility: Text, mediaWidth: Text, videoBox: VideoBox, padding: Text, marker: Text, editable: Bool, tag: Text, display: Text, background: Text, color: Text, weight: Text, slant: Text, lines: Int, size: Text, href: Text, family: Text, whitespace: Text, align: Text, ordinal: Int, hidden: Bool, ident: Text, ref: Int, listener: Bool, columns: Text, gridCell: Int, direction: Text, gap: Text, rowgap: Text, grow: Text }
+record Style { clipped: Bool, visibility: Text, mediaWidth: Text, videoBox: VideoBox, padding: Text, marker: Text, editable: Bool, tag: Text, display: Text, background: Text, color: Text, weight: Text, slant: Text, lines: Int, size: Text, href: Text, family: Text, whitespace: Text, align: Text, ordinal: Int, hidden: Bool, ident: Text, ref: Int, listener: Bool, columns: Text, direction: Text, gap: Text, rowgap: Text, grow: Text }
 record Run { mediaWidth: Text, linkBox: Text, node: Int, background: Text, backgroundEnd: Bool, kind: Text, data: Text, href: Text, color: Text, size: Text, bold: Bool, medium: Bool, italic: Bool, textLines: Int, mono: Bool, pre: Bool, anchor: Text, indent: Int, align: Text, family: Text, image: Text, target: Int, tracks: List[Track] }
 
 fn prop_name(d: Text) -> Text =
@@ -246,8 +246,6 @@ let tag_names = {node.tag: true for node in doc.nodes}
 let has_list_items = "li" in tag_names
 let has_iframes = "iframe" in tag_names
 let has_indents = "ul" in tag_names or "ol" in tag_names or "blockquote" in tag_names
-let has_grid_placement_rules = tally([true for r in rules where "grid-column" in r.props or "grid-row" in r.props]) > 0
-
 fn list_type(t: Text, value: Text) -> Text =
     if value == "" and t != "ol" and t != "ul" then ""
     else if value in ["none","decimal","disc","square","circle"] then value
@@ -304,15 +302,13 @@ fn styled(e: Element, ms: List[Match], inline: Dict[Text, Text]) -> Style =
     let family = inline["font-family"] ?? property(ms, "font-family", if e.tag in ["pre","code","kbd","samp"] then "monospace" else "")
     let align = inline["text-align"] ?? property(ms, "text-align", "")
     let columns = inline["grid-template-columns"] ?? property(ms, "grid-template-columns", inline["-qh-columns"] ?? "")
-    let gridCell = grid_cell(inline["grid-column"] ?? (if has_grid_placement_rules then property(ms,"grid-column","") else ""),
-        inline["grid-row"] ?? (if has_grid_placement_rules then property(ms,"grid-row","") else ""))
     let direction = inline["flex-direction"] ?? property(ms, "flex-direction", "row")
     let gaps = layout.words(inline["gap"] ?? property(ms, "gap", inline["-qh-gap"] ?? "0"))
     let rowgap = inline["row-gap"] ?? property(ms, "row-gap", gaps[0] ?? "0")
     let colgap = inline["column-gap"] ?? property(ms, "column-gap", gaps[1] ?? (gaps[0] ?? "0"))
     let grow = inline["flex-grow"] ?? (inline["flex"] ?? property(ms, "flex-grow", property(ms, "flex", "1")))
     let padding = if e.tag in ["a","ul","ol"] then inline["padding"] ?? property(ms, "padding", "") else ""
-    Style(clipped: clipped_link(e,ms,inline), visibility: visibility, videoBox: if e.tag == "video" then video_box(inline, ms) else empty_video, mediaWidth: media_width(e.tag, inline, ms), padding: padding, marker: marker, editable: e.editable, tag: e.tag, display: display, background: background, color: color, weight: quiet(weight), slant: quiet(slant), lines: lines, size: quiet(size), href: if e.tag == "a" then e.href else "", family: quiet(family), whitespace: quiet(space), align: quiet(align), ordinal: e.ordinal, hidden: e.hidden or invisible(e.tag) or display == "none" or visibility == "collapse", ident: e.ident, ref: e.ref, listener: e.listener, columns: columns, gridCell:gridCell, direction: direction, gap: colgap, rowgap: rowgap, grow: grow)
+    Style(clipped: clipped_link(e,ms,inline), visibility: visibility, videoBox: if e.tag == "video" then video_box(inline, ms) else empty_video, mediaWidth: media_width(e.tag, inline, ms), padding: padding, marker: marker, editable: e.editable, tag: e.tag, display: display, background: background, color: color, weight: quiet(weight), slant: quiet(slant), lines: lines, size: quiet(size), href: if e.tag == "a" then e.href else "", family: quiet(family), whitespace: quiet(space), align: quiet(align), ordinal: e.ordinal, hidden: e.hidden or invisible(e.tag) or display == "none" or visibility == "collapse", ident: e.ident, ref: e.ref, listener: e.listener, columns: columns, direction: direction, gap: colgap, rowgap: rowgap, grow: grow)
 
 let plain = Element(editable: false, tag:"", ident:"", classes:[], style:"", href:"", hidden:false, ordinal:0, ref:0, listener:false, parent:-1, children:[], path:[])
 let empty = styled(plain, [], {}) with {ref: -1, direction: ""}
@@ -349,6 +345,16 @@ fn layout_whitespace(s: Text) -> Bool =
     else swap_text(swap_text(swap_text(swap_text(swap_text(s, " ", ""), "\n", ""), "\t", ""), "\r", ""), "\f", "") == ""
 
 let styles = [compute(node) for node in doc.nodes]
+let grid_rules = [r for r in rules where "grid-column" in r.props or "grid-row" in r.props]
+let has_inline_grid = tally([true for e in doc.nodes where has_text(e.style,"grid-column") or has_text(e.style,"grid-row")]) > 0
+
+fn node_grid_cell(e: Element) -> Int =
+    let inline = declarations(e.style)
+    let ms = [m for m in [match_rule(r,e) for r in grid_rules] where m.rank >= 0]
+    grid_cell(inline["grid-column"] ?? property(ms,"grid-column",""),
+        inline["grid-row"] ?? property(ms,"grid-row",""))
+
+let grid_cells = if tally(grid_rules) == 0 and not has_inline_grid then [] else [node_grid_cell(node) for node in doc.nodes]
 let has_listeners = true in [node.listener for node in doc.nodes]
 let has_hidden = true in [s.hidden for s in styles]
 let has_clipped = true in [true for s in styles where s.clipped]
@@ -384,7 +390,7 @@ fn dense_placed_order(visible: List[Int], columns: Int, positions: List[Int], fi
     if complete then {spell_value(visible[i] ?? -1): (resolved[i] ?? 1)-1 for i in steps(n)} else {}
 
 fn placed_order(visible: List[Int], columns: Int) -> Dict[Text,Int] =
-    let positions = [(styles[i] ?? empty).gridCell for i in visible]
+    let positions = [grid_cells[i] ?? 0 for i in visible]
     let fixedCount = tally([true for p in positions where p > 0])
     if tally(visible) == 0 or columns <= 0 or fixedCount == 0 or -1 in positions then {}
     else dense_placed_order(visible,columns,positions,fixedCount)
