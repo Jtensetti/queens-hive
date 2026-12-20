@@ -346,10 +346,15 @@ class MediaEntry(unittest.TestCase):
         url="https://library.test/"
         html=("<style>main{display:grid;color:#123456}.missing{font-weight:bold}</style>"
               "<main>private page text</main>")
-        with patch("browser.fetch",return_value=Reply(html,url,"text/html","","","")), \
+        with patch("browser.fetch",return_value=Reply(html,url,"text/html","","","")) as network, \
                 patch("assets.fetch") as load:
             row=media_entry(url)
+            network.assert_called_once()
             load.assert_not_called()
+        self.assertEqual(row["style_resources"],{
+            "initial":0,"ready":0,"admitted":0,"loaded":0,"failed":0,
+        })
+        self.assertTrue(all(type(value) is int for value in row["style_resources"].values()))
         self.assertEqual(row["style_projection"],{
             "source_rules":2,
             "emitted_rules":1,
